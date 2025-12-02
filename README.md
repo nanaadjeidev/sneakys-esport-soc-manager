@@ -1,0 +1,1 @@
+# sneakys-esport-soc-manager
