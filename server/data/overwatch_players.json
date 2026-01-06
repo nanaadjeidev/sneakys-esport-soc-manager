@@ -1,0 +1,645 @@
+[
+  {
+    "id": 200,
+    "name": "PayloadPusher",
+    "rank": "Bronze",
+    "roles": [
+      "Tank",
+      "Damage"
+    ],
+    "availability": "Weekdays",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 10,
+      "Damage": 10,
+      "Support": 9
+    },
+    "trialRating": 8.1,
+    "mains": [
+      "ana",
+      "symmetra",
+      "illari",
+      "brigitte"
+    ]
+  },
+  {
+    "id": 201,
+    "name": "UltimateEconomy",
+    "rank": "Silver",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Flexible",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 6,
+      "Support": 4
+    },
+    "trialRating": null,
+    "mains": [
+      "mercy",
+      "reaper",
+      "mei"
+    ]
+  },
+  {
+    "id": 202,
+    "name": "FlankMaster",
+    "rank": "Platinum",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 6,
+      "Damage": 7,
+      "Support": 5
+    },
+    "trialRating": 8.9,
+    "mains": [
+      "hanzo",
+      "junker_queen",
+      "brigitte"
+    ]
+  },
+  {
+    "id": 203,
+    "name": "SupportCarry",
+    "rank": "Silver",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 8,
+      "Damage": 6,
+      "Support": 9
+    },
+    "trialRating": null,
+    "mains": [
+      "zarya",
+      "wrecking_ball"
+    ]
+  },
+  {
+    "id": 204,
+    "name": "ShieldBreaker",
+    "rank": "Grandmaster",
+    "roles": [
+      "Support"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 5,
+      "Damage": 8,
+      "Support": 8
+    },
+    "trialRating": 7.1,
+    "mains": [
+      "doomfist",
+      "hanzo",
+      "ana",
+      "roadhog"
+    ]
+  },
+  {
+    "id": 205,
+    "name": "PositionGod",
+    "rank": "Master",
+    "roles": [
+      "Damage",
+      "Support"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 5,
+      "Damage": 10,
+      "Support": 9
+    },
+    "trialRating": 8.3,
+    "mains": [
+      "ashe",
+      "wrecking_ball",
+      "widowmaker",
+      "bastion"
+    ]
+  },
+  {
+    "id": 206,
+    "name": "PeelKing",
+    "rank": "Grandmaster",
+    "roles": [
+      "Damage",
+      "Tank"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 9,
+      "Support": 1
+    },
+    "trialRating": 6.0,
+    "mains": [
+      "ana",
+      "mercy"
+    ]
+  },
+  {
+    "id": 207,
+    "name": "SpawnCamper",
+    "rank": "Bronze",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 6,
+      "Support": 7
+    },
+    "trialRating": 9.0,
+    "mains": [
+      "kiriko",
+      "winston",
+      "mei",
+      "torbjorn"
+    ]
+  },
+  {
+    "id": 208,
+    "name": "ObjectiveTimer",
+    "rank": "Diamond",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 7,
+      "Support": 9
+    },
+    "trialRating": 8.4,
+    "mains": [
+      "reaper",
+      "sigma",
+      "genji"
+    ]
+  },
+  {
+    "id": 209,
+    "name": "HighGroundMain",
+    "rank": "Silver",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 8,
+      "Damage": 6,
+      "Support": 1
+    },
+    "trialRating": 7.0,
+    "mains": [
+      "mercy",
+      "wrecking_ball"
+    ]
+  },
+  {
+    "id": 210,
+    "name": "MainTankOTP",
+    "rank": "Diamond",
+    "roles": [
+      "Damage",
+      "Support"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 10,
+      "Support": 9
+    },
+    "trialRating": 9.4,
+    "mains": [
+      "junkrat",
+      "pharah",
+      "symmetra",
+      "orisa"
+    ]
+  },
+  {
+    "id": 211,
+    "name": "OffTankFlex",
+    "rank": "Silver",
+    "roles": [
+      "Support"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 5,
+      "Damage": 6,
+      "Support": 8
+    },
+    "trialRating": 8.8,
+    "mains": [
+      "illari",
+      "ashe"
+    ]
+  },
+  {
+    "id": 212,
+    "name": "HitscanGod",
+    "rank": "Gold",
+    "roles": [
+      "Damage",
+      "Support"
+    ],
+    "availability": "Evenings",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 4,
+      "Damage": 7,
+      "Support": 7
+    },
+    "trialRating": 5.7,
+    "mains": [
+      "sigma",
+      "roadhog"
+    ]
+  },
+  {
+    "id": 213,
+    "name": "ProjectilePro",
+    "rank": "Gold",
+    "roles": [
+      "Support"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 1,
+      "Damage": 1,
+      "Support": 8
+    },
+    "trialRating": 5.4,
+    "mains": [
+      "juno",
+      "wrecking_ball"
+    ]
+  },
+  {
+    "id": 214,
+    "name": "MercyMain",
+    "rank": "Bronze",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 5,
+      "Damage": 10,
+      "Support": 2
+    },
+    "trialRating": 5.7,
+    "mains": [
+      "reaper",
+      "mei"
+    ]
+  },
+  {
+    "id": 215,
+    "name": "LucioBoop",
+    "rank": "Gold",
+    "roles": [
+      "Support",
+      "Tank"
+    ],
+    "availability": "Weekdays",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 10,
+      "Support": 9
+    },
+    "trialRating": 9.5,
+    "mains": [
+      "genji",
+      "zenyatta"
+    ]
+  },
+  {
+    "id": 216,
+    "name": "ReinhardtPins",
+    "rank": "Gold",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 6,
+      "Damage": 8,
+      "Support": 8
+    },
+    "trialRating": 9.3,
+    "mains": [
+      "reaper",
+      "baptiste",
+      "echo"
+    ]
+  },
+  {
+    "id": 217,
+    "name": "GenjiBlades",
+    "rank": "Grandmaster",
+    "roles": [
+      "Tank",
+      "Support"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 8,
+      "Support": 10
+    },
+    "trialRating": 6.7,
+    "mains": [
+      "zenyatta",
+      "orisa"
+    ]
+  },
+  {
+    "id": 218,
+    "name": "WidowFlicks",
+    "rank": "Platinum",
+    "roles": [
+      "Support",
+      "Damage"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 10,
+      "Support": 8
+    },
+    "trialRating": 6.6,
+    "mains": [
+      "baptiste",
+      "pharah",
+      "dva"
+    ]
+  },
+  {
+    "id": 219,
+    "name": "TracerRecall",
+    "rank": "Grandmaster",
+    "roles": [
+      "Tank",
+      "Damage"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 10,
+      "Damage": 7,
+      "Support": 2
+    },
+    "trialRating": null,
+    "mains": [
+      "kiriko",
+      "sombra",
+      "echo",
+      "soldier_76"
+    ]
+  },
+  {
+    "id": 220,
+    "name": "DvaBomb",
+    "rank": "Grandmaster",
+    "roles": [
+      "Tank",
+      "Damage"
+    ],
+    "availability": "Weekdays",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 9,
+      "Support": 1
+    },
+    "trialRating": 9.2,
+    "mains": [
+      "kiriko",
+      "junker_queen",
+      "mei",
+      "sombra"
+    ]
+  },
+  {
+    "id": 221,
+    "name": "ZaryaBubble",
+    "rank": "Gold",
+    "roles": [
+      "Tank",
+      "Support"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 8,
+      "Damage": 8,
+      "Support": 7
+    },
+    "trialRating": 9.0,
+    "mains": [
+      "pharah",
+      "juno",
+      "ramattra",
+      "zarya"
+    ]
+  },
+  {
+    "id": 222,
+    "name": "HogHooks",
+    "rank": "Bronze",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Weekdays",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 10,
+      "Damage": 9,
+      "Support": 10
+    },
+    "trialRating": 7.0,
+    "mains": [
+      "mercy",
+      "junker_queen",
+      "ramattra"
+    ]
+  },
+  {
+    "id": 223,
+    "name": "WinstonJump",
+    "rank": "Grandmaster",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 6,
+      "Support": 4
+    },
+    "trialRating": 7.4,
+    "mains": [
+      "mercy",
+      "bastion",
+      "symmetra"
+    ]
+  },
+  {
+    "id": 224,
+    "name": "MoiraFade",
+    "rank": "Bronze",
+    "roles": [
+      "Tank"
+    ],
+    "availability": "Flexible",
+    "comfort": 5,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 7,
+      "Support": 10
+    },
+    "trialRating": null,
+    "mains": [
+      "lifeweaver",
+      "roadhog",
+      "cassidy"
+    ]
+  },
+  {
+    "id": 225,
+    "name": "BapWindow",
+    "rank": "Silver",
+    "roles": [
+      "Damage",
+      "Tank"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 8,
+      "Damage": 7,
+      "Support": 8
+    },
+    "trialRating": 8.8,
+    "mains": [
+      "ashe",
+      "soldier_76"
+    ]
+  },
+  {
+    "id": 226,
+    "name": "SombraHack",
+    "rank": "Master",
+    "roles": [
+      "Tank",
+      "Support"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 7,
+      "Damage": 8,
+      "Support": 9
+    },
+    "trialRating": 8.4,
+    "mains": [
+      "doomfist",
+      "zenyatta",
+      "baptiste"
+    ]
+  },
+  {
+    "id": 227,
+    "name": "EchoBeam",
+    "rank": "Diamond",
+    "roles": [
+      "Support",
+      "Damage"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Tank": 9,
+      "Damage": 9,
+      "Support": 10
+    },
+    "trialRating": 8.5,
+    "mains": [
+      "ramattra",
+      "mauga",
+      "ashe"
+    ]
+  },
+  {
+    "id": 228,
+    "name": "SojournRail",
+    "rank": "Platinum",
+    "roles": [
+      "Damage"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 10,
+      "Damage": 7,
+      "Support": 10
+    },
+    "trialRating": 5.5,
+    "mains": [
+      "reinhardt",
+      "echo"
+    ]
+  },
+  {
+    "id": 229,
+    "name": "VentureSpike",
+    "rank": "Bronze",
+    "roles": [
+      "Tank",
+      "Support"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Tank": 10,
+      "Damage": 5,
+      "Support": 7
+    },
+    "trialRating": 9.1,
+    "mains": [
+      "kiriko",
+      "winston",
+      "mei",
+      "zarya"
+    ]
+  }
+]
