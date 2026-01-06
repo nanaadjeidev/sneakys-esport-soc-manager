@@ -1,0 +1,411 @@
+import express from 'express';
+import axios from 'axios';
+import { getValidDiscordToken, getUserGuilds, getUserProfile } from '../utils/discord.js';
+import { generateVerificationCode, sendVerificationEmail } from '../utils/email.js';
+
+const router = express.Router();
+
+// Discord OAuth endpoints
+const DISCORD_API_BASE = 'https://discord.com/api/v10';
+const DISCORD_OAUTH_URL = `${DISCORD_API_BASE}/oauth2/authorize`;
+const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`;
+const DISCORD_USER_URL = `${DISCORD_API_BASE}/users/@me`;
+
+// Route: GET /api/auth/discord
+// Initiates Discord OAuth flow by redirecting to Discord's authorization page
+router.get('/discord', (req, res) => {
+  const params = new URLSearchParams({
+    client_id: process.env.DISCORD_CLIENT_ID,
+    redirect_uri: process.env.DISCORD_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'identify guilds', // Request identity and guild (server) access
+  });
+
+  const discordAuthUrl = `${DISCORD_OAUTH_URL}?${params}`;
+  res.json({ url: discordAuthUrl });
+});
+
+// Route: GET /api/auth/callback
+// Handles the OAuth callback from Discord after user authorizes
+router.get('/callback', async (req, res) => {
+  const { code } = req.query;
+
+  if (!code) {
+    return res.status(400).json({ error: 'No authorization code provided' });
+  }
+
+  try {
+    // Exchange authorization code for access token
+    const tokenResponse = await axios.post(
+      DISCORD_TOKEN_URL,
+      new URLSearchParams({
+        client_id: process.env.DISCORD_CLIENT_ID,
+        client_secret: process.env.DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code: code,
+        redirect_uri: process.env.DISCORD_REDIRECT_URI,
+      }),
+      {
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+      }
+    );
+
+    const { access_token, refresh_token, expires_in } = tokenResponse.data;
+
+    // Calculate token expiration time
+    const tokenExpiresAt = new Date(Date.now() + expires_in * 1000);
+
+    // Fetch user information from Discord
+    const userResponse = await axios.get(DISCORD_USER_URL, {
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+      },
+    });
+
+    const discordUser = userResponse.data;
+
+    // Check if user already exists in database
+    const existingUserResult = await req.db.query(
+      'SELECT * FROM "User" WHERE discord_id = $1',
+      [discordUser.id]
+    );
+
+    let user;
+    let isNewUser = false;
+
+    if (existingUserResult.rows.length > 0) {
+      // User exists, update their info and tokens
+      const avatarUrl = discordUser.avatar
+        ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png`
+        : null;
+
+      const updateResult = await req.db.query(
+        `UPDATE "User"
+         SET avatar_url = $1,
+             discord_access_token = $2,
+             discord_refresh_token = $3,
+             discord_token_expires_at = $4,
+             display_name = $5
+         WHERE discord_id = $6
+         RETURNING *`,
+        [avatarUrl, access_token, refresh_token, tokenExpiresAt, discordUser.global_name || discordUser.username, discordUser.id]
+      );
+
+      user = updateResult.rows[0];
+    } else {
+      // Create new user with Discord information
+      isNewUser = true;
+      const username = discordUser.username || `user_${discordUser.id}`;
+      const displayName = discordUser.global_name || discordUser.username || `User ${discordUser.id}`;
+      const avatarUrl = discordUser.avatar
+        ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png`
+        : null;
+
+      const insertResult = await req.db.query(
+        `INSERT INTO "User" (username, display_name, discord_id, avatar_url, verified,
+                             discord_access_token, discord_refresh_token, discord_token_expires_at)
+         VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7)
+         RETURNING *`,
+        [username, displayName, discordUser.id, avatarUrl, access_token, refresh_token, tokenExpiresAt]
+      );
+
+      user = insertResult.rows[0];
+    }
+
+    // Store user in session
+    req.session.userId = user.user_id;
+    req.session.discordId = user.discord_id;
+
+    // Redirect to email verification if user hasn't verified, otherwise success page
+    // Extract base URL from redirect URI (remove /api/auth/callback)
+    const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
+    const needsVerification = !user.verified || !user.uni_id;
+
+    console.log('OAuth Callback Debug:', {
+      userId: user.user_id,
+      verified: user.verified,
+      uniId: user.uni_id,
+      needsVerification,
+      redirectPath: needsVerification ? '/auth/verify-email' : '/auth/success'
+    });
+
+    const redirectPath = needsVerification ? '/auth/verify-email' : '/auth/success';
+    res.redirect(`${baseUrl}${redirectPath}`);
+  } catch (error) {
+    console.error('OAuth callback error:', error.response?.data || error.message);
+    res.status(500).json({
+      error: 'Authentication failed',
+      details: error.response?.data || error.message,
+    });
+  }
+});
+
+// Route: GET /api/auth/user
+// Returns the currently authenticated user's information
+router.get('/user', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    const result = await req.db.query(
+      `SELECT user_id, username, display_name, discord_id, avatar_url,
+              university_email, personal_email, uni_id, verified, is_alumni, created_at
+       FROM "User" WHERE user_id = $1`,
+      [req.session.userId]
+    );
+
+    if (result.rows.length === 0) {
+      // Session exists but user doesn't - clear session
+      req.session.destroy();
+      return res.status(401).json({ error: 'User not found' });
+    }
+
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching user:', error);
+    res.status(500).json({ error: 'Failed to fetch user information' });
+  }
+});
+
+// Route: POST /api/auth/logout
+// Logs out the current user by destroying their session
+router.post('/logout', (req, res) => {
+  req.session.destroy((err) => {
+    if (err) {
+      console.error('Error destroying session:', err);
+      return res.status(500).json({ error: 'Failed to logout' });
+    }
+
+    res.json({ success: true, message: 'Logged out successfully' });
+  });
+});
+
+// Route: GET /api/auth/discord-guilds
+// Returns the user's Discord guilds (servers)
+router.get('/discord-guilds', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get a valid access token (will refresh if needed)
+    const accessToken = await getValidDiscordToken(req.db, req.session.userId);
+
+    // Fetch user's guilds
+    const guilds = await getUserGuilds(accessToken);
+
+    res.json({ guilds });
+  } catch (error) {
+    console.error('Error fetching Discord guilds:', error);
+    res.status(500).json({ error: 'Failed to fetch Discord guilds' });
+  }
+});
+
+// Route: POST /api/auth/refresh-discord-profile
+// Manually refresh user's Discord profile (avatar, display name)
+router.post('/refresh-discord-profile', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get a valid access token (will refresh if needed)
+    const accessToken = await getValidDiscordToken(req.db, req.session.userId);
+
+    // Fetch updated profile from Discord
+    const profile = await getUserProfile(accessToken);
+
+    // Update database with fresh data
+    const avatarUrl = profile.avatar
+      ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png`
+      : null;
+
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET avatar_url = $1,
+           display_name = $2
+       WHERE user_id = $3
+       RETURNING user_id, username, display_name, discord_id, avatar_url,
+                 university_email, personal_email, uni_id, verified, is_alumni, created_at`,
+      [avatarUrl, profile.global_name || profile.username, req.session.userId]
+    );
+
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error('Error refreshing Discord profile:', error);
+    res.status(500).json({ error: 'Failed to refresh Discord profile' });
+  }
+});
+
+// Route: POST /api/auth/send-verification-code
+// Sends a verification code to the user's university email
+router.post('/send-verification-code', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { universityEmail, personalEmail } = req.body;
+
+  if (!universityEmail) {
+    return res.status(400).json({ error: 'University email is required' });
+  }
+
+  try {
+    // Validate email format
+    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    if (!emailRegex.test(universityEmail)) {
+      return res.status(400).json({ error: 'Invalid university email format' });
+    }
+
+    if (personalEmail && !emailRegex.test(personalEmail)) {
+      return res.status(400).json({ error: 'Invalid personal email format' });
+    }
+
+    // Check if university email is already used by another user
+    const emailCheckResult = await req.db.query(
+      'SELECT user_id FROM "User" WHERE university_email = $1 AND user_id != $2',
+      [universityEmail, req.session.userId]
+    );
+
+    if (emailCheckResult.rows.length > 0) {
+      return res.status(400).json({ error: 'This university email is already registered' });
+    }
+
+    // Extract domain from university email
+    const domain = universityEmail.split('@')[1];
+
+    // Find university by email domain
+    const universityResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
+      [domain]
+    );
+
+    if (universityResult.rows.length === 0) {
+      return res.status(400).json({
+        error: 'University not found for this email domain',
+        domain: domain,
+        message: 'Please contact support to add your university.'
+      });
+    }
+
+    const university = universityResult.rows[0];
+
+    // Generate verification code
+    const verificationCode = generateVerificationCode();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+    // Store pending emails and verification code in database
+    await req.db.query(
+      `UPDATE "User"
+       SET pending_university_email = $1,
+           pending_personal_email = $2,
+           email_verification_code = $3,
+           email_verification_code_expires_at = $4
+       WHERE user_id = $5`,
+      [universityEmail, personalEmail || null, verificationCode, expiresAt, req.session.userId]
+    );
+
+    // Send verification email
+    await sendVerificationEmail(universityEmail, verificationCode, university.uni_name);
+
+    res.json({
+      success: true,
+      message: 'Verification code sent to your email',
+      university: university.uni_name
+    });
+  } catch (error) {
+    console.error('Error sending verification code:', error);
+    res.status(500).json({ error: 'Failed to send verification code' });
+  }
+});
+
+// Route: POST /api/auth/verify-code
+// Verifies the code and completes email verification
+router.post('/verify-code', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { code } = req.body;
+
+  if (!code) {
+    return res.status(400).json({ error: 'Verification code is required' });
+  }
+
+  try {
+    // Get user's pending verification data
+    const result = await req.db.query(
+      `SELECT email_verification_code, email_verification_code_expires_at,
+              pending_university_email, pending_personal_email
+       FROM "User" WHERE user_id = $1`,
+      [req.session.userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = result.rows[0];
+
+    if (!user.email_verification_code || !user.pending_university_email) {
+      return res.status(400).json({ error: 'No verification code pending' });
+    }
+
+    // Check if code has expired
+    const now = new Date();
+    const expiresAt = new Date(user.email_verification_code_expires_at);
+
+    if (now > expiresAt) {
+      return res.status(400).json({ error: 'Verification code has expired' });
+    }
+
+    // Verify code matches
+    if (user.email_verification_code !== code) {
+      return res.status(400).json({ error: 'Invalid verification code' });
+    }
+
+    // Extract domain and find university
+    const domain = user.pending_university_email.split('@')[1];
+    const universityResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
+      [domain]
+    );
+
+    if (universityResult.rows.length === 0) {
+      return res.status(400).json({ error: 'University not found' });
+    }
+
+    const university = universityResult.rows[0];
+
+    // Update user with verified emails and university
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET university_email = pending_university_email,
+           personal_email = pending_personal_email,
+           uni_id = $1,
+           verified = TRUE,
+           email_verification_code = NULL,
+           email_verification_code_expires_at = NULL,
+           pending_university_email = NULL,
+           pending_personal_email = NULL
+       WHERE user_id = $2
+       RETURNING user_id, username, display_name, discord_id, avatar_url,
+                 university_email, personal_email, uni_id, verified, is_alumni, created_at`,
+      [university.uni_id, req.session.userId]
+    );
+
+    res.json({
+      success: true,
+      user: updateResult.rows[0],
+      university: university.uni_name
+    });
+  } catch (error) {
+    console.error('Error verifying code:', error);
+    res.status(500).json({ error: 'Failed to verify code' });
+  }
+});
+
+export default router;

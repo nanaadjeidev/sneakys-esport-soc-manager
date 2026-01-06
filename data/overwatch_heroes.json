@@ -1,0 +1,229 @@
+{
+  "heroes": [
+    {
+      "id": "ana",
+      "name": "Ana",
+      "icon": "/images/icons/overwatch/ana.png"
+    },
+    {
+      "id": "ashe",
+      "name": "Ashe",
+      "icon": "/images/icons/overwatch/ashe.png"
+    },
+    {
+      "id": "baptiste",
+      "name": "Baptiste",
+      "icon": "/images/icons/overwatch/baptiste.png"
+    },
+    {
+      "id": "bastion",
+      "name": "Bastion",
+      "icon": "/images/icons/overwatch/bastion.png"
+    },
+    {
+      "id": "brigitte",
+      "name": "Brigitte",
+      "icon": "/images/icons/overwatch/brigitte.png"
+    },
+    {
+      "id": "cassidy",
+      "name": "Cassidy",
+      "icon": "/images/icons/overwatch/cassidy.png"
+    },
+    {
+      "id": "dva",
+      "name": "D.Va",
+      "icon": "/images/icons/overwatch/dva.png"
+    },
+    {
+      "id": "doomfist",
+      "name": "Doomfist",
+      "icon": "/images/icons/overwatch/doomfist.png"
+    },
+    {
+      "id": "echo",
+      "name": "Echo",
+      "icon": "/images/icons/overwatch/echo.png"
+    },
+    {
+      "id": "freja",
+      "name": "Freja",
+      "icon": "/images/icons/overwatch/freja.png"
+    },
+    {
+      "id": "genji",
+      "name": "Genji",
+      "icon": "/images/icons/overwatch/genji.png"
+    },
+    {
+      "id": "hanzo",
+      "name": "Hanzo",
+      "icon": "/images/icons/overwatch/hanzo.png"
+    },
+    {
+      "id": "hazard",
+      "name": "Hazard",
+      "icon": "/images/icons/overwatch/hazard.png"
+    },
+    {
+      "id": "illari",
+      "name": "Illari",
+      "icon": "/images/icons/overwatch/illari.png"
+    },
+    {
+      "id": "junker_queen",
+      "name": "Junker Queen",
+      "icon": "/images/icons/overwatch/junker_queen.png"
+    },
+    {
+      "id": "junkrat",
+      "name": "Junkrat",
+      "icon": "/images/icons/overwatch/junkrat.png"
+    },
+    {
+      "id": "juno",
+      "name": "Juno",
+      "icon": "/images/icons/overwatch/juno.png"
+    },
+    {
+      "id": "kiriko",
+      "name": "Kiriko",
+      "icon": "/images/icons/overwatch/kiriko.png"
+    },
+    {
+      "id": "lifeweaver",
+      "name": "Lifeweaver",
+      "icon": "/images/icons/overwatch/lifeweaver.png"
+    },
+    {
+      "id": "lucio",
+      "name": "L\u00facio",
+      "icon": "/images/icons/overwatch/lucio.png"
+    },
+    {
+      "id": "mauga",
+      "name": "Mauga",
+      "icon": "/images/icons/overwatch/mauga.png"
+    },
+    {
+      "id": "mei",
+      "name": "Mei",
+      "icon": "/images/icons/overwatch/mei.png"
+    },
+    {
+      "id": "mercy",
+      "name": "Mercy",
+      "icon": "/images/icons/overwatch/mercy.png"
+    },
+    {
+      "id": "moira",
+      "name": "Moira",
+      "icon": "/images/icons/overwatch/moira.png"
+    },
+    {
+      "id": "orisa",
+      "name": "Orisa",
+      "icon": "/images/icons/overwatch/orisa.png"
+    },
+    {
+      "id": "pharah",
+      "name": "Pharah",
+      "icon": "/images/icons/overwatch/pharah.png"
+    },
+    {
+      "id": "ramattra",
+      "name": "Ramattra",
+      "icon": "/images/icons/overwatch/ramattra.png"
+    },
+    {
+      "id": "reaper",
+      "name": "Reaper",
+      "icon": "/images/icons/overwatch/reaper.png"
+    },
+    {
+      "id": "reinhardt",
+      "name": "Reinhardt",
+      "icon": "/images/icons/overwatch/reinhardt.png"
+    },
+    {
+      "id": "roadhog",
+      "name": "Roadhog",
+      "icon": "/images/icons/overwatch/roadhog.png"
+    },
+    {
+      "id": "sigma",
+      "name": "Sigma",
+      "icon": "/images/icons/overwatch/sigma.png"
+    },
+    {
+      "id": "sojourn",
+      "name": "Sojourn",
+      "icon": "/images/icons/overwatch/sojourn.png"
+    },
+    {
+      "id": "soldier_76",
+      "name": "Soldier: 76",
+      "icon": "/images/icons/overwatch/soldier_76.png"
+    },
+    {
+      "id": "sombra",
+      "name": "Sombra",
+      "icon": "/images/icons/overwatch/sombra.png"
+    },
+    {
+      "id": "symmetra",
+      "name": "Symmetra",
+      "icon": "/images/icons/overwatch/symmetra.png"
+    },
+    {
+      "id": "torbjorn",
+      "name": "Torbj\u00f6rn",
+      "icon": "/images/icons/overwatch/torbjorn.png"
+    },
+    {
+      "id": "tracer",
+      "name": "Tracer",
+      "icon": "/images/icons/overwatch/tracer.png"
+    },
+    {
+      "id": "vendetta",
+      "name": "Vendetta",
+      "icon": "/images/icons/overwatch/vendetta.png"
+    },
+    {
+      "id": "venture",
+      "name": "Venture",
+      "icon": "/images/icons/overwatch/venture.png"
+    },
+    {
+      "id": "widowmaker",
+      "name": "Widowmaker",
+      "icon": "/images/icons/overwatch/widowmaker.png"
+    },
+    {
+      "id": "winston",
+      "name": "Winston",
+      "icon": "/images/icons/overwatch/winston.png"
+    },
+    {
+      "id": "wrecking_ball",
+      "name": "Wrecking Ball",
+      "icon": "/images/icons/overwatch/wrecking_ball.png"
+    },
+    {
+      "id": "wuyang",
+      "name": "Wuyang",
+      "icon": "/images/icons/overwatch/wuyang.png"
+    },
+    {
+      "id": "zarya",
+      "name": "Zarya",
+      "icon": "/images/icons/overwatch/zarya.png"
+    },
+    {
+      "id": "zenyatta",
+      "name": "Zenyatta",
+      "icon": "/images/icons/overwatch/zenyatta.png"
+    }
+  ]
+}

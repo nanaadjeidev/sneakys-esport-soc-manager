@@ -1,0 +1,620 @@
+[
+  {
+    "id": 500,
+    "name": "DroneSpotter",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": 7.3,
+    "mains": [
+      "striker",
+      "fenrir",
+      "solis"
+    ]
+  },
+  {
+    "id": 501,
+    "name": "WallBanger",
+    "rank": "Platinum",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": null,
+    "mains": [
+      "deimos",
+      "jager",
+      "capitao",
+      "ace"
+    ]
+  },
+  {
+    "id": 502,
+    "name": "RunoutKing",
+    "rank": "Silver",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": null,
+    "mains": [
+      "jackal",
+      "wamai",
+      "valkyrie"
+    ]
+  },
+  {
+    "id": 503,
+    "name": "PlantDenial",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 5.0,
+    "mains": [
+      "finka",
+      "amaru",
+      "nomad",
+      "oryx",
+      "maverick",
+      "montagne"
+    ]
+  },
+  {
+    "id": 504,
+    "name": "AngleHolder",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 7
+    },
+    "trialRating": 6.8,
+    "mains": [
+      "grim",
+      "ying",
+      "gridlock",
+      "valkyrie",
+      "aruni"
+    ]
+  },
+  {
+    "id": 505,
+    "name": "FragHunter",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 9.5,
+    "mains": [
+      "montagne",
+      "iana",
+      "zero",
+      "amaru",
+      "osa"
+    ]
+  },
+  {
+    "id": 506,
+    "name": "SupportMain",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 5.8,
+    "mains": [
+      "jager",
+      "smoke",
+      "tubarao",
+      "maestro",
+      "doc",
+      "azami"
+    ]
+  },
+  {
+    "id": 507,
+    "name": "HardBreach",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 7.9,
+    "mains": [
+      "ram",
+      "rook",
+      "wamai",
+      "valkyrie",
+      "castle",
+      "thunderbird"
+    ]
+  },
+  {
+    "id": 508,
+    "name": "RoamClear",
+    "rank": "Champion",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": null,
+    "mains": [
+      "valkyrie",
+      "warden",
+      "melusi",
+      "thunderbird",
+      "fenrir"
+    ]
+  },
+  {
+    "id": 509,
+    "name": "AnchorSolid",
+    "rank": "Silver",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 7
+    },
+    "trialRating": 6.2,
+    "mains": [
+      "striker",
+      "zero",
+      "bandit",
+      "vigil",
+      "capitao",
+      "ace"
+    ]
+  },
+  {
+    "id": 510,
+    "name": "UtilBurner",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": 7.0,
+    "mains": [
+      "vigil",
+      "lesion",
+      "aruni",
+      "alibi"
+    ]
+  },
+  {
+    "id": 511,
+    "name": "SiteSetup",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": 5.4,
+    "mains": [
+      "kali",
+      "bandit",
+      "nokk"
+    ]
+  },
+  {
+    "id": 512,
+    "name": "VerticalPlay",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 7
+    },
+    "trialRating": null,
+    "mains": [
+      "finka",
+      "jager",
+      "thatcher",
+      "thermite",
+      "mira"
+    ]
+  },
+  {
+    "id": 513,
+    "name": "FlankWatch",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 7
+    },
+    "trialRating": null,
+    "mains": [
+      "mira",
+      "alibi",
+      "fenrir",
+      "ash",
+      "flores"
+    ]
+  },
+  {
+    "id": 514,
+    "name": "TimeWaster",
+    "rank": "Bronze",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 8.8,
+    "mains": [
+      "buck",
+      "goyo",
+      "blackbeard",
+      "echo",
+      "fenrir",
+      "montagne"
+    ]
+  },
+  {
+    "id": 515,
+    "name": "ClutchGod",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 7.9,
+    "mains": [
+      "valkyrie",
+      "kali",
+      "castle"
+    ]
+  },
+  {
+    "id": 516,
+    "name": "InfoGatherer",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": null,
+    "mains": [
+      "ace",
+      "oryx",
+      "thermite",
+      "valkyrie"
+    ]
+  },
+  {
+    "id": 517,
+    "name": "TradeKills",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 9.0,
+    "mains": [
+      "iq",
+      "fenrir",
+      "tubarao",
+      "lesion",
+      "maestro",
+      "jager"
+    ]
+  },
+  {
+    "id": 518,
+    "name": "ObjectiveFocus",
+    "rank": "Champion",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 7
+    },
+    "trialRating": 6.1,
+    "mains": [
+      "bandit",
+      "fenrir",
+      "iq"
+    ]
+  },
+  {
+    "id": 519,
+    "name": "MapKnowledge",
+    "rank": "Platinum",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 6.4,
+    "mains": [
+      "nokk",
+      "deimos",
+      "smoke",
+      "kali"
+    ]
+  },
+  {
+    "id": 520,
+    "name": "PeekMaster",
+    "rank": "Champion",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 7.2,
+    "mains": [
+      "nokk",
+      "iq",
+      "buck",
+      "kali"
+    ]
+  },
+  {
+    "id": 521,
+    "name": "GadgetMain",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 5.3,
+    "mains": [
+      "nokk",
+      "sens",
+      "alibi"
+    ]
+  },
+  {
+    "id": 522,
+    "name": "SpawnPeeker",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 8.5,
+    "mains": [
+      "wamai",
+      "caveira",
+      "glaz"
+    ]
+  },
+  {
+    "id": 523,
+    "name": "RotateTimer",
+    "rank": "Platinum",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": null,
+    "mains": [
+      "grim",
+      "doc",
+      "ash",
+      "amaru",
+      "castle",
+      "mozzie"
+    ]
+  },
+  {
+    "id": 524,
+    "name": "DestructionKing",
+    "rank": "Gold",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 5.3,
+    "mains": [
+      "fenrir",
+      "glaz",
+      "maverick",
+      "thunderbird",
+      "thermite",
+      "alibi"
+    ]
+  },
+  {
+    "id": 525,
+    "name": "ReinforceMent",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Evenings",
+    "comfort": 4,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": 5.8,
+    "mains": [
+      "vigil",
+      "valkyrie",
+      "jager",
+      "finka"
+    ]
+  },
+  {
+    "id": 526,
+    "name": "HatchPlayer",
+    "rank": "Silver",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 8
+    },
+    "trialRating": 9.3,
+    "mains": [
+      "tubarao",
+      "mute",
+      "goyo",
+      "glaz",
+      "pulse"
+    ]
+  },
+  {
+    "id": 527,
+    "name": "PreFirePro",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekends",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": null,
+    "mains": [
+      "rook",
+      "thermite",
+      "blitz",
+      "fenrir",
+      "glaz"
+    ]
+  },
+  {
+    "id": 528,
+    "name": "CameraWatch",
+    "rank": "Diamond",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Weekdays",
+    "comfort": 5,
+    "roleComfort": {
+      "Flex": 9
+    },
+    "trialRating": 8.2,
+    "mains": [
+      "wamai",
+      "finka",
+      "lesion",
+      "vigil"
+    ]
+  },
+  {
+    "id": 529,
+    "name": "DefuseHero",
+    "rank": "Copper",
+    "roles": [
+      "Flex"
+    ],
+    "availability": "Flexible",
+    "comfort": 3,
+    "roleComfort": {
+      "Flex": 10
+    },
+    "trialRating": 5.3,
+    "mains": [
+      "thunderbird",
+      "kaid",
+      "doc",
+      "thatcher",
+      "smoke",
+      "caveira"
+    ]
+  }
+]

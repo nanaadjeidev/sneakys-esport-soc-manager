@@ -1,0 +1,67 @@
+// Shared type definitions for the Trials system
+
+export interface RoleSlot {
+  role: string;
+  count: number;
+  displayName?: string;
+}
+
+export interface PlayerSlot {
+  slotId: string;
+  role: string;
+  player: Player | null;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  slots: PlayerSlot[];
+}
+
+export interface Player {
+  id: number;
+  name: string;
+  rank: string;
+  roles: string[];
+  availability: string;
+  comfort?: number; // Deprecated - kept for backward compatibility
+  roleComfort: { [role: string]: number }; // 1-10 per role
+  trialRating: number | null;
+  mains?: string[]; // Array of weapon IDs - first weapon is the primary main (shown with 10-star badge)
+}
+
+export type MatchStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface Match {
+  id: number;
+  name: string;
+  teamA: Team;
+  teamB: Team;
+  status: MatchStatus;
+  winner?: 'teamA' | 'teamB';
+}
+
+export interface Lobby {
+  id: number;
+  name: string;
+  matches: Match[];
+}
+
+export interface GameConfig {
+  name: string;
+  teamSize: number;
+  roleSlots?: RoleSlot[];
+  showMains?: boolean; // Whether to show weapon/champion/agent mains for this game
+}
+
+export type GameConfigs = {
+  [key: string]: GameConfig;
+};
+
+export type PlayerNotes = {
+  [playerId: number]: string;
+};
+
+export type CollapsedLobbies = {
+  [lobbyId: number]: boolean;
+};

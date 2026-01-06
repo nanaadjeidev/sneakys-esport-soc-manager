@@ -1,0 +1,328 @@
+import dotenv from 'dotenv';
+import express from 'express';
+import cors from 'cors';
+import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
+import pg from 'pg';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
+import authRoutes from './routes/auth.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load .env from parent directory (project root)
+dotenv.config({ path: path.join(__dirname, '../.env') });
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// PostgreSQL connection pool
+const { Pool } = pg;
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+});
+
+// PostgreSQL session store
+const PgSession = connectPgSimple(session);
+
+// Middleware
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://localhost:3000'], // Allow requests from Vite dev server and production
+  credentials: true, // Allow cookies to be sent
+}));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Session middleware
+app.use(
+  session({
+    store: new PgSession({
+      pool: pool,
+      tableName: 'session',
+    }),
+    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production', // Only use secure cookies in production
+      sameSite: 'lax',
+    },
+  })
+);
+
+// Database middleware - attach db pool to request object
+app.use((req, res, next) => {
+  req.db = pool;
+  next();
+});
+
+// Serve images folder (before static files to prioritize API routes)
+const imagesPath = path.join(__dirname, '../images');
+app.use('/images', express.static(imagesPath));
+
+// Serve public folder (for logos and other assets)
+const publicPath = path.join(__dirname, 'public');
+app.use('/public', express.static(publicPath));
+
+// Helper function to load player data from JSON file
+const loadPlayerData = (gameName) => {
+  const dataPath = path.join(__dirname, 'data', `${gameName}_players.json`);
+
+  // Check if file exists
+  if (!fs.existsSync(dataPath)) {
+    console.warn(`Player data file not found for game: ${gameName}`);
+    return null;
+  }
+
+  try {
+    const fileContent = fs.readFileSync(dataPath, 'utf-8');
+    return JSON.parse(fileContent);
+  } catch (error) {
+    console.error(`Error loading player data for ${gameName}:`, error);
+    return null;
+  }
+};
+
+// Helper function to load character/weapon/agent data
+const loadCharacterData = (gameName) => {
+  const dataFileMap = {
+    'splatoon': 'splatoon3_weapons',
+    'valorant': 'valorant_agents',
+    'overwatch': 'overwatch_heroes',
+    'siege': 'siege_operators',
+    'league': 'league_champions'
+  };
+
+  const dataFile = dataFileMap[gameName];
+  if (!dataFile) {
+    return null;
+  }
+
+  // Character data is in the client/data folder (not server/data)
+  const dataPath = path.join(__dirname, '../data', `${dataFile}.json`);
+
+  if (!fs.existsSync(dataPath)) {
+    console.warn(`Character data file not found for game: ${gameName}`);
+    return null;
+  }
+
+  try {
+    const fileContent = fs.readFileSync(dataPath, 'utf-8');
+    return JSON.parse(fileContent);
+  } catch (error) {
+    console.error(`Error loading character data for ${gameName}:`, error);
+    return null;
+  }
+};
+
+// Helper function to get game config by game name
+const getGameConfig = (gameName) => {
+  const gameConfigs = {
+    'splatoon': {
+      name: 'Splatoon',
+      teamSize: 4,
+      roleSlots: [
+        { role: 'Flex', count: 4 }
+      ],
+      showMains: true // Show weapon mains for Splatoon
+    },
+    'league': {
+      name: 'League of Legends',
+      teamSize: 5,
+      roleSlots: [
+        { role: 'Top', count: 1 },
+        { role: 'Jungle', count: 1 },
+        { role: 'Mid', count: 1 },
+        { role: 'ADC', count: 1 },
+        { role: 'Support', count: 1 }
+      ],
+      showMains: true // Show champion mains for League
+    },
+    'overwatch': {
+      name: 'Overwatch',
+      teamSize: 5,
+      roleSlots: [
+        { role: 'Tank', count: 1 },
+        { role: 'Damage', count: 2, displayName: 'DPS' },
+        { role: 'Support', count: 2 }
+      ],
+      showMains: true // Show hero mains for Overwatch
+    },
+    'siege': {
+      name: 'Rainbow Six Siege',
+      teamSize: 5,
+      roleSlots: [
+        { role: 'Flex', count: 5 }
+      ],
+      showMains: true // Show operator mains for Siege
+    },
+    'rocketleague': {
+      name: 'Rocket League',
+      teamSize: 3,
+      roleSlots: [
+        { role: 'Flex', count: 3 }
+      ],
+      showMains: false // No mains for Rocket League (everyone uses same car mechanics)
+    },
+    'cs2': {
+      name: 'CS:2',
+      teamSize: 5,
+      roleSlots: [
+        { role: 'Entry', count: 1 },
+        { role: 'AWP', count: 1 },
+        { role: 'Support', count: 1 },
+        { role: 'Lurker', count: 1 },
+        { role: 'IGL', count: 1, displayName: 'IGL/Support' }
+      ],
+      showMains: false // No mains for CS:2 (everyone uses same weapons)
+    },
+    'valorant': {
+      name: 'Valorant',
+      teamSize: 5,
+      roleSlots: [
+        { role: 'Duelist', count: 2 },
+        { role: 'Controller', count: 1 },
+        { role: 'Initiator', count: 1 },
+        { role: 'Sentinel', count: 1 }
+      ],
+      showMains: true // Show agent mains for Valorant
+    }
+  };
+
+  return gameConfigs[gameName] || gameConfigs['overwatch']; // Default to overwatch if not found
+};
+
+// API Routes
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', message: 'Server is running' });
+});
+
+// Auth routes
+app.use('/api/auth', authRoutes);
+
+// Universities endpoint
+app.get('/api/universities', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        uni_id,
+        uni_name,
+        uni_handle,
+        email_domain,
+        logo_url,
+        created_at,
+        (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
+        0 as team_count
+      FROM University
+      ORDER BY uni_name ASC
+    `);
+
+    res.json({ universities: result.rows });
+  } catch (error) {
+    console.error('Error fetching universities:', error);
+    res.status(500).json({ error: 'Failed to fetch universities' });
+  }
+});
+
+// Character/weapon/agent data endpoint
+app.get('/api/characters/:game', (req, res) => {
+  const game = req.params.game;
+  console.log(`[API] Character data requested for game: ${game}`);
+  const characterData = loadCharacterData(game);
+
+  if (!characterData) {
+    console.log(`[API] Character data not found for game: ${game}`);
+    return res.status(404).json({
+      error: `Character data not found for game: ${game}`,
+      availableGames: ['splatoon', 'overwatch', 'valorant', 'league', 'siege']
+    });
+  }
+
+  console.log(`[API] Returning character data for game: ${game}`);
+  res.json(characterData);
+});
+
+// Match result reporting endpoint
+app.post('/api/report-match', (req, res) => {
+  const matchResult = req.body;
+  console.log('[API] Match result reported:', JSON.stringify(matchResult, null, 2));
+
+  // Here you would typically:
+  // 1. Store the match result in a database
+  // 2. Update player ratings/statistics
+  // 3. Use the data to inform next round matchmaking
+  // For now, we'll just log it and return success
+
+  res.json({
+    success: true,
+    message: 'Match result recorded successfully'
+  });
+});
+
+// Trials initialization endpoint - returns all data needed for trials
+app.get('/api/trials/init', (req, res) => {
+  // Get game from query parameter, default to splatoon
+  const game = req.query.game || 'splatoon';
+
+  // Load player data from JSON file, or fallback to hardcoded Splatoon data
+  let availablePlayers = loadPlayerData(game);
+
+  // Fallback to hardcoded Splatoon data if file doesn't exist
+  if (!availablePlayers && game === 'splatoon') {
+    availablePlayers = [
+      { id: 100, name: 'InkblotTactics', rank: 'S+', roles: ['Slayer', 'Skirmisher'], availability: 'Weekends', comfort: 5, roleComfort: { Slayer: 9, Support: 6, Skirmisher: 8, Anchor: 4 }, trialRating: null, mains: ['splattershot', 'n-zap_85', 'splat_roller'] },
+      { id: 101, name: 'SplatRollerPro', rank: 'S', roles: ['Slayer'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 10, Support: 4, Skirmisher: 6, Anchor: 2 }, trialRating: null, mains: ['splat_roller', 'carbon_roller', 'dynamo_roller'] },
+      { id: 102, name: 'ChargerSharpshot', rank: 'S+', roles: ['Anchor'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 3, Support: 6, Skirmisher: 5, Anchor: 10 }, trialRating: null, mains: ['splat_charger', 'e-liter_4k', 'bamboozler_14_mk_i'] },
+      { id: 103, name: 'BrushBlazer', rank: 'A+', roles: ['Slayer'], availability: 'Weekdays', comfort: 3, roleComfort: { Slayer: 9, Support: 3, Skirmisher: 6, Anchor: 1 }, trialRating: null, mains: ['octobrush', 'inkbrush', 'painbrush'] },
+      { id: 104, name: 'SplatBombMaster', rank: 'S', roles: ['Support'], availability: 'Weekends', comfort: 4, roleComfort: { Slayer: 5, Support: 9, Skirmisher: 7, Anchor: 4 }, trialRating: null, mains: ['tri-slosher', 'slosher', 'bloblobber'] },
+      { id: 105, name: 'InkjetFlyer', rank: 'S+', roles: ['Skirmisher'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 7, Support: 6, Skirmisher: 10, Anchor: 5 }, trialRating: null, mains: ['splat_dualies', 'dapple_dualies', 'glooga_dualies'] },
+      { id: 106, name: 'TentacleTank', rank: 'A', roles: ['Support'], availability: 'Evenings', comfort: 3, roleComfort: { Slayer: 4, Support: 8, Skirmisher: 5, Anchor: 6 }, trialRating: null, mains: ['splat_brella', 'tenta_brella', 'undercover_brella'] },
+      { id: 107, name: 'SpecialWeapon', rank: 'S+', roles: ['Skirmisher', 'Support'], availability: 'Weekdays', comfort: 5, roleComfort: { Slayer: 6, Support: 9, Skirmisher: 9, Anchor: 5 }, trialRating: null, mains: ['sloshing_machine', 'explosher', 'tri-slosher'] },
+      { id: 108, name: 'CoveringGround', rank: 'S', roles: ['Slayer', 'Skirmisher'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 8, Support: 5, Skirmisher: 8, Anchor: 3 }, trialRating: null, mains: ['aerospray_mg', 'splash-o-matic', 'sploosh-o-matic'] },
+      { id: 109, name: 'RallyTheSquad', rank: 'A+', roles: ['Support'], availability: 'Weekends', comfort: 3, roleComfort: { Slayer: 4, Support: 7, Skirmisher: 6, Anchor: 5 }, trialRating: null, mains: ['splattershot_jr', 'aerospray_rg', 'sploosh-o-matic'] },
+      { id: 110, name: 'FountainMinion', rank: 'S', roles: ['Anchor'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 3, Support: 7, Skirmisher: 5, Anchor: 9 }, trialRating: null, mains: ['heavy_splatling', 'hydra_splatling', 'ballpoint_splatling'] },
+      { id: 111, name: 'SpatialAwareness', rank: 'S+', roles: ['Slayer', 'Skirmisher', 'Support', 'Anchor'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 9, Support: 8, Skirmisher: 9, Anchor: 8 }, trialRating: 8.7, mains: ['splattershot', 'splat_roller', 'splat_charger', 'tri-slosher'] },
+      { id: 112, name: 'SuperJump', rank: 'A', roles: ['Skirmisher'], availability: 'Weekdays', comfort: 3, roleComfort: { Slayer: 5, Support: 4, Skirmisher: 7, Anchor: 3 }, trialRating: null, mains: ['dark_tetra_dualies', 'splat_dualies'] },
+      { id: 113, name: 'PaintTheMap', rank: 'S+', roles: ['Support'], availability: 'Weekends', comfort: 5, roleComfort: { Slayer: 5, Support: 10, Skirmisher: 7, Anchor: 6 }, trialRating: null, mains: ['aerospray_mg', 'aerospray_rg', 'splattershot_jr'] },
+      { id: 114, name: 'InkWallExpert', rank: 'S', roles: ['Support', 'Anchor'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 4, Support: 8, Skirmisher: 6, Anchor: 7 }, trialRating: null, mains: ['splat_brella', 'tenta_brella'] },
+      { id: 115, name: 'SplatZoneControl', rank: 'A+', roles: ['Slayer', 'Support'], availability: 'Evenings', comfort: 3, roleComfort: { Slayer: 7, Support: 8, Skirmisher: 6, Anchor: 4 }, trialRating: null, mains: ['splat_roller', 'tri-slosher'] },
+      { id: 116, name: 'RainmakerRunner', rank: 'S+', roles: ['Slayer'], availability: 'Weekdays', comfort: 5, roleComfort: { Slayer: 9, Support: 5, Skirmisher: 7, Anchor: 3 }, trialRating: null, mains: ['carbon_roller', 'octobrush', 'inkbrush'] },
+      { id: 117, name: 'TowerClimber', rank: 'S', roles: ['Slayer', 'Skirmisher'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 8, Support: 5, Skirmisher: 8, Anchor: 4 }, trialRating: null, mains: ['blaster', 'clash_blaster', 'range_blaster'] },
+      { id: 118, name: 'ClamBlitzTiming', rank: 'A', roles: ['Skirmisher'], availability: 'Weekends', comfort: 3, roleComfort: { Slayer: 6, Support: 5, Skirmisher: 7, Anchor: 4 }, trialRating: null, mains: ['n-zap_85', 'splash-o-matic', 'splattershot'] },
+      { id: 119, name: 'UltraSignal', rank: 'S+', roles: ['Support', 'Anchor'], availability: 'Evenings', comfort: 5, roleComfort: { Slayer: 5, Support: 9, Skirmisher: 7, Anchor: 9 }, trialRating: null, mains: ['jet_squelcher', 'heavy_splatling', 'splatterscope'] }
+    ];
+  }
+
+  // If still no players found, return error
+  if (!availablePlayers) {
+    return res.status(404).json({
+      error: `Player data not found for game: ${game}`,
+      availableGames: ['splatoon', 'overwatch', 'valorant', 'league', 'siege', 'cs2', 'rocketleague']
+    });
+  }
+
+  res.json({
+    game: game,
+    gameConfig: getGameConfig(game),
+    lobbyCount: 2,
+    availablePlayers: availablePlayers
+  });
+});
+
+// Serve static files from the client build (AFTER API routes)
+const clientDistPath = path.join(__dirname, '../client/dist');
+app.use(express.static(clientDistPath));
+
+// Serve React app for /trials route and all other routes (catch-all, must be last)
+app.get('*', (req, res) => {
+  res.sendFile(path.join(clientDistPath, 'index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Trials page available at http://localhost:${PORT}/trials`);
+});

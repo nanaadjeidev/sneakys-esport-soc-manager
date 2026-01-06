@@ -1,0 +1,1114 @@
+import React, { useState, useEffect } from 'react';
+import { getPlayersFromTeam } from '../utils/matchUtils';
+import { TeamSection } from './TeamSection';
+import { PlayerCard } from './PlayerCard';
+import { ManualAdjustModal } from './ManualAdjustModal';
+import { ContextMenu, type ContextMenuAction } from './ContextMenu';
+import { ThemeToggle } from './ThemeToggle';
+import { useTheme } from '../contexts/ThemeContext';
+import type {
+  Player,
+  Lobby,
+  Match,
+  GameConfig,
+  GameConfigs,
+  PlayerNotes,
+  CollapsedLobbies
+} from '../types';
+
+// FEATURE FLAG: Set to true to enable game switcher
+const ENABLE_GAME_SWITCHER = true;
+
+const TrialsPage: React.FC = () => {
+  const { theme } = useTheme();
+  const [currentRound, setCurrentRound] = useState<number>(1);
+  const [playerFilterRole, setPlayerFilterRole] = useState<string>('all');
+  const [playerFilterRank, setPlayerFilterRank] = useState<string>('all');
+  const [playerFilterAvailability, setPlayerFilterAvailability] = useState<string>('all');
+  const [playerFilterMains, setPlayerFilterMains] = useState<string[]>([]); // Multi-select for mainsM
+
+  // Dynamic filter options extracted from game data
+  const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+  const [availableRanks, setAvailableRanks] = useState<string[]>([]);
+  const [availableAvailabilities, setAvailableAvailabilities] = useState<string[]>([]);
+  const [availableMains, setAvailableMains] = useState<Array<{id: string, name: string, icon: string}>>([]);
+  const [mainsFilterCollapsed, setMainsFilterCollapsed] = useState<boolean>(true);
+  const [playerNotes, setPlayerNotes] = useState<PlayerNotes>({});
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
+  const [collapsedLobbies, setCollapsedLobbies] = useState<CollapsedLobbies>({});
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    lobbyIndex: number | null;
+    matchIndex: number | null;
+  }>({
+    isOpen: false,
+    lobbyIndex: null,
+    matchIndex: null
+  });
+  const [contextMenu, setContextMenu] = useState<{
+    isOpen: boolean;
+    x: number;
+    y: number;
+    player: Player | null;
+  }>({
+    isOpen: false,
+    x: 0,
+    y: 0,
+    player: null
+  });
+
+  // Default fallback data - Test data as fallback
+  const defaultTrialsData = {
+    game: 'splatoon3',
+    gameConfig: {
+      name: 'Splatoon 3',
+      teamSize: 4,
+      roleSlots: [
+        { role: 'Flex', count: 4 }
+      ]
+    },
+    lobbyCount: 3,
+    availablePlayers: [
+      { id: 100, name: 'RollerMain', rank: 'S+', roles: ['Slayer'], availability: 'Weekends', comfort: 3, roleComfort: { Slayer: 9, Support: 4, Skirmisher: 6, Anchor: 2 }, trialRating: null, mains: ['splat_roller', 'carbon_roller', 'flingza_roller'] },
+      { id: 101, name: 'SquidKid', rank: 'S', roles: ['Skirmisher'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 6, Support: 5, Skirmisher: 9, Anchor: 3 }, trialRating: null, mains: ['splattershot', 'n-zap_85', 'splash-o-matic'] },
+      { id: 102, name: 'Charger4Life', rank: 'A+', roles: ['Anchor'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 2, Support: 5, Skirmisher: 4, Anchor: 10 }, trialRating: null, mains: ['splat_charger', 'e-liter_4k', 'bamboozler_14_mk_i'] },
+      { id: 103, name: 'BrushRush', rank: 'S+', roles: ['Slayer'], availability: 'Weekdays', comfort: 3, roleComfort: { Slayer: 10, Support: 3, Skirmisher: 7, Anchor: 1 }, trialRating: null, mains: ['octobrush', 'inkbrush', 'painbrush'] },
+      { id: 104, name: 'DualieMain', rank: 'S', roles: ['Skirmisher', 'Slayer'], availability: 'Weekends', comfort: 5, roleComfort: { Slayer: 8, Support: 5, Skirmisher: 10, Anchor: 4 }, trialRating: null, mains: ['splat_dualies', 'dapple_dualies', 'dark_tetra_dualies'] },
+      { id: 105, name: 'SloshPro', rank: 'S+', roles: ['Support', 'Skirmisher'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 5, Support: 10, Skirmisher: 9, Anchor: 6 }, trialRating: null, mains: ['tri-slosher', 'slosher', 'explosher'] },
+      { id: 106, name: 'FlexPlayer', rank: 'S+', roles: ['Slayer', 'Support', 'Skirmisher', 'Anchor'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 8, Support: 9, Skirmisher: 9, Anchor: 7 }, trialRating: 8.5, mains: ['splattershot', 'splat_roller', 'splat_charger', 'tri-slosher'] },
+      { id: 107, name: 'SupportMain', rank: 'S', roles: ['Support'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 4, Support: 10, Skirmisher: 7, Anchor: 5 }, trialRating: 7.8, mains: ['sloshing_machine', 'bloblobber', 'explosher'] },
+      { id: 108, name: 'AnchorPro', rank: 'S+', roles: ['Anchor'], availability: 'Weekdays', comfort: 5, roleComfort: { Slayer: 3, Support: 6, Skirmisher: 5, Anchor: 10 }, trialRating: 8.2, mains: ['hydra_splatling', 'e-liter_4k_scope', 'heavy_splatling'] }
+    ]
+  };
+
+  // State for API data
+  const [currentGame, setCurrentGame] = useState<string>(defaultTrialsData.game);
+  const [gameConfig, setGameConfig] = useState<GameConfig>(defaultTrialsData.gameConfig);
+  const [allUnassignedPlayers, setAllUnassignedPlayers] = useState<Player[]>(defaultTrialsData.availablePlayers);
+  const [lobbyCount, setLobbyCount] = useState<number>(defaultTrialsData.lobbyCount);
+
+  // Determine if we should show role comfort (only if game has multiple roles)
+  const showRoleComfort = gameConfig.roleSlots ? gameConfig.roleSlots.length > 1 : true;
+
+  // Helper function to create empty lobbies based on game config
+  const createEmptyLobbies = (count: number, config: GameConfig): Lobby[] => {
+    const lobbyNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
+
+    return Array.from({ length: count }, (_, lobbyIndex) => {
+      // Create slots for a team based on role configuration
+      const createTeamSlots = (teamId: string) => {
+        const slots: any[] = [];
+        config.roleSlots?.forEach(roleSlot => {
+          for (let i = 0; i < roleSlot.count; i++) {
+            slots.push({
+              slotId: `${teamId}-${roleSlot.role}-${i}`,
+              role: roleSlot.role,
+              player: null
+            });
+          }
+        });
+        return slots;
+      };
+
+      return {
+        id: lobbyIndex + 1,
+        name: `Lobby ${lobbyNames[lobbyIndex] || lobbyIndex + 1}`,
+        matches: [
+          {
+            id: lobbyIndex + 1,
+            name: 'Match 1',
+            teamA: {
+              id: 'teamA',
+              name: 'Team A',
+              slots: createTeamSlots('teamA')
+            },
+            teamB: {
+              id: 'teamB',
+              name: 'Team B',
+              slots: createTeamSlots('teamB')
+            },
+            status: 'pending' as const,
+            winner: undefined
+          }
+        ]
+      };
+    });
+  };
+
+  // Lobbies with matches - initialized empty, populated from API
+  const [lobbies, setLobbies] = useState<Lobby[]>([]);
+
+  // Load character/weapon/agent data for a game from server
+  const loadCharacterData = async (game: string, mainIds: string[]) => {
+    try {
+      const response = await fetch(`/api/characters/${game}`);
+      if (response.ok) {
+        const data = await response.json();
+        // Handle different data structures (some have "agents", "heroes", "weapons", etc.)
+        const items = data.agents || data.heroes || data.operators || data.champions || data.weapons || [];
+
+        // Filter to only the mains that exist in player data
+        const mainsData = items
+          .filter((item: any) => mainIds.includes(item.id))
+          .map((item: any) => ({ id: item.id, name: item.name, icon: item.icon }))
+          .sort((a: any, b: any) => a.name.localeCompare(b.name));
+
+        setAvailableMains(mainsData);
+      }
+    } catch (error) {
+      console.error('Failed to load character data:', error);
+      setAvailableMains([]);
+    }
+  };
+
+  // Fetch data from API for a specific game
+  const fetchGameData = async (game: string) => {
+    try {
+      const response = await fetch(`/api/trials/init?game=${game}`);
+      if (response.ok) {
+        const data = await response.json();
+        setCurrentGame(data.game);
+        setGameConfig(data.gameConfig);
+        setLobbyCount(data.lobbyCount);
+        setAllUnassignedPlayers(data.availablePlayers);
+
+        // Create empty lobbies based on the fetched config
+        const emptyLobbies = createEmptyLobbies(data.lobbyCount, data.gameConfig);
+        setLobbies(emptyLobbies);
+      }
+    } catch (error) {
+      console.error('Failed to fetch game data from API:', error);
+      // Keep current data on error
+    }
+  };
+
+  // Handle game change
+  const handleGameChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newGame = e.target.value;
+    fetchGameData(newGame);
+  };
+
+  // Fetch data from API on mount
+  useEffect(() => {
+    fetchGameData('splatoon'); // Default to splatoon on initial load
+  }, []);
+
+  // Extract unique filter options from player data and game config
+  useEffect(() => {
+    // Extract roles from gameConfig roleSlots
+    if (gameConfig.roleSlots && gameConfig.roleSlots.length > 0) {
+      const roles = gameConfig.roleSlots.map(slot => slot.role);
+      setAvailableRoles(roles);
+    } else {
+      setAvailableRoles([]);
+    }
+
+    // Extract unique ranks from player data
+    const ranks = Array.from(new Set(allUnassignedPlayers.map(p => p.rank))).sort();
+    setAvailableRanks(ranks);
+
+    // Extract unique availabilities from player data
+    const availabilities = Array.from(new Set(allUnassignedPlayers.map(p => p.availability))).sort();
+    setAvailableAvailabilities(availabilities);
+
+    // Extract unique mains from player data (if game supports mains)
+    if (gameConfig.showMains) {
+      const allMains = allUnassignedPlayers
+        .flatMap(p => p.mains || [])
+        .filter((main, index, self) => self.indexOf(main) === index)
+        .sort();
+
+      // Load character data to get display names
+      loadCharacterData(currentGame, allMains);
+    } else {
+      setAvailableMains([]);
+    }
+
+    // Reset filters when game changes
+    setPlayerFilterRole('all');
+    setPlayerFilterRank('all');
+    setPlayerFilterAvailability('all');
+    setPlayerFilterMains([]);
+  }, [allUnassignedPlayers, gameConfig, currentGame]);
+
+  // Check if player is currently assigned to a team
+  const isPlayerAssigned = (player: Player | null): boolean => {
+    if (!player) return false;
+    return lobbies.some(lobby =>
+      lobby.matches.some(match =>
+        [...match.teamA.slots, ...match.teamB.slots].some(slot => slot.player?.id === player.id)
+      )
+    );
+  };
+
+  // Filter out players who are currently assigned to any slot
+  const unassignedPlayers: Player[] = allUnassignedPlayers.filter(player => !isPlayerAssigned(player));
+
+  // Filter unassigned players based on UI filters
+  const filteredPlayers: Player[] = unassignedPlayers.filter(player => {
+    if (playerFilterRole !== 'all' && !player.roles.some(role => role.toLowerCase() === playerFilterRole.toLowerCase())) {
+      return false;
+    }
+    if (playerFilterRank !== 'all' && player.rank.toLowerCase() !== playerFilterRank.toLowerCase()) {
+      return false;
+    }
+    if (playerFilterAvailability !== 'all' && player.availability.toLowerCase() !== playerFilterAvailability.toLowerCase()) {
+      return false;
+    }
+    // Filter by mains (if any are selected, player must have at least one matching main)
+    if (playerFilterMains.length > 0 && player.mains) {
+      const hasMatchingMain = player.mains.some(main => playerFilterMains.includes(main));
+      if (!hasMatchingMain) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const handleAddNote = (playerId: number): void => {
+    setEditingNoteId(playerId);
+  };
+
+  const handleSaveNote = (playerId: number, note: string): void => {
+    setPlayerNotes({ ...playerNotes, [playerId]: note });
+    setEditingNoteId(null);
+  };
+
+  const toggleLobby = (lobbyId: number): void => {
+    setCollapsedLobbies(prev => ({
+      ...prev,
+      [lobbyId]: !prev[lobbyId]
+    }));
+  };
+
+  const handleStartMatch = (lobbyIndex: number, matchIndex: number): void => {
+    setLobbies(prevLobbies => {
+      return prevLobbies.map((lobby, lIdx) => {
+        if (lIdx !== lobbyIndex) return lobby;
+
+        return {
+          ...lobby,
+          matches: lobby.matches.map((match, mIdx) => {
+            if (mIdx !== matchIndex) return match;
+            return { ...match, status: 'in_progress' as const };
+          })
+        };
+      });
+    });
+  };
+
+  const handleCancelMatch = (lobbyIndex: number, matchIndex: number): void => {
+    setLobbies(prevLobbies => {
+      return prevLobbies.map((lobby, lIdx) => {
+        if (lIdx !== lobbyIndex) return lobby;
+
+        return {
+          ...lobby,
+          matches: lobby.matches.map((match, mIdx) => {
+            if (mIdx !== matchIndex) return match;
+            return {
+              ...match,
+              status: 'pending' as const,
+              winner: undefined
+            };
+          })
+        };
+      });
+    });
+  };
+
+  const handleReportWin = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
+    const lobby = lobbies[lobbyIndex];
+    const match = lobby.matches[matchIndex];
+
+    // Prepare match result data
+    const matchResult = {
+      round: currentRound,
+      lobbyName: lobby.name,
+      matchName: match.name,
+      winner: winningTeam,
+      teamA: {
+        players: match.teamA.slots
+          .filter(slot => slot.player !== null)
+          .map(slot => ({
+            id: slot.player!.id,
+            name: slot.player!.name,
+            rank: slot.player!.rank,
+            role: slot.role,
+            roleComfort: slot.player!.roleComfort[slot.role] || 5,
+            trialRating: slot.player!.trialRating,
+            mains: slot.player!.mains || []
+          }))
+      },
+      teamB: {
+        players: match.teamB.slots
+          .filter(slot => slot.player !== null)
+          .map(slot => ({
+            id: slot.player!.id,
+            name: slot.player!.name,
+            rank: slot.player!.rank,
+            role: slot.role,
+            roleComfort: slot.player!.roleComfort[slot.role] || 5,
+            trialRating: slot.player!.trialRating,
+            mains: slot.player!.mains || []
+          }))
+      }
+    };
+
+    // Send to server
+    try {
+      const response = await fetch('/api/report-match', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(matchResult)
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to report match result');
+      }
+
+      // Update match status to completed
+      setLobbies(prevLobbies => {
+        return prevLobbies.map((lobby, lIdx) => {
+          if (lIdx !== lobbyIndex) return lobby;
+
+          return {
+            ...lobby,
+            matches: lobby.matches.map((match, mIdx) => {
+              if (mIdx !== matchIndex) return match;
+              return {
+                ...match,
+                status: 'completed' as const,
+                winner: winningTeam
+              };
+            })
+          };
+        });
+      });
+    } catch (error) {
+      console.error('Error reporting match:', error);
+      alert('Failed to report match result. Please try again.');
+    }
+  };
+
+  const handleManualAdjust = (lobbyIndex: number, matchIndex: number): void => {
+    setModalState({
+      isOpen: true,
+      lobbyIndex,
+      matchIndex
+    });
+  };
+
+  const handleModalClose = (): void => {
+    setModalState({
+      isOpen: false,
+      lobbyIndex: null,
+      matchIndex: null
+    });
+  };
+
+  const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
+    if (modalState.lobbyIndex === null || modalState.matchIndex === null) return;
+
+    // Update the lobbies state with the new match data
+    setLobbies(prevLobbies => {
+      return prevLobbies.map((lobby, lIdx) => {
+        if (lIdx !== modalState.lobbyIndex) return lobby;
+
+        return {
+          ...lobby,
+          matches: lobby.matches.map((match, mIdx) => {
+            if (mIdx !== modalState.matchIndex) return match;
+            return updatedMatch;
+          })
+        };
+      });
+    });
+
+    // Note: unassignedPlayers is derived from lobbies, so it will update automatically
+    handleModalClose();
+  };
+
+  const handleContextMenu = (e: React.MouseEvent, player: Player): void => {
+    e.preventDefault();
+    setContextMenu({
+      isOpen: true,
+      x: e.clientX,
+      y: e.clientY,
+      player
+    });
+  };
+
+  const handleContextMenuClose = (): void => {
+    setContextMenu({
+      isOpen: false,
+      x: 0,
+      y: 0,
+      player: null
+    });
+  };
+
+  const handleMoveToUnassigned = (player: Player): void => {
+    // Remove player from all team slots
+    setLobbies(prevLobbies => {
+      return prevLobbies.map(lobby => ({
+        ...lobby,
+        matches: lobby.matches.map(match => ({
+          ...match,
+          teamA: {
+            ...match.teamA,
+            slots: match.teamA.slots.map(slot =>
+              slot.player?.id === player.id ? { ...slot, player: null } : slot
+            )
+          },
+          teamB: {
+            ...match.teamB,
+            slots: match.teamB.slots.map(slot =>
+              slot.player?.id === player.id ? { ...slot, player: null } : slot
+            )
+          }
+        }))
+      }));
+    });
+    handleContextMenuClose();
+  };
+
+  const handleAssignToSlot = (player: Player, lobbyIndex: number, matchIndex: number, slotId: string): void => {
+    setLobbies(prevLobbies => {
+      // First, remove the player from any existing slot they're in
+      const lobbiesWithPlayerRemoved = prevLobbies.map(lobby => ({
+        ...lobby,
+        matches: lobby.matches.map(match => ({
+          ...match,
+          teamA: {
+            ...match.teamA,
+            slots: match.teamA.slots.map(slot =>
+              slot.player?.id === player.id ? { ...slot, player: null } : slot
+            )
+          },
+          teamB: {
+            ...match.teamB,
+            slots: match.teamB.slots.map(slot =>
+              slot.player?.id === player.id ? { ...slot, player: null } : slot
+            )
+          }
+        }))
+      }));
+
+      // Then, assign the player to the target slot
+      return lobbiesWithPlayerRemoved.map((lobby, lIdx) => {
+        if (lIdx !== lobbyIndex) return lobby;
+
+        return {
+          ...lobby,
+          matches: lobby.matches.map((match, mIdx) => {
+            if (mIdx !== matchIndex) return match;
+
+            // If the slot is ocupied, the current player will be automatically moved to unassigned
+            // because they won't appear in any slot anymore (and unassignedPlayers is filtered dynamically)
+            return {
+              ...match,
+              teamA: {
+                ...match.teamA,
+                slots: match.teamA.slots.map(slot =>
+                  slot.slotId === slotId ? { ...slot, player } : slot
+                )
+              },
+              teamB: {
+                ...match.teamB,
+                slots: match.teamB.slots.map(slot =>
+                  slot.slotId === slotId ? { ...slot, player } : slot
+                )
+              }
+            };
+          })
+        };
+      });
+    });
+    handleContextMenuClose();
+  };
+
+  // Get all slots across all lobbies (including filled ones for swapping)
+  const getAvailableSlots = (): Array<{
+    lobbyIndex: number;
+    lobbyName: string;
+    matchIndex: number;
+    matchName: string;
+    slotId: string;
+    role: string;
+    teamName: string;
+    currentPlayer: Player | null;
+  }> => {
+    const slots: Array<{
+      lobbyIndex: number;
+      lobbyName: string;
+      matchIndex: number;
+      matchName: string;
+      slotId: string;
+      role: string;
+      teamName: string;
+      currentPlayer: Player | null;
+    }> = [];
+
+    lobbies.forEach((lobby, lobbyIndex) => {
+      lobby.matches.forEach((match, matchIndex) => {
+        // Check Team A slots
+        match.teamA.slots.forEach(slot => {
+          slots.push({
+            lobbyIndex,
+            lobbyName: lobby.name,
+            matchIndex,
+            matchName: match.name,
+            slotId: slot.slotId,
+            role: slot.role,
+            teamName: 'Team A',
+            currentPlayer: slot.player
+          });
+        });
+
+        // Check Team B slots
+        match.teamB.slots.forEach(slot => {
+          slots.push({
+            lobbyIndex,
+            lobbyName: lobby.name,
+            matchIndex,
+            matchName: match.name,
+            slotId: slot.slotId,
+            role: slot.role,
+            teamName: 'Team B',
+            currentPlayer: slot.player
+          });
+        });
+      });
+    });
+
+    return slots;
+  };
+
+  // Dynamic context menu actions based on player state
+  const getContextMenuActions = (player: Player | null): ContextMenuAction[] => {
+    if (!player) return [];
+
+    const isAssigned = isPlayerAssigned(player);
+
+    if (isAssigned) {
+      // Player is assigned - show option to move to unassigned
+      return [
+        {
+          label: 'Move to Unassigned',
+          onClick: handleMoveToUnassigned,
+          icon: (
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          )
+        }
+      ];
+    } else {
+      // Player is unassigned - show available slots grouped by lobby
+      const availableSlots = getAvailableSlots();
+
+      if (availableSlots.length === 0) {
+        return [
+          {
+            label: 'No available slots',
+            disabled: true,
+            icon: (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            )
+          }
+        ];
+      }
+
+      // Group slots by lobby
+      const slotsByLobby = availableSlots.reduce((acc, slot) => {
+        if (!acc[slot.lobbyName]) {
+          acc[slot.lobbyName] = [];
+        }
+        acc[slot.lobbyName].push(slot);
+        return acc;
+      }, {} as Record<string, typeof availableSlots>);
+
+      // Create hierarchical menu structure
+      return Object.entries(slotsByLobby).map(([lobbyName, slots]) => ({
+        label: lobbyName,
+        icon: (
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          </svg>
+        ),
+        children: slots.map(slot => ({
+          label: slot.currentPlayer
+            ? `${slot.matchName} - ${slot.teamName} (${slot.role}) - ${slot.currentPlayer.name}`
+            : `${slot.matchName} - ${slot.teamName} (${slot.role}) - Empty`,
+          onClick: () => handleAssignToSlot(player, slot.lobbyIndex, slot.matchIndex, slot.slotId),
+          icon: (
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+          )
+        }))
+      }));
+    }
+  };
+
+  const totalAssignedPlayers: number = lobbies.reduce((sum, lobby) =>
+    sum + lobby.matches.reduce((matchSum, match) =>
+      matchSum + getPlayersFromTeam(match.teamA).length + getPlayersFromTeam(match.teamB).length, 0), 0);
+
+  // Check if all matches are in progress or completed
+  const allMatchesStarted = lobbies.every(lobby =>
+    lobby.matches.every(match => match.status !== 'pending')
+  );
+
+  // Check if all matches are completed
+  const allMatchesCompleted = lobbies.every(lobby =>
+    lobby.matches.every(match => match.status === 'completed')
+  );
+
+  const handleNextRound = (): void => {
+    if (!allMatchesCompleted) {
+      alert('All matches must be completed before starting the next round.');
+      return;
+    }
+    setCurrentRound(currentRound + 1);
+    // Reset all match statuses to pending for the new round
+    setLobbies(prevLobbies =>
+      prevLobbies.map(lobby => ({
+        ...lobby,
+        matches: lobby.matches.map(match => ({
+          ...match,
+          status: 'pending' as const,
+          winner: undefined
+        }))
+      }))
+    );
+  };
+
+  return (
+    <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6`}>
+      {/* Header */}
+      <div className="max-w-7xl mx-auto mb-4 sm:mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">
+                UniTrials
+              </h1>
+            </div>
+            <ThemeToggle />
+          </div>
+          <div className="sm:text-right">
+            <p className={`text-xs sm:text-sm ${theme.textMuted} mb-1`}>Current Game</p>
+            <div className="flex items-center gap-2">
+              {ENABLE_GAME_SWITCHER ? (
+                <div className="relative">
+                  <select
+                    value={currentGame}
+                    onChange={handleGameChange}
+                    className={`text-lg sm:text-xl font-bold ${theme.bgTertiary} ${theme.border} rounded-xl px-4 py-2.5 pr-10 focus:outline-none focus:ring-2 focus:ring-purple-500/50 cursor-pointer backdrop-blur-sm appearance-none bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent`}
+                  >
+                    <option value="splatoon" className="bg-slate-800 text-white">Splatoon</option>
+                    <option value="overwatch" className="bg-slate-800 text-white">Overwatch</option>
+                    <option value="valorant" className="bg-slate-800 text-white">Valorant</option>
+                    <option value="league" className="bg-slate-800 text-white">League of Legends</option>
+                    <option value="cs2" className="bg-slate-800 text-white">CS:2</option>
+                    <option value="siege" className="bg-slate-800 text-white">Rainbow Six Siege</option>
+                    <option value="rocketleague" className="bg-slate-800 text-white">Rocket League</option>
+                  </select>
+                  <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                    <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-lg sm:text-2xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">{gameConfig.name}</p>
+              )}
+              <span className="px-3 sm:px-4 py-1.5 bg-gradient-to-r from-purple-600/30 to-cyan-600/30 text-cyan-300 rounded-xl border border-cyan-500/30 text-xs sm:text-sm font-semibold backdrop-blur-sm">
+                {gameConfig.teamSize}v{gameConfig.teamSize}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Round Indicator */}
+      <div className="max-w-7xl mx-auto mb-4 sm:mb-6">
+        <div className="relative bg-gradient-to-r from-purple-600 via-fuchsia-600 to-cyan-600 rounded-2xl overflow-hidden shadow-2xl">
+          <div className="absolute inset-0 bg-black/10 backdrop-blur-sm"></div>
+          <div className="relative px-4 sm:px-8 py-5 sm:py-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+              {/* Round Number */}
+              <div className="flex items-baseline gap-3">
+                <div className="text-base sm:text-lg font-medium text-white/90">Round</div>
+                <div className="text-5xl sm:text-6xl font-black tracking-tight text-white">{currentRound}</div>
+              </div>
+
+              {/* Stats */}
+              <div className="flex items-center gap-6 sm:gap-8">
+                <div className="flex flex-col items-center">
+                  <div className="text-2xl sm:text-3xl font-bold text-white">{totalAssignedPlayers}</div>
+                  <div className="text-xs sm:text-sm font-medium text-white/80 uppercase tracking-wide">In Match</div>
+                </div>
+                <div className="w-px h-12 bg-white/30"></div>
+                <div className="flex flex-col items-center">
+                  <div className="text-2xl sm:text-3xl font-bold text-white">{unassignedPlayers.length}</div>
+                  <div className="text-xs sm:text-sm font-medium text-white/80 uppercase tracking-wide">Waiting</div>
+                </div>
+              </div>
+
+              {/* Navigation */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setCurrentRound(Math.max(1, currentRound - 1))}
+                  disabled={currentRound === 1}
+                  className="p-2 sm:p-2.5 bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-white/20 text-white"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <button
+                  onClick={handleNextRound}
+                  disabled={!allMatchesCompleted}
+                  className="px-4 sm:px-5 py-2 sm:py-2.5 bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-white/20 font-semibold text-sm sm:text-base text-white"
+                  title={!allMatchesCompleted ? 'Complete all matches to proceed' : ''}
+                >
+                  Next Round
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-[1920px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-6 items-start">
+          {/* Lobbies Section */}
+          <div>
+            <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Active Lobbies</h2>
+            <div className="space-y-4 sm:space-y-6">
+            {lobbies.map((lobby, lobbyIndex) => {
+              const totalPlayers = lobby.matches.reduce((sum, match) => sum + getPlayersFromTeam(match.teamA).length + getPlayersFromTeam(match.teamB).length, 0);
+
+              return (
+              <div
+                key={lobby.id}
+                className={`${theme.surface} backdrop-blur-sm rounded-lg ${theme.border} overflow-hidden`}
+              >
+                {/* Lobby Header */}
+                <div
+                  className={`bg-gradient-to-r ${theme.bgGradientFrom} ${theme.bgGradientTo} px-4 sm:px-6 py-3 sm:py-4 ${theme.borderStrong} border-b cursor-pointer ${theme.surfaceHover} transition-colors`}
+                  onClick={() => toggleLobby(lobby.id)}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-1">
+                      <button className="text-slate-400 hover:text-white transition-colors">
+                        {collapsedLobbies[lobby.id] ? (
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                          </svg>
+                        ) : (
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        )}
+                      </button>
+                      <div>
+                        <h3 className="text-lg sm:text-xl font-bold text-blue-300">{lobby.name}</h3>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                          {totalPlayers} players
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Matches */}
+                {!collapsedLobbies[lobby.id] && (
+                  <div className="p-4 space-y-4">
+                    {lobby.matches.map((match, matchIndex) => (
+                    <div
+                      key={match.id}
+                      className={`${theme.surfaceActive} rounded-lg ${theme.border} overflow-hidden`}
+                    >
+                      {/* Match Header */}
+                      <div className={`${theme.bgTertiary} px-4 py-2 ${theme.borderStrong} border-b flex items-center justify-between gap-3`}>
+                        <div className="flex items-center gap-3">
+                          <h4 className="font-semibold text-base text-slate-200">Match</h4>
+                          {match.status === 'pending' && (
+                            <span className="px-2 py-0.5 bg-slate-600/50 text-slate-300 text-xs rounded-full">Pending</span>
+                          )}
+                          {match.status === 'in_progress' && (
+                            <span className="px-2 py-0.5 bg-yellow-600/50 text-yellow-300 text-xs rounded-full animate-pulse">In Progress</span>
+                          )}
+                          {match.status === 'completed' && (
+                            <span className="px-2 py-0.5 bg-green-600/50 text-green-300 text-xs rounded-full">Completed</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {match.status === 'pending' && (
+                            <button
+                              onClick={() => handleStartMatch(lobbyIndex, matchIndex)}
+                              className="bg-green-600/80 hover:bg-green-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white"
+                            >
+                              Start Match
+                            </button>
+                          )}
+                          {(match.status === 'in_progress' || match.status === 'completed') && (
+                            <button
+                              onClick={() => handleCancelMatch(lobbyIndex, matchIndex)}
+                              className="bg-red-600/80 hover:bg-red-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white"
+                            >
+                              Cancel Match
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleManualAdjust(lobbyIndex, matchIndex)}
+                            className="bg-gradient-to-r from-purple-600/80 to-cyan-600/80 hover:from-purple-500/80 hover:to-cyan-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white border border-purple-500/30"
+                          >
+                            Adjust
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Teams Container */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-slate-600">
+                        <TeamSection
+                          team={match.teamA}
+                          teamColor="blue"
+                          roleSlots={gameConfig.roleSlots!}
+                          lobbyName={lobby.name}
+                          matchName={match.name}
+                          playerNotes={playerNotes}
+                          editingNoteId={editingNoteId}
+                          onAddNote={handleAddNote}
+                          onSaveNote={handleSaveNote}
+                          setEditingNoteId={setEditingNoteId}
+                          onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
+                          onContextMenu={handleContextMenu}
+                          showRoleComfort={showRoleComfort}
+                          showMains={gameConfig.showMains}
+                          currentGame={currentGame}
+                          matchStatus={match.status}
+                        />
+                        <TeamSection
+                          team={match.teamB}
+                          teamColor="orange"
+                          roleSlots={gameConfig.roleSlots!}
+                          lobbyName={lobby.name}
+                          matchName={match.name}
+                          playerNotes={playerNotes}
+                          editingNoteId={editingNoteId}
+                          onAddNote={handleAddNote}
+                          onSaveNote={handleSaveNote}
+                          setEditingNoteId={setEditingNoteId}
+                          onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
+                          onContextMenu={handleContextMenu}
+                          showRoleComfort={showRoleComfort}
+                          showMains={gameConfig.showMains}
+                          currentGame={currentGame}
+                          matchStatus={match.status}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+            </div>
+      </div>
+
+        {/* Unassigned Players Section */}
+        <div>
+          <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Unassigned Players</h2>
+          <div className={`${theme.surface} backdrop-blur-sm rounded-lg ${theme.border} overflow-hidden sticky top-6`}>
+            {/* Header */}
+            <div className={`bg-gradient-to-r ${theme.bgGradientFrom} ${theme.bgGradientTo} px-4 py-3 ${theme.borderStrong} border-b`}>
+              <p className={`text-sm ${theme.textMuted}`}>{filteredPlayers.length} player{filteredPlayers.length !== 1 ? 's' : ''}</p>
+            </div>
+
+            {/* Filters */}
+            <div className={`p-4 ${theme.borderStrong} border-b space-y-3`}>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Role</label>
+                <select
+                  value={playerFilterRole}
+                  onChange={(e) => setPlayerFilterRole(e.target.value)}
+                  className="w-full bg-slate-700/80 backdrop-blur-sm border border-slate-600/50 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all hover:bg-slate-700 cursor-pointer"
+                >
+                  <option value="all">All Roles</option>
+                  {availableRoles.map(role => (
+                    <option key={role} value={role.toLowerCase()}>{role}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Rank</label>
+                <select
+                  value={playerFilterRank}
+                  onChange={(e) => setPlayerFilterRank(e.target.value)}
+                  className="w-full bg-slate-700/80 backdrop-blur-sm border border-slate-600/50 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all hover:bg-slate-700 cursor-pointer"
+                >
+                  <option value="all">All Ranks</option>
+                  {availableRanks.map(rank => (
+                    <option key={rank} value={rank.toLowerCase()}>{rank}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Availability</label>
+                <select
+                  value={playerFilterAvailability}
+                  onChange={(e) => setPlayerFilterAvailability(e.target.value)}
+                  className="w-full bg-slate-700/80 backdrop-blur-sm border border-slate-600/50 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all hover:bg-slate-700 cursor-pointer"
+                >
+                  <option value="all">All</option>
+                  {availableAvailabilities.map(availability => (
+                    <option key={availability} value={availability.toLowerCase()}>{availability}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Character/Weapon/Agent multi-select filter - only show if game supports mains */}
+              {gameConfig.showMains && availableMains.length > 0 && (
+                <div>
+                  {/* Collapsible Header */}
+                  <button
+                    onClick={() => setMainsFilterCollapsed(!mainsFilterCollapsed)}
+                    className="w-full flex items-center justify-between text-xs font-medium text-slate-300 mb-1.5 hover:text-white transition-colors"
+                  >
+                    <span>
+                      {currentGame === 'splatoon' ? 'Weapons' :
+                       currentGame === 'valorant' ? 'Agents' :
+                       currentGame === 'overwatch' ? 'Heroes' :
+                       currentGame === 'siege' ? 'Operators' :
+                       currentGame === 'league' ? 'Champions' : 'Characters'}
+                      {playerFilterMains.length > 0 && (
+                        <span className="ml-2 px-2 py-0.5 bg-blue-500/30 text-blue-300 rounded-full text-xs font-semibold">
+                          {playerFilterMains.length}
+                        </span>
+                      )}
+                    </span>
+                    <svg
+                      className={`w-4 h-4 transition-transform ${mainsFilterCollapsed ? '' : 'rotate-180'}`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {/* Collapsible Content */}
+                  {!mainsFilterCollapsed && (
+                    <>
+                      <div className="bg-slate-700/80 backdrop-blur-sm border border-slate-600/50 rounded-xl p-2.5 max-h-48 overflow-y-auto space-y-1">
+                        {availableMains.map(main => (
+                          <label key={main.id} className="flex items-center gap-2.5 cursor-pointer hover:bg-slate-600/50 px-2.5 py-2 rounded-lg transition-all">
+                            <input
+                              type="checkbox"
+                              checked={playerFilterMains.includes(main.id)}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setPlayerFilterMains([...playerFilterMains, main.id]);
+                                } else {
+                                  setPlayerFilterMains(playerFilterMains.filter(id => id !== main.id));
+                                }
+                              }}
+                              className="w-4 h-4 text-blue-500 bg-slate-700/80 border-slate-600/70 rounded-lg focus:ring-2 focus:ring-blue-500/50 focus:bg-slate-700 checked:bg-blue-500 checked:border-blue-500 flex-shrink-0 cursor-pointer transition-colors"
+                            />
+                            <img
+                              src={main.icon}
+                              alt={main.name}
+                              className="w-7 h-7 rounded-lg object-cover flex-shrink-0 border border-slate-600/50"
+                              onError={(e) => {
+                                // Hide image if it fails to load
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                            <span className="text-sm text-white">{main.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {playerFilterMains.length > 0 && (
+                        <button
+                          onClick={() => setPlayerFilterMains([])}
+                          className="mt-2 text-xs text-blue-400 hover:text-blue-300 transition-colors font-medium"
+                        >
+                          Clear selection ({playerFilterMains.length})
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Player List */}
+            <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
+              {filteredPlayers.length > 0 ? (
+                filteredPlayers.map((player) => (
+                  <PlayerCard
+                    key={player.id}
+                    player={player}
+                    teamColor={theme.teamPurple as any}
+                    playerNotes={playerNotes}
+                    editingNoteId={editingNoteId}
+                    onAddNote={handleAddNote}
+                    onSaveNote={handleSaveNote}
+                    setEditingNoteId={setEditingNoteId}
+                    onContextMenu={handleContextMenu}
+                    showRoleComfort={showRoleComfort}
+                    showMains={gameConfig.showMains}
+                    currentGame={currentGame}
+                  />
+                ))
+              ) : (
+                <div className="text-center py-8 text-slate-400">
+                  <p className="text-sm">No players match filters</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+    {/* Manual Adjustment Modal */}
+    {modalState.isOpen && modalState.lobbyIndex !== null && modalState.matchIndex !== null && (
+      <ManualAdjustModal
+        isOpen={modalState.isOpen}
+        onClose={handleModalClose}
+        match={lobbies[modalState.lobbyIndex].matches[modalState.matchIndex]}
+        gameConfig={gameConfig}
+        onSaveChanges={handleModalSave}
+        unassignedPlayers={unassignedPlayers}
+        playerNotes={playerNotes}
+        editingNoteId={editingNoteId}
+        onAddNote={handleAddNote}
+        onSaveNote={handleSaveNote}
+        setEditingNoteId={setEditingNoteId}
+        lobbyName={lobbies[modalState.lobbyIndex].name}
+      />
+    )}
+
+    {/* Context Menu */}
+    <ContextMenu
+      isOpen={contextMenu.isOpen}
+      x={contextMenu.x}
+      y={contextMenu.y}
+      player={contextMenu.player}
+      onClose={handleContextMenuClose}
+      actions={getContextMenuActions(contextMenu.player)}
+    />
+    </div>
+  );
+};
+
+export default TrialsPage;

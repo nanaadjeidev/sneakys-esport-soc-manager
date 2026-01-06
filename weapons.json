@@ -1,0 +1,699 @@
+{
+  "weapons": [
+    {
+      "id": "52_gal",
+      "name": "52 Gal",
+      "icon": "/images/splatoon2/52_gal (Splatoon 2).png"
+    },
+    {
+      "id": "52_gal_deco",
+      "name": "52 Gal Deco",
+      "icon": "/images/splatoon2/52_gal_deco (Splatoon 2).png"
+    },
+    {
+      "id": "96_gal",
+      "name": "96 Gal",
+      "icon": "/images/splatoon2/96_gal (Splatoon 2).png"
+    },
+    {
+      "id": "96_gal_deco",
+      "name": "96 Gal Deco",
+      "icon": "/images/splatoon2/96_gal_deco (Splatoon 2).png"
+    },
+    {
+      "id": "aerospray_mg",
+      "name": "Aerospray MG",
+      "icon": "/images/splatoon2/aerospray_mg (Splatoon 2).png"
+    },
+    {
+      "id": "aerospray_pg",
+      "name": "Aerospray PG",
+      "icon": "/images/splatoon2/aerospray_pg (Splatoon 2).png"
+    },
+    {
+      "id": "aerospray_rg",
+      "name": "Aerospray RG",
+      "icon": "/images/splatoon2/aerospray_rg (Splatoon 2).png"
+    },
+    {
+      "id": "ballpoint_splatling",
+      "name": "Ballpoint Splatling",
+      "icon": "/images/splatoon2/ballpoint_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "ballpoint_splatling_nouveau",
+      "name": "Ballpoint Splatling Nouveau",
+      "icon": "/images/splatoon2/ballpoint_splatling_nouveau (Splatoon 2).png"
+    },
+    {
+      "id": "bamboozler_14_mk_i",
+      "name": "Bamboozler 14 MK I",
+      "icon": "/images/splatoon2/bamboozler_14_mk_i (Splatoon 2).png"
+    },
+    {
+      "id": "bamboozler_14_mk_ii",
+      "name": "Bamboozler 14 MK Ii",
+      "icon": "/images/splatoon2/bamboozler_14_mk_ii (Splatoon 2).png"
+    },
+    {
+      "id": "bamboozler_14_mk_iii",
+      "name": "Bamboozler 14 MK Iii",
+      "icon": "/images/splatoon2/bamboozler_14_mk_iii (Splatoon 2).png"
+    },
+    {
+      "id": "blaster",
+      "name": "Blaster",
+      "icon": "/images/splatoon2/blaster (Splatoon 2).png"
+    },
+    {
+      "id": "bloblobber",
+      "name": "Bloblobber",
+      "icon": "/images/splatoon2/bloblobber (Splatoon 2).png"
+    },
+    {
+      "id": "bloblobber_deco",
+      "name": "Bloblobber Deco",
+      "icon": "/images/splatoon2/bloblobber_deco (Splatoon 2).png"
+    },
+    {
+      "id": "carbon_roller",
+      "name": "Carbon Roller",
+      "icon": "/images/splatoon2/carbon_roller (Splatoon 2).png"
+    },
+    {
+      "id": "carbon_roller_deco",
+      "name": "Carbon Roller Deco",
+      "icon": "/images/splatoon2/carbon_roller_deco (Splatoon 2).png"
+    },
+    {
+      "id": "cherry_h_3_nozzlenose",
+      "name": "Cherry H-3 Nozzlenose",
+      "icon": "/images/splatoon2/cherry_h_3_nozzlenose (Splatoon 2).png"
+    },
+    {
+      "id": "clash_blaster",
+      "name": "Clash Blaster",
+      "icon": "/images/splatoon2/clash_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "clash_blaster_neo",
+      "name": "Clash Blaster Neo",
+      "icon": "/images/splatoon2/clash_blaster_neo (Splatoon 2).png"
+    },
+    {
+      "id": "classic_squiffer",
+      "name": "Classic Squiffer",
+      "icon": "/images/splatoon2/classic_squiffer (Splatoon 2).png"
+    },
+    {
+      "id": "clear_dapple_dualies",
+      "name": "Clear Dapple Dualies",
+      "icon": "/images/splatoon2/clear_dapple_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "custom_blaster",
+      "name": "Custom Blaster",
+      "icon": "/images/splatoon2/custom_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "custom_dualie_squelchers",
+      "name": "Custom Dualie Squelchers",
+      "icon": "/images/splatoon2/custom_dualie_squelchers (Splatoon 2).png"
+    },
+    {
+      "id": "custom_e_liter_4k",
+      "name": "Custom E-Liter 4k",
+      "icon": "/images/splatoon2/custom_e_liter_4k (Splatoon 2).png"
+    },
+    {
+      "id": "custom_e_liter_4k_scope",
+      "name": "Custom E-Liter 4k Scope",
+      "icon": "/images/splatoon2/custom_e_liter_4k_scope (Splatoon 2).png"
+    },
+    {
+      "id": "custom_explosher",
+      "name": "Custom Explosher",
+      "icon": "/images/splatoon2/custom_explosher (Splatoon 2).png"
+    },
+    {
+      "id": "custom_goo_tuber",
+      "name": "Custom Goo Tuber",
+      "icon": "/images/splatoon2/custom_goo_tuber (Splatoon 2).png"
+    },
+    {
+      "id": "custom_hydra_splatling",
+      "name": "Custom Hydra Splatling",
+      "icon": "/images/splatoon2/custom_hydra_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "custom_jet_squelcher",
+      "name": "Custom Jet Squelcher",
+      "icon": "/images/splatoon2/custom_jet_squelcher (Splatoon 2).png"
+    },
+    {
+      "id": "custom_range_blaster",
+      "name": "Custom Range Blaster",
+      "icon": "/images/splatoon2/custom_range_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "custom_splattershot_jr",
+      "name": "Custom Splattershot Jr",
+      "icon": "/images/splatoon2/custom_splattershot_jr (Splatoon 2).png"
+    },
+    {
+      "id": "dapple_dualies",
+      "name": "Dapple Dualies",
+      "icon": "/images/splatoon2/dapple_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "dapple_dualies_nouveau",
+      "name": "Dapple Dualies Nouveau",
+      "icon": "/images/splatoon2/dapple_dualies_nouveau (Splatoon 2).png"
+    },
+    {
+      "id": "dark_tetra_dualies",
+      "name": "Dark Tetra Dualies",
+      "icon": "/images/splatoon2/dark_tetra_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "dualie_squelchers",
+      "name": "Dualie Squelchers",
+      "icon": "/images/splatoon2/dualie_squelchers (Splatoon 2).png"
+    },
+    {
+      "id": "dynamo_roller",
+      "name": "Dynamo Roller",
+      "icon": "/images/splatoon2/dynamo_roller (Splatoon 2).png"
+    },
+    {
+      "id": "e_liter_4k",
+      "name": "E-Liter 4k",
+      "icon": "/images/splatoon2/e_liter_4k (Splatoon 2).png"
+    },
+    {
+      "id": "e_liter_4k_scope",
+      "name": "E-Liter 4k Scope",
+      "icon": "/images/splatoon2/e_liter_4k_scope (Splatoon 2).png"
+    },
+    {
+      "id": "enperry_splat_dualies",
+      "name": "Enperry Splat Dualies",
+      "icon": "/images/splatoon2/enperry_splat_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "explosher",
+      "name": "Explosher",
+      "icon": "/images/splatoon2/explosher (Splatoon 2).png"
+    },
+    {
+      "id": "firefin_splat_charger",
+      "name": "Firefin Splat Charger",
+      "icon": "/images/splatoon2/firefin_splat_charger (Splatoon 2).png"
+    },
+    {
+      "id": "firefin_splatterscope",
+      "name": "Firefin Splatterscope",
+      "icon": "/images/splatoon2/firefin_splatterscope (Splatoon 2).png"
+    },
+    {
+      "id": "flingza_roller",
+      "name": "Flingza Roller",
+      "icon": "/images/splatoon2/flingza_roller (Splatoon 2).png"
+    },
+    {
+      "id": "foil_flingza_roller",
+      "name": "Foil Flingza Roller",
+      "icon": "/images/splatoon2/foil_flingza_roller (Splatoon 2).png"
+    },
+    {
+      "id": "foil_squeezer",
+      "name": "Foil Squeezer",
+      "icon": "/images/splatoon2/foil_squeezer (Splatoon 2).png"
+    },
+    {
+      "id": "forge_splattershot_pro",
+      "name": "Forge Splattershot Pro",
+      "icon": "/images/splatoon2/forge_splattershot_pro (Splatoon 2).png"
+    },
+    {
+      "id": "fresh_squiffer",
+      "name": "Fresh Squiffer",
+      "icon": "/images/splatoon2/fresh_squiffer (Splatoon 2).png"
+    },
+    {
+      "id": "glooga_dualies",
+      "name": "Glooga Dualies",
+      "icon": "/images/splatoon2/glooga_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "glooga_dualies_deco",
+      "name": "Glooga Dualies Deco",
+      "icon": "/images/splatoon2/glooga_dualies_deco (Splatoon 2).png"
+    },
+    {
+      "id": "gold_dynamo_roller",
+      "name": "Gold Dynamo Roller",
+      "icon": "/images/splatoon2/gold_dynamo_roller (Splatoon 2).png"
+    },
+    {
+      "id": "goo_tuber",
+      "name": "Goo Tuber",
+      "icon": "/images/splatoon2/goo_tuber (Splatoon 2).png"
+    },
+    {
+      "id": "grim_range_blaster",
+      "name": "Grim Range Blaster",
+      "icon": "/images/splatoon2/grim_range_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "h_3_nozzlenose",
+      "name": "H-3 Nozzlenose",
+      "icon": "/images/splatoon2/h_3_nozzlenose (Splatoon 2).png"
+    },
+    {
+      "id": "h_3_nozzlenose_d",
+      "name": "H-3 Nozzlenose D",
+      "icon": "/images/splatoon2/h_3_nozzlenose_d (Splatoon 2).png"
+    },
+    {
+      "id": "heavy_splatling",
+      "name": "Heavy Splatling",
+      "icon": "/images/splatoon2/heavy_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "heavy_splatling_deco",
+      "name": "Heavy Splatling Deco",
+      "icon": "/images/splatoon2/heavy_splatling_deco (Splatoon 2).png"
+    },
+    {
+      "id": "heavy_splatling_remix",
+      "name": "Heavy Splatling Remix",
+      "icon": "/images/splatoon2/heavy_splatling_remix (Splatoon 2).png"
+    },
+    {
+      "id": "hero_blaster_replica",
+      "name": "Hero Blaster Replica",
+      "icon": "/images/splatoon2/hero_blaster_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_brella_replica",
+      "name": "Hero Brella Replica",
+      "icon": "/images/splatoon2/hero_brella_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_charger_replica",
+      "name": "Hero Charger Replica",
+      "icon": "/images/splatoon2/hero_charger_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_dualie_replicas",
+      "name": "Hero Dualie Replicas",
+      "icon": "/images/splatoon2/hero_dualie_replicas (Splatoon 2).png"
+    },
+    {
+      "id": "hero_roller_replica",
+      "name": "Hero Roller Replica",
+      "icon": "/images/splatoon2/hero_roller_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_shot_replica",
+      "name": "Hero Shot Replica",
+      "icon": "/images/splatoon2/hero_shot_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_slosher_replica",
+      "name": "Hero Slosher Replica",
+      "icon": "/images/splatoon2/hero_slosher_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hero_splatling_replica",
+      "name": "Hero Splatling Replica",
+      "icon": "/images/splatoon2/hero_splatling_replica (Splatoon 2).png"
+    },
+    {
+      "id": "herobrush_replica",
+      "name": "Herobrush Replica",
+      "icon": "/images/splatoon2/herobrush_replica (Splatoon 2).png"
+    },
+    {
+      "id": "hydra_splatling",
+      "name": "Hydra Splatling",
+      "icon": "/images/splatoon2/hydra_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "inkbrush",
+      "name": "Inkbrush",
+      "icon": "/images/splatoon2/inkbrush (Splatoon 2).png"
+    },
+    {
+      "id": "inkbrush_nouveau",
+      "name": "Inkbrush Nouveau",
+      "icon": "/images/splatoon2/inkbrush_nouveau (Splatoon 2).png"
+    },
+    {
+      "id": "jet_squelcher",
+      "name": "Jet Squelcher",
+      "icon": "/images/splatoon2/jet_squelcher (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_52_gal",
+      "name": "Kensa 52 Gal",
+      "icon": "/images/splatoon2/kensa_52_gal (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_charger",
+      "name": "Kensa Charger",
+      "icon": "/images/splatoon2/kensa_charger (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_dynamo_roller",
+      "name": "Kensa Dynamo Roller",
+      "icon": "/images/splatoon2/kensa_dynamo_roller (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_glooga_dualies",
+      "name": "Kensa Glooga Dualies",
+      "icon": "/images/splatoon2/kensa_glooga_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_l_3_nozzlenose",
+      "name": "Kensa L-3 Nozzlenose",
+      "icon": "/images/splatoon2/kensa_l_3_nozzlenose (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_luna_blaster",
+      "name": "Kensa Luna Blaster",
+      "icon": "/images/splatoon2/kensa_luna_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_mini_splatling",
+      "name": "Kensa Mini Splatling",
+      "icon": "/images/splatoon2/kensa_mini_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_octobrush",
+      "name": "Kensa Octobrush",
+      "icon": "/images/splatoon2/kensa_octobrush (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_rapid_blaster",
+      "name": "Kensa Rapid Blaster",
+      "icon": "/images/splatoon2/kensa_rapid_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_sloshing_machine",
+      "name": "Kensa Sloshing Machine",
+      "icon": "/images/splatoon2/kensa_sloshing_machine (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splat_dualies",
+      "name": "Kensa Splat Dualies",
+      "icon": "/images/splatoon2/kensa_splat_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splat_roller",
+      "name": "Kensa Splat Roller",
+      "icon": "/images/splatoon2/kensa_splat_roller (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splatterscope",
+      "name": "Kensa Splatterscope",
+      "icon": "/images/splatoon2/kensa_splatterscope (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splattershot",
+      "name": "Kensa Splattershot",
+      "icon": "/images/splatoon2/kensa_splattershot (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splattershot_jr",
+      "name": "Kensa Splattershot Jr",
+      "icon": "/images/splatoon2/kensa_splattershot_jr (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_splattershot_pro",
+      "name": "Kensa Splattershot Pro",
+      "icon": "/images/splatoon2/kensa_splattershot_pro (Splatoon 2).png"
+    },
+    {
+      "id": "kensa_undercover_brella",
+      "name": "Kensa Undercover Brella",
+      "icon": "/images/splatoon2/kensa_undercover_brella (Splatoon 2).png"
+    },
+    {
+      "id": "krak_on_splat_roller",
+      "name": "Krak On Splat Roller",
+      "icon": "/images/splatoon2/krak_on_splat_roller (Splatoon 2).png"
+    },
+    {
+      "id": "l_3_nozzlenose",
+      "name": "L-3 Nozzlenose",
+      "icon": "/images/splatoon2/l_3_nozzlenose (Splatoon 2).png"
+    },
+    {
+      "id": "l_3_nozzlenose_d",
+      "name": "L-3 Nozzlenose D",
+      "icon": "/images/splatoon2/l_3_nozzlenose_d (Splatoon 2).png"
+    },
+    {
+      "id": "light_tetra_dualies",
+      "name": "Light Tetra Dualies",
+      "icon": "/images/splatoon2/light_tetra_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "luna_blaster",
+      "name": "Luna Blaster",
+      "icon": "/images/splatoon2/luna_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "luna_blaster_neo",
+      "name": "Luna Blaster Neo",
+      "icon": "/images/splatoon2/luna_blaster_neo (Splatoon 2).png"
+    },
+    {
+      "id": "mini_splatling",
+      "name": "Mini Splatling",
+      "icon": "/images/splatoon2/mini_splatling (Splatoon 2).png"
+    },
+    {
+      "id": "n_zap_83",
+      "name": "N-ZAP 83",
+      "icon": "/images/splatoon2/n_zap_83 (Splatoon 2).png"
+    },
+    {
+      "id": "n_zap_85",
+      "name": "N-ZAP 85",
+      "icon": "/images/splatoon2/n_zap_85 (Splatoon 2).png"
+    },
+    {
+      "id": "n_zap_89",
+      "name": "N-ZAP 89",
+      "icon": "/images/splatoon2/n_zap_89 (Splatoon 2).png"
+    },
+    {
+      "id": "nautilus_47",
+      "name": "Nautilus 47",
+      "icon": "/images/splatoon2/nautilus_47 (Splatoon 2).png"
+    },
+    {
+      "id": "nautilus_79",
+      "name": "Nautilus 79",
+      "icon": "/images/splatoon2/nautilus_79 (Splatoon 2).png"
+    },
+    {
+      "id": "neo_splash_o_matic",
+      "name": "Neo Splash-o-matic",
+      "icon": "/images/splatoon2/neo_splash_o_matic (Splatoon 2).png"
+    },
+    {
+      "id": "neo_sploosh_o_matic",
+      "name": "Neo Sploosh-o-matic",
+      "icon": "/images/splatoon2/neo_sploosh_o_matic (Splatoon 2).png"
+    },
+    {
+      "id": "new_squiffer",
+      "name": "New Squiffer",
+      "icon": "/images/splatoon2/new_squiffer (Splatoon 2).png"
+    },
+    {
+      "id": "octo_shot_replica",
+      "name": "Octo Shot Replica",
+      "icon": "/images/splatoon2/octo_shot_replica (Splatoon 2).png"
+    },
+    {
+      "id": "octobrush",
+      "name": "Octobrush",
+      "icon": "/images/splatoon2/octobrush (Splatoon 2).png"
+    },
+    {
+      "id": "octobrush_nouveau",
+      "name": "Octobrush Nouveau",
+      "icon": "/images/splatoon2/octobrush_nouveau (Splatoon 2).png"
+    },
+    {
+      "id": "permanent_inkbrush",
+      "name": "Permanent Inkbrush",
+      "icon": "/images/splatoon2/permanent_inkbrush (Splatoon 2).png"
+    },
+    {
+      "id": "range_blaster",
+      "name": "Range Blaster",
+      "icon": "/images/splatoon2/range_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "rapid_blaster",
+      "name": "Rapid Blaster",
+      "icon": "/images/splatoon2/rapid_blaster (Splatoon 2).png"
+    },
+    {
+      "id": "rapid_blaster_deco",
+      "name": "Rapid Blaster Deco",
+      "icon": "/images/splatoon2/rapid_blaster_deco (Splatoon 2).png"
+    },
+    {
+      "id": "rapid_blaster_pro",
+      "name": "Rapid Blaster Pro",
+      "icon": "/images/splatoon2/rapid_blaster_pro (Splatoon 2).png"
+    },
+    {
+      "id": "rapid_blaster_pro_deco",
+      "name": "Rapid Blaster Pro Deco",
+      "icon": "/images/splatoon2/rapid_blaster_pro_deco (Splatoon 2).png"
+    },
+    {
+      "id": "slosher",
+      "name": "Slosher",
+      "icon": "/images/splatoon2/slosher (Splatoon 2).png"
+    },
+    {
+      "id": "slosher_deco",
+      "name": "Slosher Deco",
+      "icon": "/images/splatoon2/slosher_deco (Splatoon 2).png"
+    },
+    {
+      "id": "sloshing_machine",
+      "name": "Sloshing Machine",
+      "icon": "/images/splatoon2/sloshing_machine (Splatoon 2).png"
+    },
+    {
+      "id": "sloshing_machine_neo",
+      "name": "Sloshing Machine Neo",
+      "icon": "/images/splatoon2/sloshing_machine_neo (Splatoon 2).png"
+    },
+    {
+      "id": "soda_slosher",
+      "name": "Soda Slosher",
+      "icon": "/images/splatoon2/soda_slosher (Splatoon 2).png"
+    },
+    {
+      "id": "sorella_brella",
+      "name": "Sorella Brella",
+      "icon": "/images/splatoon2/sorella_brella (Splatoon 2).png"
+    },
+    {
+      "id": "splash_o_matic",
+      "name": "Splash-o-matic",
+      "icon": "/images/splatoon2/splash_o_matic (Splatoon 2).png"
+    },
+    {
+      "id": "splat_brella",
+      "name": "Splat Brella",
+      "icon": "/images/splatoon2/splat_brella (Splatoon 2).png"
+    },
+    {
+      "id": "splat_charger",
+      "name": "Splat Charger",
+      "icon": "/images/splatoon2/splat_charger (Splatoon 2).png"
+    },
+    {
+      "id": "splat_dualies",
+      "name": "Splat Dualies",
+      "icon": "/images/splatoon2/splat_dualies (Splatoon 2).png"
+    },
+    {
+      "id": "splat_roller",
+      "name": "Splat Roller",
+      "icon": "/images/splatoon2/splat_roller (Splatoon 2).png"
+    },
+    {
+      "id": "splatterscope",
+      "name": "Splatterscope",
+      "icon": "/images/splatoon2/splatterscope (Splatoon 2).png"
+    },
+    {
+      "id": "splattershot",
+      "name": "Splattershot",
+      "icon": "/images/splatoon2/splattershot (Splatoon 2).png"
+    },
+    {
+      "id": "splattershot_jr",
+      "name": "Splattershot Jr",
+      "icon": "/images/splatoon2/splattershot_jr (Splatoon 2).png"
+    },
+    {
+      "id": "splattershot_pro",
+      "name": "Splattershot Pro",
+      "icon": "/images/splatoon2/splattershot_pro (Splatoon 2).png"
+    },
+    {
+      "id": "sploosh_o_matic",
+      "name": "Sploosh-o-matic",
+      "icon": "/images/splatoon2/sploosh_o_matic (Splatoon 2).png"
+    },
+    {
+      "id": "sploosh_o_matic_7",
+      "name": "Sploosh-o-matic 7",
+      "icon": "/images/splatoon2/sploosh_o_matic_7 (Splatoon 2).png"
+    },
+    {
+      "id": "squeezer",
+      "name": "Squeezer",
+      "icon": "/images/splatoon2/squeezer (Splatoon 2).png"
+    },
+    {
+      "id": "tenta_brella",
+      "name": "Tenta Brella",
+      "icon": "/images/splatoon2/tenta_brella (Splatoon 2).png"
+    },
+    {
+      "id": "tenta_camo_brella",
+      "name": "Tenta Camo Brella",
+      "icon": "/images/splatoon2/tenta_camo_brella (Splatoon 2).png"
+    },
+    {
+      "id": "tenta_sorella_brella",
+      "name": "Tenta Sorella Brella",
+      "icon": "/images/splatoon2/tenta_sorella_brella (Splatoon 2).png"
+    },
+    {
+      "id": "tentatek_splattershot",
+      "name": "Tentatek Splattershot",
+      "icon": "/images/splatoon2/tentatek_splattershot (Splatoon 2).png"
+    },
+    {
+      "id": "tri_slosher",
+      "name": "Tri-Slosher",
+      "icon": "/images/splatoon2/tri_slosher (Splatoon 2).png"
+    },
+    {
+      "id": "tri_slosher_nouveau",
+      "name": "Tri-Slosher Nouveau",
+      "icon": "/images/splatoon2/tri_slosher_nouveau (Splatoon 2).png"
+    },
+    {
+      "id": "undercover_brella",
+      "name": "Undercover Brella",
+      "icon": "/images/splatoon2/undercover_brella (Splatoon 2).png"
+    },
+    {
+      "id": "undercover_sorella_brella",
+      "name": "Undercover Sorella Brella",
+      "icon": "/images/splatoon2/undercover_sorella_brella (Splatoon 2).png"
+    },
+    {
+      "id": "zink_mini_splatling",
+      "name": "Zink Mini Splatling",
+      "icon": "/images/splatoon2/zink_mini_splatling (Splatoon 2).png"
+    }
+  ]
+}
