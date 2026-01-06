@@ -29,6 +29,7 @@ CREATE TABLE University (
     uni_name VARCHAR(255) NOT NULL,
     uni_handle VARCHAR(50) NOT NULL UNIQUE,
     email_domain VARCHAR(100) NOT NULL UNIQUE,
+    logo_url VARCHAR(500),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     -- Constraints

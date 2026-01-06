@@ -25,8 +25,8 @@ ON CONFLICT (game_name) DO NOTHING;
 -- Sample University (Development/Testing)
 -- ============================================================================
 -- Remove or modify this in production
-INSERT INTO University (uni_name, uni_handle, email_domain) VALUES
-    ('University of Portsmouth', 'portsmouth', 'myport.ac.uk')
+INSERT INTO University (uni_name, uni_handle, email_domain, logo_url) VALUES
+    ('University of Portsmouth', 'portsmouth', 'myport.ac.uk', '/public/logos/Portsmouth.png')
 ON CONFLICT (uni_handle) DO NOTHING;
 
 -- ============================================================================

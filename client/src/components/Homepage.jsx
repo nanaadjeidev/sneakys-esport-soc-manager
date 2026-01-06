@@ -33,12 +33,12 @@ const Homepage = () => {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative z-10 min-h-screen flex items-center justify-center px-6">
+      <section className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6">
         <div className="max-w-6xl mx-auto text-center">
           {/* Main Heading */}
           <div className="mb-8 animate-fade-in-up">
             <h1
-              className="text-5xl md:text-7xl lg:text-8xl font-extrabold mb-6 tracking-tight"
+              className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-extrabold mb-6 tracking-tight"
               style={{
                 background: `linear-gradient(135deg, ${homeTheme.text.primary} 0%, ${homeTheme.accents.primary} 100%)`,
                 WebkitBackgroundClip: 'text',
@@ -52,14 +52,14 @@ const Homepage = () => {
             </h1>
 
             <p
-              className="text-xl md:text-2xl mb-4 font-light max-w-3xl mx-auto leading-relaxed"
+              className="text-lg sm:text-xl md:text-2xl mb-4 font-light max-w-3xl mx-auto leading-relaxed px-4"
               style={{ color: homeTheme.text.secondary }}
             >
               The all-in-one platform for managing your university esports society
             </p>
 
             <p
-              className="text-sm md:text-base max-w-2xl mx-auto"
+              className="text-xs sm:text-sm md:text-base max-w-2xl mx-auto px-4"
               style={{ color: homeTheme.text.muted }}
             >
               Committee management • Team organization • Player trials • Discord integration
@@ -112,7 +112,7 @@ const Homepage = () => {
           </div>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-3 gap-8 max-w-3xl mx-auto mb-16 animate-fade-in-up-delay-2">
+          <div className="grid grid-cols-3 gap-4 sm:gap-8 max-w-3xl mx-auto mb-16 animate-fade-in-up-delay-2 px-4">
             <StatCard number="500+" label="Active Users" />
             <StatCard number="12" label="Universities" />
             <StatCard number="80+" label="Teams" />
@@ -121,7 +121,7 @@ const Homepage = () => {
       </section>
 
       {/* Features Section */}
-      <section className="relative z-10 py-20 px-6">
+      <section className="relative z-10 py-12 sm:py-20 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-16">
             <h2
@@ -159,7 +159,7 @@ const Homepage = () => {
       </section>
 
       {/* Integration Section */}
-      <section className="relative z-10 py-20 px-6">
+      <section className="relative z-10 py-12 sm:py-20 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto text-center">
           <div
             className="p-12 rounded-2xl backdrop-blur-md border"
@@ -242,12 +242,12 @@ const StatCard = ({ number, label }) => {
   return (
     <div className="text-center">
       <div
-        className="text-3xl md:text-4xl font-bold mb-2"
+        className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2"
         style={{ color: homeTheme.accents.primary }}
       >
         {number}
       </div>
-      <div className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+      <div className="text-xs sm:text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
         {label}
       </div>
     </div>

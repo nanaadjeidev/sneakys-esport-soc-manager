@@ -47,7 +47,7 @@ const UniversitiesPage = () => {
       {/* Content */}
       <div className="max-w-7xl mx-auto px-6 pt-24 pb-12">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-8 animate-fade-in-up">
           <h1 className="text-4xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
             Registered Universities
           </h1>
@@ -57,7 +57,7 @@ const UniversitiesPage = () => {
         </div>
 
         {/* Search Bar */}
-        <div className="mb-8">
+        <div className="mb-8 animate-fade-in-up-delay">
           <input
             type="text"
             placeholder="Search universities..."
@@ -100,7 +100,7 @@ const UniversitiesPage = () => {
         {!isLoading && !error && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredUniversities.length > 0 ? (
-              filteredUniversities.map((uni) => (
+              filteredUniversities.map((uni, index) => (
                 <UniversityCard
                   key={uni.uni_id}
                   name={uni.uni_name}
@@ -109,6 +109,7 @@ const UniversitiesPage = () => {
                   teamCount={parseInt(uni.team_count)}
                   memberCount={parseInt(uni.member_count)}
                   onClick={() => navigate(`/university/${uni.uni_handle}`)}
+                  animationDelay={index}
                 />
               ))
             ) : (
@@ -121,18 +122,41 @@ const UniversitiesPage = () => {
           </div>
         )}
       </div>
+
+      {/* Custom Animations */}
+      <style>{`
+        @keyframes fade-in-up {
+          from {
+            opacity: 0;
+            transform: translateY(30px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        .animate-fade-in-up {
+          animation: fade-in-up 0.8s ease-out both;
+        }
+
+        .animate-fade-in-up-delay {
+          animation: fade-in-up 0.8s ease-out 0.2s both;
+        }
+      `}</style>
     </div>
   );
 };
 
-const UniversityCard = ({ name, handle, logoUrl, teamCount, memberCount, onClick }) => {
+const UniversityCard = ({ name, handle, logoUrl, teamCount, memberCount, onClick, animationDelay = 0 }) => {
   return (
     <div
       onClick={onClick}
-      className="group p-6 rounded-xl transition-all duration-300 hover:scale-105 cursor-pointer border hover:shadow-xl"
+      className="group p-6 rounded-xl transition-all duration-300 hover:scale-105 cursor-pointer border hover:shadow-xl animate-fade-in-up"
       style={{
         backgroundColor: homeTheme.background.secondary,
         borderColor: `${homeTheme.accents.primary}33`,
+        animationDelay: `${0.4 + animationDelay * 0.1}s`,
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.borderColor = homeTheme.accents.primary;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
@@ -8,9 +8,10 @@ const Navbar = () => {
   const { user, isAuthenticated, login, logout } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
 
   // Add scroll effect
-  useState(() => {
+  useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 20);
     };
@@ -48,7 +49,8 @@ const Navbar = () => {
             className="text-xl font-bold tracking-tight"
             style={{ color: homeTheme.text.primary }}
           >
-            Sneaky's Esports Uni Hub
+            <span className="hidden sm:inline">Sneaky's Esports Uni Hub</span>
+            <span className="sm:hidden">Sneaky's Hub</span>
           </span>
         </div>
 
@@ -59,8 +61,32 @@ const Navbar = () => {
           <NavLink onClick={() => navigate('/about')}>About</NavLink>
         </div>
 
+        {/* Mobile Menu Button */}
+        <button
+          onClick={() => setShowMobileMenu(!showMobileMenu)}
+          className="md:hidden p-2 rounded-lg transition-colors"
+          style={{
+            backgroundColor: showMobileMenu ? `${homeTheme.accents.primary}22` : 'transparent',
+          }}
+          aria-label="Toggle menu"
+        >
+          <svg
+            className="w-6 h-6"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            style={{ color: homeTheme.text.primary }}
+          >
+            {showMobileMenu ? (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            ) : (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            )}
+          </svg>
+        </button>
+
         {/* Auth Button */}
-        <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-3">
           {!isAuthenticated ? (
             <button
               onClick={login}
@@ -160,6 +186,118 @@ const Navbar = () => {
           )}
         </div>
       </div>
+
+      {/* Mobile Menu */}
+      {showMobileMenu && (
+        <div
+          className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden backdrop-blur-md"
+          style={{
+            backgroundColor: `${homeTheme.background.secondary}f5`,
+            border: `1px solid ${homeTheme.accents.primary}33`,
+          }}
+        >
+          <div className="flex flex-col p-4 space-y-3">
+            <button
+              onClick={() => {
+                navigate('/');
+                setShowMobileMenu(false);
+              }}
+              className="text-left px-4 py-3 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.primary }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              Home
+            </button>
+            <button
+              onClick={() => {
+                navigate('/universities');
+                setShowMobileMenu(false);
+              }}
+              className="text-left px-4 py-3 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.primary }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              Universities
+            </button>
+            <button
+              onClick={() => {
+                navigate('/about');
+                setShowMobileMenu(false);
+              }}
+              className="text-left px-4 py-3 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.primary }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              About
+            </button>
+            {!isAuthenticated && (
+              <button
+                onClick={() => {
+                  login();
+                  setShowMobileMenu(false);
+                }}
+                className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                style={{
+                  backgroundColor: homeTheme.buttons.primary.background,
+                  color: homeTheme.buttons.primary.text,
+                }}
+              >
+                Sign In with Discord
+              </button>
+            )}
+            {isAuthenticated && (
+              <>
+                <button
+                  onClick={() => {
+                    navigate('/university');
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}22`,
+                    color: homeTheme.accents.primary,
+                  }}
+                >
+                  Dashboard
+                </button>
+                <button
+                  onClick={() => {
+                    logout();
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  Logout
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </nav>
   );
 };
