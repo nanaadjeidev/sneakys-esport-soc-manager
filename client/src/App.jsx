@@ -4,6 +4,10 @@ import UniversitiesPage from './components/UniversitiesPage';
 import TrialsPage from './components/TrialsPage';
 import AuthSuccess from './components/AuthSuccess';
 import VerifyEmail from './components/VerifyEmail';
+import Unauthorized from './components/Unauthorized';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import AdminDashboard from './components/admin/AdminDashboard';
+import CommitteeDashboard from './components/committee/CommitteeDashboard';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 
@@ -19,6 +23,27 @@ function App() {
             <Route path="/university" element={<TrialsPage />} /> {/* Placeholder for user's university page */}
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
+            <Route path="/unauthorized" element={<Unauthorized />} />
+
+            {/* Admin Routes - Protected */}
+            <Route
+              path="/admin/*"
+              element={
+                <ProtectedRoute requireAdmin={true}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Committee Routes - Protected */}
+            <Route
+              path="/committee"
+              element={
+                <ProtectedRoute>
+                  <CommitteeDashboard />
+                </ProtectedRoute>
+              }
+            />
           </Routes>
         </Router>
       </AuthProvider>

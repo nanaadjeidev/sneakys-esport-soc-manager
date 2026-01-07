@@ -4,10 +4,14 @@ import cors from 'cors';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import pg from 'pg';
+import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import authRoutes from './routes/auth.js';
+import adminRoutes from './routes/admin.js';
+import committeeRoutes from './routes/committee.js';
+import { requirePlatformAdmin } from './middleware/adminAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,6 +208,12 @@ app.get('/api/health', (req, res) => {
 // Auth routes
 app.use('/api/auth', authRoutes);
 
+// Admin routes (protected by requirePlatformAdmin middleware)
+app.use('/api/admin', requirePlatformAdmin, adminRoutes);
+
+// Committee routes (protected by permission middleware within routes)
+app.use('/api/committee', committeeRoutes);
+
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {
   try {
@@ -211,7 +221,7 @@ app.get('/api/universities', async (req, res) => {
       SELECT
         uni_id,
         uni_name,
-        uni_handle,
+        society_name,
         email_domain,
         logo_url,
         created_at,
@@ -310,6 +320,38 @@ app.get('/api/trials/init', (req, res) => {
     gameConfig: getGameConfig(game),
     lobbyCount: 2,
     availablePlayers: availablePlayers
+  });
+});
+
+// Error handling middleware (must be after all routes)
+app.use((err, req, res, next) => {
+  // Handle multer errors
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({
+        error: 'File too large',
+        message: 'File size must be less than 5MB'
+      });
+    }
+    return res.status(400).json({
+      error: 'File upload error',
+      message: err.message
+    });
+  }
+
+  // Handle custom errors (like file type validation)
+  if (err.message === 'Only image files are allowed!') {
+    return res.status(400).json({
+      error: 'Invalid file type',
+      message: 'Only image files (jpeg, jpg, png, gif, svg, webp) are allowed'
+    });
+  }
+
+  // Handle other errors
+  console.error('Unhandled error:', err);
+  res.status(500).json({
+    error: 'Internal server error',
+    message: err.message
   });
 });
 

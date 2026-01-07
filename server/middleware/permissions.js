@@ -1,0 +1,208 @@
+/**
+ * Permission Middleware
+ *
+ * Checks if a user has specific permissions based on their committee roles
+ */
+
+/**
+ * Check if user has a specific permission
+ * @param {object} db - Database connection
+ * @param {number} userId - User ID to check
+ * @param {number} uniId - University ID context
+ * @param {string} permissionType - Permission to check (e.g., 'manage_teams')
+ * @param {number|null} gameId - Optional game ID for game-specific permissions
+ * @param {number|null} teamId - Optional team ID for team-specific permissions
+ * @returns {Promise<boolean>}
+ */
+export async function hasPermission(db, userId, uniId, permissionType, gameId = null, teamId = null) {
+  try {
+    // First check if user has admin permission (grants all permissions)
+    const adminCheck = `
+      SELECT EXISTS (
+        SELECT 1
+        FROM usercommitteerole ucr
+        JOIN committeerole cr ON ucr.role_id = cr.role_id
+        JOIN rolepermission rp ON cr.role_id = rp.role_id
+        WHERE ucr.user_id = $1
+          AND cr.uni_id = $2
+          AND ucr.is_active = TRUE
+          AND rp.permission_type = 'admin'
+      ) as is_admin
+    `;
+
+    const adminResult = await db.query(adminCheck, [userId, uniId]);
+    if (adminResult.rows[0].is_admin) {
+      return true; // Admin permission grants everything
+    }
+
+    // Check specific permission (supports game-specific and team-specific)
+    const query = `
+      SELECT EXISTS (
+        SELECT 1
+        FROM usercommitteerole ucr
+        JOIN committeerole cr ON ucr.role_id = cr.role_id
+        JOIN rolepermission rp ON cr.role_id = rp.role_id
+        WHERE ucr.user_id = $1
+          AND cr.uni_id = $2
+          AND ucr.is_active = TRUE
+          AND rp.permission_type = $3
+          AND (
+            rp.game_id IS NULL
+            OR rp.game_id = $4
+          )
+          AND (
+            rp.team_id IS NULL
+            OR rp.team_id = $5
+          )
+      ) as has_permission
+    `;
+
+    const result = await db.query(query, [userId, uniId, permissionType, gameId, teamId]);
+    return result.rows[0].has_permission;
+  } catch (error) {
+    console.error('Error checking permission:', error);
+    return false;
+  }
+}
+
+/**
+ * Check if user is president of a university
+ * @param {object} db - Database connection
+ * @param {number} userId - User ID to check
+ * @param {number} uniId - University ID
+ * @returns {Promise<boolean>}
+ */
+export async function isPresident(db, userId, uniId) {
+  try {
+    const query = `
+      SELECT EXISTS (
+        SELECT 1
+        FROM usercommitteerole ucr
+        JOIN committeerole cr ON ucr.role_id = cr.role_id
+        WHERE ucr.user_id = $1
+          AND cr.uni_id = $2
+          AND ucr.is_active = TRUE
+          AND LOWER(cr.role_name) = 'president'
+      ) as is_president
+    `;
+
+    const result = await db.query(query, [userId, uniId]);
+    return result.rows[0].is_president;
+  } catch (error) {
+    console.error('Error checking if user is president:', error);
+    return false;
+  }
+}
+
+/**
+ * Get all permissions for a user in a university
+ * @param {object} db - Database connection
+ * @param {number} userId - User ID
+ * @param {number} uniId - University ID
+ * @returns {Promise<Array>} Array of permission objects
+ */
+export async function getUserPermissions(db, userId, uniId) {
+  try {
+    const query = `
+      SELECT DISTINCT
+        rp.permission_type,
+        rp.game_id,
+        g.game_name,
+        cr.role_name
+      FROM usercommitteerole ucr
+      JOIN committeerole cr ON ucr.role_id = cr.role_id
+      JOIN rolepermission rp ON cr.role_id = rp.role_id
+      LEFT JOIN game g ON rp.game_id = g.game_id
+      WHERE ucr.user_id = $1
+        AND cr.uni_id = $2
+        AND ucr.is_active = TRUE
+      ORDER BY rp.permission_type, g.game_name
+    `;
+
+    const result = await db.query(query, [userId, uniId]);
+    return result.rows;
+  } catch (error) {
+    console.error('Error getting user permissions:', error);
+    return [];
+  }
+}
+
+/**
+ * Middleware to require a specific permission
+ * Usage: router.get('/path', requirePermission('manage_teams'), handler)
+ */
+export function requirePermission(permissionType, gameIdParam = null, teamIdParam = null) {
+  return async (req, res, next) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    // Get university context from request (body, params, or query)
+    const uniId = req.body.uni_id || req.params.uni_id || req.query.uni_id;
+    if (!uniId) {
+      return res.status(400).json({ error: 'University context required' });
+    }
+
+    // Get game ID if specified (from params or callback function)
+    let gameId = null;
+    if (typeof gameIdParam === 'function') {
+      gameId = gameIdParam(req);
+    } else {
+      gameId = gameIdParam || req.body.game_id || req.params.game_id || req.query.game_id;
+    }
+
+    // Get team ID if specified
+    let teamId = null;
+    if (typeof teamIdParam === 'function') {
+      teamId = teamIdParam(req);
+    } else {
+      teamId = teamIdParam || req.body.team_id || req.params.team_id || req.query.team_id;
+    }
+
+    const permitted = await hasPermission(
+      req.db,
+      req.session.userId,
+      parseInt(uniId),
+      permissionType,
+      gameId ? parseInt(gameId) : null,
+      teamId ? parseInt(teamId) : null
+    );
+
+    if (!permitted) {
+      return res.status(403).json({
+        error: 'Insufficient permissions',
+        required: permissionType,
+        context: { uni_id: uniId, game_id: gameId, team_id: teamId }
+      });
+    }
+
+    next();
+  };
+}
+
+/**
+ * Middleware to require president role
+ */
+export function requirePresident() {
+  return async (req, res, next) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const uniId = req.body.uni_id || req.params.uni_id || req.query.uni_id;
+    if (!uniId) {
+      return res.status(400).json({ error: 'University context required' });
+    }
+
+    const isPresidentRole = await isPresident(req.db, req.session.userId, parseInt(uniId));
+
+    if (!isPresidentRole) {
+      return res.status(403).json({
+        error: 'President role required',
+        message: 'This action can only be performed by the society president'
+      });
+    }
+
+    next();
+  };
+}

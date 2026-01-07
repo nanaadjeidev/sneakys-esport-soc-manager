@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
@@ -13,10 +13,14 @@ const VerifyEmail = () => {
   const [verificationCode, setVerificationCode] = useState('');
   const [universityName, setUniversityName] = useState('');
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [showUniversityNotFoundModal, setShowUniversityNotFoundModal] = useState(false);
+  const [universityDomain, setUniversityDomain] = useState('');
 
-  const handleSendCode = async (e) => {
-    e.preventDefault();
+  const handleSendCode = async (e, isResend = false) => {
+    if (e) e.preventDefault();
     setError('');
 
     // Validate personal email confirmation if personal email is provided
@@ -43,14 +47,33 @@ const VerifyEmail = () => {
       const data = await response.json();
 
       if (!response.ok) {
+        // Handle university not found
+        if (response.status === 404 && data.errorType === 'UNIVERSITY_NOT_FOUND') {
+          setUniversityDomain(data.domain);
+          setShowUniversityNotFoundModal(true);
+          setIsLoading(false);
+          return;
+        }
+
+        // Handle rate limiting
+        if (response.status === 429 && data.retryAfter) {
+          setResendCooldown(data.retryAfter);
+        }
         setError(data.error || 'Failed to send verification code');
         setIsLoading(false);
         return;
       }
 
-      // Move to step 2
+      // Move to step 2 or show success message for resend
       setUniversityName(data.university);
-      setStep(2);
+      if (!isResend) {
+        setStep(2);
+      } else {
+        // Show success message briefly
+        setSuccessMessage('New code sent! Check your email.');
+        setTimeout(() => setSuccessMessage(''), 3000);
+      }
+      setResendCooldown(60); // Start 60 second cooldown
       setIsLoading(false);
     } catch (err) {
       console.error('Error sending verification code:', err);
@@ -58,6 +81,16 @@ const VerifyEmail = () => {
       setIsLoading(false);
     }
   };
+
+  // Cooldown timer effect
+  useEffect(() => {
+    if (resendCooldown > 0) {
+      const timer = setTimeout(() => {
+        setResendCooldown(resendCooldown - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [resendCooldown]);
 
   const handleVerifyCode = async (e) => {
     e.preventDefault();
@@ -242,6 +275,13 @@ const VerifyEmail = () => {
               </p>
             </div>
 
+            {/* Success Message */}
+            {successMessage && (
+              <div className="bg-green-500/20 border border-green-500/50 rounded-lg p-3">
+                <p className="text-green-200 text-sm">{successMessage}</p>
+              </div>
+            )}
+
             {/* Error Message */}
             {error && (
               <div className="bg-red-500/20 border border-red-500/50 rounded-lg p-3">
@@ -263,18 +303,36 @@ const VerifyEmail = () => {
               {isLoading ? 'Verifying...' : 'Verify Code'}
             </button>
 
-            {/* Resend Code */}
+            {/* Resend Code Button */}
+            <button
+              type="button"
+              onClick={() => handleSendCode(null, true)}
+              disabled={isLoading || resendCooldown > 0}
+              className="w-full py-2 rounded-lg font-medium text-white transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed border border-white/30"
+              style={{
+                backgroundColor: resendCooldown > 0 || isLoading ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.2)',
+              }}
+            >
+              {resendCooldown > 0
+                ? `Resend code in ${resendCooldown}s`
+                : isLoading
+                ? 'Sending...'
+                : 'Resend Code'}
+            </button>
+
+            {/* Change Email Button */}
             <button
               type="button"
               onClick={() => {
                 setStep(1);
                 setVerificationCode('');
                 setError('');
+                setResendCooldown(0);
               }}
               className="w-full text-sm text-gray-300 hover:text-white transition-colors"
               disabled={isLoading}
             >
-              Change email or resend code
+              Change email address
             </button>
           </form>
         )}
@@ -285,6 +343,86 @@ const VerifyEmail = () => {
           </p>
         </div>
       </div>
+
+      {/* University Not Found Modal */}
+      {showUniversityNotFoundModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-xl p-6 max-w-lg w-full border border-white/10 shadow-2xl">
+            {/* Header */}
+            <div className="flex items-start gap-4 mb-4">
+              <div className="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center flex-shrink-0">
+                <svg className="w-6 h-6 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-white mb-1">
+                  University Not Registered
+                </h3>
+                <p className="text-sm text-gray-400">
+                  Domain: <span className="text-white font-mono">{universityDomain}</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="space-y-4 mb-6">
+              <p className="text-gray-300">
+                Your university is not yet registered on our platform. To get your university added, please have your esports society president or committee contact us.
+              </p>
+
+              <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
+                <h4 className="text-sm font-semibold text-blue-300 mb-2">
+                  Registration Instructions:
+                </h4>
+                <ol className="text-sm text-gray-300 space-y-2 list-decimal list-inside">
+                  <li>Contact your university's esports society president</li>
+                  <li>Ask them to email us with university details</li>
+                  <li>We'll register your university within 24-48 hours</li>
+                </ol>
+              </div>
+
+              <div className="bg-white/5 rounded-lg p-4 border border-white/10">
+                <p className="text-xs text-gray-400 mb-2">Contact Email:</p>
+                <a
+                  href="mailto:admin@esportsunihub.com"
+                  className="text-lg font-semibold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent hover:from-purple-300 hover:to-pink-300 transition-all"
+                >
+                  admin@esportsunihub.com
+                </a>
+              </div>
+
+              <p className="text-xs text-gray-400 italic">
+                Include your university name, email domain ({universityDomain}), and society information in the email.
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowUniversityNotFoundModal(false);
+                  setUniversityEmail('');
+                  setPersonalEmail('');
+                  setConfirmPersonalEmail('');
+                }}
+                className="flex-1 px-4 py-3 rounded-lg font-medium text-white transition-all duration-300"
+                style={{
+                  background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                }}
+              >
+                Try Different Email
+              </button>
+              <a
+                href={`mailto:admin@esportsunihub.com?subject=University%20Registration%20Request&body=University%20Name:%0D%0AEmail%20Domain:%20${universityDomain}%0D%0ASociety%20Name:%0D%0AContact%20Person:%0D%0A`}
+                className="flex-1 px-4 py-3 rounded-lg font-medium text-white transition-all duration-300 text-center border border-white/20 hover:bg-white/10"
+              >
+                Send Email
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

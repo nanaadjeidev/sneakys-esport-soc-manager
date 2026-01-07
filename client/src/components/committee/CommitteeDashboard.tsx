@@ -1,0 +1,362 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import homeTheme from '../../config/homeTheme';
+import CommitteeSidebar from './CommitteeSidebar';
+import CommitteeMembers from './CommitteeMembers';
+import RolesManagement from './RolesManagement';
+import TeamManagement from './TeamManagement';
+import TaskManagement from './TaskManagement';
+import AuditLog from './AuditLog';
+
+const CommitteeDashboard = () => {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('members');
+  const [permissions, setPermissions] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
+  const [isPresident, setIsPresident] = useState(false);
+  const [isActualPresident, setIsActualPresident] = useState(false); // Track if user is actually a president (never changes)
+  const [isCommitteeMember, setIsCommitteeMember] = useState(false); // Track if user has at least one role (never changes)
+  const [canManageTasks, setCanManageTasks] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [showPermissions, setShowPermissions] = useState(false);
+
+  useEffect(() => {
+    if (user?.uni_id) {
+      fetchPermissionsAndRoles();
+    }
+  }, [user]);
+
+  // Update permissions when role view changes
+  useEffect(() => {
+    if (roles.length > 0) {
+      updatePermissionsForRole();
+    }
+  }, [selectedRoleId, roles]);
+
+  const fetchPermissionsAndRoles = async () => {
+    try {
+      const [permissionsRes, rolesRes] = await Promise.all([
+        fetch(`/api/committee/${user.uni_id}/my-permissions`, { credentials: 'include' }),
+        fetch(`/api/committee/${user.uni_id}/my-roles`, { credentials: 'include' }),
+      ]);
+
+      if (permissionsRes.ok) {
+        const data = await permissionsRes.json();
+        setPermissions(data.permissions);
+
+        // Check if user has any committee roles
+        setIsCommitteeMember(data.permissions.length > 0);
+
+        // Check if user is president (set both states initially)
+        const hasPresidentRole = data.permissions.some(
+          (p: any) => p.role_name.toLowerCase() === 'president'
+        );
+        setIsPresident(hasPresidentRole);
+        setIsActualPresident(hasPresidentRole); // This never changes after initial load
+
+        // Check if user has manage_tasks permission
+        const hasManageTasksPerm = data.permissions.some(
+          (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
+        );
+        setCanManageTasks(hasManageTasksPerm);
+      }
+
+      if (rolesRes.ok) {
+        const data = await rolesRes.json();
+        setRoles(data.roles);
+        setIsActualPresident(data.isPresident); // Set the actual president status from API
+
+        // For presidents, default to President role view
+        if (data.isPresident) {
+          const presidentRole = data.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+
+          if (presidentRole) {
+            // Check if there's a saved role view
+            const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
+            if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
+              setSelectedRoleId(parseInt(savedRoleId));
+            } else {
+              // Default to President role
+              setSelectedRoleId(presidentRole.role_id);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching permissions and roles:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updatePermissionsForRole = () => {
+    // Always use selected role's permissions (no "all roles" view)
+    const selectedRole = roles.find((r: any) => r.role_id === selectedRoleId);
+    if (selectedRole) {
+      setPermissions(selectedRole.permissions);
+      setIsPresident(selectedRole.role_name.toLowerCase() === 'president');
+      // Don't update isActualPresident here - it should never change
+      const hasManageTasksPerm = selectedRole.permissions.some(
+        (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
+      );
+      setCanManageTasks(hasManageTasksPerm);
+    }
+  };
+
+  const handleRoleViewChange = (roleId: string) => {
+    const newRoleId = parseInt(roleId);
+    setSelectedRoleId(newRoleId);
+
+    // Save to localStorage
+    localStorage.setItem(`committee_view_role_${user.uni_id}`, newRoleId.toString());
+  };
+
+  const resetToPresidentView = () => {
+    const presidentRole = roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+    if (presidentRole) {
+      setSelectedRoleId(presidentRole.role_id);
+      localStorage.setItem(`committee_view_role_${user.uni_id}`, presidentRole.role_id.toString());
+    }
+  };
+
+  if (!user?.uni_id) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div className="text-center">
+          <h2 className="text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+            No University Association
+          </h2>
+          <p style={{ color: homeTheme.text.secondary }}>
+            You need to be verified and associated with a university to access the committee portal.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div
+          className="inline-block animate-spin rounded-full h-12 w-12 border-b-2"
+          style={{ borderColor: homeTheme.accents.primary }}
+        ></div>
+      </div>
+    );
+  }
+
+  if (!isCommitteeMember) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div className="text-center max-w-md">
+          <div
+            className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4"
+            style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+          >
+            <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+            Not a Committee Member
+          </h2>
+          <p style={{ color: homeTheme.text.secondary }}>
+            You don't have any committee roles at your university. Contact your society president to be added to the committee.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+      {/* Sidebar */}
+      <CommitteeSidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        isPresident={isPresident}
+      />
+
+      {/* Main Content */}
+      <div className="pl-64">
+        {/* Header */}
+        <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
+          <div className="px-8 py-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+                  {activeTab === 'members' && 'Committee Members'}
+                  {activeTab === 'roles' && 'Roles & Permissions'}
+                  {activeTab === 'teams' && 'Team Management'}
+                  {activeTab === 'tasks' && 'Task Management'}
+                </h1>
+                <p style={{ color: homeTheme.text.secondary }}>
+                  {activeTab === 'members' && 'View and manage your committee members'}
+                  {activeTab === 'roles' && 'Configure roles and permissions'}
+                  {activeTab === 'teams' && 'Manage your competitive teams'}
+                  {activeTab === 'tasks' && 'Assign and track tasks'}
+                </p>
+              </div>
+              {isPresident && (
+                <div
+                  className="px-4 py-2 rounded-lg"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.secondary}22`,
+                    color: homeTheme.accents.secondary,
+                  }}
+                >
+                  <span className="text-sm font-semibold">President</span>
+                </div>
+              )}
+            </div>
+
+            {/* Role View Selector and Permissions */}
+            <div className="mt-4 space-y-3">
+              {/* Role View Selector - Always shown if user is actually a president */}
+              {isActualPresident && roles.length > 0 && selectedRoleId && (
+                <div className="flex items-center gap-3">
+                  <label className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                    View as:
+                  </label>
+                  <select
+                    value={selectedRoleId}
+                    onChange={(e) => handleRoleViewChange(e.target.value)}
+                    className="px-4 py-2 rounded-lg border outline-none"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                    }}
+                  >
+                    {roles.map((role: any) => (
+                      <option key={role.role_id} value={role.role_id}>
+                        {role.role_name}
+                      </option>
+                    ))}
+                  </select>
+                  {!isPresident && (
+                    <>
+                      <span
+                        className="text-xs px-3 py-1 rounded-full"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.secondary}22`,
+                          color: homeTheme.accents.secondary,
+                        }}
+                      >
+                        Viewing as {roles.find((r: any) => r.role_id === selectedRoleId)?.role_name}
+                      </span>
+                      <button
+                        onClick={resetToPresidentView}
+                        className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.accents.primary,
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        }}
+                      >
+                        Back to President
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* No Permissions Warning */}
+              {permissions.length === 0 && (
+                <div className="p-4 rounded-lg" style={{ backgroundColor: `${homeTheme.accents.secondary}11`, border: `1px solid ${homeTheme.accents.secondary}33` }}>
+                  <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                    This role has no permissions assigned. You won't be able to perform any actions while viewing as this role.
+                  </p>
+                </div>
+              )}
+
+              {/* Permissions Toggle */}
+              <div>
+                <button
+                  onClick={() => setShowPermissions(!showPermissions)}
+                  className="text-sm px-3 py-1 rounded-lg transition-colors"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}11`,
+                    color: homeTheme.accents.primary,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+                  }}
+                >
+                  {showPermissions ? 'Hide Permissions' : 'Show Permissions'}
+                </button>
+
+                {showPermissions && (
+                  <div className="mt-3">
+                    {permissions.some((p: any) => p.permission_type === 'admin') && (
+                      <div className="mb-3 p-3 rounded-lg" style={{ backgroundColor: `${homeTheme.accents.secondary}11`, border: `1px solid ${homeTheme.accents.secondary}33` }}>
+                        <p className="text-sm font-semibold mb-1" style={{ color: homeTheme.accents.secondary }}>
+                          Admin Access
+                        </p>
+                        <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                          This role has admin permission, which grants full access to all features and permissions.
+                        </p>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {(() => {
+                        // If admin permission exists, only show that one
+                        const hasAdmin = permissions.some((p: any) => p.permission_type === 'admin');
+                        const permsToShow = hasAdmin
+                          ? permissions.filter((p: any) => p.permission_type === 'admin')
+                          : permissions;
+
+                        return permsToShow.map((perm: any, idx: number) => (
+                          <div
+                            key={idx}
+                            className="px-3 py-1 rounded-full text-xs font-medium"
+                            style={{
+                              backgroundColor: perm.permission_type === 'admin'
+                                ? `${homeTheme.accents.secondary}22`
+                                : `${homeTheme.accents.primary}22`,
+                              color: perm.permission_type === 'admin'
+                                ? homeTheme.accents.secondary
+                                : homeTheme.accents.primary,
+                            }}
+                          >
+                            {perm.permission_type.replace('_', ' ')}
+                            {perm.game_name && ` - ${perm.game_name}`}
+                          </div>
+                        ));
+                      })()}
+                      {permissions.length === 0 && (
+                        <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                          No permissions assigned to this role
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="px-8 py-8">
+          {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
+          {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
+          {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
+          {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default CommitteeDashboard;

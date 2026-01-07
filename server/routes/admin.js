@@ -1,0 +1,1470 @@
+/**
+ * Admin Routes
+ *
+ * All routes in this file require platform admin access.
+ * Protected by requirePlatformAdmin middleware in server/index.js
+ */
+
+import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createAuditLog } from '../middleware/adminAuth.js';
+
+const router = express.Router();
+
+// Get __dirname equivalent in ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, path.join(__dirname, '../public/logos'));
+  },
+  filename: (req, file, cb) => {
+    // Generate unique filename: timestamp-originalname
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    const nameWithoutExt = path.basename(file.originalname, ext);
+    cb(null, nameWithoutExt + '-' + uniqueSuffix + ext);
+  }
+});
+
+const upload = multer({
+  storage: storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Accept images only
+    const allowedTypes = /jpeg|jpg|png|gif|svg|webp/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+
+    if (mimetype && extname) {
+      return cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'));
+    }
+  }
+});
+
+// Helper function to get client IP address
+const getClientIp = (req) => {
+  return req.headers['x-forwarded-for']?.split(',')[0] ||
+    req.socket.remoteAddress ||
+    req.ip;
+};
+
+// ============================================================================
+// FILE UPLOAD
+// ============================================================================
+
+/**
+ * POST /api/admin/upload/logo
+ * Upload a university logo
+ */
+router.post('/upload/logo', (req, res, next) => {
+  console.log('[UPLOAD] Upload logo route hit');
+  console.log('[UPLOAD] Request headers:', req.headers['content-type']);
+
+  // Use multer middleware
+  upload.single('logo')(req, res, async (err) => {
+    if (err) {
+      console.error('[UPLOAD] Multer error:', err);
+      // Pass error to error handling middleware
+      return next(err);
+    }
+
+    try {
+      if (!req.file) {
+        console.log('[UPLOAD] No file in request');
+        return res.status(400).json({ error: 'No file uploaded' });
+      }
+
+      console.log('[UPLOAD] File received:', req.file.filename);
+      console.log('[UPLOAD] File size:', req.file.size);
+      console.log('[UPLOAD] File type:', req.file.mimetype);
+
+      // Return the path that will be stored in the database
+      const logoPath = `/public/logos/${req.file.filename}`;
+
+      // Create audit log
+      await createAuditLog(req.db, {
+        adminUserId: req.adminUser.userId,
+        actionType: 'upload_logo',
+        actionDetails: { filename: req.file.filename, path: logoPath },
+        ipAddress: getClientIp(req)
+      });
+
+      console.log('[UPLOAD] Upload successful, sending response');
+      res.json({
+        success: true,
+        path: logoPath,
+        filename: req.file.filename
+      });
+    } catch (error) {
+      console.error('[UPLOAD] Error in upload handler:', error);
+      res.status(500).json({ error: 'Failed to upload logo', message: error.message });
+    }
+  });
+});
+
+// ============================================================================
+// UNIVERSITIES MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /api/admin/universities
+ * List all universities with statistics
+ */
+router.get('/universities', async (req, res) => {
+  try {
+    const result = await req.db.query(`
+      SELECT
+        uni_id,
+        uni_name,
+        society_name,
+        email_domain,
+        logo_url,
+        created_at,
+        (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
+        (SELECT COUNT(*) FROM Team WHERE Team.uni_id = University.uni_id) as team_count,
+        (SELECT COUNT(DISTINCT ucr.user_id)
+         FROM UserCommitteeRole ucr
+         JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+         WHERE cr.uni_id = University.uni_id AND ucr.is_active = TRUE) as committee_count
+      FROM University
+      ORDER BY uni_name ASC
+    `);
+
+    res.json({ universities: result.rows });
+  } catch (error) {
+    console.error('Error fetching universities:', error);
+    res.status(500).json({ error: 'Failed to fetch universities' });
+  }
+});
+
+/**
+ * POST /api/admin/universities
+ * Add a new university
+ */
+router.post('/universities', async (req, res) => {
+  const { uni_name, email_domain, logo_url, society_name } = req.body;
+
+  // Validation
+  if (!uni_name || !email_domain) {
+    return res.status(400).json({
+      error: 'Missing required fields',
+      required: ['uni_name', 'email_domain']
+    });
+  }
+
+  try {
+    // Check if email domain already exists
+    const existing = await req.db.query(
+      'SELECT email_domain FROM University WHERE email_domain = $1',
+      [email_domain]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(409).json({
+        error: 'University with this email domain already exists',
+        conflicts: ['email_domain']
+      });
+    }
+
+    // Insert new university
+    const result = await req.db.query(
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [uni_name, email_domain, logo_url || null, society_name || null]
+    );
+
+    const newUniversity = result.rows[0];
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'add_university',
+      targetUniId: newUniversity.uni_id,
+      actionDetails: { uni_name, email_domain, society_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({ university: newUniversity });
+  } catch (error) {
+    console.error('Error adding university:', error);
+    res.status(500).json({ error: 'Failed to add university' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id
+ * Update university details
+ */
+router.put('/universities/:uni_id', async (req, res) => {
+  const { uni_id } = req.params;
+  const { uni_name, email_domain, logo_url, society_name } = req.body;
+
+  try {
+    // Check if university exists
+    const existing = await req.db.query(
+      'SELECT * FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    // Build update query dynamically based on provided fields
+    const updates = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (uni_name !== undefined) {
+      updates.push(`uni_name = $${paramCount++}`);
+      values.push(uni_name);
+    }
+    if (email_domain !== undefined) {
+      updates.push(`email_domain = $${paramCount++}`);
+      values.push(email_domain);
+    }
+    if (logo_url !== undefined) {
+      updates.push(`logo_url = $${paramCount++}`);
+      values.push(logo_url);
+    }
+    if (society_name !== undefined) {
+      updates.push(`society_name = $${paramCount++}`);
+      values.push(society_name);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No fields to update' });
+    }
+
+    values.push(uni_id);
+    const result = await req.db.query(
+      `UPDATE University SET ${updates.join(', ')} WHERE uni_id = $${paramCount} RETURNING *`,
+      values
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'update_university',
+      targetUniId: parseInt(uni_id),
+      actionDetails: { changes: req.body },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ university: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating university:', error);
+    res.status(500).json({ error: 'Failed to update university' });
+  }
+});
+
+/**
+ * DELETE /api/admin/universities/:uni_id
+ * Delete university (cascade deletes users, teams, roles)
+ */
+router.delete('/universities/:uni_id', async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    // Get university info for audit log
+    const university = await req.db.query(
+      'SELECT uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (university.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    // Delete university (cascade will handle related records)
+    await req.db.query('DELETE FROM University WHERE uni_id = $1', [uni_id]);
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_university',
+      targetUniId: parseInt(uni_id),
+      actionDetails: { uni_name: university.rows[0].uni_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ message: 'University deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting university:', error);
+    res.status(500).json({ error: 'Failed to delete university' });
+  }
+});
+
+// ============================================================================
+// USER MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /api/admin/users
+ * Search and list users with filters
+ * Query params: search, uni_id, verified, is_admin, page, limit
+ */
+router.get('/users', async (req, res) => {
+  const {
+    search = '',
+    uni_id,
+    verified,
+    is_admin,
+    page = 1,
+    limit = 50
+  } = req.query;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let paramCount = 1;
+
+    // Search by username, display_name, or email
+    if (search) {
+      conditions.push(`(
+        username ILIKE $${paramCount} OR
+        display_name ILIKE $${paramCount} OR
+        university_email ILIKE $${paramCount}
+      )`);
+      values.push(`%${search}%`);
+      paramCount++;
+    }
+
+    // Filter by university
+    if (uni_id) {
+      conditions.push(`uni_id = $${paramCount}`);
+      values.push(uni_id);
+      paramCount++;
+    }
+
+    // Filter by verified status
+    if (verified !== undefined) {
+      conditions.push(`verified = $${paramCount}`);
+      values.push(verified === 'true');
+      paramCount++;
+    }
+
+    // Filter by admin status
+    if (is_admin !== undefined) {
+      conditions.push(`is_platform_admin = $${paramCount}`);
+      values.push(is_admin === 'true');
+      paramCount++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // Get total count
+    const countResult = await req.db.query(
+      `SELECT COUNT(*) FROM "User" ${whereClause}`,
+      values
+    );
+    const total = parseInt(countResult.rows[0].count);
+
+    // Get paginated results
+    const offset = (page - 1) * limit;
+    values.push(limit, offset);
+
+    const result = await req.db.query(
+      `SELECT
+        user_id,
+        username,
+        display_name,
+        discord_id,
+        avatar_url,
+        university_email,
+        personal_email,
+        uni_id,
+        verified,
+        is_alumni,
+        is_platform_admin,
+        created_at,
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name,
+        (SELECT COUNT(DISTINCT team_id) FROM TeamUser WHERE TeamUser.user_id = "User".user_id AND TeamUser.is_active = TRUE) as team_count,
+        (SELECT COUNT(DISTINCT role_id) FROM UserCommitteeRole WHERE UserCommitteeRole.user_id = "User".user_id AND UserCommitteeRole.is_active = TRUE) as committee_count
+      FROM "User"
+      ${whereClause}
+      ORDER BY created_at DESC
+      LIMIT $${paramCount} OFFSET $${paramCount + 1}`,
+      values
+    );
+
+    res.json({
+      users: result.rows,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total,
+        pages: Math.ceil(total / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching users:', error);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+/**
+ * GET /api/admin/users/:user_id
+ * Get detailed user information including roles and teams
+ */
+router.get('/users/:user_id', async (req, res) => {
+  const { user_id } = req.params;
+
+  try {
+    // Get user info
+    const userResult = await req.db.query(
+      `SELECT
+        user_id,
+        username,
+        display_name,
+        discord_id,
+        avatar_url,
+        university_email,
+        personal_email,
+        uni_id,
+        verified,
+        is_alumni,
+        is_platform_admin,
+        created_at,
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name
+      FROM "User"
+      WHERE user_id = $1`,
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Get current roles
+    const rolesResult = await req.db.query(
+      `SELECT
+        ucr.role_id,
+        cr.role_name as committee_role,
+        u.uni_name as committee_name,
+        ucr.assigned_at as start_date
+      FROM UserCommitteeRole ucr
+      JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+      JOIN University u ON cr.uni_id = u.uni_id
+      WHERE ucr.user_id = $1 AND ucr.is_active = TRUE
+      ORDER BY cr.role_order`,
+      [user_id]
+    );
+
+    // Get team memberships (if Team table exists - simplified query)
+    const teamsResult = await req.db.query(
+      `SELECT
+        t.team_id,
+        t.team_name,
+        g.game_name
+      FROM Team t
+      LEFT JOIN Game g ON t.game_id = g.game_id
+      WHERE t.team_id IN (
+        SELECT DISTINCT team_id FROM TeamUser WHERE user_id = $1 AND is_active = TRUE
+      )`,
+      [user_id]
+    ).catch(() => ({ rows: [] })); // Gracefully handle if TeamUser doesn't exist
+
+    // Combine user data with teams and committees
+    const userWithDetails = {
+      ...userResult.rows[0],
+      teams: teamsResult.rows,
+      committees: rolesResult.rows
+    };
+
+    res.json({
+      user: userWithDetails
+    });
+  } catch (error) {
+    console.error('Error fetching user details:', error);
+    res.status(500).json({ error: 'Failed to fetch user details' });
+  }
+});
+
+/**
+ * POST /api/admin/users/:user_id/promote-admin
+ * Promote user to platform admin
+ */
+router.post('/users/:user_id/promote-admin', async (req, res) => {
+  const { user_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET is_platform_admin = TRUE
+       WHERE user_id = $1 AND is_platform_admin = FALSE
+       RETURNING user_id, username, display_name, is_platform_admin`,
+      [user_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'User not found or already admin' });
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'promote_admin',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error('Error promoting admin:', error);
+    res.status(500).json({ error: 'Failed to promote admin' });
+  }
+});
+
+/**
+ * POST /api/admin/users/:user_id/demote-admin
+ * Remove platform admin status
+ */
+router.post('/users/:user_id/demote-admin', async (req, res) => {
+  const { user_id } = req.params;
+
+  try {
+    // Prevent self-demotion
+    if (parseInt(user_id) === req.adminUser.userId) {
+      return res.status(400).json({ error: 'Cannot demote yourself' });
+    }
+
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET is_platform_admin = FALSE
+       WHERE user_id = $1 AND is_platform_admin = TRUE
+       RETURNING user_id, username, display_name, is_platform_admin`,
+      [user_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'User not found or not admin' });
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'demote_admin',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error('Error demoting admin:', error);
+    res.status(500).json({ error: 'Failed to demote admin' });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:user_id/toggle-alumni
+ * Toggle user's alumni status
+ */
+router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
+  const { user_id } = req.params;
+  const { is_alumni } = req.body;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET is_alumni = $2
+       WHERE user_id = $1
+       RETURNING user_id, username, display_name, is_alumni`,
+      [user_id, is_alumni]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: is_alumni ? 'mark_as_alumni' : 'mark_as_student',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username, is_alumni },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    console.error('Error toggling alumni status:', error);
+    res.status(500).json({ error: 'Failed to update alumni status' });
+  }
+});
+
+/**
+ * POST /api/admin/users/:user_id/assign-manager
+ * Assign user as university manager
+ */
+router.post('/users/:user_id/assign-manager', async (req, res) => {
+  const { user_id } = req.params;
+  const { uni_id } = req.body;
+
+  if (!uni_id) {
+    return res.status(400).json({ error: 'uni_id is required' });
+  }
+
+  try {
+    // Check if already assigned
+    const existing = await req.db.query(
+      'SELECT * FROM UniversityManager WHERE manager_id = $1 AND uni_id = $2 AND is_active = TRUE',
+      [user_id, uni_id]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(400).json({ error: 'User is already a manager for this university' });
+    }
+
+    // Insert manager assignment
+    const result = await req.db.query(
+      `INSERT INTO UniversityManager (manager_id, uni_id, assigned_by)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [user_id, uni_id, req.adminUser.userId]
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'assign_university_manager',
+      targetUserId: parseInt(user_id),
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({ manager: result.rows[0] });
+  } catch (error) {
+    console.error('Error assigning manager:', error);
+    res.status(500).json({ error: 'Failed to assign manager' });
+  }
+});
+
+/**
+ * DELETE /api/admin/users/:user_id/university-manager/:uni_id
+ * Remove university manager assignment
+ */
+router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => {
+  const { user_id, uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE UniversityManager
+       SET is_active = FALSE
+       WHERE manager_id = $1 AND uni_id = $2 AND is_active = TRUE
+       RETURNING *`,
+      [user_id, uni_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Manager assignment not found' });
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'remove_university_manager',
+      targetUserId: parseInt(user_id),
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ message: 'Manager assignment removed' });
+  } catch (error) {
+    console.error('Error removing manager:', error);
+    res.status(500).json({ error: 'Failed to remove manager' });
+  }
+});
+
+// ============================================================================
+// COMMITTEE MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /api/admin/universities/:uni_id/committee
+ * View active committee structure for a university
+ */
+router.get('/universities/:uni_id/committee', async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+        ucr.user_id,
+        ucr.role_id,
+        u.username,
+        u.display_name,
+        u.avatar_url,
+        cr.role_name as committee_role,
+        uni.uni_name as committee_name,
+        cr.role_order,
+        cr.role_description,
+        ucr.assigned_at as start_date,
+        EXTRACT(DAY FROM (CURRENT_TIMESTAMP - ucr.assigned_at))::INTEGER as days_in_role,
+        ucr.is_active
+      FROM UserCommitteeRole ucr
+      JOIN "User" u ON ucr.user_id = u.user_id
+      JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+      JOIN University uni ON cr.uni_id = uni.uni_id
+      WHERE cr.uni_id = $1 AND ucr.is_active = TRUE
+      ORDER BY cr.role_order, ucr.assigned_at`,
+      [uni_id]
+    );
+
+    res.json({ committee: result.rows });
+  } catch (error) {
+    console.error('Error fetching committee:', error);
+    res.status(500).json({ error: 'Failed to fetch committee' });
+  }
+});
+
+/**
+ * POST /api/admin/committee-roles/end
+ * Manually end a committee role assignment (for term endings)
+ * Body: { user_id, role_id }
+ */
+router.post('/committee-roles/end', async (req, res) => {
+  const { user_id, role_id } = req.body;
+
+  if (!user_id || !role_id) {
+    return res.status(400).json({ error: 'user_id and role_id are required' });
+  }
+
+  try {
+    // Find the active assignment
+    const activeRole = await req.db.query(
+      `SELECT ucr.*, cr.role_name, u.username
+       FROM UserCommitteeRole ucr
+       JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+       JOIN "User" u ON ucr.user_id = u.user_id
+       WHERE ucr.user_id = $1 AND ucr.role_id = $2 AND ucr.is_active = TRUE`,
+      [user_id, role_id]
+    );
+
+    if (activeRole.rows.length === 0) {
+      return res.status(404).json({ error: 'Active role assignment not found' });
+    }
+
+    // End the role
+    await req.db.query(
+      `UPDATE UserCommitteeRole
+       SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
+       WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
+      [user_id, role_id]
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'end_committee_role',
+      targetUserId: parseInt(user_id),
+      actionDetails: {
+        role_name: activeRole.rows[0].role_name,
+        username: activeRole.rows[0].username,
+        assigned_at: activeRole.rows[0].assigned_at
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ message: 'Role assignment ended successfully' });
+  } catch (error) {
+    console.error('Error ending role:', error);
+    res.status(500).json({ error: 'Failed to end role assignment' });
+  }
+});
+
+/**
+ * GET /api/admin/committee-roles/history
+ * View role assignment history
+ * Query params: user_id, role_id, uni_id
+ */
+router.get('/committee-roles/history', async (req, res) => {
+  const { user_id, role_id, uni_id } = req.query;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (user_id) {
+      conditions.push(`ucr.user_id = $${paramCount++}`);
+      values.push(user_id);
+    }
+    if (role_id) {
+      conditions.push(`ucr.role_id = $${paramCount++}`);
+      values.push(role_id);
+    }
+    if (uni_id) {
+      conditions.push(`cr.uni_id = $${paramCount++}`);
+      values.push(uni_id);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const result = await req.db.query(
+      `SELECT
+        ucr.user_id,
+        ucr.role_id,
+        u.username,
+        u.display_name,
+        cr.role_name,
+        cr.uni_id,
+        uni.uni_name,
+        ucr.assigned_at,
+        ucr.ended_at,
+        ucr.is_active
+      FROM UserCommitteeRole ucr
+      JOIN "User" u ON ucr.user_id = u.user_id
+      JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+      JOIN University uni ON cr.uni_id = uni.uni_id
+      ${whereClause}
+      ORDER BY ucr.assigned_at DESC
+      LIMIT 100`,
+      values
+    );
+
+    res.json({ history: result.rows });
+  } catch (error) {
+    console.error('Error fetching role history:', error);
+    res.status(500).json({ error: 'Failed to fetch role history' });
+  }
+});
+
+/**
+ * GET /api/admin/universities/:uni_id/roles
+ * Get all committee roles for a university
+ */
+router.get('/universities/:uni_id/roles', async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+        role_id,
+        role_name,
+        role_order,
+        role_description,
+        created_at,
+        (SELECT COUNT(*) FROM UserCommitteeRole ucr
+         WHERE ucr.role_id = CommitteeRole.role_id AND ucr.is_active = TRUE) as active_members
+      FROM CommitteeRole
+      WHERE uni_id = $1
+      ORDER BY role_order, role_name`,
+      [uni_id]
+    );
+
+    res.json({ roles: result.rows });
+  } catch (error) {
+    console.error('Error fetching roles:', error);
+    res.status(500).json({ error: 'Failed to fetch roles' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/roles
+ * Create a new committee role for a university
+ * Body: { role_name, role_description, role_order }
+ */
+router.post('/universities/:uni_id/roles', async (req, res) => {
+  const { uni_id } = req.params;
+  const { role_name, role_description, role_order } = req.body;
+
+  if (!role_name || !role_name.trim()) {
+    return res.status(400).json({ error: 'role_name is required' });
+  }
+
+  try {
+    // Check if role name already exists for this university
+    const existing = await req.db.query(
+      'SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND role_name = $2',
+      [uni_id, role_name.trim()]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(400).json({ error: 'A role with this name already exists for this university' });
+    }
+
+    // Insert the new role
+    const result = await req.db.query(
+      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING role_id, role_name, role_description, role_order, created_at`,
+      [role_name.trim(), role_description || null, role_order || 999, uni_id]
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'create_committee_role',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        role_id: result.rows[0].role_id,
+        role_name: result.rows[0].role_name
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({
+      message: 'Role created successfully',
+      role: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error creating role:', error);
+    res.status(500).json({ error: 'Failed to create role' });
+  }
+});
+
+/**
+ * POST /api/admin/committee-roles/assign
+ * Assign a committee role to a user
+ * Body: { user_id, role_id }
+ */
+router.post('/committee-roles/assign', async (req, res) => {
+  const { user_id, role_id } = req.body;
+
+  if (!user_id || !role_id) {
+    return res.status(400).json({ error: 'user_id and role_id are required' });
+  }
+
+  try {
+    // Check if user exists and get their info
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, uni_id FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userResult.rows[0];
+
+    // Check if role exists and get its info
+    const roleResult = await req.db.query(
+      'SELECT role_id, role_name, uni_id FROM CommitteeRole WHERE role_id = $1',
+      [role_id]
+    );
+
+    if (roleResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    const role = roleResult.rows[0];
+
+    // Verify user belongs to the same university as the role
+    if (user.uni_id !== role.uni_id) {
+      return res.status(400).json({
+        error: 'User and role must belong to the same university'
+      });
+    }
+
+    // Check if user already has this role actively assigned
+    const activeAssignment = await req.db.query(
+      'SELECT * FROM UserCommitteeRole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE',
+      [user_id, role_id]
+    );
+
+    if (activeAssignment.rows.length > 0) {
+      return res.status(400).json({
+        error: 'User is already assigned to this role'
+      });
+    }
+
+    // Check if role is President and if there's already an active president
+    if (role.role_name.toLowerCase() === 'president') {
+      const existingPresident = await req.db.query(
+        `SELECT u.user_id, u.username, u.display_name, ucr.assigned_at
+         FROM UserCommitteeRole ucr
+         JOIN "User" u ON ucr.user_id = u.user_id
+         JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+         WHERE cr.uni_id = $1
+           AND LOWER(cr.role_name) = 'president'
+           AND ucr.is_active = TRUE
+           AND ucr.user_id != $2`,
+        [role.uni_id, user_id]
+      );
+
+      if (existingPresident.rows.length > 0) {
+        const current = existingPresident.rows[0];
+        return res.status(400).json({
+          error: 'Only one president allowed per society',
+          message: `${current.display_name} (@${current.username}) is already serving as President. Please end their term before assigning a new president.`,
+          currentPresident: {
+            user_id: current.user_id,
+            username: current.username,
+            display_name: current.display_name,
+            assigned_at: current.assigned_at
+          }
+        });
+      }
+    }
+
+    // Assign the role
+    await req.db.query(
+      `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+       VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
+      [user_id, role_id]
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'assign_committee_role',
+      targetUserId: parseInt(user_id),
+      targetUniId: role.uni_id,
+      actionDetails: {
+        role_name: role.role_name,
+        username: user.username
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({
+      message: 'Role assigned successfully',
+      assignment: {
+        user_id,
+        role_id,
+        username: user.username,
+        display_name: user.display_name,
+        role_name: role.role_name
+      }
+    });
+  } catch (error) {
+    console.error('Error assigning role:', error);
+    res.status(500).json({ error: 'Failed to assign role' });
+  }
+});
+
+// ============================================================================
+// TEAM MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /api/admin/teams
+ * List all teams with filters
+ * Query params: uni_id, game_id, team_type, search
+ */
+router.get('/teams', async (req, res) => {
+  const { uni_id, game_id, team_type, search } = req.query;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (uni_id) {
+      conditions.push(`t.uni_id = $${paramCount++}`);
+      values.push(uni_id);
+    }
+    if (game_id) {
+      conditions.push(`t.game_id = $${paramCount++}`);
+      values.push(game_id);
+    }
+    if (team_type) {
+      conditions.push(`t.team_type = $${paramCount++}`);
+      values.push(team_type);
+    }
+    if (search) {
+      conditions.push(`t.team_name ILIKE $${paramCount++}`);
+      values.push(`%${search}%`);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const result = await req.db.query(
+      `SELECT
+        t.team_id,
+        t.team_name,
+        CASE
+          WHEN EXISTS (
+            SELECT 1 FROM TeamUser tu
+            JOIN "User" u ON tu.user_id = u.user_id
+            WHERE tu.team_id = t.team_id AND tu.is_active = TRUE AND u.is_alumni = TRUE
+          ) THEN 'alumni'
+          ELSE 'student'
+        END as team_type,
+        t.team_rating,
+        t.nse_link,
+        t.nuel_link,
+        t.created_at,
+        t.uni_id,
+        uni.uni_name,
+        uni.society_name,
+        t.game_id,
+        g.game_name,
+        t.captain_id,
+        captain.username as captain_username,
+        captain.display_name as captain_name,
+        (SELECT COUNT(*) FROM TeamUser tm WHERE tm.team_id = t.team_id AND tm.is_active = TRUE) as member_count
+      FROM Team t
+      JOIN University uni ON t.uni_id = uni.uni_id
+      JOIN Game g ON t.game_id = g.game_id
+      LEFT JOIN "User" captain ON t.captain_id = captain.user_id
+      ${whereClause}
+      ORDER BY uni.uni_name, g.game_name, t.team_name`,
+      values
+    );
+
+    res.json({ teams: result.rows });
+  } catch (error) {
+    console.error('Error fetching teams:', error);
+    res.status(500).json({ error: 'Failed to fetch teams' });
+  }
+});
+
+/**
+ * POST /api/admin/teams
+ * Create a new team
+ */
+router.post('/teams', async (req, res) => {
+  const { team_name, nse_link, nuel_link, uni_id, game_id, captain_id, team_rating } = req.body;
+
+  if (!team_name || !uni_id || !game_id) {
+    return res.status(400).json({
+      error: 'Missing required fields',
+      required: ['team_name', 'uni_id', 'game_id']
+    });
+  }
+
+  try {
+    // Check if team name already exists for this uni/game combination
+    const existing = await req.db.query(
+      'SELECT team_id FROM Team WHERE uni_id = $1 AND game_id = $2 AND team_name = $3',
+      [uni_id, game_id, team_name]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(409).json({
+        error: 'A team with this name already exists for this university and game'
+      });
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO Team (team_name, team_type, nse_link, nuel_link, uni_id, game_id, captain_id, team_rating)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [team_name, 'student', nse_link || null, nuel_link || null, uni_id, game_id, captain_id || null, team_rating || null]
+    );
+
+    const newTeam = result.rows[0];
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'create_team',
+      targetUniId: parseInt(uni_id),
+      actionDetails: { team_name, team_type, game_id },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({ team: newTeam });
+  } catch (error) {
+    console.error('Error creating team:', error);
+    res.status(500).json({ error: 'Failed to create team' });
+  }
+});
+
+/**
+ * PUT /api/admin/teams/:team_id
+ * Update a team
+ */
+router.put('/teams/:team_id', async (req, res) => {
+  const { team_id } = req.params;
+  const { team_name, nse_link, nuel_link, captain_id, team_rating } = req.body;
+
+  try {
+    // Check if team exists
+    const existing = await req.db.query(
+      'SELECT * FROM Team WHERE team_id = $1',
+      [team_id]
+    );
+
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Team not found' });
+    }
+
+    // Build update query
+    const updates = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (team_name !== undefined) {
+      updates.push(`team_name = $${paramCount++}`);
+      values.push(team_name);
+    }
+    if (nse_link !== undefined) {
+      updates.push(`nse_link = $${paramCount++}`);
+      values.push(nse_link || null);
+    }
+    if (nuel_link !== undefined) {
+      updates.push(`nuel_link = $${paramCount++}`);
+      values.push(nuel_link || null);
+    }
+    if (captain_id !== undefined) {
+      updates.push(`captain_id = $${paramCount++}`);
+      values.push(captain_id || null);
+    }
+    if (team_rating !== undefined) {
+      updates.push(`team_rating = $${paramCount++}`);
+      values.push(team_rating || null);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No fields to update' });
+    }
+
+    values.push(team_id);
+    const result = await req.db.query(
+      `UPDATE Team SET ${updates.join(', ')} WHERE team_id = $${paramCount} RETURNING *`,
+      values
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'update_team',
+      actionDetails: { team_id: parseInt(team_id), changes: req.body },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ team: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating team:', error);
+    res.status(500).json({ error: 'Failed to update team' });
+  }
+});
+
+/**
+ * DELETE /api/admin/teams/:team_id
+ * Delete a team
+ */
+router.delete('/teams/:team_id', async (req, res) => {
+  const { team_id } = req.params;
+
+  try {
+    // Check if team exists
+    const team = await req.db.query(
+      `SELECT t.*, g.game_name, uni.uni_name
+       FROM Team t
+       JOIN Game g ON t.game_id = g.game_id
+       JOIN University uni ON t.uni_id = uni.uni_id
+       WHERE t.team_id = $1`,
+      [team_id]
+    );
+
+    if (team.rows.length === 0) {
+      return res.status(404).json({ error: 'Team not found' });
+    }
+
+    const teamData = team.rows[0];
+
+    // Delete the team
+    await req.db.query('DELETE FROM Team WHERE team_id = $1', [team_id]);
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_team',
+      targetUniId: teamData.uni_id,
+      actionDetails: {
+        team_id: parseInt(team_id),
+        team_name: teamData.team_name,
+        game_name: teamData.game_name,
+        university_name: teamData.uni_name
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ message: 'Team deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting team:', error);
+    res.status(500).json({ error: 'Failed to delete team' });
+  }
+});
+
+/**
+ * GET /api/admin/games
+ * Get list of all games
+ */
+router.get('/games', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      'SELECT game_id, game_name FROM Game ORDER BY game_name ASC'
+    );
+    res.json({ games: result.rows });
+  } catch (error) {
+    console.error('Error fetching games:', error);
+    res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+/**
+ * GET /api/admin/university-users/:uni_id
+ * Get users for a specific university (for captain selection)
+ */
+router.get('/university-users/:uni_id', async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+        u.user_id,
+        u.username,
+        u.display_name
+       FROM "User" u
+       WHERE u.uni_id = $1
+       ORDER BY u.display_name ASC`,
+      [uni_id]
+    );
+    res.json({ users: result.rows });
+  } catch (error) {
+    console.error('Error fetching university users:', error);
+    res.status(500).json({ error: 'Failed to fetch university users' });
+  }
+});
+
+// ============================================================================
+// ANALYTICS & AUDIT LOGS
+// ============================================================================
+
+/**
+ * GET /api/admin/stats
+ * Platform-wide statistics
+ */
+router.get('/stats', async (req, res) => {
+  try {
+    const stats = {};
+
+    // Total universities
+    const uniCount = await req.db.query('SELECT COUNT(*) FROM University');
+    stats.universities = parseInt(uniCount.rows[0].count);
+
+    // Total users
+    const userCount = await req.db.query('SELECT COUNT(*) FROM "User"');
+    stats.users = parseInt(userCount.rows[0].count);
+
+    // Verified users
+    const verifiedCount = await req.db.query('SELECT COUNT(*) FROM "User" WHERE verified = TRUE');
+    stats.verifiedUsers = parseInt(verifiedCount.rows[0].count);
+
+    // Platform admins
+    const adminCount = await req.db.query('SELECT COUNT(*) FROM "User" WHERE is_platform_admin = TRUE');
+    stats.admins = parseInt(adminCount.rows[0].count);
+
+    // Teams
+    const teamCount = await req.db.query('SELECT COUNT(*) FROM Team');
+    stats.teams = parseInt(teamCount.rows[0].count);
+
+    // Active committee members
+    const committeeCount = await req.db.query('SELECT COUNT(DISTINCT user_id) FROM UserCommitteeRole WHERE is_active = TRUE');
+    stats.activeCommitteeMembers = parseInt(committeeCount.rows[0].count);
+
+    res.json({ stats });
+  } catch (error) {
+    console.error('Error fetching stats:', error);
+    res.status(500).json({ error: 'Failed to fetch statistics' });
+  }
+});
+
+/**
+ * GET /api/admin/audit-logs
+ * View admin action audit logs
+ * Query params: admin_user_id, action_type, start_date, end_date, page, limit
+ */
+router.get('/audit-logs', async (req, res) => {
+  const {
+    admin_user_id,
+    action_type,
+    start_date,
+    end_date,
+    page = 1,
+    limit = 50
+  } = req.query;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (admin_user_id) {
+      conditions.push(`admin_user_id = $${paramCount++}`);
+      values.push(admin_user_id);
+    }
+    if (action_type) {
+      conditions.push(`action_type = $${paramCount++}`);
+      values.push(action_type);
+    }
+    if (start_date) {
+      conditions.push(`created_at >= $${paramCount++}`);
+      values.push(start_date);
+    }
+    if (end_date) {
+      conditions.push(`created_at <= $${paramCount++}`);
+      values.push(end_date);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // Get total count
+    const countResult = await req.db.query(
+      `SELECT COUNT(*) FROM AdminAuditLog ${whereClause}`,
+      values
+    );
+    const total = parseInt(countResult.rows[0].count);
+
+    // Get paginated logs
+    const offset = (page - 1) * limit;
+    values.push(limit, offset);
+
+    const result = await req.db.query(
+      `SELECT
+        aal.log_id,
+        aal.admin_user_id,
+        au.username as admin_username,
+        au.display_name as admin_display_name,
+        aal.action_type,
+        aal.target_user_id,
+        tu.username as target_username,
+        aal.target_uni_id,
+        uni.uni_name as target_uni_name,
+        aal.action_details,
+        aal.ip_address,
+        aal.created_at
+      FROM AdminAuditLog aal
+      LEFT JOIN "User" au ON aal.admin_user_id = au.user_id
+      LEFT JOIN "User" tu ON aal.target_user_id = tu.user_id
+      LEFT JOIN University uni ON aal.target_uni_id = uni.uni_id
+      ${whereClause}
+      ORDER BY aal.created_at DESC
+      LIMIT $${paramCount} OFFSET $${paramCount + 1}`,
+      values
+    );
+
+    res.json({
+      logs: result.rows,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total,
+        pages: Math.ceil(total / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching audit logs:', error);
+    res.status(500).json({ error: 'Failed to fetch audit logs' });
+  }
+});
+
+export default router;

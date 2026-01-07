@@ -152,7 +152,8 @@ router.get('/user', async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT user_id, username, display_name, discord_id, avatar_url,
-              university_email, personal_email, uni_id, verified, is_alumni, created_at
+              university_email, personal_email, uni_id, verified, is_alumni,
+              is_platform_admin, created_at
        FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
@@ -254,6 +255,27 @@ router.post('/send-verification-code', async (req, res) => {
   }
 
   try {
+    // Rate limiting: Check when the last code was sent
+    const rateLimitResult = await req.db.query(
+      `SELECT email_verification_code_expires_at,
+              EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - (email_verification_code_expires_at - INTERVAL '15 minutes'))) as seconds_since_sent
+       FROM "User"
+       WHERE user_id = $1 AND email_verification_code IS NOT NULL`,
+      [req.session.userId]
+    );
+
+    if (rateLimitResult.rows.length > 0) {
+      const secondsSinceSent = rateLimitResult.rows[0].seconds_since_sent;
+      const rateLimitSeconds = 60; // 1 minute cooldown
+
+      if (secondsSinceSent < rateLimitSeconds) {
+        const waitTime = Math.ceil(rateLimitSeconds - secondsSinceSent);
+        return res.status(429).json({
+          error: `Please wait ${waitTime} seconds before requesting a new code`,
+          retryAfter: waitTime
+        });
+      }
+    }
     // Validate email format
     const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
     if (!emailRegex.test(universityEmail)) {
@@ -284,10 +306,11 @@ router.post('/send-verification-code', async (req, res) => {
     );
 
     if (universityResult.rows.length === 0) {
-      return res.status(400).json({
-        error: 'University not found for this email domain',
+      return res.status(404).json({
+        error: 'University not registered',
+        errorType: 'UNIVERSITY_NOT_FOUND',
         domain: domain,
-        message: 'Please contact support to add your university.'
+        message: 'Your university is not yet registered on our platform.'
       });
     }
 

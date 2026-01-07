@@ -36,7 +36,8 @@ const UniversitiesPage = () => {
   // Filter universities based on search term
   const filteredUniversities = universities.filter((uni) =>
     uni.uni_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    uni.uni_handle.toLowerCase().includes(searchTerm.toLowerCase())
+    uni.email_domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (uni.society_name && uni.society_name.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   return (
@@ -104,11 +105,12 @@ const UniversitiesPage = () => {
                 <UniversityCard
                   key={uni.uni_id}
                   name={uni.uni_name}
-                  handle={uni.uni_handle}
+                  societyName={uni.society_name}
+                  emailDomain={uni.email_domain}
                   logoUrl={uni.logo_url}
                   teamCount={parseInt(uni.team_count)}
                   memberCount={parseInt(uni.member_count)}
-                  onClick={() => navigate(`/university/${uni.uni_handle}`)}
+                  onClick={() => navigate(`/university/${uni.uni_id}`)}
                   animationDelay={index}
                 />
               ))
@@ -148,7 +150,7 @@ const UniversitiesPage = () => {
   );
 };
 
-const UniversityCard = ({ name, handle, logoUrl, teamCount, memberCount, onClick, animationDelay = 0 }) => {
+const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, memberCount, onClick, animationDelay = 0 }) => {
   return (
     <div
       onClick={onClick}
@@ -190,7 +192,7 @@ const UniversityCard = ({ name, handle, logoUrl, teamCount, memberCount, onClick
         {name}
       </h3>
       <p className="text-sm mb-4 text-center" style={{ color: homeTheme.text.secondary }}>
-        @{handle}
+        {societyName || emailDomain}
       </p>
 
       {/* Stats */}

@@ -25,9 +25,9 @@ ON CONFLICT (game_name) DO NOTHING;
 -- Sample University (Development/Testing)
 -- ============================================================================
 -- Remove or modify this in production
-INSERT INTO University (uni_name, uni_handle, email_domain, logo_url) VALUES
-    ('University of Portsmouth', 'portsmouth', 'myport.ac.uk', '/public/logos/Portsmouth.png')
-ON CONFLICT (uni_handle) DO NOTHING;
+INSERT INTO University (uni_name, email_domain, logo_url, society_name) VALUES
+    ('University of Portsmouth', 'myport.ac.uk', '/logos/Portsmouth.png', 'University of Portsmouth Esports Society')
+ON CONFLICT (email_domain) DO NOTHING;
 
 -- ============================================================================
 -- Sample Committee Roles for University of Portsmouth
@@ -38,7 +38,7 @@ DECLARE
     portsmouth_id INTEGER;
 BEGIN
     -- Get Portsmouth university ID
-    SELECT uni_id INTO portsmouth_id FROM University WHERE uni_handle = 'portsmouth';
+    SELECT uni_id INTO portsmouth_id FROM University WHERE email_domain = 'myport.ac.uk';
 
     -- Insert committee roles if Portsmouth exists
     IF portsmouth_id IS NOT NULL THEN
@@ -49,10 +49,10 @@ BEGIN
             ('Secretary', 4, 'Handles administrative tasks and meeting minutes', portsmouth_id),
             ('Events Coordinator', 5, 'Organizes and manages society events and tournaments', portsmouth_id),
             ('Social Media Manager', 6, 'Manages social media presence and marketing', portsmouth_id),
-            ('Team Manager - Splatoon', 7, 'Manages Splatoon teams and players', portsmouth_id),
-            ('Team Manager - Valorant', 8, 'Manages Valorant teams and players', portsmouth_id),
-            ('Team Manager - League', 9, 'Manages League of Legends teams and players', portsmouth_id),
-            ('IT Officer', 10, 'Manages technical infrastructure and Discord server', portsmouth_id),
+            ('Welfare Officer', 7, 'Supports member wellbeing and inclusivity', portsmouth_id),
+            ('Splatoon Representative', 8, 'Manages Splatoon teams and community', portsmouth_id),
+            ('Valorant Representative', 9, 'Manages Valorant teams and community', portsmouth_id),
+            ('League Representative', 10, 'Manages League of Legends teams and community', portsmouth_id),
             ('General Committee Member', 99, 'General committee member without specific portfolio', portsmouth_id)
         ON CONFLICT (uni_id, role_name) DO NOTHING;
     END IF;
@@ -66,7 +66,7 @@ DO $$
 DECLARE
     portsmouth_id INTEGER;
 BEGIN
-    SELECT uni_id INTO portsmouth_id FROM University WHERE uni_handle = 'portsmouth';
+    SELECT uni_id INTO portsmouth_id FROM University WHERE email_domain = 'myport.ac.uk';
 
     IF portsmouth_id IS NOT NULL THEN
         INSERT INTO "User" (username, display_name, discord_id, university_email, personal_email, uni_id, verified, is_alumni) VALUES
@@ -89,7 +89,7 @@ DECLARE
     valorant_id INTEGER;
     league_id INTEGER;
 BEGIN
-    SELECT uni_id INTO portsmouth_id FROM University WHERE uni_handle = 'portsmouth';
+    SELECT uni_id INTO portsmouth_id FROM University WHERE email_domain = 'myport.ac.uk';
     SELECT game_id INTO splatoon_id FROM Game WHERE game_name = 'Splatoon 3';
     SELECT game_id INTO valorant_id FROM Game WHERE game_name = 'Valorant';
     SELECT game_id INTO league_id FROM Game WHERE game_name = 'League of Legends';

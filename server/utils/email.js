@@ -89,7 +89,7 @@ function getEmailHTML(code, universityText) {
 
           <p>If you didn't request this code, please ignore this email.</p>
 
-          <p>Best regards,<br>The Esports Team</p>
+          <p>Best regards,<br>The Esports Uni Hub</p>
         </div>
         <div class="footer">
           <p>This is an automated email. Please do not reply.</p>
@@ -133,7 +133,7 @@ async function sendViaSMTP(email, code, universityName) {
 async function sendViaResend(email, code, universityName) {
   const universityText = universityName ? ` at ${universityName}` : '';
   const resend = new Resend(process.env.RESEND_API_KEY);
-  const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
+  const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@esportsunihub.com';
 
   const { data, error } = await resend.emails.send({
     from: fromEmail,

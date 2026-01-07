@@ -1,0 +1,870 @@
+import { useState, useEffect } from 'react';
+import homeTheme from '../../config/homeTheme';
+
+interface Team {
+  team_id: number;
+  team_name: string;
+  team_type: string;
+  team_rating: string | null;
+  game_id: number;
+  game_name: string;
+  captain_id: number | null;
+  captain_name: string | null;
+  captain_username: string | null;
+  player_count: number;
+  nse_link: string | null;
+  nuel_link: string | null;
+}
+
+interface TeamManagementProps {
+  uniId: number;
+  selectedRoleId?: number | null;
+}
+
+const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedGame, setSelectedGame] = useState<number | null>(null);
+  const [games, setGames] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchGamesAndTeams();
+  }, [uniId, selectedRoleId]);
+
+  const fetchGamesAndTeams = async () => {
+    try {
+      const roleParam = selectedRoleId ? `?role_id=${selectedRoleId}` : '';
+      const [gamesRes, teamsRes] = await Promise.all([
+        fetch('/api/admin/games', { credentials: 'include' }),
+        fetch(`/api/committee/${uniId}/teams${roleParam}`, { credentials: 'include' }),
+      ]);
+
+      if (gamesRes.ok) {
+        const gamesData = await gamesRes.json();
+        setGames(gamesData.games);
+      }
+
+      if (teamsRes.ok) {
+        const teamsData = await teamsRes.json();
+        setTeams(teamsData.teams);
+      }
+    } catch (error) {
+      console.error('Error fetching teams:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div
+          className="inline-block animate-spin rounded-full h-8 w-8 border-b-2"
+          style={{ borderColor: homeTheme.accents.primary }}
+        ></div>
+      </div>
+    );
+  }
+
+  const filteredTeams = selectedGame
+    ? teams.filter(t => t.game_id === selectedGame)
+    : teams;
+
+  // Group teams by game
+  const teamsByGame = filteredTeams.reduce((acc, team) => {
+    if (!acc[team.game_name]) {
+      acc[team.game_name] = [];
+    }
+    acc[team.game_name].push(team);
+    return acc;
+  }, {} as Record<string, Team[]>);
+
+  return (
+    <div>
+      {/* Header with Filter */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+            {teams.length} total {teams.length === 1 ? 'team' : 'teams'}
+          </p>
+        </div>
+
+        {/* Game Filter */}
+        <div className="flex items-center gap-3">
+          <label className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+            Filter by Game:
+          </label>
+          <select
+            value={selectedGame || ''}
+            onChange={(e) => setSelectedGame(e.target.value ? parseInt(e.target.value) : null)}
+            className="px-4 py-2 rounded-lg border outline-none"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="">All Games</option>
+            {games.map((game) => (
+              <option key={game.game_id} value={game.game_id}>
+                {game.game_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Teams by Game */}
+      {Object.keys(teamsByGame).length === 0 ? (
+        <div className="text-center py-12">
+          <p style={{ color: homeTheme.text.muted }}>No teams found</p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {Object.entries(teamsByGame).map(([gameName, gameTeams]) => (
+            <div key={gameName}>
+              <h3 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+                {gameName} ({gameTeams.length})
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {gameTeams.map((team) => (
+                  <TeamCard key={team.team_id} team={team} onUpdate={fetchGamesAndTeams} uniId={uniId} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface Player {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  joined_at: string;
+  days_on_team: number;
+  player_role: string | null;
+}
+
+interface TeamCardProps {
+  team: Team;
+  onUpdate: () => void;
+  uniId: number;
+}
+
+const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [newName, setNewName] = useState(team.team_name);
+  const [saving, setSaving] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
+  const [showAddPlayer, setShowAddPlayer] = useState(false);
+  const [editingRoleFor, setEditingRoleFor] = useState<number | null>(null);
+  const [newRole, setNewRole] = useState('');
+
+  const fetchPlayers = async () => {
+    setLoadingPlayers(true);
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players`, {
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setPlayers(data.players);
+      }
+    } catch (error) {
+      console.error('Error fetching players:', error);
+    } finally {
+      setLoadingPlayers(false);
+    }
+  };
+
+  const handleExpand = () => {
+    if (!isExpanded) {
+      fetchPlayers();
+    }
+    setIsExpanded(!isExpanded);
+  };
+
+  const handleSaveName = async () => {
+    if (newName === team.team_name || !newName.trim()) {
+      setIsEditing(false);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ team_name: newName.trim() }),
+      });
+
+      if (response.ok) {
+        onUpdate();
+        setIsEditing(false);
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update team name');
+      }
+    } catch (error) {
+      console.error('Error updating team name:', error);
+      alert('Failed to update team name');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSetCaptain = async (userId: number | null) => {
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/captain`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user_id: userId }),
+      });
+
+      if (response.ok) {
+        onUpdate();
+        fetchPlayers();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update captain');
+      }
+    } catch (error) {
+      console.error('Error updating captain:', error);
+      alert('Failed to update captain');
+    }
+  };
+
+  const handleRemovePlayer = async (userId: number) => {
+    if (!confirm('Are you sure you want to remove this player from the team?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        fetchPlayers();
+        onUpdate();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to remove player');
+      }
+    } catch (error) {
+      console.error('Error removing player:', error);
+      alert('Failed to remove player');
+    }
+  };
+
+  const handleUpdateRole = async (userId: number, role: string) => {
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players/${userId}/role`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ player_role: role || null }),
+      });
+
+      if (response.ok) {
+        setEditingRoleFor(null);
+        setNewRole('');
+        fetchPlayers();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update player role');
+      }
+    } catch (error) {
+      console.error('Error updating player role:', error);
+      alert('Failed to update player role');
+    }
+  };
+
+  return (
+    <div
+      className="rounded-xl border p-5 transition-all duration-200 hover:shadow-md"
+      style={{
+        backgroundColor: homeTheme.background.secondary,
+        borderColor: `${homeTheme.accents.primary}22`,
+      }}
+    >
+      {/* Team Name */}
+      {isEditing ? (
+        <div className="mb-3">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSaveName();
+              if (e.key === 'Escape') {
+                setNewName(team.team_name);
+                setIsEditing(false);
+              }
+            }}
+            className="w-full px-3 py-2 rounded-lg border outline-none text-lg font-bold"
+            style={{
+              backgroundColor: homeTheme.background.primary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+            autoFocus
+            disabled={saving}
+          />
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={handleSaveName}
+              disabled={saving}
+              className="flex-1 px-3 py-1 rounded text-sm font-medium"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}22`,
+                color: homeTheme.accents.primary,
+              }}
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+            <button
+              onClick={() => {
+                setNewName(team.team_name);
+                setIsEditing(false);
+              }}
+              disabled={saving}
+              className="px-3 py-1 rounded text-sm font-medium"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.text.secondary,
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex-1">
+            <h4 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+              {team.team_name}
+            </h4>
+            <div className="flex gap-2 mt-1">
+              <span
+                className="text-xs px-2 py-1 rounded"
+                style={{
+                  backgroundColor: `${homeTheme.accents.primary}11`,
+                  color: homeTheme.text.secondary,
+                }}
+              >
+                {team.team_type}
+              </span>
+              {team.team_rating && (
+                <span
+                  className="text-xs px-2 py-1 rounded"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.secondary}11`,
+                    color: homeTheme.accents.secondary,
+                  }}
+                >
+                  {team.team_rating}
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            onClick={() => setIsEditing(true)}
+            className="p-2 rounded-lg transition-colors"
+            style={{
+              backgroundColor: 'transparent',
+              color: homeTheme.text.muted,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+              e.currentTarget.style.color = homeTheme.accents.primary;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent';
+              e.currentTarget.style.color = homeTheme.text.muted;
+            }}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+          </button>
+        </div>
+      )}
+
+      {/* Captain */}
+      <div className="mb-3">
+        <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>
+          Captain
+        </p>
+        {team.captain_name ? (
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+              {team.captain_name}
+            </p>
+            <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+              @{team.captain_username}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            No captain assigned
+          </p>
+        )}
+      </div>
+
+      {/* Stats */}
+      <div className="flex items-center gap-4 mb-3">
+        <div>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            Players
+          </p>
+          <p className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+            {team.player_count}
+          </p>
+        </div>
+      </div>
+
+      {/* Links */}
+      {(team.nse_link || team.nuel_link) && (
+        <div className="flex gap-2 mb-3">
+          {team.nse_link && (
+            <a
+              href={team.nse_link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs px-2 py-1 rounded transition-colors"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.accents.primary,
+              }}
+            >
+              NSE
+            </a>
+          )}
+          {team.nuel_link && (
+            <a
+              href={team.nuel_link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs px-2 py-1 rounded transition-colors"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.accents.primary,
+              }}
+            >
+              NUEL
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Expand/Collapse Button */}
+      <button
+        onClick={handleExpand}
+        className="w-full py-2 rounded-lg text-sm font-medium transition-colors"
+        style={{
+          backgroundColor: `${homeTheme.accents.primary}11`,
+          color: homeTheme.accents.primary,
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+        }}
+      >
+        {isExpanded ? 'Hide Roster' : 'View Roster'}
+      </button>
+
+      {/* Expanded Roster Section */}
+      {isExpanded && (
+        <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          {loadingPlayers ? (
+            <div className="text-center py-4">
+              <div
+                className="inline-block animate-spin rounded-full h-6 w-6 border-b-2"
+                style={{ borderColor: homeTheme.accents.primary }}
+              ></div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between mb-3">
+                <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
+                  Roster ({players.length})
+                </h5>
+                <button
+                  onClick={() => setShowAddPlayer(!showAddPlayer)}
+                  className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.secondary}22`,
+                    color: homeTheme.accents.secondary,
+                  }}
+                >
+                  {showAddPlayer ? 'Cancel' : '+ Add Player'}
+                </button>
+              </div>
+
+              {showAddPlayer && (
+                <AddPlayerForm
+                  uniId={uniId}
+                  teamId={team.team_id}
+                  onSuccess={() => {
+                    setShowAddPlayer(false);
+                    fetchPlayers();
+                    onUpdate();
+                  }}
+                  onCancel={() => setShowAddPlayer(false)}
+                />
+              )}
+
+              {players.length === 0 ? (
+                <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
+                  No players on this team yet
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {players.map((player) => (
+                    <div
+                      key={player.user_id}
+                      className="p-3 rounded-lg"
+                      style={{
+                        backgroundColor: homeTheme.background.primary,
+                        border: `1px solid ${homeTheme.accents.primary}11`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <div>
+                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                            {player.display_name}
+                          </p>
+                          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                            @{player.username}
+                            {player.user_id === team.captain_id && (
+                              <span
+                                className="ml-2 px-2 py-0.5 rounded text-xs font-semibold"
+                                style={{
+                                  backgroundColor: `${homeTheme.accents.secondary}22`,
+                                  color: homeTheme.accents.secondary,
+                                }}
+                              >
+                                Captain
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          {player.user_id !== team.captain_id && (
+                            <button
+                              onClick={() => handleSetCaptain(player.user_id)}
+                              className="text-xs px-2 py-1 rounded transition-colors"
+                              style={{
+                                backgroundColor: `${homeTheme.accents.secondary}11`,
+                                color: homeTheme.accents.secondary,
+                              }}
+                            >
+                              Make Captain
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleRemovePlayer(player.user_id)}
+                            className="text-xs px-2 py-1 rounded transition-colors"
+                            style={{
+                              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                              color: '#ef4444',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Player Role */}
+                      {editingRoleFor === player.user_id ? (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newRole}
+                            onChange={(e) => setNewRole(e.target.value)}
+                            placeholder="Role (e.g., Tank, DPS, Support)"
+                            className="flex-1 px-2 py-1 rounded text-xs outline-none"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                              border: `1px solid ${homeTheme.accents.primary}33`,
+                            }}
+                            autoFocus
+                          />
+                          <button
+                            onClick={() => handleUpdateRole(player.user_id, newRole)}
+                            className="text-xs px-2 py-1 rounded"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.primary}22`,
+                              color: homeTheme.accents.primary,
+                            }}
+                          >
+                            Save
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEditingRoleFor(null);
+                              setNewRole('');
+                            }}
+                            className="text-xs px-2 py-1 rounded"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.primary}11`,
+                              color: homeTheme.text.secondary,
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                            Role:
+                          </span>
+                          {player.player_role ? (
+                            <span
+                              className="text-xs px-2 py-0.5 rounded font-medium"
+                              style={{
+                                backgroundColor: `${homeTheme.accents.primary}11`,
+                                color: homeTheme.accents.primary,
+                              }}
+                            >
+                              {player.player_role}
+                            </span>
+                          ) : (
+                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              No role assigned
+                            </span>
+                          )}
+                          <button
+                            onClick={() => {
+                              setEditingRoleFor(player.user_id);
+                              setNewRole(player.player_role || '');
+                            }}
+                            className="text-xs px-2 py-0.5 rounded transition-colors"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.primary}11`,
+                              color: homeTheme.accents.primary,
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface AddPlayerFormProps {
+  uniId: number;
+  teamId: number;
+  onSuccess: () => void;
+  onCancel: () => void;
+}
+
+const AddPlayerForm = ({ uniId, teamId, onSuccess, onCancel }: AddPlayerFormProps) => {
+  const [users, setUsers] = useState<any[]>([]);
+  const [filteredUsers, setFilteredUsers] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const [playerRole, setPlayerRole] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  useEffect(() => {
+    if (searchQuery) {
+      const filtered = users.filter((user) => {
+        const query = searchQuery.toLowerCase();
+        return (
+          user.display_name.toLowerCase().includes(query) ||
+          user.username.toLowerCase().includes(query)
+        );
+      });
+      setFilteredUsers(filtered.slice(0, 10)); // Limit to 10 results
+      setShowDropdown(true);
+    } else {
+      setFilteredUsers([]);
+      setShowDropdown(false);
+    }
+  }, [searchQuery, users]);
+
+  const fetchUsers = async () => {
+    try {
+      const response = await fetch(`/api/admin/users?uni_id=${uniId}`, {
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setUsers(data.users);
+      }
+    } catch (error) {
+      console.error('Error fetching users:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectUser = (user: any) => {
+    setSelectedUser(user);
+    setSearchQuery(user.display_name);
+    setShowDropdown(false);
+  };
+
+  const handleSubmit = async () => {
+    if (!selectedUser) return;
+
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          user_id: selectedUser.user_id,
+          player_role: playerRole || null,
+        }),
+      });
+
+      if (response.ok) {
+        onSuccess();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to add player');
+      }
+    } catch (error) {
+      console.error('Error adding player:', error);
+      alert('Failed to add player');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mb-3 p-3 rounded-lg" style={{ backgroundColor: homeTheme.background.primary }}>
+      {loading ? (
+        <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading users...</p>
+      ) : (
+        <>
+          {/* Search Input */}
+          <div className="relative mb-2">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedUser(null);
+              }}
+              onFocus={() => searchQuery && setShowDropdown(true)}
+              placeholder="Search by name or username..."
+              className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            />
+
+            {/* Autocomplete Dropdown */}
+            {showDropdown && filteredUsers.length > 0 && (
+              <div
+                className="absolute z-10 w-full mt-1 rounded-lg border max-h-60 overflow-y-auto"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                }}
+              >
+                {filteredUsers.map((user) => (
+                  <div
+                    key={user.user_id}
+                    onClick={() => handleSelectUser(user)}
+                    className="px-3 py-2 cursor-pointer text-sm transition-colors"
+                    style={{
+                      color: homeTheme.text.primary,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                  >
+                    <p className="font-medium">{user.display_name}</p>
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>@{user.username}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Selected User Display */}
+          {selectedUser && (
+            <div
+              className="mb-2 p-2 rounded-lg text-sm"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.text.primary,
+              }}
+            >
+              Selected: <span className="font-medium">{selectedUser.display_name}</span> (@{selectedUser.username})
+            </div>
+          )}
+
+          {/* Player Role Input */}
+          <input
+            type="text"
+            value={playerRole}
+            onChange={(e) => setPlayerRole(e.target.value)}
+            placeholder="Role (optional, e.g., Tank, DPS, Support)"
+            className="w-full px-3 py-2 rounded-lg border outline-none text-sm mb-2"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          />
+
+          {/* Submit Button */}
+          <button
+            onClick={handleSubmit}
+            disabled={!selectedUser || submitting}
+            className="w-full px-3 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50"
+            style={{
+              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+            }}
+          >
+            {submitting ? 'Adding...' : 'Add Player'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+};
+
+export default TeamManagement;
