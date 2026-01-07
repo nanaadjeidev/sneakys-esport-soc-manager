@@ -11,14 +11,23 @@ interface Task {
   due_date: string | null;
   created_at: string;
   completed_at: string | null;
+  assigned_to: number | null;
+  assigned_to_role: number | null;
   assigned_to_id: number | null;
   assigned_to_name: string | null;
   assigned_to_username: string | null;
   assigned_to_avatar: string | null;
+  assigned_to_role_name: string | null;
   assigned_by_id: number | null;
   assigned_by_name: string | null;
   assigned_by_username: string | null;
+  user_has_assigned_role: boolean;
   comment_count: number;
+}
+
+interface Role {
+  role_id: number;
+  role_name: string;
 }
 
 interface CommitteeMember {
@@ -42,10 +51,12 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
   const [filterAssignee, setFilterAssignee] = useState<string>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
 
   useEffect(() => {
     fetchTasks();
     fetchCommitteeMembers();
+    fetchRoles();
   }, [uniId, filterStatus, filterAssignee]);
 
   const fetchTasks = async () => {
@@ -77,6 +88,20 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
       }
     } catch (error) {
       console.error('Error fetching committee members:', error);
+    }
+  };
+
+  const fetchRoles = async () => {
+    try {
+      const response = await fetch(`/api/committee/${uniId}/roles`, {
+        credentials: 'include',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setRoles(data.roles);
+      }
+    } catch (error) {
+      console.error('Error fetching roles:', error);
     }
   };
 
@@ -242,6 +267,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
             fetchTasks();
           }}
           committeeMembers={committeeMembers}
+          roles={roles}
         />
       )}
     </div>
@@ -262,7 +288,7 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
   const [isEditing, setIsEditing] = useState(false);
   const [updating, setUpdating] = useState(false);
 
-  const canEdit = canManage || task.assigned_to_id === currentUserId;
+  const canEdit = canManage || task.assigned_to_id === currentUserId || task.user_has_assigned_role;
 
   const updateTaskStatus = async (newStatus: string) => {
     setUpdating(true);
@@ -369,6 +395,16 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
                 Assigned to: <span style={{ color: homeTheme.text.primary }}>{task.assigned_to_name}</span>
               </div>
             )}
+            {task.assigned_to_role_name && (
+              <div>
+                Assigned to role: <span style={{ color: homeTheme.text.primary }}>{task.assigned_to_role_name}</span>
+              </div>
+            )}
+            {!task.assigned_to_name && !task.assigned_to_role_name && (
+              <div>
+                <span style={{ color: homeTheme.text.muted }}>Unassigned</span>
+              </div>
+            )}
             {task.due_date && (
               <div>
                 Due: <span style={{ color: homeTheme.text.primary }}>{new Date(task.due_date).toLocaleDateString()}</span>
@@ -392,6 +428,19 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
               }}
             >
               {updating ? 'Updating...' : task.status === 'in_progress' ? 'Complete' : 'Start'}
+            </button>
+          )}
+          {canEdit && task.status === 'completed' && (
+            <button
+              onClick={() => updateTaskStatus('in_progress')}
+              disabled={updating}
+              className="px-3 py-1 rounded text-sm font-medium transition-colors"
+              style={{
+                backgroundColor: `${homeTheme.accents.secondary}22`,
+                color: homeTheme.accents.secondary,
+              }}
+            >
+              {updating ? 'Updating...' : 'Reopen'}
             </button>
           )}
           {canManage && (
@@ -427,13 +476,16 @@ interface CreateTaskModalProps {
   onClose: () => void;
   onSuccess: () => void;
   committeeMembers: CommitteeMember[];
+  roles: Role[];
 }
 
-const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers }: CreateTaskModalProps) => {
+const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }: CreateTaskModalProps) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [assignType, setAssignType] = useState<'user' | 'role'>('user');
   const [assignedTo, setAssignedTo] = useState<number | ''>('');
+  const [assignedToRole, setAssignedToRole] = useState<number | ''>('');
   const [dueDate, setDueDate] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -447,17 +499,25 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers }: Create
 
     setCreating(true);
     try {
+      const body: any = {
+        title: title.trim(),
+        description: description.trim() || null,
+        priority,
+        due_date: dueDate || null,
+      };
+
+      // Add assignment based on type
+      if (assignType === 'user') {
+        body.assigned_to = assignedTo || null;
+      } else {
+        body.assigned_to_role = assignedToRole || null;
+      }
+
       const response = await fetch(`/api/committee/${uniId}/tasks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || null,
-          priority,
-          assigned_to: assignedTo || null,
-          due_date: dueDate || null,
-        }),
+        body: JSON.stringify(body),
       });
 
       if (response.ok) {
@@ -561,26 +621,81 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers }: Create
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
               Assign To
             </label>
-            <select
-              value={assignedTo}
-              onChange={(e) => setAssignedTo(e.target.value ? parseInt(e.target.value) : '')}
-              className="w-full px-3 py-2 rounded-lg border outline-none"
-              style={{
-                backgroundColor: homeTheme.background.primary,
-                borderColor: `${homeTheme.accents.primary}33`,
-                color: homeTheme.text.primary,
-              }}
-            >
-              <option value="">Unassigned</option>
-              {committeeMembers.map((member) => (
-                <option key={member.user_id} value={member.user_id}>
-                  {member.display_name} - {member.role_name}
-                </option>
-              ))}
-            </select>
+
+            {/* Assignment Type Toggle */}
+            <div className="flex gap-4 mb-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="assignType"
+                  value="user"
+                  checked={assignType === 'user'}
+                  onChange={(e) => setAssignType(e.target.value as 'user' | 'role')}
+                  style={{ accentColor: homeTheme.accents.primary }}
+                />
+                <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                  Individual
+                </span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="assignType"
+                  value="role"
+                  checked={assignType === 'role'}
+                  onChange={(e) => setAssignType(e.target.value as 'user' | 'role')}
+                  style={{ accentColor: homeTheme.accents.primary }}
+                />
+                <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                  Role
+                </span>
+              </label>
+            </div>
+
+            {/* User Assignment Dropdown */}
+            {assignType === 'user' && (
+              <select
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value ? parseInt(e.target.value) : '')}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="">Unassigned</option>
+                {committeeMembers.map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {member.display_name} - {member.role_name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Role Assignment Dropdown */}
+            {assignType === 'role' && (
+              <select
+                value={assignedToRole}
+                onChange={(e) => setAssignedToRole(e.target.value ? parseInt(e.target.value) : '')}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="">Unassigned</option>
+                {roles.map((role) => (
+                  <option key={role.role_id} value={role.role_id}>
+                    {role.role_name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="flex gap-3 pt-4">

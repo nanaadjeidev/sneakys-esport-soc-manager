@@ -6,37 +6,54 @@ import CommitteeMembers from './CommitteeMembers';
 import RolesManagement from './RolesManagement';
 import TeamManagement from './TeamManagement';
 import TaskManagement from './TaskManagement';
+import AuditLog from './AuditLog';
 
 const CommitteeDashboard = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('members');
   const [permissions, setPermissions] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [isPresident, setIsPresident] = useState(false);
+  const [isActualPresident, setIsActualPresident] = useState(false); // Track if user is actually a president (never changes)
+  const [isCommitteeMember, setIsCommitteeMember] = useState(false); // Track if user has at least one role (never changes)
   const [canManageTasks, setCanManageTasks] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
 
   useEffect(() => {
     if (user?.uni_id) {
-      fetchPermissions();
+      fetchPermissionsAndRoles();
     }
   }, [user]);
 
-  const fetchPermissions = async () => {
-    try {
-      const response = await fetch(`/api/committee/${user.uni_id}/my-permissions`, {
-        credentials: 'include',
-      });
+  // Update permissions when role view changes
+  useEffect(() => {
+    if (roles.length > 0) {
+      updatePermissionsForRole();
+    }
+  }, [selectedRoleId, roles]);
 
-      if (response.ok) {
-        const data = await response.json();
+  const fetchPermissionsAndRoles = async () => {
+    try {
+      const [permissionsRes, rolesRes] = await Promise.all([
+        fetch(`/api/committee/${user.uni_id}/my-permissions`, { credentials: 'include' }),
+        fetch(`/api/committee/${user.uni_id}/my-roles`, { credentials: 'include' }),
+      ]);
+
+      if (permissionsRes.ok) {
+        const data = await permissionsRes.json();
         setPermissions(data.permissions);
 
-        // Check if user is president
+        // Check if user has any committee roles
+        setIsCommitteeMember(data.permissions.length > 0);
+
+        // Check if user is president (set both states initially)
         const hasPresidentRole = data.permissions.some(
           (p: any) => p.role_name.toLowerCase() === 'president'
         );
         setIsPresident(hasPresidentRole);
+        setIsActualPresident(hasPresidentRole); // This never changes after initial load
 
         // Check if user has manage_tasks permission
         const hasManageTasksPerm = data.permissions.some(
@@ -44,10 +61,62 @@ const CommitteeDashboard = () => {
         );
         setCanManageTasks(hasManageTasksPerm);
       }
+
+      if (rolesRes.ok) {
+        const data = await rolesRes.json();
+        setRoles(data.roles);
+        setIsActualPresident(data.isPresident); // Set the actual president status from API
+
+        // For presidents, default to President role view
+        if (data.isPresident) {
+          const presidentRole = data.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+
+          if (presidentRole) {
+            // Check if there's a saved role view
+            const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
+            if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
+              setSelectedRoleId(parseInt(savedRoleId));
+            } else {
+              // Default to President role
+              setSelectedRoleId(presidentRole.role_id);
+            }
+          }
+        }
+      }
     } catch (error) {
-      console.error('Error fetching permissions:', error);
+      console.error('Error fetching permissions and roles:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const updatePermissionsForRole = () => {
+    // Always use selected role's permissions (no "all roles" view)
+    const selectedRole = roles.find((r: any) => r.role_id === selectedRoleId);
+    if (selectedRole) {
+      setPermissions(selectedRole.permissions);
+      setIsPresident(selectedRole.role_name.toLowerCase() === 'president');
+      // Don't update isActualPresident here - it should never change
+      const hasManageTasksPerm = selectedRole.permissions.some(
+        (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
+      );
+      setCanManageTasks(hasManageTasksPerm);
+    }
+  };
+
+  const handleRoleViewChange = (roleId: string) => {
+    const newRoleId = parseInt(roleId);
+    setSelectedRoleId(newRoleId);
+
+    // Save to localStorage
+    localStorage.setItem(`committee_view_role_${user.uni_id}`, newRoleId.toString());
+  };
+
+  const resetToPresidentView = () => {
+    const presidentRole = roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+    if (presidentRole) {
+      setSelectedRoleId(presidentRole.role_id);
+      localStorage.setItem(`committee_view_role_${user.uni_id}`, presidentRole.role_id.toString());
     }
   };
 
@@ -77,7 +146,7 @@ const CommitteeDashboard = () => {
     );
   }
 
-  if (permissions.length === 0) {
+  if (!isCommitteeMember) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
         <div className="text-center max-w-md">
@@ -142,47 +211,137 @@ const CommitteeDashboard = () => {
               )}
             </div>
 
-            {/* Permissions Toggle */}
-            <div className="mt-4">
-              <button
-                onClick={() => setShowPermissions(!showPermissions)}
-                className="text-sm px-3 py-1 rounded-lg transition-colors"
-                style={{
-                  backgroundColor: `${homeTheme.accents.primary}11`,
-                  color: homeTheme.accents.primary,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-                }}
-              >
-                {showPermissions ? 'Hide Permissions' : 'Show Permissions'}
-              </button>
-
-              {showPermissions && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {permissions.map((perm: any, idx: number) => (
-                    <div
-                      key={idx}
-                      className="px-3 py-1 rounded-full text-xs font-medium"
-                      style={{
-                        backgroundColor: `${homeTheme.accents.primary}22`,
-                        color: homeTheme.accents.primary,
-                      }}
-                    >
-                      {perm.permission_type.replace('_', ' ')}
-                      {perm.game_name && ` - ${perm.game_name}`}
-                    </div>
-                  ))}
-                  {permissions.length === 0 && (
-                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-                      No permissions assigned
-                    </p>
+            {/* Role View Selector and Permissions */}
+            <div className="mt-4 space-y-3">
+              {/* Role View Selector - Always shown if user is actually a president */}
+              {isActualPresident && roles.length > 0 && selectedRoleId && (
+                <div className="flex items-center gap-3">
+                  <label className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                    View as:
+                  </label>
+                  <select
+                    value={selectedRoleId}
+                    onChange={(e) => handleRoleViewChange(e.target.value)}
+                    className="px-4 py-2 rounded-lg border outline-none"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                    }}
+                  >
+                    {roles.map((role: any) => (
+                      <option key={role.role_id} value={role.role_id}>
+                        {role.role_name}
+                      </option>
+                    ))}
+                  </select>
+                  {!isPresident && (
+                    <>
+                      <span
+                        className="text-xs px-3 py-1 rounded-full"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.secondary}22`,
+                          color: homeTheme.accents.secondary,
+                        }}
+                      >
+                        Viewing as {roles.find((r: any) => r.role_id === selectedRoleId)?.role_name}
+                      </span>
+                      <button
+                        onClick={resetToPresidentView}
+                        className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.accents.primary,
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        }}
+                      >
+                        Back to President
+                      </button>
+                    </>
                   )}
                 </div>
               )}
+
+              {/* No Permissions Warning */}
+              {permissions.length === 0 && (
+                <div className="p-4 rounded-lg" style={{ backgroundColor: `${homeTheme.accents.secondary}11`, border: `1px solid ${homeTheme.accents.secondary}33` }}>
+                  <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                    This role has no permissions assigned. You won't be able to perform any actions while viewing as this role.
+                  </p>
+                </div>
+              )}
+
+              {/* Permissions Toggle */}
+              <div>
+                <button
+                  onClick={() => setShowPermissions(!showPermissions)}
+                  className="text-sm px-3 py-1 rounded-lg transition-colors"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}11`,
+                    color: homeTheme.accents.primary,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+                  }}
+                >
+                  {showPermissions ? 'Hide Permissions' : 'Show Permissions'}
+                </button>
+
+                {showPermissions && (
+                  <div className="mt-3">
+                    {permissions.some((p: any) => p.permission_type === 'admin') && (
+                      <div className="mb-3 p-3 rounded-lg" style={{ backgroundColor: `${homeTheme.accents.secondary}11`, border: `1px solid ${homeTheme.accents.secondary}33` }}>
+                        <p className="text-sm font-semibold mb-1" style={{ color: homeTheme.accents.secondary }}>
+                          Admin Access
+                        </p>
+                        <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                          This role has admin permission, which grants full access to all features and permissions.
+                        </p>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {(() => {
+                        // If admin permission exists, only show that one
+                        const hasAdmin = permissions.some((p: any) => p.permission_type === 'admin');
+                        const permsToShow = hasAdmin
+                          ? permissions.filter((p: any) => p.permission_type === 'admin')
+                          : permissions;
+
+                        return permsToShow.map((perm: any, idx: number) => (
+                          <div
+                            key={idx}
+                            className="px-3 py-1 rounded-full text-xs font-medium"
+                            style={{
+                              backgroundColor: perm.permission_type === 'admin'
+                                ? `${homeTheme.accents.secondary}22`
+                                : `${homeTheme.accents.primary}22`,
+                              color: perm.permission_type === 'admin'
+                                ? homeTheme.accents.secondary
+                                : homeTheme.accents.primary,
+                            }}
+                          >
+                            {perm.permission_type.replace('_', ' ')}
+                            {perm.game_name && ` - ${perm.game_name}`}
+                          </div>
+                        ));
+                      })()}
+                      {permissions.length === 0 && (
+                        <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                          No permissions assigned to this role
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -190,9 +349,10 @@ const CommitteeDashboard = () => {
         {/* Content */}
         <div className="px-8 py-8">
           {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
-          {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} />}
-          {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} />}
+          {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
+          {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
+          {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
         </div>
       </div>
     </div>

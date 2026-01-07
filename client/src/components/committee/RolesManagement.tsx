@@ -20,9 +20,10 @@ interface Role {
 
 interface RolesManagementProps {
   uniId: number;
+  isPresident: boolean;
 }
 
-const RolesManagement = ({ uniId }: RolesManagementProps) => {
+const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -254,6 +255,7 @@ const RolesManagement = ({ uniId }: RolesManagementProps) => {
             setEditingRole(null);
             fetchRoles();
           }}
+          isUserPresident={isPresident}
         />
       )}
     </div>

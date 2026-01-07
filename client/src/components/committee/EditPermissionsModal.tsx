@@ -24,18 +24,20 @@ interface EditPermissionsModalProps {
   role: Role;
   onClose: () => void;
   onSuccess: () => void;
+  isUserPresident: boolean;
 }
 
 const AVAILABLE_PERMISSIONS = [
-  { type: 'manage_committee', label: 'Manage Committee', description: 'Add/remove committee members and assign roles', game_specific: false },
-  { type: 'manage_teams', label: 'Manage Teams', description: 'Create and manage competitive teams', game_specific: true },
-  { type: 'manage_events', label: 'Manage Events', description: 'Create and organize events', game_specific: false },
-  { type: 'edit_public_page', label: 'Edit Public Page', description: 'Edit society\'s public page', game_specific: false },
-  { type: 'view_analytics', label: 'View Analytics', description: 'Access analytics and reports', game_specific: false },
-  { type: 'manage_tasks', label: 'Manage Tasks', description: 'Create and assign tasks', game_specific: false },
+  { type: 'admin', label: 'Admin', description: 'Full access to all features and permissions (presidents only)', game_specific: false, president_only: true },
+  { type: 'manage_committee', label: 'Manage Committee', description: 'Add/remove committee members and assign roles', game_specific: false, president_only: false },
+  { type: 'manage_teams', label: 'Manage Teams', description: 'Create and manage competitive teams', game_specific: true, president_only: false },
+  { type: 'manage_events', label: 'Manage Events', description: 'Create and organize events', game_specific: false, president_only: false },
+  { type: 'edit_public_page', label: 'Edit Public Page', description: 'Edit society\'s public page', game_specific: false, president_only: false },
+  { type: 'view_analytics', label: 'View Analytics', description: 'Access analytics and reports', game_specific: false, president_only: false },
+  { type: 'manage_tasks', label: 'Manage Tasks', description: 'Create and assign tasks', game_specific: false, president_only: false },
 ];
 
-const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissionsModalProps) => {
+const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident }: EditPermissionsModalProps) => {
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPermission, setSelectedPermission] = useState('');
@@ -68,8 +70,8 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
     if (!selectedPermission) return;
 
     const permDef = AVAILABLE_PERMISSIONS.find(p => p.type === selectedPermission);
-    if (permDef?.game_specific && !selectedGame) {
-      alert('Please select a game for this permission');
+    if (permDef?.game_specific && selectedGame === null) {
+      alert('Please select a game or "All Games" for this permission');
       return;
     }
 
@@ -82,7 +84,7 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
         credentials: 'include',
         body: JSON.stringify({
           permission_type: selectedPermission,
-          game_id: permDef?.game_specific ? selectedGame : null,
+          game_id: permDef?.game_specific ? (selectedGame === 0 ? null : selectedGame) : null,
         }),
       });
 
@@ -134,6 +136,11 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
 
   // Get permissions that aren't already assigned
   const availablePerms = AVAILABLE_PERMISSIONS.filter(perm => {
+    // Filter out president-only permissions if user is not president
+    if (perm.president_only && !isUserPresident) {
+      return false;
+    }
+
     if (!perm.game_specific) {
       // For non-game-specific permissions, check if already assigned
       return !role.permissions.some(p => p.permission_type === perm.type && p.game_id === null);
@@ -231,8 +238,8 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
                     Game <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <select
-                    value={selectedGame || ''}
-                    onChange={(e) => setSelectedGame(parseInt(e.target.value))}
+                    value={selectedGame === null ? '' : selectedGame}
+                    onChange={(e) => setSelectedGame(e.target.value === '' ? null : parseInt(e.target.value))}
                     className="w-full px-4 py-2 rounded-lg border outline-none"
                     style={{
                       backgroundColor: homeTheme.background.secondary,
@@ -241,6 +248,7 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
                     }}
                   >
                     <option value="">Select a game...</option>
+                    <option value="0">All Games</option>
                     {games.map((game) => (
                       <option key={game.game_id} value={game.game_id}>
                         {game.game_name}
@@ -248,14 +256,16 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
                     ))}
                   </select>
                   <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                    This permission will only apply to {selectedGame ? games.find(g => g.game_id === selectedGame)?.game_name + ' teams' : 'the selected game'}
+                    {selectedGame === 0 && 'This permission will apply to teams of all games'}
+                    {selectedGame && selectedGame !== 0 && `This permission will only apply to ${games.find(g => g.game_id === selectedGame)?.game_name} teams`}
+                    {selectedGame === null && 'Select a specific game or "All Games"'}
                   </p>
                 </div>
               )}
 
               <button
                 onClick={handleAddPermission}
-                disabled={!selectedPermission || submitting || (selectedPermDef?.game_specific && !selectedGame)}
+                disabled={!selectedPermission || submitting || (selectedPermDef?.game_specific && selectedGame === null)}
                 className="w-full px-4 py-2 rounded-lg font-medium text-white transition-all duration-300 disabled:opacity-50"
                 style={{
                   background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
@@ -292,6 +302,11 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess }: EditPermissio
                           <p className="font-medium" style={{ color: homeTheme.text.primary }}>
                             {permDef?.label || perm.permission_type.replace(/_/g, ' ')}
                           </p>
+                          {perm.game_id === null && permDef?.game_specific && (
+                            <p className="text-sm mt-1" style={{ color: homeTheme.text.secondary }}>
+                              Game: All Games
+                            </p>
+                          )}
                           {perm.game_name && (
                             <p className="text-sm mt-1" style={{ color: homeTheme.text.secondary }}>
                               Game: {perm.game_name}

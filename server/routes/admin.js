@@ -1322,8 +1322,7 @@ router.get('/university-users/:uni_id', async (req, res) => {
       `SELECT
         u.user_id,
         u.username,
-        u.display_name,
-        u.email
+        u.display_name
        FROM "User" u
        WHERE u.uni_id = $1
        ORDER BY u.display_name ASC`,
