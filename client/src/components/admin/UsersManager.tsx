@@ -1,0 +1,757 @@
+import { useState, useEffect } from 'react';
+import homeTheme from '../../config/homeTheme';
+import Modal from './shared/Modal';
+import ConfirmDialog from './shared/ConfirmDialog';
+
+interface User {
+  user_id: number;
+  username: string;
+  display_name: string;
+  discord_id: string;
+  avatar_url: string | null;
+  university_email: string | null;
+  personal_email: string | null;
+  uni_id: number | null;
+  university_name?: string;
+  verified: boolean;
+  is_alumni: boolean;
+  is_platform_admin: boolean;
+  created_at: string;
+  team_count?: number;
+  committee_count?: number;
+}
+
+interface UserDetails extends User {
+  teams: Array<{
+    team_id: number;
+    team_name: string;
+    game_name: string;
+  }>;
+  committees: Array<{
+    role_id: number;
+    committee_role: string;
+    committee_name: string;
+    start_date: string;
+  }>;
+}
+
+const UsersManager = () => {
+  const [users, setUsers] = useState<User[]>([]);
+  const [filteredUsers, setFilteredUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Search and filter states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterVerified, setFilterVerified] = useState<string>('all');
+  const [filterAdmin, setFilterAdmin] = useState<string>('all');
+  const [filterUniversity, setFilterUniversity] = useState<string>('all');
+
+  // Modal states
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserDetails | null>(null);
+  const [isLoadingUser, setIsLoadingUser] = useState(false);
+
+  // Action states
+  const [showPromoteDialog, setShowPromoteDialog] = useState(false);
+  const [showDemoteDialog, setShowDemoteDialog] = useState(false);
+  const [showAlumniDialog, setShowAlumniDialog] = useState(false);
+  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  useEffect(() => {
+    // Filter users based on search query and filters
+    let filtered = users;
+
+    // Search filter
+    if (searchQuery.trim() !== '') {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (user) =>
+          user.username.toLowerCase().includes(query) ||
+          user.display_name.toLowerCase().includes(query) ||
+          user.discord_id.includes(query) ||
+          user.university_email?.toLowerCase().includes(query) ||
+          user.personal_email?.toLowerCase().includes(query)
+      );
+    }
+
+    // Verified filter
+    if (filterVerified !== 'all') {
+      filtered = filtered.filter((user) =>
+        filterVerified === 'verified' ? user.verified : !user.verified
+      );
+    }
+
+    // Admin filter
+    if (filterAdmin !== 'all') {
+      filtered = filtered.filter((user) =>
+        filterAdmin === 'admin' ? user.is_platform_admin : !user.is_platform_admin
+      );
+    }
+
+    // University filter
+    if (filterUniversity !== 'all') {
+      filtered = filtered.filter((user) =>
+        filterUniversity === 'none' ? !user.uni_id : user.uni_id === parseInt(filterUniversity)
+      );
+    }
+
+    setFilteredUsers(filtered);
+  }, [searchQuery, filterVerified, filterAdmin, filterUniversity, users]);
+
+  const fetchUsers = async () => {
+    try {
+      const response = await fetch('/api/admin/users', {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch users');
+      }
+
+      const data = await response.json();
+      setUsers(data.users);
+      setFilteredUsers(data.users);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load users');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const fetchUserDetails = async (userId: number) => {
+    setIsLoadingUser(true);
+    try {
+      const response = await fetch(`/api/admin/users/${userId}`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch user details');
+      }
+
+      const data = await response.json();
+      setSelectedUser(data.user);
+      setShowUserModal(true);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to load user details');
+    } finally {
+      setIsLoadingUser(false);
+    }
+  };
+
+  const handlePromoteAdmin = async () => {
+    if (!selectedUser) return;
+
+    setIsActionSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/promote-admin`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to promote user');
+      }
+
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+      setShowPromoteDialog(false);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to promote user');
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const handleDemoteAdmin = async () => {
+    if (!selectedUser) return;
+
+    setIsActionSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/demote-admin`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to demote user');
+      }
+
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+      setShowDemoteDialog(false);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to demote user');
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const handleToggleAlumni = async () => {
+    if (!selectedUser) return;
+
+    setIsActionSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/toggle-alumni`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ is_alumni: !selectedUser.is_alumni }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to update alumni status');
+      }
+
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+      setShowAlumniDialog(false);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to update alumni status');
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const uniqueUniversities = Array.from(
+    new Set(users.filter((u) => u.uni_id).map((u) => ({ id: u.uni_id!, name: u.university_name! })))
+  ).filter((v, i, a) => a.findIndex((t) => t.id === v.id) === i);
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+          Users
+        </h1>
+        <p style={{ color: homeTheme.text.secondary }}>
+          View and manage platform users
+        </p>
+      </div>
+
+      {/* Search and Filters */}
+      <div className="mb-6 space-y-4">
+        {/* Search Bar */}
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by username, email, or Discord ID..."
+            className="w-full px-4 py-3 pl-12 rounded-lg border outline-none transition-colors"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+            onFocus={(e) => {
+              e.currentTarget.style.borderColor = homeTheme.accents.primary;
+            }}
+            onBlur={(e) => {
+              e.currentTarget.style.borderColor = `${homeTheme.accents.primary}33`;
+            }}
+          />
+          <svg
+            className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            style={{ color: homeTheme.text.muted }}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+
+        {/* Filter Buttons */}
+        <div className="flex flex-wrap gap-3">
+          <select
+            value={filterVerified}
+            onChange={(e) => setFilterVerified(e.target.value)}
+            className="px-4 py-2 rounded-lg border outline-none transition-colors"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="all">All Verification Status</option>
+            <option value="verified">Verified Only</option>
+            <option value="unverified">Unverified Only</option>
+          </select>
+
+          <select
+            value={filterAdmin}
+            onChange={(e) => setFilterAdmin(e.target.value)}
+            className="px-4 py-2 rounded-lg border outline-none transition-colors"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="all">All Admin Status</option>
+            <option value="admin">Admins Only</option>
+            <option value="non-admin">Non-Admins Only</option>
+          </select>
+
+          <select
+            value={filterUniversity}
+            onChange={(e) => setFilterUniversity(e.target.value)}
+            className="px-4 py-2 rounded-lg border outline-none transition-colors"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="all">All Universities</option>
+            <option value="none">No University</option>
+            {uniqueUniversities.map((uni) => (
+              <option key={uni.id} value={uni.id}>
+                {uni.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Results Count */}
+        <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+          Showing {filteredUsers.length} of {users.length} users
+        </p>
+      </div>
+
+      {/* Content */}
+      {isLoading ? (
+        <div className="text-center py-12">
+          <div
+            className="inline-block animate-spin rounded-full h-12 w-12 border-b-2"
+            style={{ borderColor: homeTheme.accents.primary }}
+          ></div>
+        </div>
+      ) : error ? (
+        <div
+          className="p-4 rounded-lg border"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}11`,
+            borderColor: `${homeTheme.accents.primary}33`,
+            color: homeTheme.text.secondary,
+          }}
+        >
+          Error: {error}
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="text-center py-12">
+          <p style={{ color: homeTheme.text.secondary }}>
+            No users match your search criteria
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredUsers.map((user) => (
+            <UserRow key={user.user_id} user={user} onClick={() => fetchUserDetails(user.user_id)} />
+          ))}
+        </div>
+      )}
+
+      {/* User Detail Modal */}
+      {selectedUser && (
+        <Modal
+          isOpen={showUserModal}
+          onClose={() => {
+            setShowUserModal(false);
+            setSelectedUser(null);
+          }}
+          title="User Details"
+          maxWidth="max-w-3xl"
+        >
+          <UserDetailView
+            user={selectedUser}
+            onPromoteAdmin={() => setShowPromoteDialog(true)}
+            onDemoteAdmin={() => setShowDemoteDialog(true)}
+            onToggleAlumni={() => setShowAlumniDialog(true)}
+          />
+        </Modal>
+      )}
+
+      {/* Promote Confirmation */}
+      <ConfirmDialog
+        isOpen={showPromoteDialog}
+        onClose={() => setShowPromoteDialog(false)}
+        onConfirm={handlePromoteAdmin}
+        title="Promote to Platform Admin"
+        message={`Are you sure you want to promote ${selectedUser?.display_name} to platform admin? They will have full access to all admin features.`}
+        confirmText="Promote"
+        cancelText="Cancel"
+      />
+
+      {/* Demote Confirmation */}
+      <ConfirmDialog
+        isOpen={showDemoteDialog}
+        onClose={() => setShowDemoteDialog(false)}
+        onConfirm={handleDemoteAdmin}
+        title="Demote Admin"
+        message={`Are you sure you want to remove admin access from ${selectedUser?.display_name}?`}
+        confirmText="Demote"
+        cancelText="Cancel"
+        isDangerous={true}
+      />
+
+      {/* Toggle Alumni Confirmation */}
+      <ConfirmDialog
+        isOpen={showAlumniDialog}
+        onClose={() => setShowAlumniDialog(false)}
+        onConfirm={handleToggleAlumni}
+        title={selectedUser?.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
+        message={`Are you sure you want to mark ${selectedUser?.display_name} as ${selectedUser?.is_alumni ? 'a student' : 'an alumni'}? ${!selectedUser?.is_alumni ? 'This will automatically change any teams they are in to Alumni teams.' : ''}`}
+        confirmText={selectedUser?.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
+        cancelText="Cancel"
+        isDangerous={false}
+      />
+    </div>
+  );
+};
+
+// User Row Component
+interface UserRowProps {
+  user: User;
+  onClick: () => void;
+}
+
+const UserRow = ({ user, onClick }: UserRowProps) => {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full p-4 rounded-xl border text-left transition-all duration-200 hover:shadow-lg"
+      style={{
+        backgroundColor: homeTheme.background.secondary,
+        borderColor: `${homeTheme.accents.primary}22`,
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.borderColor = `${homeTheme.accents.primary}66`;
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.borderColor = `${homeTheme.accents.primary}22`;
+      }}
+    >
+      <div className="flex items-center gap-4">
+        {/* Avatar */}
+        {user.avatar_url ? (
+          <img
+            src={user.avatar_url}
+            alt={user.display_name}
+            className="w-12 h-12 rounded-full"
+          />
+        ) : (
+          <div
+            className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold"
+            style={{
+              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+            }}
+          >
+            {user.display_name.charAt(0).toUpperCase()}
+          </div>
+        )}
+
+        {/* User Info */}
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>
+              {user.display_name}
+            </h3>
+            {user.is_platform_admin && (
+              <span
+                className="text-xs px-2 py-1 rounded"
+                style={{
+                  backgroundColor: `${homeTheme.accents.secondary}22`,
+                  color: homeTheme.accents.secondary,
+                }}
+              >
+                Admin
+              </span>
+            )}
+            {user.verified && (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            )}
+          </div>
+          <p className="text-sm mb-1" style={{ color: homeTheme.text.secondary }}>
+            @{user.username} • {user.university_name || 'No university'}
+          </p>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            {user.university_email || user.personal_email || 'No email'}
+          </p>
+        </div>
+
+        {/* Stats */}
+        <div className="flex gap-6">
+          <div className="text-center">
+            <p className="text-lg font-bold" style={{ color: homeTheme.accents.primary }}>
+              {user.team_count || 0}
+            </p>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Teams
+            </p>
+          </div>
+          <div className="text-center">
+            <p className="text-lg font-bold" style={{ color: homeTheme.accents.primary }}>
+              {user.committee_count || 0}
+            </p>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Roles
+            </p>
+          </div>
+        </div>
+
+        {/* Arrow */}
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+      </div>
+    </button>
+  );
+};
+
+// User Detail View Component
+interface UserDetailViewProps {
+  user: UserDetails;
+  onPromoteAdmin: () => void;
+  onDemoteAdmin: () => void;
+  onToggleAlumni: () => void;
+}
+
+const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }: UserDetailViewProps) => {
+  return (
+    <div className="space-y-6">
+      {/* User Header */}
+      <div className="flex items-start gap-4 pb-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        {user.avatar_url ? (
+          <img
+            src={user.avatar_url}
+            alt={user.display_name}
+            className="w-20 h-20 rounded-full"
+          />
+        ) : (
+          <div
+            className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold"
+            style={{
+              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+            }}
+          >
+            {user.display_name.charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div className="flex-1">
+          <h3 className="text-2xl font-bold mb-1" style={{ color: homeTheme.text.primary }}>
+            {user.display_name}
+          </h3>
+          <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
+            @{user.username}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {user.verified && (
+              <span
+                className="text-xs px-2 py-1 rounded flex items-center gap-1"
+                style={{
+                  backgroundColor: `${homeTheme.accents.primary}22`,
+                  color: homeTheme.accents.primary,
+                }}
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Verified
+              </span>
+            )}
+            {user.is_platform_admin && (
+              <span
+                className="text-xs px-2 py-1 rounded"
+                style={{
+                  backgroundColor: `${homeTheme.accents.secondary}22`,
+                  color: homeTheme.accents.secondary,
+                }}
+              >
+                Platform Admin
+              </span>
+            )}
+            {user.is_alumni && (
+              <span
+                className="text-xs px-2 py-1 rounded"
+                style={{
+                  backgroundColor: `${homeTheme.text.muted}22`,
+                  color: homeTheme.text.muted,
+                }}
+              >
+                Alumni
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* User Information */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <InfoField label="Discord ID" value={user.discord_id} mono />
+        <InfoField label="University" value={user.university_name || 'None'} />
+        <InfoField label="University Email" value={user.university_email || 'None'} />
+        <InfoField label="Personal Email" value={user.personal_email || 'None'} />
+        <InfoField label="User ID" value={user.user_id.toString()} mono />
+        <InfoField label="Joined" value={new Date(user.created_at).toLocaleDateString()} />
+      </div>
+
+      {/* Teams */}
+      <div>
+        <h4 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+          Teams ({user.teams.length})
+        </h4>
+        {user.teams.length === 0 ? (
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            Not in any teams
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {user.teams.map((team) => (
+              <div
+                key={team.team_id}
+                className="p-3 rounded-lg border"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}22`,
+                }}
+              >
+                <p className="font-semibold" style={{ color: homeTheme.text.primary }}>
+                  {team.team_name}
+                </p>
+                <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                  {team.game_name}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Committee Roles */}
+      <div>
+        <h4 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+          Committee Roles ({user.committees.length})
+        </h4>
+        {user.committees.length === 0 ? (
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            No committee roles
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {user.committees.map((role) => (
+              <div
+                key={role.role_id}
+                className="p-3 rounded-lg border"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}22`,
+                }}
+              >
+                <p className="font-semibold" style={{ color: homeTheme.text.primary }}>
+                  {role.committee_role}
+                </p>
+                <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                  {role.committee_name} • Since {new Date(role.start_date).toLocaleDateString()}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Admin Actions */}
+      <div className="pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        <h4 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+          Admin Actions
+        </h4>
+        <div className="flex gap-3">
+          {!user.is_platform_admin ? (
+            <button
+              onClick={onPromoteAdmin}
+              className="px-4 py-2 rounded-lg font-medium transition-colors"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}22`,
+                color: homeTheme.accents.primary,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+            >
+              Promote to Admin
+            </button>
+          ) : (
+            <button
+              onClick={onDemoteAdmin}
+              className="px-4 py-2 rounded-lg font-medium transition-colors"
+              style={{
+                backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                color: '#ef4444',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
+              }}
+            >
+              Demote Admin
+            </button>
+          )}
+          <button
+            onClick={onToggleAlumni}
+            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            style={{
+              backgroundColor: user.is_alumni ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)',
+              color: user.is_alumni ? '#10b981' : '#3b82f6',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)';
+            }}
+          >
+            {user.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Info Field Component
+interface InfoFieldProps {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+
+const InfoField = ({ label, value, mono = false }: InfoFieldProps) => {
+  return (
+    <div>
+      <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
+        {label}
+      </p>
+      <p className={`text-sm ${mono ? 'font-mono' : ''}`} style={{ color: homeTheme.text.primary }}>
+        {value}
+      </p>
+    </div>
+  );
+};
+
+export default UsersManager;

@@ -1,0 +1,281 @@
+import { useState } from 'react';
+import homeTheme from '../../config/homeTheme';
+
+interface AddUniversityModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalProps) => {
+  const [formData, setFormData] = useState({
+    uni_name: '',
+    email_domain: '',
+    logo_url: '',
+    logo_file: null as File | null
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      let logoUrl = formData.logo_url;
+
+      // Upload logo file if provided
+      if (formData.logo_file) {
+        const uploadFormData = new FormData();
+        uploadFormData.append('logo', formData.logo_file);
+
+        const uploadResponse = await fetch('/api/admin/upload/logo', {
+          method: 'POST',
+          credentials: 'include',
+          body: uploadFormData,
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error('Failed to upload logo');
+        }
+
+        const uploadData = await uploadResponse.json();
+        logoUrl = uploadData.path;
+      }
+
+      const response = await fetch('/api/admin/universities', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          uni_name: formData.uni_name,
+          email_domain: formData.email_domain,
+          logo_url: logoUrl
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to add university');
+      }
+
+      // Reset form and close modal
+      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null });
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value
+    });
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black bg-opacity-50"
+        onClick={onClose}
+      ></div>
+
+      {/* Modal */}
+      <div
+        className="relative w-full max-w-md p-4 sm:p-6 rounded-xl border shadow-2xl my-8"
+        style={{
+          backgroundColor: homeTheme.background.primary,
+          borderColor: `${homeTheme.accents.primary}33`
+        }}
+      >
+        {/* Header */}
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+            Add New University
+          </h2>
+          <p style={{ color: homeTheme.text.secondary }}>
+            Register a new university on the platform
+          </p>
+        </div>
+
+        {/* Error Message */}
+        {error && (
+          <div
+            className="mb-4 p-3 rounded-lg border"
+            style={{
+              backgroundColor: '#ff000011',
+              borderColor: '#ff000033',
+              color: '#ff6666'
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Form */}
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 mb-6">
+            {/* University Name */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                University Name *
+              </label>
+              <input
+                type="text"
+                name="uni_name"
+                value={formData.uni_name}
+                onChange={handleChange}
+                required
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., University of Portsmouth"
+              />
+            </div>
+
+            {/* Email Domain */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                Email Domain *
+              </label>
+              <input
+                type="text"
+                name="email_domain"
+                value={formData.email_domain}
+                onChange={handleChange}
+                required
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., myport.ac.uk"
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                The academic email domain (e.g., myport.ac.uk, ox.ac.uk)
+              </p>
+            </div>
+
+            {/* Logo Upload */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                Logo (Optional)
+              </label>
+
+              {/* File Upload */}
+              <div className="mb-2">
+                <label
+                  className="flex items-center justify-center w-full px-4 py-3 rounded-lg border-2 border-dashed cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: homeTheme.background.secondary,
+                    borderColor: `${homeTheme.accents.primary}33`,
+                    color: homeTheme.text.secondary,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = homeTheme.accents.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = `${homeTheme.accents.primary}33`;
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setFormData(prev => ({ ...prev, logo_file: file }));
+                    }}
+                    className="hidden"
+                    disabled={isSubmitting}
+                  />
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  {formData.logo_file ? formData.logo_file.name : 'Click to upload image'}
+                </label>
+              </div>
+
+              {/* URL Input */}
+              <div className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                Or provide a URL:
+              </div>
+              <input
+                type="text"
+                name="logo_url"
+                value={formData.logo_url}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 text-sm"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., /logos/University.png"
+                disabled={isSubmitting || !!formData.logo_file}
+              />
+              {formData.logo_file && (
+                <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                  File upload takes priority over URL
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="flex-1 px-4 py-2 rounded-lg border transition-colors"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors"
+              style={{
+                backgroundColor: homeTheme.accents.primary,
+                color: '#FFFFFF'
+              }}
+            >
+              {isSubmitting ? 'Adding...' : 'Add University'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default AddUniversityModal;

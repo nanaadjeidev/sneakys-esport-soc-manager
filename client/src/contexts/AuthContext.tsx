@@ -11,6 +11,7 @@ interface User {
   uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
+  is_platform_admin: boolean;
   created_at: string;
 }
 
@@ -18,6 +19,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  isPlatformAdmin: boolean;
   login: () => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -106,6 +108,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     user,
     isLoading,
     isAuthenticated: !!user,
+    isPlatformAdmin: user?.is_platform_admin || false,
     login,
     logout,
     refreshUser,

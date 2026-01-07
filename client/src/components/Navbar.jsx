@@ -5,10 +5,11 @@ import homeTheme from '../config/homeTheme';
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated, login, logout } = useAuth();
+  const { user, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [isCommitteeMember, setIsCommitteeMember] = useState(false);
 
   // Add scroll effect
   useEffect(() => {
@@ -18,6 +19,31 @@ const Navbar = () => {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  // Check committee status
+  useEffect(() => {
+    const checkCommitteeStatus = async () => {
+      if (!user?.uni_id || !isAuthenticated) {
+        setIsCommitteeMember(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/committee/${user.uni_id}/my-permissions`, {
+          credentials: 'include',
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setIsCommitteeMember(data.permissions.length > 0);
+        }
+      } catch (error) {
+        console.error('Error checking committee status:', error);
+      }
+    };
+
+    checkCommitteeStatus();
+  }, [user, isAuthenticated]);
 
   return (
     <nav
@@ -108,16 +134,56 @@ const Navbar = () => {
             </button>
           ) : (
             <div className="flex items-center gap-3">
-              <button
-                onClick={() => navigate('/university')}
-                className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300"
-                style={{
-                  backgroundColor: `${homeTheme.accents.primary}22`,
-                  color: homeTheme.accents.primary,
-                }}
-              >
-                Dashboard
-              </button>
+              {isPlatformAdmin && (
+                <button
+                  onClick={() => navigate('/admin')}
+                  className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300 hover:shadow-lg"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.secondary}22`,
+                    color: homeTheme.accents.secondary,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.secondary}33`;
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.secondary}22`;
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  Admin
+                </button>
+              )}
+              {isCommitteeMember && (
+                <button
+                  onClick={() => navigate('/committee')}
+                  className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300 hover:shadow-lg"
+                  style={{
+                    background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                    color: 'white',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                  }}
+                >
+                  Committee
+                </button>
+              )}
+              {!isCommitteeMember && (
+                <button
+                  onClick={() => navigate('/university')}
+                  className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}22`,
+                    color: homeTheme.accents.primary,
+                  }}
+                >
+                  Dashboard
+                </button>
+              )}
 
               {/* User Profile Dropdown */}
               <div className="relative">
@@ -262,19 +328,51 @@ const Navbar = () => {
             )}
             {isAuthenticated && (
               <>
-                <button
-                  onClick={() => {
-                    navigate('/university');
-                    setShowMobileMenu(false);
-                  }}
-                  className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
-                  style={{
-                    backgroundColor: `${homeTheme.accents.primary}22`,
-                    color: homeTheme.accents.primary,
-                  }}
-                >
-                  Dashboard
-                </button>
+                {isPlatformAdmin && (
+                  <button
+                    onClick={() => {
+                      navigate('/admin');
+                      setShowMobileMenu(false);
+                    }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      backgroundColor: `${homeTheme.accents.secondary}22`,
+                      color: homeTheme.accents.secondary,
+                    }}
+                  >
+                    Admin
+                  </button>
+                )}
+                {isCommitteeMember && (
+                  <button
+                    onClick={() => {
+                      navigate('/committee');
+                      setShowMobileMenu(false);
+                    }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                      color: 'white',
+                    }}
+                  >
+                    Committee
+                  </button>
+                )}
+                {!isCommitteeMember && (
+                  <button
+                    onClick={() => {
+                      navigate('/university');
+                      setShowMobileMenu(false);
+                    }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      backgroundColor: `${homeTheme.accents.primary}22`,
+                      color: homeTheme.accents.primary,
+                    }}
+                  >
+                    Dashboard
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     logout();

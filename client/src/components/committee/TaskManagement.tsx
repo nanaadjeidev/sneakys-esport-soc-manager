@@ -1,0 +1,617 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import homeTheme from '../../config/homeTheme';
+
+interface Task {
+  task_id: number;
+  title: string;
+  description: string | null;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  status: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  due_date: string | null;
+  created_at: string;
+  completed_at: string | null;
+  assigned_to_id: number | null;
+  assigned_to_name: string | null;
+  assigned_to_username: string | null;
+  assigned_to_avatar: string | null;
+  assigned_by_id: number | null;
+  assigned_by_name: string | null;
+  assigned_by_username: string | null;
+  comment_count: number;
+}
+
+interface CommitteeMember {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  role_name: string;
+}
+
+interface TaskManagementProps {
+  uniId: number;
+  canManage: boolean;
+}
+
+const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
+  const { user } = useAuth();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterAssignee, setFilterAssignee] = useState<string>('all');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
+
+  useEffect(() => {
+    fetchTasks();
+    fetchCommitteeMembers();
+  }, [uniId, filterStatus, filterAssignee]);
+
+  const fetchTasks = async () => {
+    try {
+      let url = `/api/committee/${uniId}/tasks?`;
+      if (filterStatus !== 'all') url += `status=${filterStatus}&`;
+      if (filterAssignee !== 'all') url += `assigned_to=${filterAssignee}&`;
+
+      const response = await fetch(url, { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        setTasks(data.tasks);
+      }
+    } catch (error) {
+      console.error('Error fetching tasks:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCommitteeMembers = async () => {
+    try {
+      const response = await fetch(`/api/committee/${uniId}/members`, {
+        credentials: 'include',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setCommitteeMembers(data.members);
+      }
+    } catch (error) {
+      console.error('Error fetching committee members:', error);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div
+          className="inline-block animate-spin rounded-full h-8 w-8 border-b-2"
+          style={{ borderColor: homeTheme.accents.primary }}
+        ></div>
+      </div>
+    );
+  }
+
+  const pendingTasks = tasks.filter(t => t.status === 'pending');
+  const inProgressTasks = tasks.filter(t => t.status === 'in_progress');
+  const completedTasks = tasks.filter(t => t.status === 'completed');
+
+  return (
+    <div>
+      {/* Header with filters and create button */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-4">
+          <div>
+            <label className="text-sm font-medium mr-2" style={{ color: homeTheme.text.primary }}>
+              Status:
+            </label>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            >
+              <option value="all">All</option>
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-medium mr-2" style={{ color: homeTheme.text.primary }}>
+              Assignee:
+            </label>
+            <select
+              value={filterAssignee}
+              onChange={(e) => setFilterAssignee(e.target.value)}
+              className="px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            >
+              <option value="all">All Members</option>
+              <option value={user?.user_id || ''}>My Tasks</option>
+              {committeeMembers.map((member) => (
+                <option key={member.user_id} value={member.user_id}>
+                  {member.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {canManage && (
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            style={{
+              backgroundColor: homeTheme.accents.primary,
+              color: 'white',
+            }}
+          >
+            Create Task
+          </button>
+        )}
+      </div>
+
+      {/* Task Stats */}
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        <div
+          className="p-4 rounded-lg border"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            Pending
+          </p>
+          <p className="text-2xl font-bold mt-1" style={{ color: homeTheme.text.primary }}>
+            {pendingTasks.length}
+          </p>
+        </div>
+        <div
+          className="p-4 rounded-lg border"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            In Progress
+          </p>
+          <p className="text-2xl font-bold mt-1" style={{ color: homeTheme.text.primary }}>
+            {inProgressTasks.length}
+          </p>
+        </div>
+        <div
+          className="p-4 rounded-lg border"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            Completed
+          </p>
+          <p className="text-2xl font-bold mt-1" style={{ color: homeTheme.text.primary }}>
+            {completedTasks.length}
+          </p>
+        </div>
+      </div>
+
+      {/* Tasks List */}
+      {tasks.length === 0 ? (
+        <div className="text-center py-12">
+          <p style={{ color: homeTheme.text.muted }}>
+            {filterStatus === 'all' && filterAssignee === 'all'
+              ? 'No tasks yet. Create one to get started!'
+              : 'No tasks match the current filters'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {tasks.map((task) => (
+            <TaskCard
+              key={task.task_id}
+              task={task}
+              onUpdate={fetchTasks}
+              uniId={uniId}
+              canManage={canManage}
+              currentUserId={user?.user_id || 0}
+              committeeMembers={committeeMembers}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Create Task Modal */}
+      {showCreateModal && (
+        <CreateTaskModal
+          uniId={uniId}
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={() => {
+            setShowCreateModal(false);
+            fetchTasks();
+          }}
+          committeeMembers={committeeMembers}
+        />
+      )}
+    </div>
+  );
+};
+
+interface TaskCardProps {
+  task: Task;
+  onUpdate: () => void;
+  uniId: number;
+  canManage: boolean;
+  currentUserId: number;
+  committeeMembers: CommitteeMember[];
+}
+
+const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers }: TaskCardProps) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+
+  const canEdit = canManage || task.assigned_to_id === currentUserId;
+
+  const updateTaskStatus = async (newStatus: string) => {
+    setUpdating(true);
+    try {
+      const response = await fetch(`/api/committee/${uniId}/tasks/${task.task_id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      if (response.ok) {
+        onUpdate();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update task');
+      }
+    } catch (error) {
+      console.error('Error updating task:', error);
+      alert('Failed to update task');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const deleteTask = async () => {
+    if (!confirm('Are you sure you want to delete this task?')) return;
+
+    try {
+      const response = await fetch(`/api/committee/${uniId}/tasks/${task.task_id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        onUpdate();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to delete task');
+      }
+    } catch (error) {
+      console.error('Error deleting task:', error);
+      alert('Failed to delete task');
+    }
+  };
+
+  const priorityColors = {
+    low: { bg: `${homeTheme.accents.primary}11`, text: homeTheme.text.secondary },
+    medium: { bg: `${homeTheme.accents.primary}22`, text: homeTheme.accents.primary },
+    high: { bg: `${homeTheme.accents.secondary}22`, text: homeTheme.accents.secondary },
+    urgent: { bg: '#ff000022', text: '#ff0000' },
+  };
+
+  const statusColors = {
+    pending: { bg: `${homeTheme.accents.primary}11`, text: homeTheme.text.secondary },
+    in_progress: { bg: `${homeTheme.accents.primary}22`, text: homeTheme.accents.primary },
+    completed: { bg: '#00ff0022', text: '#00ff00' },
+    cancelled: { bg: '#ff000022', text: '#ff0000' },
+  };
+
+  return (
+    <div
+      className="rounded-xl border p-5 transition-all duration-200"
+      style={{
+        backgroundColor: homeTheme.background.secondary,
+        borderColor: `${homeTheme.accents.primary}22`,
+      }}
+    >
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-2">
+            <h4 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+              {task.title}
+            </h4>
+            <span
+              className="text-xs px-2 py-1 rounded"
+              style={{
+                backgroundColor: priorityColors[task.priority].bg,
+                color: priorityColors[task.priority].text,
+              }}
+            >
+              {task.priority}
+            </span>
+            <span
+              className="text-xs px-2 py-1 rounded"
+              style={{
+                backgroundColor: statusColors[task.status].bg,
+                color: statusColors[task.status].text,
+              }}
+            >
+              {task.status.replace('_', ' ')}
+            </span>
+          </div>
+
+          {task.description && (
+            <p className="text-sm mb-3" style={{ color: homeTheme.text.secondary }}>
+              {task.description}
+            </p>
+          )}
+
+          <div className="flex items-center gap-4 text-xs" style={{ color: homeTheme.text.muted }}>
+            {task.assigned_to_name && (
+              <div>
+                Assigned to: <span style={{ color: homeTheme.text.primary }}>{task.assigned_to_name}</span>
+              </div>
+            )}
+            {task.due_date && (
+              <div>
+                Due: <span style={{ color: homeTheme.text.primary }}>{new Date(task.due_date).toLocaleDateString()}</span>
+              </div>
+            )}
+            <div>
+              Created: {new Date(task.created_at).toLocaleDateString()}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          {canEdit && task.status !== 'completed' && (
+            <button
+              onClick={() => updateTaskStatus(task.status === 'in_progress' ? 'completed' : 'in_progress')}
+              disabled={updating}
+              className="px-3 py-1 rounded text-sm font-medium transition-colors"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}22`,
+                color: homeTheme.accents.primary,
+              }}
+            >
+              {updating ? 'Updating...' : task.status === 'in_progress' ? 'Complete' : 'Start'}
+            </button>
+          )}
+          {canManage && (
+            <button
+              onClick={deleteTask}
+              className="p-2 rounded-lg transition-colors"
+              style={{
+                backgroundColor: 'transparent',
+                color: homeTheme.text.muted,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#ff000022';
+                e.currentTarget.style.color = '#ff0000';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+                e.currentTarget.style.color = homeTheme.text.muted;
+              }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface CreateTaskModalProps {
+  uniId: number;
+  onClose: () => void;
+  onSuccess: () => void;
+  committeeMembers: CommitteeMember[];
+}
+
+const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers }: CreateTaskModalProps) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [assignedTo, setAssignedTo] = useState<number | ''>('');
+  const [dueDate, setDueDate] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!title.trim()) {
+      alert('Title is required');
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const response = await fetch(`/api/committee/${uniId}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || null,
+          priority,
+          assigned_to: assignedTo || null,
+          due_date: dueDate || null,
+        }),
+      });
+
+      if (response.ok) {
+        onSuccess();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to create task');
+      }
+    } catch (error) {
+      console.error('Error creating task:', error);
+      alert('Failed to create task');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        className="rounded-xl max-w-lg w-full p-6"
+        style={{ backgroundColor: homeTheme.background.secondary }}
+      >
+        <h3 className="text-xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+          Create New Task
+        </h3>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+              Title
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+              Description
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+                Priority
+              </label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+                Due Date
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+              Assign To
+            </label>
+            <select
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value ? parseInt(e.target.value) : '')}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            >
+              <option value="">Unassigned</option>
+              {committeeMembers.map((member) => (
+                <option key={member.user_id} value={member.user_id}>
+                  {member.display_name} - {member.role_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex gap-3 pt-4">
+            <button
+              type="submit"
+              disabled={creating}
+              className="flex-1 px-4 py-2 rounded-lg font-medium"
+              style={{
+                backgroundColor: homeTheme.accents.primary,
+                color: 'white',
+              }}
+            >
+              {creating ? 'Creating...' : 'Create Task'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={creating}
+              className="px-4 py-2 rounded-lg font-medium"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.text.secondary,
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default TaskManagement;
