@@ -2034,4 +2034,916 @@ router.get('/:uni_id/audit-log', async (req, res) => {
   }
 });
 
+// ============================================================================
+// TRIALS MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /:uni_id/trials
+ * Get all trials for the university
+ */
+router.get('/:uni_id/trials', async (req, res) => {
+  const { uni_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get user's permissions to determine which trials they can manage
+    const permissions = await getUserPermissions(req.db, req.session.userId, parseInt(uni_id));
+
+    // Check if user is committee member
+    if (!permissions || permissions.length === 0) {
+      return res.status(403).json({ error: 'Committee membership required' });
+    }
+
+    // Get all trials for the university
+    const result = await req.db.query(
+      `SELECT
+        ts.trial_session_id,
+        ts.game_id,
+        g.game_name,
+        u.url_slug,
+        ts.title,
+        ts.description,
+        ts.status,
+        ts.max_signups,
+        ts.signup_deadline,
+        ts.created_at,
+        ts.started_at,
+        ts.closed_at,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id) as signup_count,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id AND status = 'pending') as pending_count,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id AND status = 'accepted') as accepted_count,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id AND status = 'rejected') as rejected_count
+      FROM TrialSession ts
+      JOIN Game g ON ts.game_id = g.game_id
+      JOIN University u ON ts.uni_id = u.uni_id
+      WHERE ts.uni_id = $1
+      ORDER BY ts.created_at DESC`,
+      [uni_id]
+    );
+
+    // Check which trials the user can manage based on their manage_teams permissions
+    const trialsWithPermissions = result.rows.map(trial => ({
+      ...trial,
+      can_manage: hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id)
+    }));
+
+    res.json({ trials: await Promise.all(trialsWithPermissions) });
+  } catch (error) {
+    console.error('Error fetching trials:', error);
+    res.status(500).json({ error: 'Failed to fetch trials' });
+  }
+});
+
+/**
+ * GET /:uni_id/trials/:game_id/active
+ * Get the active trial for a specific game
+ */
+router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
+  const { uni_id, game_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Check if user has manage_teams permission for this game
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', parseInt(game_id));
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions for this game' });
+    }
+
+    // Get active trial with university URL slug for public URL generation
+    const result = await req.db.query(
+      `SELECT
+        ts.trial_session_id,
+        ts.uni_id,
+        ts.game_id,
+        g.game_name,
+        u.url_slug,
+        ts.title,
+        ts.description,
+        ts.status,
+        ts.max_signups,
+        ts.signup_deadline,
+        ts.created_at,
+        ts.started_at,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id) as signup_count
+      FROM TrialSession ts
+      JOIN Game g ON ts.game_id = g.game_id
+      JOIN University u ON ts.uni_id = u.uni_id
+      WHERE ts.uni_id = $1 AND ts.game_id = $2 AND ts.status != 'closed'
+      ORDER BY ts.created_at DESC
+      LIMIT 1`,
+      [uni_id, game_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'No active trial found for this game' });
+    }
+
+    const trial = result.rows[0];
+
+    // Generate public URL
+    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase()}/trials`;
+
+    res.json({ trial });
+  } catch (error) {
+    console.error('Error fetching active trial:', error);
+    res.status(500).json({ error: 'Failed to fetch trial' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials
+ * Create a new trial session
+ */
+router.post('/:uni_id/trials', async (req, res) => {
+  const { uni_id } = req.params;
+  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept } = req.body;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  // Validation
+  if (!game_id || !title || !title.trim()) {
+    return res.status(400).json({ error: 'game_id and title are required' });
+  }
+
+  try {
+    // Check if user has manage_teams permission for this game
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', parseInt(game_id));
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'You do not have permission to manage trials for this game' });
+    }
+
+    // Check if there's already an active trial for this game
+    const existingTrial = await req.db.query(
+      `SELECT trial_session_id FROM TrialSession
+       WHERE uni_id = $1 AND game_id = $2 AND status != 'closed'`,
+      [uni_id, game_id]
+    );
+
+    if (existingTrial.rows.length > 0) {
+      return res.status(400).json({
+        error: 'Active trial already exists',
+        message: 'There is already an active trial for this game. Please close it before creating a new one.'
+      });
+    }
+
+    // Create the trial
+    const result = await req.db.query(
+      `INSERT INTO TrialSession (
+        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9)
+      RETURNING *, (SELECT url_slug FROM University WHERE uni_id = $1) as url_slug,
+                  (SELECT game_name FROM Game WHERE game_id = $2) as game_name`,
+      [
+        uni_id,
+        game_id,
+        title.trim(),
+        description?.trim() || null,
+        max_signups || null,
+        signup_deadline || null,
+        req.session.userId,
+        custom_fields ? JSON.stringify(custom_fields) : '[]',
+        auto_accept || false
+      ]
+    );
+
+    const trial = result.rows[0];
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.CREATE_TRIAL,
+      TARGET_TYPES.TRIAL,
+      trial.trial_session_id,
+      { title, game_id }
+    );
+
+    // Generate public URL
+    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase()}/trials`;
+
+    res.status(201).json({
+      success: true,
+      trial_session_id: trial.trial_session_id,
+      public_url: trial.public_url,
+      message: 'Trial created successfully'
+    });
+  } catch (error) {
+    console.error('Error creating trial:', error);
+    res.status(500).json({ error: 'Failed to create trial' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/:trial_session_id/start
+ * Start trials (lock signups, begin evaluation)
+ */
+router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info and check permissions
+    const trialResult = await req.db.query(
+      'SELECT game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Check if trial is in correct state
+    if (trial.status !== 'open') {
+      return res.status(400).json({ error: 'Trial is not open' });
+    }
+
+    // Update trial status
+    await req.db.query(
+      `UPDATE TrialSession
+       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP
+       WHERE trial_session_id = $1`,
+      [trial_session_id]
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.START_TRIAL,
+      TARGET_TYPES.TRIAL,
+      parseInt(trial_session_id),
+      {}
+    );
+
+    res.json({
+      success: true,
+      message: 'Trials started - sign-ups are now locked'
+    });
+  } catch (error) {
+    console.error('Error starting trial:', error);
+    res.status(500).json({ error: 'Failed to start trial' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/:trial_session_id/close
+ * Close/end trials
+ */
+router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info and check permissions
+    const trialResult = await req.db.query(
+      'SELECT game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Check if trial is already closed
+    if (trial.status === 'closed') {
+      return res.status(400).json({ error: 'Trial is already closed' });
+    }
+
+    // Update trial status
+    await req.db.query(
+      `UPDATE TrialSession
+       SET status = 'closed', closed_at = CURRENT_TIMESTAMP
+       WHERE trial_session_id = $1`,
+      [trial_session_id]
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.CLOSE_TRIAL,
+      TARGET_TYPES.TRIAL,
+      parseInt(trial_session_id),
+      {}
+    );
+
+    res.json({
+      success: true,
+      message: 'Trial closed successfully'
+    });
+  } catch (error) {
+    console.error('Error closing trial:', error);
+    res.status(500).json({ error: 'Failed to close trial' });
+  }
+});
+
+/**
+ * DELETE /:uni_id/trials/:trial_session_id
+ * Delete a trial session (cancels and removes the trial)
+ */
+router.delete('/:uni_id/trials/:trial_session_id', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info and check permissions
+    const trialResult = await req.db.query(
+      'SELECT game_id, title FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check if user has permission to manage this trial
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'You do not have permission to delete this trial' });
+    }
+
+    // Delete the trial (CASCADE will delete all signups and comments)
+    await req.db.query(
+      'DELETE FROM TrialSession WHERE trial_session_id = $1',
+      [trial_session_id]
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.DELETE_TRIAL,
+      TARGET_TYPES.TRIAL,
+      parseInt(trial_session_id),
+      { title: trial.title }
+    );
+
+    res.json({
+      success: true,
+      message: 'Trial deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting trial:', error);
+    res.status(500).json({ error: 'Failed to delete trial' });
+  }
+});
+
+/**
+ * GET /:uni_id/trials/:trial_session_id/signups
+ * Get all signups for a trial with filtering and sorting
+ */
+router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { status, sort = 'signup_date', rating_min } = req.query;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info and check permissions
+    const trialResult = await req.db.query(
+      'SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Build query with filters
+    let queryConditions = ['trial_session_id = $1'];
+    let queryParams = [trial_session_id];
+    let paramCount = 2;
+
+    if (status) {
+      queryConditions.push(`status = $${paramCount}`);
+      queryParams.push(status);
+      paramCount++;
+    }
+
+    if (rating_min) {
+      queryConditions.push(`rating >= $${paramCount}`);
+      queryParams.push(parseInt(rating_min));
+      paramCount++;
+    }
+
+    // Determine sort order
+    let orderBy = 'signed_up_at DESC';
+    if (sort === 'rating') {
+      orderBy = 'rating DESC NULLS LAST, signed_up_at DESC';
+    } else if (sort === 'name') {
+      orderBy = 'player_name ASC';
+    }
+
+    // Get signups
+    const signupsResult = await req.db.query(
+      `SELECT
+        signup_id,
+        player_name,
+        player_email,
+        user_id,
+        in_game_name,
+        current_rank,
+        peak_rank,
+        roles_positions,
+        main_characters,
+        previous_experience,
+        team_experience,
+        availability,
+        preferred_contact,
+        discord_username,
+        additional_notes,
+        rating,
+        evaluator_notes,
+        evaluated_by,
+        evaluated_at,
+        status,
+        signed_up_at,
+        custom_responses,
+        (SELECT COUNT(*) FROM TrialComment WHERE signup_id = TrialSignup.signup_id) as comment_count
+      FROM TrialSignup
+      WHERE ${queryConditions.join(' AND ')}
+      ORDER BY ${orderBy}`,
+      queryParams
+    );
+
+    // Resolve character IDs to names for signups
+    const signups = signupsResult.rows;
+    for (const signup of signups) {
+      // Initialize character_names as empty array
+      signup.character_names = [];
+      signup.character_details = [];
+      signup.main_character_name = null;
+      signup.main_character_id = null;
+
+      if (signup.custom_responses?.main_characters) {
+        const charSelection = signup.custom_responses.main_characters;
+        let characterIds = [];
+        let mainCharacterId = null;
+
+        // Handle both old format (array) and new format (object)
+        if (Array.isArray(charSelection)) {
+          characterIds = charSelection;
+        } else if (charSelection.character_ids) {
+          characterIds = charSelection.character_ids;
+          mainCharacterId = charSelection.main_character_id;
+        }
+
+        if (characterIds.length > 0) {
+          const charResults = await req.db.query(
+            'SELECT character_id, character_name, icon_url, icon_main_url FROM GameCharacter WHERE character_id = ANY($1) ORDER BY display_order, character_name',
+            [characterIds]
+          );
+          signup.character_names = charResults.rows.map(r => r.character_name);
+          signup.character_details = charResults.rows.map(r => ({
+            character_id: r.character_id,
+            character_name: r.character_name,
+            icon_url: r.icon_url,
+            icon_main_url: r.icon_main_url
+          }));
+
+          // Find the main character name if specified
+          if (mainCharacterId) {
+            const mainChar = charResults.rows.find(r => r.character_id === mainCharacterId);
+            signup.main_character_name = mainChar ? mainChar.character_name : null;
+            signup.main_character_id = mainCharacterId;
+          }
+        }
+      }
+    }
+
+    // Get stats
+    const statsResult = await req.db.query(
+      `SELECT
+        COUNT(*) as total,
+        COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending,
+        COUNT(CASE WHEN status = 'accepted' THEN 1 END) as accepted,
+        COUNT(CASE WHEN status = 'rejected' THEN 1 END) as rejected,
+        COUNT(CASE WHEN status = 'waitlist' THEN 1 END) as waitlist,
+        AVG(CASE WHEN rating IS NOT NULL THEN rating END) as average_rating
+      FROM TrialSignup
+      WHERE trial_session_id = $1`,
+      [trial_session_id]
+    );
+
+    res.json({
+      signups,
+      stats: {
+        total: parseInt(statsResult.rows[0].total),
+        pending: parseInt(statsResult.rows[0].pending),
+        accepted: parseInt(statsResult.rows[0].accepted),
+        rejected: parseInt(statsResult.rows[0].rejected),
+        waitlist: parseInt(statsResult.rows[0].waitlist),
+        average_rating: statsResult.rows[0].average_rating ? parseFloat(statsResult.rows[0].average_rating).toFixed(2) : null
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching signups:', error);
+    res.status(500).json({ error: 'Failed to fetch signups' });
+  }
+});
+
+/**
+ * GET /:uni_id/trials/signups/:signup_id
+ * Get detailed information for a single signup
+ */
+router.get('/:uni_id/trials/signups/:signup_id', async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get signup with trial info
+    const signupResult = await req.db.query(
+      `SELECT
+        s.*,
+        ts.game_id
+      FROM TrialSignup s
+      JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+      WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Signup not found' });
+    }
+
+    const signup = signupResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Resolve character IDs to names if present
+    signup.character_names = []; // Initialize as empty array
+    signup.character_details = []; // Initialize as empty array
+    signup.main_character_name = null;
+    signup.main_character_id = null;
+
+    if (signup.custom_responses?.main_characters) {
+      const charSelection = signup.custom_responses.main_characters;
+      let characterIds = [];
+      let mainCharacterId = null;
+
+      // Handle both old format (array) and new format (object)
+      if (Array.isArray(charSelection)) {
+        characterIds = charSelection;
+      } else if (charSelection.character_ids) {
+        characterIds = charSelection.character_ids;
+        mainCharacterId = charSelection.main_character_id;
+      }
+
+      if (characterIds.length > 0) {
+        const charResults = await req.db.query(
+          'SELECT character_id, character_name, icon_url, icon_main_url FROM GameCharacter WHERE character_id = ANY($1) ORDER BY display_order, character_name',
+          [characterIds]
+        );
+        signup.character_names = charResults.rows.map(r => r.character_name);
+        signup.character_details = charResults.rows.map(r => ({
+          character_id: r.character_id,
+          character_name: r.character_name,
+          icon_url: r.icon_url,
+          icon_main_url: r.icon_main_url
+        }));
+
+        // Find the main character name if specified
+        if (mainCharacterId) {
+          const mainChar = charResults.rows.find(r => r.character_id === mainCharacterId);
+          signup.main_character_name = mainChar ? mainChar.character_name : null;
+          signup.main_character_id = mainCharacterId;
+        }
+      }
+    }
+
+    // Get comments
+    const commentsResult = await req.db.query(
+      `SELECT
+        tc.comment_id,
+        tc.user_id,
+        u.username,
+        u.display_name,
+        tc.comment,
+        tc.created_at
+      FROM TrialComment tc
+      JOIN "User" u ON tc.user_id = u.user_id
+      WHERE tc.signup_id = $1
+      ORDER BY tc.created_at ASC`,
+      [signup_id]
+    );
+
+    res.json({
+      signup,
+      comments: commentsResult.rows
+    });
+  } catch (error) {
+    console.error('Error fetching signup details:', error);
+    res.status(500).json({ error: 'Failed to fetch signup details' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/signups/:signup_id
+ * Update signup evaluation (rating, notes, status)
+ */
+router.put('/:uni_id/trials/signups/:signup_id', async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+  const { rating, evaluator_notes, status } = req.body;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get signup with trial info
+    const signupResult = await req.db.query(
+      `SELECT
+        s.signup_id,
+        ts.game_id
+      FROM TrialSignup s
+      JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+      WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Signup not found' });
+    }
+
+    const signup = signupResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Build update query
+    const updates = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (rating !== undefined) {
+      if (rating !== null && (rating < 1 || rating > 5)) {
+        return res.status(400).json({ error: 'Rating must be between 1 and 5' });
+      }
+      updates.push(`rating = $${paramCount++}`);
+      values.push(rating);
+      updates.push(`evaluated_by = $${paramCount++}`);
+      values.push(req.session.userId);
+      updates.push(`evaluated_at = CURRENT_TIMESTAMP`);
+    }
+
+    if (evaluator_notes !== undefined) {
+      updates.push(`evaluator_notes = $${paramCount++}`);
+      values.push(evaluator_notes?.trim() || null);
+    }
+
+    if (status !== undefined) {
+      const validStatuses = ['pending', 'accepted', 'rejected', 'waitlist'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ error: 'Invalid status' });
+      }
+      updates.push(`status = $${paramCount++}`);
+      values.push(status);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No fields to update' });
+    }
+
+    values.push(signup_id);
+    await req.db.query(
+      `UPDATE TrialSignup SET ${updates.join(', ')} WHERE signup_id = $${paramCount}`,
+      values
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.EVALUATE_SIGNUP,
+      TARGET_TYPES.SIGNUP,
+      parseInt(signup_id),
+      { rating, status }
+    );
+
+    res.json({
+      success: true,
+      message: 'Signup evaluation updated'
+    });
+  } catch (error) {
+    console.error('Error updating signup:', error);
+    res.status(500).json({ error: 'Failed to update signup' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/signups/:signup_id/comments
+ * Add a comment to a signup
+ */
+router.post('/:uni_id/trials/signups/:signup_id/comments', async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+  const { comment } = req.body;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  // Validation
+  if (!comment || !comment.trim()) {
+    return res.status(400).json({ error: 'Comment is required' });
+  }
+
+  try {
+    // Get signup with trial info
+    const signupResult = await req.db.query(
+      `SELECT
+        s.signup_id,
+        ts.game_id
+      FROM TrialSignup s
+      JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+      WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Signup not found' });
+    }
+
+    const signup = signupResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Insert comment
+    const result = await req.db.query(
+      `INSERT INTO TrialComment (signup_id, user_id, comment)
+       VALUES ($1, $2, $3)
+       RETURNING comment_id`,
+      [signup_id, req.session.userId, comment.trim()]
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.ADD_SIGNUP_COMMENT,
+      TARGET_TYPES.SIGNUP,
+      parseInt(signup_id),
+      {}
+    );
+
+    res.status(201).json({
+      success: true,
+      comment_id: result.rows[0].comment_id,
+      message: 'Comment added successfully'
+    });
+  } catch (error) {
+    console.error('Error adding comment:', error);
+    res.status(500).json({ error: 'Failed to add comment' });
+  }
+});
+
+/**
+ * DELETE /:uni_id/trials/signups/:signup_id
+ * Delete a signup (spam/duplicate)
+ */
+router.delete('/:uni_id/trials/signups/:signup_id', async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get signup with trial info
+    const signupResult = await req.db.query(
+      `SELECT
+        s.signup_id,
+        s.player_email,
+        ts.game_id
+      FROM TrialSignup s
+      JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+      WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Signup not found' });
+    }
+
+    const signup = signupResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Delete signup (cascade will handle comments)
+    await req.db.query(
+      'DELETE FROM TrialSignup WHERE signup_id = $1',
+      [signup_id]
+    );
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.DELETE_SIGNUP,
+      TARGET_TYPES.SIGNUP,
+      parseInt(signup_id),
+      { player_email: signup.player_email }
+    );
+
+    res.json({
+      success: true,
+      message: 'Signup deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting signup:', error);
+    res.status(500).json({ error: 'Failed to delete signup' });
+  }
+});
+
 export default router;

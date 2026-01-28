@@ -60,6 +60,16 @@ export const ACTION_TYPES = {
   UPDATE_TASK: 'update_task',
   DELETE_TASK: 'delete_task',
   ASSIGN_TASK: 'assign_task',
+
+  // Trials management
+  CREATE_TRIAL: 'create_trial',
+  START_TRIAL: 'start_trial',
+  CLOSE_TRIAL: 'close_trial',
+  DELETE_TRIAL: 'delete_trial',
+  EVALUATE_SIGNUP: 'evaluate_signup',
+  UPDATE_SIGNUP_STATUS: 'update_signup_status',
+  DELETE_SIGNUP: 'delete_signup',
+  ADD_SIGNUP_COMMENT: 'add_signup_comment',
 };
 
 /**
@@ -71,4 +81,6 @@ export const TARGET_TYPES = {
   PERMISSION: 'permission',
   TEAM: 'team',
   TASK: 'task',
+  TRIAL: 'trial',
+  SIGNUP: 'signup',
 };

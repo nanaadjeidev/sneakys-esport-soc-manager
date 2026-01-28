@@ -11,6 +11,7 @@ import fs from 'fs';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import committeeRoutes from './routes/committee.js';
+import trialsRoutes from './routes/trials.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -213,6 +214,9 @@ app.use('/api/admin', requirePlatformAdmin, adminRoutes);
 
 // Committee routes (protected by permission middleware within routes)
 app.use('/api/committee', committeeRoutes);
+
+// Trials routes (public endpoints for sign-ups)
+app.use('/api/trials', trialsRoutes);
 
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {

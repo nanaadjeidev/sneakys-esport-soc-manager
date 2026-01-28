@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Homepage from './components/Homepage';
 import UniversitiesPage from './components/UniversitiesPage';
 import TrialsPage from './components/TrialsPage';
+import TrialSignupPage from './components/TrialSignupPage';
 import AuthSuccess from './components/AuthSuccess';
 import VerifyEmail from './components/VerifyEmail';
 import Unauthorized from './components/Unauthorized';
@@ -21,6 +22,7 @@ function App() {
             <Route path="/universities" element={<UniversitiesPage />} />
             <Route path="/trials" element={<TrialsPage />} />
             <Route path="/university" element={<TrialsPage />} /> {/* Placeholder for user's university page */}
+            <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
             <Route path="/unauthorized" element={<Unauthorized />} />

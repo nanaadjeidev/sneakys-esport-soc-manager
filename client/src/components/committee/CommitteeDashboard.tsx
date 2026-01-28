@@ -5,6 +5,7 @@ import CommitteeSidebar from './CommitteeSidebar';
 import CommitteeMembers from './CommitteeMembers';
 import RolesManagement from './RolesManagement';
 import TeamManagement from './TeamManagement';
+import TrialsManagement from './TrialsManagement';
 import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
 
@@ -27,12 +28,12 @@ const CommitteeDashboard = () => {
     }
   }, [user]);
 
-  // Update permissions when role view changes
+  // Update permissions when role view changes or roles load
   useEffect(() => {
     if (roles.length > 0) {
       updatePermissionsForRole();
     }
-  }, [selectedRoleId, roles]);
+  }, [selectedRoleId, roles, isActualPresident]);
 
   const fetchPermissionsAndRoles = async () => {
     try {
@@ -43,6 +44,8 @@ const CommitteeDashboard = () => {
 
       if (permissionsRes.ok) {
         const data = await permissionsRes.json();
+        // Note: Initial permissions will be overwritten by updatePermissionsForRole
+        // which is called in the useEffect that depends on roles
         setPermissions(data.permissions);
 
         // Check if user has any committee roles
@@ -67,18 +70,25 @@ const CommitteeDashboard = () => {
         setRoles(data.roles);
         setIsActualPresident(data.isPresident); // Set the actual president status from API
 
-        // For presidents, default to President role view
-        if (data.isPresident) {
-          const presidentRole = data.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
-
-          if (presidentRole) {
-            // Check if there's a saved role view
-            const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
-            if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
-              setSelectedRoleId(parseInt(savedRoleId));
+        // Set default role view for all users with roles
+        if (data.roles.length > 0) {
+          // Check if there's a saved role view
+          const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
+          if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
+            setSelectedRoleId(parseInt(savedRoleId));
+          } else {
+            // For presidents, default to President role
+            if (data.isPresident) {
+              const presidentRole = data.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+              if (presidentRole) {
+                setSelectedRoleId(presidentRole.role_id);
+              } else {
+                // Fallback to first role if president role not found
+                setSelectedRoleId(data.roles[0].role_id);
+              }
             } else {
-              // Default to President role
-              setSelectedRoleId(presidentRole.role_id);
+              // For non-presidents, default to first role
+              setSelectedRoleId(data.roles[0].role_id);
             }
           }
         }
@@ -91,13 +101,30 @@ const CommitteeDashboard = () => {
   };
 
   const updatePermissionsForRole = () => {
-    // Always use selected role's permissions (no "all roles" view)
-    const selectedRole = roles.find((r: any) => r.role_id === selectedRoleId);
-    if (selectedRole) {
-      setPermissions(selectedRole.permissions);
-      setIsPresident(selectedRole.role_name.toLowerCase() === 'president');
-      // Don't update isActualPresident here - it should never change
-      const hasManageTasksPerm = selectedRole.permissions.some(
+    if (isActualPresident && selectedRoleId) {
+      // Presidents can switch between role views
+      const selectedRole = roles.find((r: any) => r.role_id === selectedRoleId);
+      if (selectedRole) {
+        setPermissions(selectedRole.permissions);
+        setIsPresident(selectedRole.role_name.toLowerCase() === 'president');
+        // Don't update isActualPresident here - it should never change
+        const hasManageTasksPerm = selectedRole.permissions.some(
+          (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
+        );
+        setCanManageTasks(hasManageTasksPerm);
+      }
+    } else {
+      // Non-presidents get combined permissions from all their roles
+      const allPermissions = roles.flatMap((r: any) => r.permissions);
+
+      // Remove duplicates based on permission_id
+      const uniquePermissions = Array.from(
+        new Map(allPermissions.map((p: any) => [p.permission_id || `${p.permission_type}-${p.game_id}`, p])).values()
+      );
+
+      setPermissions(uniquePermissions);
+
+      const hasManageTasksPerm = uniquePermissions.some(
         (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
       );
       setCanManageTasks(hasManageTasksPerm);
@@ -189,12 +216,14 @@ const CommitteeDashboard = () => {
                   {activeTab === 'members' && 'Committee Members'}
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'teams' && 'Team Management'}
+                  {activeTab === 'trials' && 'Trials Management'}
                   {activeTab === 'tasks' && 'Task Management'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
                   {activeTab === 'roles' && 'Configure roles and permissions'}
                   {activeTab === 'teams' && 'Manage your competitive teams'}
+                  {activeTab === 'trials' && 'Manage player trials and sign-ups'}
                   {activeTab === 'tasks' && 'Assign and track tasks'}
                 </p>
               </div>
@@ -213,7 +242,30 @@ const CommitteeDashboard = () => {
 
             {/* Role View Selector and Permissions */}
             <div className="mt-4 space-y-3">
-              {/* Role View Selector - Always shown if user is actually a president */}
+              {/* Display user's roles */}
+              {roles.length > 1 && !isActualPresident && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                    Your roles:
+                  </span>
+                  <div className="flex gap-2">
+                    {roles.map((role: any) => (
+                      <span
+                        key={role.role_id}
+                        className="text-xs px-3 py-1 rounded-full"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.accents.primary,
+                        }}
+                      >
+                        {role.role_name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Role View Selector - Only for Presidents */}
               {isActualPresident && roles.length > 0 && selectedRoleId && (
                 <div className="flex items-center gap-3">
                   <label className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
@@ -236,33 +288,22 @@ const CommitteeDashboard = () => {
                     ))}
                   </select>
                   {!isPresident && (
-                    <>
-                      <span
-                        className="text-xs px-3 py-1 rounded-full"
-                        style={{
-                          backgroundColor: `${homeTheme.accents.secondary}22`,
-                          color: homeTheme.accents.secondary,
-                        }}
-                      >
-                        Viewing as {roles.find((r: any) => r.role_id === selectedRoleId)?.role_name}
-                      </span>
-                      <button
-                        onClick={resetToPresidentView}
-                        className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
-                        style={{
-                          backgroundColor: `${homeTheme.accents.primary}22`,
-                          color: homeTheme.accents.primary,
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                        }}
-                      >
-                        Back to President
-                      </button>
-                    </>
+                    <button
+                      onClick={resetToPresidentView}
+                      className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                      style={{
+                        backgroundColor: `${homeTheme.accents.primary}22`,
+                        color: homeTheme.accents.primary,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                      }}
+                    >
+                      Back to President
+                    </button>
                   )}
                 </div>
               )}
@@ -351,6 +392,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
           {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'trials' && <TrialsManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
         </div>
