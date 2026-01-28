@@ -2166,7 +2166,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
  */
 router.post('/:uni_id/trials', async (req, res) => {
   const { uni_id } = req.params;
-  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept } = req.body;
+  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2203,8 +2203,8 @@ router.post('/:uni_id/trials', async (req, res) => {
     // Create the trial
     const result = await req.db.query(
       `INSERT INTO TrialSession (
-        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9)
+        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept, custom_role_config
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10)
       RETURNING *, (SELECT url_slug FROM University WHERE uni_id = $1) as url_slug,
                   (SELECT game_name FROM Game WHERE game_id = $2) as game_name`,
       [
@@ -2216,7 +2216,8 @@ router.post('/:uni_id/trials', async (req, res) => {
         signup_deadline || null,
         req.session.userId,
         custom_fields ? JSON.stringify(custom_fields) : '[]',
-        auto_accept || false
+        auto_accept || false,
+        custom_role_config ? JSON.stringify(custom_role_config) : null
       ]
     );
 
@@ -2315,6 +2316,182 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
 });
 
 /**
+ * GET /:uni_id/trials/:trial_session_id/pre-trial
+ * Get accepted signups for pre-trial ranking (sorted by rating)
+ */
+router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info with game config
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.uni_id, ts.game_id, ts.title, ts.status,
+              ts.custom_role_config,
+              g.game_name, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Get accepted signups with character details, sorted by pre_trial_rank or rating
+    const signupsResult = await req.db.query(
+      `SELECT s.signup_id, s.player_name, s.player_email, s.user_id,
+              s.custom_responses, s.rating, s.status, s.pre_trial_rank,
+              s.signed_up_at
+       FROM TrialSignup s
+       WHERE s.trial_session_id = $1 AND s.status = 'accepted'
+       ORDER BY
+         CASE WHEN s.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
+         s.pre_trial_rank NULLS LAST,
+         s.rating DESC NULLS LAST,
+         s.signed_up_at ASC`,
+      [trial_session_id]
+    );
+
+    // Get character data for icon display
+    const charResult = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [trial.game_id]
+    );
+    const charMap = new Map(charResult.rows.map(row => [row.character_id, row]));
+
+    // Transform signups
+    const signups = signupsResult.rows.map((signup, index) => {
+      const customResp = signup.custom_responses || {};
+
+      // Get mains with character details
+      let mains = [];
+      if (customResp.main_characters?.character_ids) {
+        mains = customResp.main_characters.character_ids
+          .map(charId => {
+            const char = charMap.get(parseInt(charId));
+            return char ? {
+              id: charId,
+              name: char.character_name,
+              icon: char.icon_url,
+              icon_main: char.icon_main_url
+            } : null;
+          })
+          .filter(Boolean);
+      }
+
+      return {
+        signup_id: signup.signup_id,
+        player_name: signup.player_name,
+        in_game_name: customResp.in_game_name || signup.player_name,
+        current_rank: customResp.current_rank || 'Unranked',
+        roles: customResp.roles_positions || '',
+        rating: signup.rating ? parseFloat(signup.rating) : null,
+        pre_trial_rank: signup.pre_trial_rank,
+        mains: mains,
+        signed_up_at: signup.signed_up_at
+      };
+    });
+
+    // Use custom role config if set, otherwise game default
+    const roleConfig = trial.custom_role_config || trial.role_config || {};
+
+    res.json({
+      trial: {
+        trial_session_id: trial.trial_session_id,
+        title: trial.title,
+        status: trial.status,
+        game_id: trial.game_id,
+        game_name: trial.game_name
+      },
+      roleConfig: roleConfig,
+      teamSize: trial.team_size,
+      signups: signups
+    });
+  } catch (error) {
+    console.error('Error fetching pre-trial data:', error);
+    res.status(500).json({ error: 'Failed to fetch pre-trial data' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/:trial_session_id/rankings
+ * Save pre-trial rankings for signups
+ */
+router.put('/:uni_id/trials/:trial_session_id/rankings', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { rankings } = req.body; // Array of { signup_id: number, rank: number }
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  if (!rankings || !Array.isArray(rankings)) {
+    return res.status(400).json({ error: 'rankings array is required' });
+  }
+
+  try {
+    // Get trial to verify it exists and check permissions
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status
+       FROM TrialSession ts
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Update rankings in a transaction
+    await req.db.query('BEGIN');
+
+    for (const { signup_id, rank } of rankings) {
+      await req.db.query(
+        `UPDATE TrialSignup
+         SET pre_trial_rank = $1
+         WHERE signup_id = $2 AND trial_session_id = $3`,
+        [rank, signup_id, trial_session_id]
+      );
+    }
+
+    await req.db.query('COMMIT');
+
+    res.json({
+      success: true,
+      message: 'Rankings saved successfully'
+    });
+  } catch (error) {
+    await req.db.query('ROLLBACK');
+    console.error('Error saving rankings:', error);
+    res.status(500).json({ error: 'Failed to save rankings' });
+  }
+});
+
+/**
  * PUT /:uni_id/trials/:trial_session_id/close
  * Close/end trials
  */
@@ -2395,7 +2572,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
   try {
     // Get trial info
     const trialResult = await req.db.query(
-      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state,
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
               g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
@@ -2421,12 +2598,16 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       return res.status(400).json({ error: 'Trial is not in progress' });
     }
 
-    // Get accepted and pending signups
+    // Get accepted and pending signups (sorted by pre_trial_rank if available, then rating)
     const signupsResult = await req.db.query(
-      `SELECT signup_id, player_name, custom_responses, rating, status
+      `SELECT signup_id, player_name, custom_responses, rating, status, pre_trial_rank
        FROM TrialSignup
        WHERE trial_session_id = $1 AND status IN ('accepted', 'pending')
-       ORDER BY signed_up_at ASC`,
+       ORDER BY
+         CASE WHEN pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
+         pre_trial_rank NULLS LAST,
+         rating DESC NULLS LAST,
+         signed_up_at ASC`,
       [trial_session_id]
     );
 
@@ -2489,8 +2670,8 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       };
     });
 
-    // Build game config
-    const roleConfig = trial.role_config || {};
+    // Build game config - use custom_role_config if set, otherwise game default
+    const roleConfig = trial.custom_role_config || trial.role_config || {};
     const roleSlots = Object.keys(roleConfig).length > 0
       ? Object.entries(roleConfig).map(([role, count]) => ({
           role: role,
@@ -2962,8 +3143,8 @@ router.put('/:uni_id/trials/signups/:signup_id', async (req, res) => {
     let paramCount = 1;
 
     if (rating !== undefined) {
-      if (rating !== null && (rating < 1 || rating > 5)) {
-        return res.status(400).json({ error: 'Rating must be between 1 and 5' });
+      if (rating !== null && (rating < 1 || rating > 10)) {
+        return res.status(400).json({ error: 'Rating must be between 1 and 10' });
       }
       updates.push(`rating = $${paramCount++}`);
       values.push(rating);

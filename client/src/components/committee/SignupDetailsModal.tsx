@@ -57,6 +57,15 @@ interface Comment {
   created_at: string;
 }
 
+// Color coding for 1-10 rating scale
+const getRatingColor = (rating: number): string => {
+  if (rating < 4) return '#ef4444';      // red
+  if (rating < 6) return '#f97316';      // orange
+  if (rating < 7.5) return '#eab308';    // yellow
+  if (rating < 9) return '#84cc16';      // lime
+  return '#22c55e';                       // green
+};
+
 const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose, uniId, signupId, onSignupUpdated }) => {
   const [signup, setSignup] = useState<SignupDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -392,38 +401,37 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                   Evaluation
                 </h3>
                 <div className="space-y-4">
-                  {/* Rating */}
+                  {/* Rating (1-10 slider) */}
                   <div>
                     <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                       Rating
                     </label>
-                    <div className="flex gap-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          onClick={() => setRating(star)}
-                          className="p-1 transition-transform hover:scale-110"
-                          type="button"
-                        >
-                          <svg
-                            className="w-8 h-8"
-                            fill={rating && star <= rating ? homeTheme.accents.secondary : 'none'}
-                            stroke={homeTheme.accents.secondary}
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
-                            />
-                          </svg>
-                        </button>
-                      ))}
+                    <div className="flex items-center gap-4">
+                      <input
+                        type="range"
+                        min="1"
+                        max="10"
+                        step="0.5"
+                        value={rating ?? 5}
+                        onChange={(e) => setRating(parseFloat(e.target.value))}
+                        className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${getRatingColor(Number(rating) || 5)} 0%, ${getRatingColor(Number(rating) || 5)} ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
+                        }}
+                      />
+                      <span
+                        className="text-xl font-bold min-w-[3.5rem] text-center px-3 py-1.5 rounded-lg"
+                        style={{
+                          color: getRatingColor(Number(rating) || 5),
+                          backgroundColor: `${getRatingColor(Number(rating) || 5)}22`,
+                        }}
+                      >
+                        {rating != null ? Number(rating).toFixed(1) : '-'}
+                      </span>
                       {rating && (
                         <button
                           onClick={() => setRating(null)}
-                          className="ml-2 px-3 py-1 rounded text-sm"
+                          className="px-3 py-1 rounded text-sm"
                           style={{ color: homeTheme.text.muted }}
                           type="button"
                         >

@@ -9,6 +9,7 @@ import Unauthorized from './components/Unauthorized';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import AdminDashboard from './components/admin/AdminDashboard';
 import CommitteeDashboard from './components/committee/CommitteeDashboard';
+import PreTrialPage from './components/committee/PreTrialPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 
@@ -43,6 +44,16 @@ function App() {
               element={
                 <ProtectedRoute>
                   <CommitteeDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Pre-Trial Setup Page - Protected */}
+            <Route
+              path="/committee/:uni_id/trials/:trial_session_id/pre-trial"
+              element={
+                <ProtectedRoute>
+                  <PreTrialPage />
                 </ProtectedRoute>
               }
             />

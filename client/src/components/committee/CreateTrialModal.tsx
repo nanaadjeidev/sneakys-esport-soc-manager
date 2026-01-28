@@ -11,6 +11,12 @@ interface CreateTrialModalProps {
 interface Game {
   game_id: number;
   game_name: string;
+  team_size?: number;
+  role_config?: Record<string, number>;
+}
+
+interface RoleConfig {
+  [roleName: string]: number;
 }
 
 interface CustomField {
@@ -107,13 +113,18 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   const [customFields, setCustomFields] = useState<CustomField[]>(getDefaultFields());
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
+  // Custom role configuration
+  const [useCustomRoles, setUseCustomRoles] = useState(false);
+  const [customRoleConfig, setCustomRoleConfig] = useState<RoleConfig>({});
+  const [selectedGameConfig, setSelectedGameConfig] = useState<{ teamSize: number; roleConfig: RoleConfig } | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       fetchManagedGames();
     }
   }, [isOpen]);
 
-  // Update character field label when game changes
+  // Update character field label and fetch game config when game changes
   useEffect(() => {
     if (formData.game_id && games.length > 0) {
       const selectedGame = games.find(g => g.game_id.toString() === formData.game_id);
@@ -124,9 +135,36 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             ? { ...field, label: characterLabel }
             : field
         ));
+
+        // Fetch game config for role configuration
+        fetchGameConfig(parseInt(formData.game_id));
       }
+    } else {
+      setSelectedGameConfig(null);
+      setUseCustomRoles(false);
+      setCustomRoleConfig({});
     }
   }, [formData.game_id, games]);
+
+  // Fetch game configuration (team size, default roles)
+  const fetchGameConfig = async (gameId: number) => {
+    try {
+      const response = await fetch(`/api/admin/games/${gameId}`, {
+        credentials: 'include',
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const config = {
+          teamSize: data.game.team_size || 5,
+          roleConfig: data.game.role_config || {}
+        };
+        setSelectedGameConfig(config);
+        setCustomRoleConfig(config.roleConfig);
+      }
+    } catch (err) {
+      console.error('Error fetching game config:', err);
+    }
+  };
 
   const fetchManagedGames = async () => {
     try {
@@ -178,6 +216,36 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       console.error('Error fetching games:', err);
       setError('Failed to load games. Please try again.');
     }
+  };
+
+  // Role configuration helpers
+  const addRole = () => {
+    const newRoleName = `Role ${Object.keys(customRoleConfig).length + 1}`;
+    setCustomRoleConfig(prev => ({ ...prev, [newRoleName]: 1 }));
+  };
+
+  const updateRoleName = (oldName: string, newName: string) => {
+    if (oldName === newName || !newName.trim()) return;
+    const updated: RoleConfig = {};
+    Object.entries(customRoleConfig).forEach(([name, count]) => {
+      updated[name === oldName ? newName.trim() : name] = count;
+    });
+    setCustomRoleConfig(updated);
+  };
+
+  const updateRoleCount = (roleName: string, count: number) => {
+    if (count < 1) return;
+    setCustomRoleConfig(prev => ({ ...prev, [roleName]: count }));
+  };
+
+  const removeRole = (roleName: string) => {
+    const updated = { ...customRoleConfig };
+    delete updated[roleName];
+    setCustomRoleConfig(updated);
+  };
+
+  const getTotalPlayers = () => {
+    return Object.values(customRoleConfig).reduce((sum, count) => sum + count, 0);
   };
 
   const addCustomField = () => {
@@ -251,6 +319,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         signup_deadline: formData.signup_deadline || undefined,
         custom_fields: customFields,
         auto_accept: formData.auto_accept,
+        custom_role_config: useCustomRoles ? customRoleConfig : undefined,
       };
 
       const response = await fetch(`/api/committee/${uniId}/trials`, {
@@ -307,6 +376,9 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     setError(null);
     setCreatedTrialUrl(null);
     setCopySuccess(false);
+    setUseCustomRoles(false);
+    setCustomRoleConfig({});
+    setSelectedGameConfig(null);
     onClose();
   };
 
@@ -451,6 +523,123 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                 <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>{validationErrors.game_id}</p>
               )}
             </div>
+
+            {/* Role Configuration */}
+            {selectedGameConfig && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <label className="block text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                      Team Roles
+                    </label>
+                    <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                      Configure the roles for each team (default: {selectedGameConfig.teamSize} players)
+                    </p>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useCustomRoles}
+                      onChange={(e) => {
+                        setUseCustomRoles(e.target.checked);
+                        if (!e.target.checked) {
+                          setCustomRoleConfig(selectedGameConfig.roleConfig);
+                        }
+                      }}
+                      style={{ accentColor: homeTheme.accents.primary }}
+                    />
+                    <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                      Customize roles
+                    </span>
+                  </label>
+                </div>
+
+                <div
+                  className="p-4 rounded-lg border"
+                  style={{
+                    backgroundColor: homeTheme.background.primary,
+                    borderColor: `${homeTheme.accents.primary}22`,
+                    opacity: useCustomRoles ? 1 : 0.7,
+                  }}
+                >
+                  {Object.entries(customRoleConfig).length === 0 ? (
+                    <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
+                      No roles defined. All players will be "Flex".
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {Object.entries(customRoleConfig).map(([roleName, count]) => (
+                        <div key={roleName} className="flex items-center gap-3">
+                          <input
+                            type="text"
+                            value={roleName}
+                            onChange={(e) => updateRoleName(roleName, e.target.value)}
+                            disabled={!useCustomRoles}
+                            className="flex-1 px-3 py-2 rounded border text-sm"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                            }}
+                          />
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => updateRoleCount(roleName, count - 1)}
+                              disabled={!useCustomRoles || count <= 1}
+                              className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                            >
+                              -
+                            </button>
+                            <span
+                              className="w-8 text-center font-medium"
+                              style={{ color: homeTheme.text.primary }}
+                            >
+                              {count}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateRoleCount(roleName, count + 1)}
+                              disabled={!useCustomRoles}
+                              className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                            >
+                              +
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeRole(roleName)}
+                            disabled={!useCustomRoles}
+                            className="text-sm px-2 disabled:opacity-40"
+                            style={{ color: '#ef4444' }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {useCustomRoles && (
+                    <div className="mt-3 pt-3 border-t flex items-center justify-between" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <button
+                        type="button"
+                        onClick={addRole}
+                        className="text-sm font-medium"
+                        style={{ color: homeTheme.accents.primary }}
+                      >
+                        + Add Role
+                      </button>
+                      <span className="text-sm" style={{ color: homeTheme.text.muted }}>
+                        Total: {getTotalPlayers()} players per team
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Title */}
             <div>

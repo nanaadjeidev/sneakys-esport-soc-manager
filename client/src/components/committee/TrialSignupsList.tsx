@@ -71,6 +71,15 @@ interface Trial {
   public_url: string;
 }
 
+// Color coding for 1-10 rating scale
+const getRatingColor = (rating: number): string => {
+  if (rating < 4) return '#ef4444';      // red
+  if (rating < 6) return '#f97316';      // orange
+  if (rating < 7.5) return '#eab308';    // yellow
+  if (rating < 9) return '#84cc16';      // lime
+  return '#22c55e';                       // green
+};
+
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
   const navigate = useNavigate();
   const [trial, setTrial] = useState<Trial | null>(null);
@@ -305,6 +314,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     }}
                   >
                     📋 Copy Public URL
+                  </button>
+                  <button
+                    onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`)}
+                    className="px-4 py-2 rounded-lg font-medium transition-colors"
+                    style={{
+                      backgroundColor: homeTheme.accents.primary,
+                      color: 'white',
+                    }}
+                  >
+                    Pre-Trial Setup
                   </button>
                   <button
                     onClick={handleStartTrials}
@@ -554,31 +573,31 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </div>
               </div>
 
-              {/* Rating */}
+              {/* Rating (1-10 slider) */}
               <div className="mb-4">
                 <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
-                <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      onClick={() => handleQuickRate(signup.signup_id, star)}
-                      className="transition-transform hover:scale-110"
-                    >
-                      <svg
-                        className="w-6 h-6"
-                        fill={signup.rating && star <= signup.rating ? '#f59e0b' : 'none'}
-                        stroke="#f59e0b"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
-                        />
-                      </svg>
-                    </button>
-                  ))}
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="0.5"
+                    value={signup.rating ?? 5}
+                    onChange={(e) => handleQuickRate(signup.signup_id, parseFloat(e.target.value))}
+                    className="w-40 h-2 rounded-lg appearance-none cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 5)} 0%, ${getRatingColor(Number(signup.rating) || 5)} ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
+                    }}
+                  />
+                  <span
+                    className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
+                    style={{
+                      color: getRatingColor(Number(signup.rating) || 5),
+                      backgroundColor: `${getRatingColor(Number(signup.rating) || 5)}22`,
+                    }}
+                  >
+                    {signup.rating != null ? Number(signup.rating).toFixed(1) : '-'}
+                  </span>
                 </div>
               </div>
 

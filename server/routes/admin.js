@@ -1359,17 +1359,38 @@ router.delete('/teams/:team_id', async (req, res) => {
 
 /**
  * GET /api/admin/games
- * Get list of all games
+ * Get list of all games with configuration
  */
 router.get('/games', async (req, res) => {
   try {
     const result = await req.db.query(
-      'SELECT game_id, game_name FROM Game ORDER BY game_name ASC'
+      'SELECT game_id, game_name, team_size, role_config FROM Game ORDER BY game_name ASC'
     );
     res.json({ games: result.rows });
   } catch (error) {
     console.error('Error fetching games:', error);
     res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+/**
+ * GET /api/admin/games/:game_id
+ * Get a single game with configuration
+ */
+router.get('/games/:game_id', async (req, res) => {
+  const { game_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT game_id, game_name, team_size, role_config FROM Game WHERE game_id = $1',
+      [game_id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Game not found' });
+    }
+    res.json({ game: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching game:', error);
+    res.status(500).json({ error: 'Failed to fetch game' });
   }
 });
 
