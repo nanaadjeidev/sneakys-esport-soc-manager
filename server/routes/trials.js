@@ -366,9 +366,26 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       );
 
       if (validChars.rows.length !== characterIds.length) {
+        // Check if characters exist but belong to a different game
+        const wrongGameChars = await req.db.query(
+          `SELECT gc.character_id, gc.character_name, g.game_name
+           FROM GameCharacter gc
+           JOIN Game g ON gc.game_id = g.game_id
+           WHERE gc.character_id = ANY($1) AND gc.game_id != $2`,
+          [characterIds, game_id]
+        );
+
+        if (wrongGameChars.rows.length > 0) {
+          const wrongGame = wrongGameChars.rows[0].game_name;
+          return res.status(400).json({
+            error: 'Invalid character selection',
+            message: `Selected characters belong to ${wrongGame}, not this game. Please select characters for the correct game.`
+          });
+        }
+
         return res.status(400).json({
           error: 'Invalid character selection',
-          message: 'One or more selected characters are invalid'
+          message: 'One or more selected characters are invalid or inactive'
         });
       }
     }

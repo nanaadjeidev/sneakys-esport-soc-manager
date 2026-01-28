@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { PlayerCard } from './PlayerCard';
@@ -16,11 +17,16 @@ import type {
   CollapsedLobbies
 } from '../types';
 
-// FEATURE FLAG: Set to true to enable game switcher
+// FEATURE FLAG: Set to true to enable game switcher (disabled when in active trial)
 const ENABLE_GAME_SWITCHER = true;
 
 const TrialsPage: React.FC = () => {
   const { theme } = useTheme();
+  const navigate = useNavigate();
+  const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
+
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [currentRound, setCurrentRound] = useState<number>(1);
   const [playerFilterRole, setPlayerFilterRole] = useState<string>('all');
   const [playerFilterRank, setPlayerFilterRank] = useState<string>('all');
@@ -68,21 +74,12 @@ const TrialsPage: React.FC = () => {
       ]
     },
     lobbyCount: 3,
-    availablePlayers: [
-      { id: 100, name: 'RollerMain', rank: 'S+', roles: ['Slayer'], availability: 'Weekends', comfort: 3, roleComfort: { Slayer: 9, Support: 4, Skirmisher: 6, Anchor: 2 }, trialRating: null, mains: ['splat_roller', 'carbon_roller', 'flingza_roller'] },
-      { id: 101, name: 'SquidKid', rank: 'S', roles: ['Skirmisher'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 6, Support: 5, Skirmisher: 9, Anchor: 3 }, trialRating: null, mains: ['splattershot', 'n-zap_85', 'splash-o-matic'] },
-      { id: 102, name: 'Charger4Life', rank: 'A+', roles: ['Anchor'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 2, Support: 5, Skirmisher: 4, Anchor: 10 }, trialRating: null, mains: ['splat_charger', 'e-liter_4k', 'bamboozler_14_mk_i'] },
-      { id: 103, name: 'BrushRush', rank: 'S+', roles: ['Slayer'], availability: 'Weekdays', comfort: 3, roleComfort: { Slayer: 10, Support: 3, Skirmisher: 7, Anchor: 1 }, trialRating: null, mains: ['octobrush', 'inkbrush', 'painbrush'] },
-      { id: 104, name: 'DualieMain', rank: 'S', roles: ['Skirmisher', 'Slayer'], availability: 'Weekends', comfort: 5, roleComfort: { Slayer: 8, Support: 5, Skirmisher: 10, Anchor: 4 }, trialRating: null, mains: ['splat_dualies', 'dapple_dualies', 'dark_tetra_dualies'] },
-      { id: 105, name: 'SloshPro', rank: 'S+', roles: ['Support', 'Skirmisher'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 5, Support: 10, Skirmisher: 9, Anchor: 6 }, trialRating: null, mains: ['tri-slosher', 'slosher', 'explosher'] },
-      { id: 106, name: 'FlexPlayer', rank: 'S+', roles: ['Slayer', 'Support', 'Skirmisher', 'Anchor'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 8, Support: 9, Skirmisher: 9, Anchor: 7 }, trialRating: 8.5, mains: ['splattershot', 'splat_roller', 'splat_charger', 'tri-slosher'] },
-      { id: 107, name: 'SupportMain', rank: 'S', roles: ['Support'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 4, Support: 10, Skirmisher: 7, Anchor: 5 }, trialRating: 7.8, mains: ['sloshing_machine', 'bloblobber', 'explosher'] },
-      { id: 108, name: 'AnchorPro', rank: 'S+', roles: ['Anchor'], availability: 'Weekdays', comfort: 5, roleComfort: { Slayer: 3, Support: 6, Skirmisher: 5, Anchor: 10 }, trialRating: 8.2, mains: ['hydra_splatling', 'e-liter_4k_scope', 'heavy_splatling'] }
-    ]
+    availablePlayers: [] // Populated from API
   };
 
   // State for API data
   const [currentGame, setCurrentGame] = useState<string>(defaultTrialsData.game);
+  const [gameId, setGameId] = useState<number | null>(null);
   const [gameConfig, setGameConfig] = useState<GameConfig>(defaultTrialsData.gameConfig);
   const [allUnassignedPlayers, setAllUnassignedPlayers] = useState<Player[]>(defaultTrialsData.availablePlayers);
   const [lobbyCount, setLobbyCount] = useState<number>(defaultTrialsData.lobbyCount);
@@ -138,31 +135,54 @@ const TrialsPage: React.FC = () => {
   // Lobbies with matches - initialized empty, populated from API
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
 
-  // Load character/weapon/agent data for a game from server
-  const loadCharacterData = async (game: string, mainIds: string[]) => {
+  // Fetch data from API for active trial
+  const fetchGameData = async (trialSessionId: number, uniId: number) => {
+    setIsLoading(true);
     try {
-      const response = await fetch(`/api/characters/${game}`);
-      if (response.ok) {
-        const data = await response.json();
-        // Handle different data structures (some have "agents", "heroes", "weapons", etc.)
-        const items = data.agents || data.heroes || data.operators || data.champions || data.weapons || [];
+      const response = await fetch(
+        `/api/committee/${uniId}/trials/session/${trialSessionId}/active`,
+        { credentials: 'include' }
+      );
 
-        // Filter to only the mains that exist in player data
-        const mainsData = items
-          .filter((item: any) => mainIds.includes(item.id))
-          .map((item: any) => ({ id: item.id, name: item.name, icon: item.icon }))
-          .sort((a: any, b: any) => a.name.localeCompare(b.name));
+      if (!response.ok) {
+        if (response.status === 403) {
+          alert('You do not have permission to manage this trial');
+          navigate('/committee');
+          return;
+        }
+        if (response.status === 400) {
+          alert('Trial is not in progress');
+          navigate('/committee');
+          return;
+        }
+        throw new Error('Failed to fetch trial data');
+      }
 
-        setAvailableMains(mainsData);
+      const data = await response.json();
+      setCurrentGame(data.trial.game);
+      setGameId(data.trial.game_id);
+      setGameConfig(data.gameConfig);
+      setLobbyCount(data.lobbyCount);
+      setAllUnassignedPlayers(data.availablePlayers);
+
+      // Initialize lobbies from saved state or create empty ones
+      if (data.lobbyState && data.lobbyState.lobbies) {
+        setLobbies(data.lobbyState.lobbies);
+        setCurrentRound(data.lobbyState.currentRound || 1);
+      } else {
+        const emptyLobbies = createEmptyLobbies(data.lobbyCount, data.gameConfig);
+        setLobbies(emptyLobbies);
       }
     } catch (error) {
-      console.error('Failed to load character data:', error);
-      setAvailableMains([]);
+      console.error('Failed to fetch trial data:', error);
+      alert('Failed to load trial data. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // Fetch data from API for a specific game
-  const fetchGameData = async (game: string) => {
+  // Fetch data from API for a specific game (fallback for when not in active trial)
+  const fetchGameDataByGame = async (game: string) => {
     try {
       const response = await fetch(`/api/trials/init?game=${game}`);
       if (response.ok) {
@@ -182,16 +202,60 @@ const TrialsPage: React.FC = () => {
     }
   };
 
-  // Handle game change
+  // Save lobby state to backend
+  const saveLobbyState = async () => {
+    if (!trial_session_id || !uni_id) return;
+
+    try {
+      const response = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/lobby-state`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            lobbies: lobbies,
+            currentRound: currentRound
+          })
+        }
+      );
+
+      if (response.ok) {
+        setHasUnsavedChanges(false);
+      }
+    } catch (error) {
+      console.error('Failed to save lobby state:', error);
+    }
+  };
+
+  // Handle game change (for fallback mode)
   const handleGameChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newGame = e.target.value;
-    fetchGameData(newGame);
+    fetchGameDataByGame(newGame);
   };
 
   // Fetch data from API on mount
   useEffect(() => {
-    fetchGameData('splatoon'); // Default to splatoon on initial load
-  }, []);
+    if (trial_session_id && uni_id) {
+      // Active trial mode - fetch real trial data
+      fetchGameData(parseInt(trial_session_id), parseInt(uni_id));
+    } else {
+      // Fallback mode - use default test data
+      fetchGameDataByGame('splatoon3');
+    }
+  }, [trial_session_id, uni_id]);
+
+  // Auto-save lobby state when it changes (debounced)
+  useEffect(() => {
+    if (lobbies.length > 0 && trial_session_id && uni_id) {
+      setHasUnsavedChanges(true);
+      const timeoutId = setTimeout(() => {
+        saveLobbyState();
+      }, 2000); // Debounce 2 seconds
+
+      return () => clearTimeout(timeoutId);
+    }
+  }, [lobbies, currentRound]);
 
   // Extract unique filter options from player data and game config
   useEffect(() => {
@@ -215,11 +279,13 @@ const TrialsPage: React.FC = () => {
     if (gameConfig.showMains) {
       const allMains = allUnassignedPlayers
         .flatMap(p => p.mains || [])
-        .filter((main, index, self) => self.indexOf(main) === index)
-        .sort();
+        .filter((main, index, self) =>
+          self.findIndex(m => m.id === main.id) === index
+        )
+        .sort((a, b) => a.name.localeCompare(b.name));
 
-      // Load character data to get display names
-      loadCharacterData(currentGame, allMains);
+      // Mains already have name/icon from server, just map to expected format
+      setAvailableMains(allMains.map(m => ({ id: m.id, name: m.name, icon: m.icon })));
     } else {
       setAvailableMains([]);
     }
@@ -229,7 +295,7 @@ const TrialsPage: React.FC = () => {
     setPlayerFilterRank('all');
     setPlayerFilterAvailability('all');
     setPlayerFilterMains([]);
-  }, [allUnassignedPlayers, gameConfig, currentGame]);
+  }, [allUnassignedPlayers, gameConfig]);
 
   // Check if player is currently assigned to a team
   const isPlayerAssigned = (player: Player | null): boolean => {
@@ -257,7 +323,7 @@ const TrialsPage: React.FC = () => {
     }
     // Filter by mains (if any are selected, player must have at least one matching main)
     if (playerFilterMains.length > 0 && player.mains) {
-      const hasMatchingMain = player.mains.some(main => playerFilterMains.includes(main));
+      const hasMatchingMain = player.mains.some(main => playerFilterMains.includes(main.id));
       if (!hasMatchingMain) {
         return false;
       }
@@ -689,6 +755,18 @@ const TrialsPage: React.FC = () => {
     );
   };
 
+  // Show loading state
+  if (isLoading) {
+    return (
+      <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6 flex items-center justify-center`}>
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-400 mb-4"></div>
+          <p className="text-lg text-gray-400">Loading trial data...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6`}>
       {/* Header */}
@@ -705,7 +783,7 @@ const TrialsPage: React.FC = () => {
           <div className="sm:text-right">
             <p className={`text-xs sm:text-sm ${theme.textMuted} mb-1`}>Current Game</p>
             <div className="flex items-center gap-2">
-              {ENABLE_GAME_SWITCHER ? (
+              {ENABLE_GAME_SWITCHER && !trial_session_id ? (
                 <div className="relative">
                   <select
                     value={currentGame}

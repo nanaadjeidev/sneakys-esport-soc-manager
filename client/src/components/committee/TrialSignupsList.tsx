@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import SignupDetailsModal from './SignupDetailsModal';
 
@@ -71,6 +72,7 @@ interface Trial {
 }
 
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
+  const navigate = useNavigate();
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -139,7 +141,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   };
 
   const handleStartTrials = async () => {
-    if (!confirm('Are you sure you want to start trials? This will lock signups and prevent new players from registering.')) {
+    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organizer.')) {
       return;
     }
 
@@ -150,8 +152,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       });
 
       if (response.ok) {
-        fetchTrial();
-        alert('Trials started successfully! Signups are now locked.');
+        // Navigate to trials organization page
+        navigate(`/committee/${uniId}/trials/${trialSessionId}/organize`);
       } else {
         const data = await response.json();
         alert(data.error || 'Failed to start trials');
@@ -317,16 +319,28 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </>
               )}
               {trial.status === 'in_progress' && (
-                <button
-                  onClick={handleCloseTrials}
-                  className="px-4 py-2 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: '#6b7280',
-                    color: 'white',
+                <>
+                  <button
+                    onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/organize`)}
+                    className="px-4 py-2 rounded-lg font-medium transition-colors"
+                    style={{
+                      backgroundColor: homeTheme.accents.primary,
+                      color: 'white',
+                    }}
+                  >
+                    Organize Trials
+                  </button>
+                  <button
+                    onClick={handleCloseTrials}
+                    className="px-4 py-2 rounded-lg font-medium transition-colors"
+                    style={{
+                      backgroundColor: '#6b7280',
+                      color: 'white',
                   }}
-                >
-                  Close Trial
-                </button>
+                  >
+                    Close Trial
+                  </button>
+                </>
               )}
             </div>
           )}

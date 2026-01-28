@@ -46,6 +46,16 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* Trials Organization Page - Protected */}
+            <Route
+              path="/committee/:uni_id/trials/:trial_session_id/organize"
+              element={
+                <ProtectedRoute>
+                  <TrialsPage />
+                </ProtectedRoute>
+              }
+            />
           </Routes>
         </Router>
       </AuthProvider>

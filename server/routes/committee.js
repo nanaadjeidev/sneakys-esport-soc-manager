@@ -2381,6 +2381,215 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
 });
 
 /**
+ * GET /:uni_id/trials/session/:trial_session_id/active
+ * Get active trial data for organizing (player list, game config, lobby state)
+ */
+router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Check if trial is in progress
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    // Get accepted and pending signups
+    const signupsResult = await req.db.query(
+      `SELECT signup_id, player_name, custom_responses, rating, status
+       FROM TrialSignup
+       WHERE trial_session_id = $1 AND status IN ('accepted', 'pending')
+       ORDER BY signed_up_at ASC`,
+      [trial_session_id]
+    );
+
+    // Get all characters for this game (for filtering and display)
+    const validCharsResult = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [trial.game_id]
+    );
+    const validCharIds = new Set(validCharsResult.rows.map(row => row.character_id));
+    const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
+
+    // Transform signups to Player format
+    const availablePlayers = signupsResult.rows.map(signup => {
+      const customResp = signup.custom_responses || {};
+
+      // Parse roles (handle string or array format)
+      let roles = [];
+      if (customResp.roles_positions) {
+        roles = typeof customResp.roles_positions === 'string'
+          ? customResp.roles_positions.split(',').map(r => r.trim())
+          : customResp.roles_positions;
+      }
+
+      // Get mains from character selection with full details
+      let mains = [];
+      if (customResp.main_characters?.character_ids) {
+        const charIds = customResp.main_characters.character_ids;
+        mains = charIds
+          .filter(charId => validCharIds.has(parseInt(charId)))
+          .map(charId => {
+            const char = charMap.get(parseInt(charId));
+            return {
+              id: String(charId),
+              name: char?.character_name || 'Unknown',
+              icon: char?.icon_url || '',
+              icon_main: char?.icon_main_url || ''
+            };
+          });
+
+        // Log warning if any characters were filtered out
+        if (mains.length < charIds.length) {
+          console.warn(`Filtered out ${charIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trial_session_id}`);
+        }
+      }
+
+      // Generate roleComfort (default 5 for all roles)
+      const roleComfort = {};
+      roles.forEach(role => { roleComfort[role] = 5; });
+
+      return {
+        id: signup.signup_id,
+        name: customResp.in_game_name || signup.player_name,
+        rank: customResp.current_rank || 'Unranked',
+        roles: roles,
+        availability: customResp.availability || 'Not specified',
+        roleComfort: roleComfort,
+        trialRating: signup.rating,
+        mains: mains
+      };
+    });
+
+    // Build game config
+    const roleConfig = trial.role_config || {};
+    const roleSlots = Object.keys(roleConfig).length > 0
+      ? Object.entries(roleConfig).map(([role, count]) => ({
+          role: role,
+          count: count
+        }))
+      : [{ role: 'Flex', count: trial.team_size }];
+
+    const gameConfig = {
+      name: trial.game_name,
+      teamSize: trial.team_size,
+      roleSlots: roleSlots,
+      showMains: trial.supports_characters
+    };
+
+    // Return trial data
+    res.json({
+      trial: {
+        trial_session_id: trial.trial_session_id,
+        game_id: trial.game_id,
+        game: trial.game,
+        game_name: trial.game_name,
+        status: trial.status
+      },
+      gameConfig: gameConfig,
+      lobbyCount: 3,
+      availablePlayers: availablePlayers,
+      lobbyState: trial.lobby_state
+    });
+  } catch (error) {
+    console.error('Error fetching active trial:', error);
+    res.status(500).json({ error: 'Failed to fetch trial data' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/:trial_session_id/lobby-state
+ * Save lobby state for active trial
+ */
+router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { lobbies, currentRound } = req.body;
+
+  // Authentication check
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  // Validate request body
+  if (!lobbies || !Array.isArray(lobbies)) {
+    return res.status(400).json({ error: 'Invalid lobby state' });
+  }
+
+  try {
+    // Get trial info and check permissions
+    const trialResult = await req.db.query(
+      'SELECT game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    // Build lobby state object
+    const lobbyState = {
+      lobbies: lobbies,
+      currentRound: currentRound || 1,
+      lastUpdated: new Date().toISOString(),
+      updatedBy: req.session.userId
+    };
+
+    // Update trial with lobby state
+    await req.db.query(
+      `UPDATE TrialSession
+       SET lobby_state = $1
+       WHERE trial_session_id = $2`,
+      [JSON.stringify(lobbyState), trial_session_id]
+    );
+
+    res.json({
+      success: true,
+      message: 'Lobby state saved successfully'
+    });
+  } catch (error) {
+    console.error('Error saving lobby state:', error);
+    res.status(500).json({ error: 'Failed to save lobby state' });
+  }
+});
+
+/**
  * DELETE /:uni_id/trials/:trial_session_id
  * Delete a trial session (cancels and removes the trial)
  */

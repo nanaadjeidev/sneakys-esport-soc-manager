@@ -96,10 +96,14 @@ const loadPlayerData = (gameName) => {
 const loadCharacterData = (gameName) => {
   const dataFileMap = {
     'splatoon': 'splatoon3_weapons',
+    'splatoon 3': 'splatoon3_weapons',
     'valorant': 'valorant_agents',
     'overwatch': 'overwatch_heroes',
+    'overwatch 2': 'overwatch_heroes',
     'siege': 'siege_operators',
-    'league': 'league_champions'
+    'rainbow six siege': 'siege_operators',
+    'league': 'league_champions',
+    'league of legends': 'league_champions'
   };
 
   const dataFile = dataFileMap[gameName];

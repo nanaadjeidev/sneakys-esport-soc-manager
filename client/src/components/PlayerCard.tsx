@@ -3,7 +3,6 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import type { Player } from '../types';
 import { getPlayerComfortForRole } from '../utils/matchUtils';
-import { getAssetsByIds } from '../utils/gameAssets';
 
 interface PlayerCardProps {
   player: Player | null;
@@ -253,15 +252,15 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       {/* Weapon/Hero/Champion Mains */}
       {showMains && player.mains && player.mains.length > 0 && (
         <div className="flex items-center gap-1 mb-1.5 flex-wrap">
-          {getAssetsByIds(player.mains, currentGame).slice(0, 3).map((asset, idx) => (
+          {player.mains.slice(0, 3).map((main, idx) => (
             <div
-              key={idx}
+              key={main.id}
               className="relative group"
-              title={`${asset.name}${idx === 0 ? ' (Main)' : ''}`}
+              title={`${main.name}${idx === 0 ? ' (Main)' : ''}`}
             >
               <img
-                src={idx === 0 && asset.icon_main ? asset.icon_main : asset.icon}
-                alt={asset.name}
+                src={idx === 0 && main.icon_main ? main.icon_main : main.icon}
+                alt={main.name}
                 className={`w-6 h-6 rounded border bg-slate-900/50 hover:border-slate-400 transition-colors ${
                   idx === 0 ? 'border-yellow-500/50' : 'border-slate-600'
                 }`}

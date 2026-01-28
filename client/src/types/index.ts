@@ -18,6 +18,13 @@ export interface Team {
   slots: PlayerSlot[];
 }
 
+export interface PlayerMain {
+  id: string;
+  name: string;
+  icon: string;
+  icon_main?: string;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -27,7 +34,7 @@ export interface Player {
   comfort?: number; // Deprecated - kept for backward compatibility
   roleComfort: { [role: string]: number }; // 1-10 per role
   trialRating: number | null;
-  mains?: string[]; // Array of weapon IDs - first weapon is the primary main (shown with 10-star badge)
+  mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
