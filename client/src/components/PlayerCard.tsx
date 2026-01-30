@@ -110,8 +110,8 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   };
 
   // Get rating color
-  const getRatingColor = (rating: number | null): string => {
-    if (rating === null) return 'text-slate-400';
+  const getRatingColor = (rating: number | null | undefined): string => {
+    if (rating == null || typeof rating !== 'number') return 'text-slate-400';
     if (rating >= 9) return 'text-green-400';
     if (rating >= 7.5) return 'text-lime-400';
     if (rating >= 6) return 'text-yellow-400';
@@ -196,7 +196,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         isDraggingThis ? 'opacity-50 border-purple-400 shadow-lg shadow-purple-500/20' : isOver ? 'border-purple-500 bg-purple-500/10' : `border-purple-400/30 ${borderColor}`
       }`}
       onContextMenu={handleContextMenuClick}
-      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating !== null ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
+      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
       aria-roledescription="draggable player card"
     >
       {/* Player Info */}
@@ -210,7 +210,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               className={`text-xs font-bold whitespace-nowrap ${getRatingColor(player.trialRating)} cursor-help`}
               title="Trial Performance Rating (0-10)"
             >
-              {player.trialRating !== null ? player.trialRating.toFixed(1) : 'N/A'}
+              {player.trialRating != null && typeof player.trialRating === 'number' ? player.trialRating.toFixed(1) : 'N/A'}
             </span>
           </div>
           <p className={`text-xs ${roleColor}`}>{player.rank}</p>

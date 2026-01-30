@@ -58,9 +58,9 @@ function App() {
               }
             />
 
-            {/* Trials Organization Page - Protected */}
+            {/* Trials Organisation Page - Protected */}
             <Route
-              path="/committee/:uni_id/trials/:trial_session_id/organize"
+              path="/committee/:uni_id/trials/:trial_session_id/organise"
               element={
                 <ProtectedRoute>
                   <TrialsPage />

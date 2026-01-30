@@ -2559,7 +2559,7 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
 
 /**
  * GET /:uni_id/trials/session/:trial_session_id/active
- * Get active trial data for organizing (player list, game config, lobby state)
+ * Get active trial data for organising (player list, game config, lobby state)
  */
 router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;

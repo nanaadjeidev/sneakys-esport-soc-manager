@@ -142,7 +142,7 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
     selectedIds.includes(c.character_id)
   );
 
-  // Group characters by type for organized display
+  // Group characters by type for organised display
   const groupedCharacters = filteredCharacters.reduce((acc, char) => {
     const type = char.character_type || 'Other';
     if (!acc[type]) acc[type] = [];

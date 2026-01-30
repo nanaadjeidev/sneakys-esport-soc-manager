@@ -2,7 +2,7 @@
 -- University Esports Management Platform - PostgreSQL Database Schema
 -- ============================================================================
 -- This schema supports university esports societies with committee management,
--- team organization, and trial tracking functionality.
+-- team organisation, and trial tracking functionality.
 --
 -- Design Principles:
 -- - Historical data preservation (no overwrites)
@@ -20,7 +20,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- ============================================================================
 -- TABLE: University
 -- ============================================================================
--- Stores university information. Universities are the top-level organizational
+-- Stores university information. Universities are the top-level organisational
 -- entity in the system. Each university has unique identification and email
 -- domain for student verification.
 -- ============================================================================
@@ -263,7 +263,7 @@ CREATE INDEX idx_team_game_id ON Team(game_id);
 CREATE INDEX idx_team_uni_game ON Team(uni_id, game_id);
 CREATE INDEX idx_team_type ON Team(team_type);
 
-COMMENT ON TABLE Team IS 'Teams organized by university and game';
+COMMENT ON TABLE Team IS 'Teams organised by university and game';
 COMMENT ON COLUMN Team.team_type IS 'Type of team: trial, main, academy, casual, other';
 COMMENT ON COLUMN Team.nse_link IS 'Optional link to National Student Esports (NSE) team page';
 COMMENT ON COLUMN Team.nuel_link IS 'Optional link to National University Esports League (NUEL) team page';

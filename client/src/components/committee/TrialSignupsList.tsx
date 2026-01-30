@@ -150,7 +150,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   };
 
   const handleStartTrials = async () => {
-    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organizer.')) {
+    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
       return;
     }
 
@@ -161,8 +161,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       });
 
       if (response.ok) {
-        // Navigate to trials organization page
-        navigate(`/committee/${uniId}/trials/${trialSessionId}/organize`);
+        // Navigate to trials organisation page
+        navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`);
       } else {
         const data = await response.json();
         alert(data.error || 'Failed to start trials');
@@ -340,14 +340,14 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               {trial.status === 'in_progress' && (
                 <>
                   <button
-                    onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/organize`)}
+                    onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`)}
                     className="px-4 py-2 rounded-lg font-medium transition-colors"
                     style={{
                       backgroundColor: homeTheme.accents.primary,
                       color: 'white',
                     }}
                   >
-                    Organize Trials
+                    Organise Trials
                   </button>
                   <button
                     onClick={handleCloseTrials}

@@ -277,7 +277,7 @@ const PreTrialPage: React.FC = () => {
       }
     }
 
-    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organizer.')) {
+    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
       return;
     }
 
@@ -291,7 +291,7 @@ const PreTrialPage: React.FC = () => {
       );
 
       if (response.ok) {
-        navigate(`/committee/${uni_id}/trials/${trial_session_id}/organize`);
+        navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
       } else {
         const data = await response.json();
         alert(data.error || 'Failed to start trials');
