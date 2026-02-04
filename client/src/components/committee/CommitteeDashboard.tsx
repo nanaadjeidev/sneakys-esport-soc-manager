@@ -6,6 +6,7 @@ import CommitteeMembers from './CommitteeMembers';
 import RolesManagement from './RolesManagement';
 import TeamManagement from './TeamManagement';
 import TrialsManagement from './TrialsManagement';
+import TemplatesManagement from './TemplatesManagement';
 import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
 
@@ -217,6 +218,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'teams' && 'Team Management'}
                   {activeTab === 'trials' && 'Trials Management'}
+                  {activeTab === 'templates' && 'Trial Templates'}
                   {activeTab === 'tasks' && 'Task Management'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
@@ -224,6 +226,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'roles' && 'Configure roles and permissions'}
                   {activeTab === 'teams' && 'Manage your competitive teams'}
                   {activeTab === 'trials' && 'Manage player trials and sign-ups'}
+                  {activeTab === 'templates' && 'Browse, create, and manage trial templates'}
                   {activeTab === 'tasks' && 'Assign and track tasks'}
                 </p>
               </div>
@@ -393,6 +396,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
           {activeTab === 'trials' && <TrialsManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'templates' && <TemplatesManagement />}
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
         </div>

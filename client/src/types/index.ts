@@ -25,6 +25,14 @@ export interface PlayerMain {
   icon_main?: string;
 }
 
+export interface PlayerRank {
+  rank_id: number;
+  rank_name: string;
+  rank_tier?: string | null;
+  icon_url?: string | null;
+  display_name: string;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -35,6 +43,7 @@ export interface Player {
   roleComfort: { [role: string]: number }; // 1-10 per role
   trialRating: number | null;
   mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
+  gameRank?: PlayerRank | null; // In-game rank with icon
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';

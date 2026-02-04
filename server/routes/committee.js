@@ -2134,6 +2134,8 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
         ts.signup_deadline,
         ts.created_at,
         ts.started_at,
+        ts.custom_fields,
+        ts.custom_role_config,
         (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id) as signup_count
       FROM TrialSession ts
       JOIN Game g ON ts.game_id = g.game_id
@@ -2166,7 +2168,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
  */
 router.post('/:uni_id/trials', async (req, res) => {
   const { uni_id } = req.params;
-  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config } = req.body;
+  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, template_id } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2186,6 +2188,36 @@ router.post('/:uni_id/trials', async (req, res) => {
       return res.status(403).json({ error: 'You do not have permission to manage trials for this game' });
     }
 
+    // Get game info and validate team size
+    const gameInfo = await req.db.query(
+      'SELECT game_name, team_size FROM Game WHERE game_id = $1',
+      [game_id]
+    );
+
+    if (gameInfo.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid game selected' });
+    }
+
+    const game = gameInfo.rows[0];
+
+    // Validate total role slots don't exceed game's max team size
+    if (custom_role_config && typeof custom_role_config === 'object') {
+      const totalSlots = Object.values(custom_role_config).reduce(
+        (sum, role) => {
+          // Handle both formats: {count: n} or just n
+          const count = typeof role === 'number' ? role : (role.count || 0);
+          return sum + count;
+        },
+        0
+      );
+
+      if (totalSlots > game.team_size) {
+        return res.status(400).json({
+          error: `Team composition exceeds maximum team size for ${game.game_name} (max ${game.team_size} players)`
+        });
+      }
+    }
+
     // Check if there's already an active trial for this game
     const existingTrial = await req.db.query(
       `SELECT trial_session_id FROM TrialSession
@@ -2203,8 +2235,8 @@ router.post('/:uni_id/trials', async (req, res) => {
     // Create the trial
     const result = await req.db.query(
       `INSERT INTO TrialSession (
-        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept, custom_role_config
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10)
+        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept, custom_role_config, template_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, $11)
       RETURNING *, (SELECT url_slug FROM University WHERE uni_id = $1) as url_slug,
                   (SELECT game_name FROM Game WHERE game_id = $2) as game_name`,
       [
@@ -2217,7 +2249,8 @@ router.post('/:uni_id/trials', async (req, res) => {
         req.session.userId,
         custom_fields ? JSON.stringify(custom_fields) : '[]',
         auto_accept || false,
-        custom_role_config ? JSON.stringify(custom_role_config) : null
+        custom_role_config ? JSON.stringify(custom_role_config) : null,
+        template_id || null
       ]
     );
 
@@ -2351,12 +2384,14 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
 
-    // Get accepted signups with character details, sorted by pre_trial_rank or rating
+    // Get accepted signups with character details and rank, sorted by pre_trial_rank or rating
     const signupsResult = await req.db.query(
       `SELECT s.signup_id, s.player_name, s.player_email, s.user_id,
               s.custom_responses, s.rating, s.status, s.pre_trial_rank,
-              s.signed_up_at
+              s.signed_up_at, s.rank_id,
+              gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
        FROM TrialSignup s
+       LEFT JOIN GameRank gr ON s.rank_id = gr.rank_id
        WHERE s.trial_session_id = $1 AND s.status = 'accepted'
        ORDER BY
          CASE WHEN s.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
@@ -2394,6 +2429,17 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
           .filter(Boolean);
       }
 
+      // Build game rank info if available
+      const gameRank = signup.rank_id ? {
+        rank_id: signup.rank_id,
+        rank_name: signup.rank_name,
+        rank_tier: signup.rank_tier,
+        icon_url: signup.rank_icon_url,
+        display_name: signup.rank_tier
+          ? `${signup.rank_name} ${signup.rank_tier}`
+          : signup.rank_name
+      } : null;
+
       return {
         signup_id: signup.signup_id,
         player_name: signup.player_name,
@@ -2403,7 +2449,8 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
         rating: signup.rating ? parseFloat(signup.rating) : null,
         pre_trial_rank: signup.pre_trial_rank,
         mains: mains,
-        signed_up_at: signup.signed_up_at
+        signed_up_at: signup.signed_up_at,
+        gameRank: gameRank
       };
     });
 
@@ -2600,14 +2647,16 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
 
     // Get accepted and pending signups (sorted by pre_trial_rank if available, then rating)
     const signupsResult = await req.db.query(
-      `SELECT signup_id, player_name, custom_responses, rating, status, pre_trial_rank
-       FROM TrialSignup
-       WHERE trial_session_id = $1 AND status IN ('accepted', 'pending')
+      `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.status, ts.pre_trial_rank,
+              ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
+       FROM TrialSignup ts
+       LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
+       WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
        ORDER BY
-         CASE WHEN pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
-         pre_trial_rank NULLS LAST,
-         rating DESC NULLS LAST,
-         signed_up_at ASC`,
+         CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
+         ts.pre_trial_rank NULLS LAST,
+         ts.rating DESC NULLS LAST,
+         ts.signed_up_at ASC`,
       [trial_session_id]
     );
 
@@ -2658,6 +2707,17 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       const roleComfort = {};
       roles.forEach(role => { roleComfort[role] = 5; });
 
+      // Build game rank info if available
+      const gameRank = signup.rank_id ? {
+        rank_id: signup.rank_id,
+        rank_name: signup.rank_name,
+        rank_tier: signup.rank_tier,
+        icon_url: signup.rank_icon_url,
+        display_name: signup.rank_tier
+          ? `${signup.rank_name} ${signup.rank_tier}`
+          : signup.rank_name
+      } : null;
+
       return {
         id: signup.signup_id,
         name: customResp.in_game_name || signup.player_name,
@@ -2666,7 +2726,8 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         availability: customResp.availability || 'Not specified',
         roleComfort: roleComfort,
         trialRating: signup.rating,
-        mains: mains
+        mains: mains,
+        gameRank: gameRank
       };
     });
 
@@ -2835,7 +2896,7 @@ router.delete('/:uni_id/trials/:trial_session_id', async (req, res) => {
  */
 router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { status, sort = 'signup_date', rating_min } = req.query;
+  const { status, sort = 'signup_date', rating_min, role } = req.query;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2879,43 +2940,59 @@ router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
       paramCount++;
     }
 
+    // Filter by role (from custom_responses)
+    if (role) {
+      // Look for role in custom_responses fields that are role_selector type
+      queryConditions.push(`custom_responses::text ILIKE $${paramCount}`);
+      queryParams.push(`%"${role}"%`);
+      paramCount++;
+    }
+
     // Determine sort order
     let orderBy = 'signed_up_at DESC';
     if (sort === 'rating') {
       orderBy = 'rating DESC NULLS LAST, signed_up_at DESC';
     } else if (sort === 'name') {
       orderBy = 'player_name ASC';
+    } else if (sort === 'rank') {
+      orderBy = 'gr.rank_order DESC NULLS LAST, signed_up_at DESC';
     }
 
     // Get signups
     const signupsResult = await req.db.query(
       `SELECT
-        signup_id,
-        player_name,
-        player_email,
-        user_id,
-        in_game_name,
-        current_rank,
-        peak_rank,
-        roles_positions,
-        main_characters,
-        previous_experience,
-        team_experience,
-        availability,
-        preferred_contact,
-        discord_username,
-        additional_notes,
-        rating,
-        evaluator_notes,
-        evaluated_by,
-        evaluated_at,
-        status,
-        signed_up_at,
-        custom_responses,
-        (SELECT COUNT(*) FROM TrialComment WHERE signup_id = TrialSignup.signup_id) as comment_count
-      FROM TrialSignup
-      WHERE ${queryConditions.join(' AND ')}
-      ORDER BY ${orderBy}`,
+        ts.signup_id,
+        ts.player_name,
+        ts.player_email,
+        ts.user_id,
+        ts.in_game_name,
+        ts.current_rank,
+        ts.peak_rank,
+        ts.roles_positions,
+        ts.main_characters,
+        ts.previous_experience,
+        ts.team_experience,
+        ts.availability,
+        ts.preferred_contact,
+        ts.discord_username,
+        ts.additional_notes,
+        ts.rating,
+        ts.evaluator_notes,
+        ts.evaluated_by,
+        ts.evaluated_at,
+        ts.status,
+        ts.signed_up_at,
+        ts.custom_responses,
+        ts.rank_id,
+        gr.rank_name,
+        gr.rank_tier,
+        gr.rank_order,
+        gr.icon_url as rank_icon_url,
+        (SELECT COUNT(*) FROM TrialComment WHERE signup_id = ts.signup_id) as comment_count
+      FROM TrialSignup ts
+      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
+      WHERE ${queryConditions.join(' AND ').replace(/trial_session_id/g, 'ts.trial_session_id').replace(/status/g, 'ts.status').replace(/rating/g, 'ts.rating').replace(/signed_up_at/g, 'ts.signed_up_at').replace(/player_name/g, 'ts.player_name')}
+      ORDER BY ${orderBy.replace(/rating/g, 'ts.rating').replace(/signed_up_at/g, 'ts.signed_up_at').replace(/player_name/g, 'ts.player_name')}`,
       queryParams
     );
 
@@ -2928,8 +3005,29 @@ router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
       signup.main_character_name = null;
       signup.main_character_id = null;
 
-      if (signup.custom_responses?.main_characters) {
-        const charSelection = signup.custom_responses.main_characters;
+      // Build rank display name
+      if (signup.rank_name) {
+        signup.rank_display_name = signup.rank_tier
+          ? `${signup.rank_name} ${signup.rank_tier}`
+          : signup.rank_name;
+      }
+
+      // Check custom_responses.main_characters first, then fall back to main_characters column
+      let charSelection = signup.custom_responses?.main_characters;
+
+      // If not in custom_responses, try parsing the main_characters column
+      if (!charSelection && signup.main_characters) {
+        try {
+          charSelection = typeof signup.main_characters === 'string'
+            ? JSON.parse(signup.main_characters)
+            : signup.main_characters;
+        } catch (e) {
+          // If it's not valid JSON, skip
+          charSelection = null;
+        }
+      }
+
+      if (charSelection) {
         let characterIds = [];
         let mainCharacterId = null;
 
@@ -3038,8 +3136,22 @@ router.get('/:uni_id/trials/signups/:signup_id', async (req, res) => {
     signup.main_character_name = null;
     signup.main_character_id = null;
 
-    if (signup.custom_responses?.main_characters) {
-      const charSelection = signup.custom_responses.main_characters;
+    // Check custom_responses.main_characters first, then fall back to main_characters column
+    let charSelection = signup.custom_responses?.main_characters;
+
+    // If not in custom_responses, try parsing the main_characters column
+    if (!charSelection && signup.main_characters) {
+      try {
+        charSelection = typeof signup.main_characters === 'string'
+          ? JSON.parse(signup.main_characters)
+          : signup.main_characters;
+      } catch (e) {
+        // If it's not valid JSON, skip
+        charSelection = null;
+      }
+    }
+
+    if (charSelection) {
       let characterIds = [];
       let mainCharacterId = null;
 

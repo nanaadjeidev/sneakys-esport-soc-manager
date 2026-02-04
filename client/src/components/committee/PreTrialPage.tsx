@@ -25,6 +25,14 @@ interface PlayerMain {
   icon_main?: string;
 }
 
+interface GameRank {
+  rank_id: number;
+  rank_name: string;
+  rank_tier?: string | null;
+  icon_url?: string | null;
+  display_name: string;
+}
+
 interface Signup {
   signup_id: number;
   player_name: string;
@@ -35,6 +43,7 @@ interface Signup {
   pre_trial_rank: number | null;
   mains: PlayerMain[];
   signed_up_at: string;
+  gameRank?: GameRank | null;
 }
 
 interface Trial {
@@ -111,9 +120,20 @@ const SortablePlayerCard: React.FC<{
           </span>
         </div>
         <div className="flex items-center gap-3 mt-1 text-sm">
-          <span style={{ color: homeTheme.text.secondary }}>
-            {signup.current_rank}
-          </span>
+          {/* Game Rank with Icon */}
+          <div className="flex items-center gap-1">
+            {signup.gameRank?.icon_url ? (
+              <img
+                src={signup.gameRank.icon_url}
+                alt={signup.gameRank.display_name}
+                className="w-5 h-5 object-contain"
+                title={signup.gameRank.display_name}
+              />
+            ) : null}
+            <span style={{ color: homeTheme.text.secondary }}>
+              {signup.gameRank?.display_name || signup.current_rank}
+            </span>
+          </div>
           {signup.roles && (
             <span style={{ color: homeTheme.text.muted }}>
               {signup.roles}

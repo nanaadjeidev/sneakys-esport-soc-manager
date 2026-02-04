@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
+
+interface CharacterRoleMappings {
+  [roleName: string]: number[];
+}
 
 interface CreateTrialModalProps {
   isOpen: boolean;
@@ -19,12 +24,39 @@ interface RoleConfig {
   [roleName: string]: number;
 }
 
+interface RoleEntry {
+  id: string;
+  name: string;
+  count: number;
+}
+
 interface CustomField {
   field_id: string;
   label: string;
-  type: 'text' | 'textarea' | 'select' | 'multiselect_characters';
+  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
   required: boolean;
   options?: string[];
+  showOnCard?: boolean; // Whether to show this field on player card
+  isPrimaryRank?: boolean; // For rank_selector - only one can be primary (used for sorting/filtering)
+  cardOrder?: number; // Order in which this field appears on the card (lower = first)
+  isCore?: boolean; // Core fields cannot be deleted (e.g., in_game_name)
+}
+
+interface Template {
+  template_id: number;
+  template_name: string;
+  template_description?: string;
+  game_id: number;
+  game_name: string;
+  custom_fields?: CustomField[];
+  custom_role_config: Record<string, { count: number; displayName?: string }>;
+  is_featured: boolean;
+  upvote_count: number;
+  usage_count: number;
+  created_at: string;
+  creator_name?: string;
+  creator_id?: number;
+  has_upvoted?: boolean;
 }
 
 const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated }) => {
@@ -64,7 +96,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       label: 'In-Game Name',
       type: 'text',
       required: true,
-      options: []
+      options: [],
+      isCore: true // Core field - cannot be deleted, always shown on card
     },
     {
       field_id: 'current_rank',
@@ -92,7 +125,9 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       label: 'Main Characters/Agents',
       type: 'multiselect_characters',
       required: true,
-      options: []
+      options: [],
+      showOnCard: true,
+      cardOrder: 1
     },
     {
       field_id: 'previous_experience',
@@ -112,11 +147,22 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
 
   const [customFields, setCustomFields] = useState<CustomField[]>(getDefaultFields());
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
 
   // Custom role configuration
   const [useCustomRoles, setUseCustomRoles] = useState(false);
-  const [customRoleConfig, setCustomRoleConfig] = useState<RoleConfig>({});
-  const [selectedGameConfig, setSelectedGameConfig] = useState<{ teamSize: number; roleConfig: RoleConfig } | null>(null);
+  const [roleEntries, setRoleEntries] = useState<RoleEntry[]>([]);
+  const [selectedGameConfig, setSelectedGameConfig] = useState<{ teamSize: number; maxTeamSize: number; roleConfig: RoleConfig } | null>(null);
+
+  // Character-role mappings
+  const [characterMappings, setCharacterMappings] = useState<CharacterRoleMappings>({});
+  const [showMappingModal, setShowMappingModal] = useState(false);
+
+  // Save as template
+  const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateDescription, setTemplateDescription] = useState('');
+  const [savingTemplate, setSavingTemplate] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -142,9 +188,29 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     } else {
       setSelectedGameConfig(null);
       setUseCustomRoles(false);
-      setCustomRoleConfig({});
+      setRoleEntries([]);
     }
   }, [formData.game_id, games]);
+
+  // Convert role config object to role entries array
+  const roleConfigToEntries = (config: RoleConfig): RoleEntry[] => {
+    return Object.entries(config).map(([name, count]) => ({
+      id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      name,
+      count,
+    }));
+  };
+
+  // Convert role entries array to role config object
+  const entriesToRoleConfig = (entries: RoleEntry[]): RoleConfig => {
+    const config: RoleConfig = {};
+    entries.forEach(entry => {
+      if (entry.name.trim()) {
+        config[entry.name.trim()] = entry.count;
+      }
+    });
+    return config;
+  };
 
   // Fetch game configuration (team size, default roles)
   const fetchGameConfig = async (gameId: number) => {
@@ -155,11 +221,12 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       if (response.ok) {
         const data = await response.json();
         const config = {
-          teamSize: data.game.team_size || 5,
+          teamSize: data.game.default_team_size || data.game.team_size || 5,
+          maxTeamSize: data.game.team_size || 6,
           roleConfig: data.game.role_config || {}
         };
         setSelectedGameConfig(config);
-        setCustomRoleConfig(config.roleConfig);
+        setRoleEntries(roleConfigToEntries(config.roleConfig));
       }
     } catch (err) {
       console.error('Error fetching game config:', err);
@@ -220,32 +287,45 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
 
   // Role configuration helpers
   const addRole = () => {
-    const newRoleName = `Role ${Object.keys(customRoleConfig).length + 1}`;
-    setCustomRoleConfig(prev => ({ ...prev, [newRoleName]: 1 }));
+    // If team max is met, create as preference-only (count 0)
+    const isMaxMet = selectedGameConfig && getTotalPlayers() >= selectedGameConfig.maxTeamSize;
+    const newRole: RoleEntry = {
+      id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      name: `Role ${roleEntries.length + 1}`,
+      count: isMaxMet ? 0 : 1,
+    };
+    setRoleEntries(prev => [...prev, newRole]);
   };
 
-  const updateRoleName = (oldName: string, newName: string) => {
-    if (oldName === newName || !newName.trim()) return;
-    const updated: RoleConfig = {};
-    Object.entries(customRoleConfig).forEach(([name, count]) => {
-      updated[name === oldName ? newName.trim() : name] = count;
-    });
-    setCustomRoleConfig(updated);
+  const updateRoleName = (id: string, newName: string) => {
+    setRoleEntries(prev => prev.map(role =>
+      role.id === id ? { ...role, name: newName } : role
+    ));
   };
 
-  const updateRoleCount = (roleName: string, count: number) => {
-    if (count < 1) return;
-    setCustomRoleConfig(prev => ({ ...prev, [roleName]: count }));
+  const updateRoleCount = (id: string, count: number) => {
+    if (count < 0) return; // Allow 0 count (role exists for selection but no team slots)
+    // Check if this would exceed max team size
+    const currentTotal = roleEntries.reduce((sum, r) => r.id === id ? sum : sum + r.count, 0);
+    if (selectedGameConfig && currentTotal + count > selectedGameConfig.maxTeamSize) {
+      return; // Don't allow exceeding max team size
+    }
+    setRoleEntries(prev => prev.map(role =>
+      role.id === id ? { ...role, count } : role
+    ));
   };
 
-  const removeRole = (roleName: string) => {
-    const updated = { ...customRoleConfig };
-    delete updated[roleName];
-    setCustomRoleConfig(updated);
+  const removeRole = (id: string) => {
+    setRoleEntries(prev => prev.filter(role => role.id !== id));
   };
 
   const getTotalPlayers = () => {
-    return Object.values(customRoleConfig).reduce((sum, count) => sum + count, 0);
+    return roleEntries.reduce((sum, role) => sum + role.count, 0);
+  };
+
+  const canAddMorePlayers = () => {
+    if (!selectedGameConfig) return true;
+    return getTotalPlayers() < selectedGameConfig.maxTeamSize;
   };
 
   const addCustomField = () => {
@@ -262,7 +342,38 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   const updateCustomField = (index: number, updates: Partial<CustomField>) => {
     const updated = [...customFields];
     updated[index] = { ...updated[index], ...updates };
+
+    // If setting isPrimaryRank to true, unset it on all other rank_selectors
+    if (updates.isPrimaryRank === true) {
+      updated.forEach((field, i) => {
+        if (i !== index && field.type === 'rank_selector') {
+          field.isPrimaryRank = false;
+        }
+      });
+    }
+
     setCustomFields(updated);
+  };
+
+  // Get available roles from role entries for role_selector
+  // Always includes "Flex" as a special option meaning any position
+  const getAvailableRoles = (): string[] => {
+    const roles = roleEntries.map(r => r.name).filter(name => name.trim() !== '');
+    // Add Flex if not already present
+    if (!roles.some(r => r.toLowerCase() === 'flex')) {
+      roles.push('Flex');
+    }
+    return roles;
+  };
+
+  // Check if the selected game supports characters
+  const gameSupportsCharacters = (): boolean => {
+    if (!formData.game_id) return true;
+    const selectedGame = games.find(g => g.game_id.toString() === formData.game_id);
+    if (!selectedGame) return true;
+    // CS2 and Rocket League don't have characters
+    const noCharacterGames = ['Counter-Strike 2', 'Rocket League'];
+    return !noCharacterGames.includes(selectedGame.game_name);
   };
 
   const removeCustomField = (index: number) => {
@@ -288,6 +399,111 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     const updated = [...customFields];
     updated[fieldIndex].options = updated[fieldIndex].options!.filter((_, i) => i !== optionIndex);
     setCustomFields(updated);
+  };
+
+  // Get fields that will show on the player card, sorted by cardOrder
+  // Excludes core fields which are shown in the header
+  const getCardFields = (): CustomField[] => {
+    return customFields
+      .filter(f => !f.isCore && (f.showOnCard || f.type === 'multiselect_characters'))
+      .sort((a, b) => (a.cardOrder ?? 999) - (b.cardOrder ?? 999));
+  };
+
+  // Update card order when showOnCard changes
+  const handleShowOnCardChange = (fieldIndex: number, showOnCard: boolean) => {
+    const updated = [...customFields];
+    updated[fieldIndex].showOnCard = showOnCard;
+
+    if (showOnCard) {
+      // Assign the next available cardOrder
+      const maxOrder = Math.max(0, ...customFields.filter(f => f.showOnCard).map(f => f.cardOrder ?? 0));
+      updated[fieldIndex].cardOrder = maxOrder + 1;
+    } else {
+      // Remove cardOrder
+      delete updated[fieldIndex].cardOrder;
+    }
+
+    setCustomFields(updated);
+  };
+
+  // Move a card field up in the display order
+  const moveCardFieldUp = (field: CustomField) => {
+    const cardFields = getCardFields();
+    const currentIndex = cardFields.findIndex(f => f.field_id === field.field_id);
+    if (currentIndex <= 0) return;
+
+    const prevField = cardFields[currentIndex - 1];
+    const updated = customFields.map(f => {
+      if (f.field_id === field.field_id) {
+        return { ...f, cardOrder: prevField.cardOrder };
+      }
+      if (f.field_id === prevField.field_id) {
+        return { ...f, cardOrder: field.cardOrder };
+      }
+      return f;
+    });
+    setCustomFields(updated);
+  };
+
+  // Move a card field down in the display order
+  const moveCardFieldDown = (field: CustomField) => {
+    const cardFields = getCardFields();
+    const currentIndex = cardFields.findIndex(f => f.field_id === field.field_id);
+    if (currentIndex >= cardFields.length - 1) return;
+
+    const nextField = cardFields[currentIndex + 1];
+    const updated = customFields.map(f => {
+      if (f.field_id === field.field_id) {
+        return { ...f, cardOrder: nextField.cardOrder };
+      }
+      if (f.field_id === nextField.field_id) {
+        return { ...f, cardOrder: field.cardOrder };
+      }
+      return f;
+    });
+    setCustomFields(updated);
+  };
+
+  // Get display name for a field type
+  const getFieldDisplayName = (field: CustomField): string => {
+    if (field.type === 'multiselect_characters') return 'Mains';
+    if (field.type === 'rank_selector') return field.label || 'Rank';
+    if (field.type === 'role_selector') return field.label || 'Role';
+    return field.label || 'Field';
+  };
+
+  // Apply template to form
+  const handleTemplateSelect = (template: Template | null) => {
+    setSelectedTemplate(template);
+
+    if (template) {
+      // Apply role config from template
+      if (template.custom_role_config) {
+        // Convert template format to role entries
+        const entries: RoleEntry[] = Object.entries(template.custom_role_config).map(([role, config]) => ({
+          id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          name: role,
+          count: config.count,
+        }));
+        setRoleEntries(entries);
+        setUseCustomRoles(true);
+      }
+
+      // Apply custom fields if template has them
+      // Always preserve core fields (like in_game_name)
+      if (template.custom_fields && template.custom_fields.length > 0) {
+        const coreFields = getDefaultFields().filter(f => f.isCore);
+        const templateNonCoreFields = template.custom_fields.filter(f => !f.isCore && f.field_id !== 'in_game_name');
+        setCustomFields([...coreFields, ...templateNonCoreFields]);
+      }
+    } else {
+      // Clear template-applied settings
+      if (selectedGameConfig) {
+        setRoleEntries(roleConfigToEntries(selectedGameConfig.roleConfig));
+      }
+      setUseCustomRoles(false);
+      setCustomFields(getDefaultFields());
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -319,7 +535,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         signup_deadline: formData.signup_deadline || undefined,
         custom_fields: customFields,
         auto_accept: formData.auto_accept,
-        custom_role_config: useCustomRoles ? customRoleConfig : undefined,
+        custom_role_config: useCustomRoles ? entriesToRoleConfig(roleEntries) : undefined,
+        template_id: selectedTemplate?.template_id || undefined,
       };
 
       const response = await fetch(`/api/committee/${uniId}/trials`, {
@@ -377,9 +594,93 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     setCreatedTrialUrl(null);
     setCopySuccess(false);
     setUseCustomRoles(false);
-    setCustomRoleConfig({});
+    setRoleEntries([]);
     setSelectedGameConfig(null);
+    setSelectedTemplate(null);
+    // Reset character mappings and template save state
+    setCharacterMappings({});
+    setShowMappingModal(false);
+    setShowSaveTemplateModal(false);
+    setTemplateName('');
+    setTemplateDescription('');
+    setSavingTemplate(false);
     onClose();
+  };
+
+  // Get role config in format needed for CharacterRoleMappingModal
+  const getRoleConfigForModal = () => {
+    const config: { [key: string]: { count: number; displayName?: string } } = {};
+    roleEntries.forEach((role) => {
+      if (role.name.trim()) {
+        config[role.name.trim()] = { count: role.count };
+      }
+    });
+    return config;
+  };
+
+  // Save current configuration as a template
+  const saveAsTemplate = async () => {
+    if (!templateName.trim()) {
+      setError('Template name is required');
+      return;
+    }
+
+    if (templateName.trim().length < 3) {
+      setError('Template name must be at least 3 characters');
+      return;
+    }
+
+    if (!formData.game_id) {
+      setError('Please select a game first');
+      return;
+    }
+
+    setSavingTemplate(true);
+    setError(null);
+
+    try {
+      // Build role config in template format
+      const templateRoleConfig: { [key: string]: { count: number; displayName?: string } } = {};
+      roleEntries.forEach((role) => {
+        if (role.name.trim()) {
+          templateRoleConfig[role.name.trim()] = { count: role.count };
+        }
+      });
+
+      const payload = {
+        template_name: templateName.trim(),
+        template_description: templateDescription.trim() || undefined,
+        game_id: parseInt(formData.game_id),
+        custom_role_config: templateRoleConfig,
+        custom_fields: customFields,
+        character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
+      };
+
+      const response = await fetch('/api/templates', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || data.message || 'Failed to save template');
+      }
+
+      // Success - close the save template modal
+      setShowSaveTemplateModal(false);
+      setTemplateName('');
+      setTemplateDescription('');
+      // Could show a success message here
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSavingTemplate(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -524,6 +825,54 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               )}
             </div>
 
+            {/* Template Selection */}
+            {formData.game_id && (
+              <div
+                className="p-4 rounded-lg border"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}22`,
+                }}
+              >
+                <div className="mb-3">
+                  <label className="block text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                    Use a Template (Optional)
+                  </label>
+                  <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                    Templates pre-configure roles and questions. You can still customise after selecting.
+                  </p>
+                </div>
+                <TemplateSelector
+                  gameId={parseInt(formData.game_id)}
+                  onSelect={handleTemplateSelect}
+                  selectedTemplateId={selectedTemplate?.template_id}
+                />
+                {selectedTemplate && (
+                  <div
+                    className="mt-3 p-3 rounded-lg flex items-center justify-between"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                  >
+                    <div>
+                      <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                        Using: {selectedTemplate.template_name}
+                      </p>
+                      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                        by {selectedTemplate.creator_name || 'Unknown'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateSelect(null)}
+                      className="text-sm px-2 py-1 rounded"
+                      style={{ color: homeTheme.accents.primary }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Role Configuration */}
             {selectedGameConfig && (
               <div>
@@ -533,7 +882,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       Team Roles
                     </label>
                     <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                      Configure the roles for each team (default: {selectedGameConfig.teamSize} players)
+                      Configure the roles for each team (default: {selectedGameConfig.teamSize}, max: {selectedGameConfig.maxTeamSize})
                     </p>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -542,8 +891,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       checked={useCustomRoles}
                       onChange={(e) => {
                         setUseCustomRoles(e.target.checked);
-                        if (!e.target.checked) {
-                          setCustomRoleConfig(selectedGameConfig.roleConfig);
+                        if (!e.target.checked && selectedGameConfig) {
+                          setRoleEntries(roleConfigToEntries(selectedGameConfig.roleConfig));
                         }
                       }}
                       style={{ accentColor: homeTheme.accents.primary }}
@@ -562,18 +911,22 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                     opacity: useCustomRoles ? 1 : 0.7,
                   }}
                 >
-                  {Object.entries(customRoleConfig).length === 0 ? (
+                  {roleEntries.length === 0 ? (
                     <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
                       No roles defined. All players will be "Flex".
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {Object.entries(customRoleConfig).map(([roleName, count]) => (
-                        <div key={roleName} className="flex items-center gap-3">
+                      {roleEntries.map((role) => (
+                        <div
+                          key={role.id}
+                          className="flex items-center gap-3"
+                          style={{ opacity: role.count === 0 ? 0.7 : 1 }}
+                        >
                           <input
                             type="text"
-                            value={roleName}
-                            onChange={(e) => updateRoleName(roleName, e.target.value)}
+                            value={role.name}
+                            onChange={(e) => updateRoleName(role.id, e.target.value)}
                             disabled={!useCustomRoles}
                             className="flex-1 px-3 py-2 rounded border text-sm"
                             style={{
@@ -581,12 +934,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               borderColor: `${homeTheme.accents.primary}33`,
                               color: homeTheme.text.primary,
                             }}
+                            placeholder="Role name"
                           />
+                          {role.count === 0 && (
+                            <span
+                              className="text-xs px-2 py-0.5 rounded"
+                              style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                            >
+                              preference only
+                            </span>
+                          )}
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => updateRoleCount(roleName, count - 1)}
-                              disabled={!useCustomRoles || count <= 1}
+                              onClick={() => updateRoleCount(role.id, role.count - 1)}
+                              disabled={!useCustomRoles || role.count <= 0}
                               className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
                               style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
                             >
@@ -596,12 +958,12 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               className="w-8 text-center font-medium"
                               style={{ color: homeTheme.text.primary }}
                             >
-                              {count}
+                              {role.count}
                             </span>
                             <button
                               type="button"
-                              onClick={() => updateRoleCount(roleName, count + 1)}
-                              disabled={!useCustomRoles}
+                              onClick={() => updateRoleCount(role.id, role.count + 1)}
+                              disabled={!useCustomRoles || !canAddMorePlayers()}
                               className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
                               style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
                             >
@@ -610,7 +972,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           </div>
                           <button
                             type="button"
-                            onClick={() => removeRole(roleName)}
+                            onClick={() => removeRole(role.id)}
                             disabled={!useCustomRoles}
                             className="text-sm px-2 disabled:opacity-40"
                             style={{ color: '#ef4444' }}
@@ -619,6 +981,9 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           </button>
                         </div>
                       ))}
+                      <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
+                        Set count to 0 to make a role selectable as a preference without requiring team slots.
+                      </p>
                     </div>
                   )}
 
@@ -630,11 +995,79 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                         className="text-sm font-medium"
                         style={{ color: homeTheme.accents.primary }}
                       >
-                        + Add Role
+                        + Add Role {!canAddMorePlayers() && '(preference only)'}
                       </button>
-                      <span className="text-sm" style={{ color: homeTheme.text.muted }}>
-                        Total: {getTotalPlayers()} players per team
+                      <span
+                        className="text-sm"
+                        style={{
+                          color: getTotalPlayers() > (selectedGameConfig?.maxTeamSize || 99)
+                            ? '#ef4444'
+                            : homeTheme.text.muted
+                        }}
+                      >
+                        Total: {getTotalPlayers()} / {selectedGameConfig?.maxTeamSize || '?'} max
                       </span>
+                    </div>
+                  )}
+
+                  {/* Configure Characters Button */}
+                  {roleEntries.length > 0 && (
+                    <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                            Character-Role Mappings
+                          </p>
+                          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                            Define which characters belong to each role
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMappingModal(true)}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                          style={{
+                            backgroundColor: `${homeTheme.accents.primary}22`,
+                            color: homeTheme.accents.primary,
+                          }}
+                        >
+                          Configure Characters
+                          {Object.keys(characterMappings).length > 0 && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-xs"
+                              style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                            >
+                              {Object.keys(characterMappings).length}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Character mapping summary */}
+                      {Object.keys(characterMappings).length > 0 && (
+                        <div
+                          className="mt-3 p-3 rounded-lg"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                        >
+                          <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                            Configured mappings:
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {Object.entries(characterMappings).map(([role, ids]) => (
+                              <span
+                                key={role}
+                                className="px-2 py-0.5 rounded text-xs"
+                                style={{
+                                  backgroundColor: homeTheme.background.secondary,
+                                  color: homeTheme.text.primary,
+                                }}
+                              >
+                                {role}: {ids.length}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -789,17 +1222,29 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       }}
                     >
                       <div className="flex items-start justify-between mb-3">
-                        <h4 className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
-                          Question {fieldIndex + 1}
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => removeCustomField(fieldIndex)}
-                          className="text-sm"
-                          style={{ color: '#ef4444' }}
-                        >
-                          Remove
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                            Question {fieldIndex + 1}
+                          </h4>
+                          {field.isCore && (
+                            <span
+                              className="text-xs px-2 py-0.5 rounded"
+                              style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                            >
+                              Required
+                            </span>
+                          )}
+                        </div>
+                        {!field.isCore && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomField(fieldIndex)}
+                            className="text-sm"
+                            style={{ color: '#ef4444' }}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
 
                       <div className="space-y-3">
@@ -823,8 +1268,9 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                         <div className="grid grid-cols-2 gap-3">
                           <select
                             value={field.type}
-                            onChange={(e) => updateCustomField(fieldIndex, { type: e.target.value as 'text' | 'textarea' | 'select' | 'multiselect_characters' })}
-                            className="px-3 py-2 rounded border text-sm"
+                            onChange={(e) => updateCustomField(fieldIndex, { type: e.target.value as CustomField['type'] })}
+                            disabled={field.isCore}
+                            className="px-3 py-2 rounded border text-sm disabled:opacity-60"
                             style={{
                               backgroundColor: homeTheme.background.secondary,
                               borderColor: `${homeTheme.accents.primary}33`,
@@ -834,15 +1280,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             <option value="text">Short Text</option>
                             <option value="textarea">Long Text</option>
                             <option value="select">Multiple Choice</option>
-                            <option value="multiselect_characters">Character Selector</option>
+                            {gameSupportsCharacters() && (
+                              <option value="multiselect_characters">Character Selector</option>
+                            )}
+                            <option value="rank_selector">Rank Selector</option>
+                            <option value="role_selector">Role Selector</option>
                           </select>
 
                           <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
                             backgroundColor: homeTheme.background.secondary,
                             borderColor: `${homeTheme.accents.primary}33`,
+                            opacity: field.isCore ? 0.6 : 1,
                           }}>
                             <input
                               type="checkbox"
+                              disabled={field.isCore}
                               checked={field.required}
                               onChange={(e) => updateCustomField(fieldIndex, { required: e.target.checked })}
                               style={{ accentColor: homeTheme.accents.primary }}
@@ -852,6 +1304,29 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             </span>
                           </label>
                         </div>
+
+                        {/* Show on Card option - available for non-core field types */}
+                        {!field.isCore && (
+                          <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
+                            backgroundColor: homeTheme.background.secondary,
+                            borderColor: `${homeTheme.accents.primary}33`,
+                          }}>
+                            <input
+                              type="checkbox"
+                              checked={field.showOnCard || false}
+                              onChange={(e) => handleShowOnCardChange(fieldIndex, e.target.checked)}
+                              style={{ accentColor: homeTheme.accents.primary }}
+                            />
+                            <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                              Show on Player Card
+                            </span>
+                          </label>
+                        )}
+                        {field.isCore && (
+                          <p className="text-xs px-3 py-2" style={{ color: homeTheme.text.muted }}>
+                            This field always appears on the player card header.
+                          </p>
+                        )}
 
                         {/* Options for Select Type */}
                         {field.type === 'select' && (
@@ -910,43 +1385,433 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             </p>
                           </div>
                         )}
+
+                        {/* Options for Rank Selector Type */}
+                        {field.type === 'rank_selector' && (
+                          <div className="mt-3 space-y-3">
+                            <div
+                              className="p-3 rounded-lg"
+                              style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                            >
+                              <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
+                                Players will select their rank from the official ranking system for this game.
+                              </p>
+                              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                                Rank icons and tiers are managed by platform administrators and include all competitive ranks (Bronze through Champion, etc.).
+                              </p>
+                            </div>
+                            <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
+                              backgroundColor: field.isPrimaryRank ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+                              borderColor: field.isPrimaryRank ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                            }}>
+                              <input
+                                type="checkbox"
+                                checked={field.isPrimaryRank || false}
+                                onChange={(e) => updateCustomField(fieldIndex, { isPrimaryRank: e.target.checked })}
+                                style={{ accentColor: homeTheme.accents.primary }}
+                              />
+                              <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                                Primary Rank (for sorting/filtering)
+                              </span>
+                            </label>
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              Only one rank can be the primary rank. This determines the rank badge shown on player cards and enables sorting players by rank.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Options for Role Selector Type */}
+                        {field.type === 'role_selector' && (
+                          <div
+                            className="mt-3 p-3 rounded-lg"
+                            style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                          >
+                            <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
+                              Players will select their preferred team role. "Flex" is always available as a special option meaning they can play any position.
+                            </p>
+                            <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                              This allows you to filter and organise players by their preferred position when reviewing signups.
+                            </p>
+                            <div>
+                              <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                                Available roles:
+                              </p>
+                              <div className="flex flex-wrap gap-1">
+                                {getAvailableRoles().map(role => (
+                                  <span
+                                    key={role}
+                                    className={`px-2 py-0.5 rounded text-xs ${role === 'Flex' ? 'font-medium' : ''}`}
+                                    style={{
+                                      backgroundColor: role === 'Flex' ? `${homeTheme.accents.secondary}22` : homeTheme.background.secondary,
+                                      color: role === 'Flex' ? homeTheme.accents.secondary : homeTheme.text.primary,
+                                    }}
+                                  >
+                                    {role}{role === 'Flex' && ' (any)'}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
+
+            {/* Player Card Layout */}
+            {getCardFields().length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <label className="block text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                      Player Card Layout
+                    </label>
+                    <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                      Configure the order of fields shown on each player's card. Drag to reorder.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Field Order List */}
+                  <div
+                    className="p-4 rounded-lg border"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}22`,
+                    }}
+                  >
+                    <p className="text-xs font-medium mb-3" style={{ color: homeTheme.text.secondary }}>
+                      Field Order (top to bottom)
+                    </p>
+                    <div className="space-y-2">
+                      {getCardFields().map((field, index) => (
+                        <div
+                          key={field.field_id}
+                          className="flex items-center gap-2 p-2 rounded border"
+                          style={{
+                            backgroundColor: homeTheme.background.secondary,
+                            borderColor: `${homeTheme.accents.primary}22`,
+                          }}
+                        >
+                          <div className="flex flex-col gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => moveCardFieldUp(field)}
+                              disabled={index === 0}
+                              className="w-5 h-4 flex items-center justify-center rounded text-xs disabled:opacity-30 hover:bg-black/10"
+                              style={{ color: homeTheme.text.muted }}
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveCardFieldDown(field)}
+                              disabled={index === getCardFields().length - 1}
+                              className="w-5 h-4 flex items-center justify-center rounded text-xs disabled:opacity-30 hover:bg-black/10"
+                              style={{ color: homeTheme.text.muted }}
+                            >
+                              ▼
+                            </button>
+                          </div>
+                          <span className="text-sm flex-1" style={{ color: homeTheme.text.primary }}>
+                            {getFieldDisplayName(field)}
+                          </span>
+                          <span
+                            className="text-xs px-2 py-0.5 rounded"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.primary}22`,
+                              color: homeTheme.text.muted,
+                            }}
+                          >
+                            {field.type === 'multiselect_characters' ? 'icons' :
+                             field.type === 'rank_selector' ? 'rank' :
+                             field.type === 'role_selector' ? 'role' :
+                             field.type === 'textarea' ? 'long text' :
+                             field.type === 'select' ? 'choice' : 'text'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Mock Player Card Preview */}
+                  <div
+                    className="p-4 rounded-lg border"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}22`,
+                    }}
+                  >
+                    <p className="text-xs font-medium mb-3" style={{ color: homeTheme.text.secondary }}>
+                      Preview
+                    </p>
+                    <div
+                      className="rounded-xl border p-4"
+                      style={{
+                        backgroundColor: homeTheme.background.secondary,
+                        borderColor: `${homeTheme.accents.primary}22`,
+                      }}
+                    >
+                      {/* Header with name and status */}
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          {/* Show rank badge if there's a primary rank field */}
+                          {customFields.some(f => f.type === 'rank_selector' && f.isPrimaryRank) && (
+                            <div
+                              className="w-8 h-8 rounded flex items-center justify-center"
+                              style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+                            >
+                              <span className="text-xs" style={{ color: homeTheme.accents.primary }}>🏆</span>
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>Player Name</p>
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>IGN • email@example.com</p>
+                          </div>
+                        </div>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-xs"
+                          style={{ backgroundColor: '#f59e0b', color: 'white' }}
+                        >
+                          Pending
+                        </span>
+                      </div>
+
+                      {/* Card fields in configured order */}
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        {getCardFields().map(field => (
+                          <div key={field.field_id}>
+                            <p className="font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                              {getFieldDisplayName(field)}
+                            </p>
+                            {field.type === 'multiselect_characters' ? (
+                              <div className="flex gap-1">
+                                <div
+                                  className="w-6 h-6 rounded border"
+                                  style={{
+                                    backgroundColor: homeTheme.background.tertiary,
+                                    borderColor: homeTheme.accents.primary,
+                                  }}
+                                />
+                                <div
+                                  className="w-6 h-6 rounded border"
+                                  style={{
+                                    backgroundColor: homeTheme.background.tertiary,
+                                    borderColor: `${homeTheme.accents.primary}33`,
+                                  }}
+                                />
+                                <div
+                                  className="w-6 h-6 rounded border"
+                                  style={{
+                                    backgroundColor: homeTheme.background.tertiary,
+                                    borderColor: `${homeTheme.accents.primary}33`,
+                                  }}
+                                />
+                              </div>
+                            ) : field.type === 'rank_selector' ? (
+                              <p style={{ color: homeTheme.text.primary }}>Diamond 2</p>
+                            ) : field.type === 'role_selector' ? (
+                              <p style={{ color: homeTheme.text.primary }}>
+                                {roleEntries.length > 0 ? roleEntries[0].name : 'DPS'}
+                              </p>
+                            ) : field.type === 'textarea' ? (
+                              <p style={{ color: homeTheme.text.primary }} className="truncate">Sample long text...</p>
+                            ) : field.type === 'select' ? (
+                              <p style={{ color: homeTheme.text.primary }}>
+                                {field.options && field.options.length > 0 ? field.options[0] : 'Option 1'}
+                              </p>
+                            ) : (
+                              <p style={{ color: homeTheme.text.primary }}>Sample text</p>
+                            )}
+                          </div>
+                        ))}
+                        <div>
+                          <p className="font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Signed Up</p>
+                          <p style={{ color: homeTheme.text.primary }}>Today</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer */}
-          <div className="p-6 border-t flex justify-end gap-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="p-6 border-t flex justify-between" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+            {/* Save as Template button */}
             <button
               type="button"
-              onClick={handleClose}
-              disabled={loading}
-              className="px-6 py-2 rounded-lg font-medium transition-colors"
+              onClick={() => setShowSaveTemplateModal(true)}
+              disabled={loading || !formData.game_id}
+              className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
               style={{
-                backgroundColor: homeTheme.background.tertiary,
-                color: homeTheme.text.primary,
+                backgroundColor: `${homeTheme.accents.secondary}22`,
+                color: homeTheme.accents.secondary,
               }}
             >
-              Cancel
+              Save as Template
             </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
-              style={{
-                backgroundColor: homeTheme.accents.primary,
-                color: 'white',
-              }}
-            >
-              {loading ? 'Creating...' : 'Create Trial'}
-            </button>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={loading}
+                className="px-6 py-2 rounded-lg font-medium transition-colors"
+                style={{
+                  backgroundColor: homeTheme.background.tertiary,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+                style={{
+                  backgroundColor: homeTheme.accents.primary,
+                  color: 'white',
+                }}
+              >
+                {loading ? 'Creating...' : 'Create Trial'}
+              </button>
+            </div>
           </div>
         </form>
         )}
       </div>
+
+      {/* Character Role Mapping Modal */}
+      {formData.game_id && roleEntries.length > 0 && (
+        <CharacterRoleMappingModal
+          isOpen={showMappingModal}
+          onClose={() => setShowMappingModal(false)}
+          onSave={setCharacterMappings}
+          gameId={parseInt(formData.game_id)}
+          gameName={games.find(g => g.game_id.toString() === formData.game_id)?.game_name || ''}
+          roleConfig={getRoleConfigForModal()}
+          initialMappings={characterMappings}
+        />
+      )}
+
+      {/* Save as Template Modal */}
+      {showSaveTemplateModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60] p-4">
+          <div
+            className="rounded-xl max-w-md w-full"
+            style={{ backgroundColor: homeTheme.background.secondary }}
+          >
+            <div className="p-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <h3 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>
+                Save as Template
+              </h3>
+              <p className="mt-1 text-sm" style={{ color: homeTheme.text.secondary }}>
+                Save this trial configuration as a reusable template
+              </p>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {error && (
+                <div className="p-3 rounded-lg border" style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', color: '#7f1d1d' }}>
+                  {error}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                  Template Name <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  className="w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2"
+                  style={{
+                    backgroundColor: homeTheme.background.primary,
+                    borderColor: `${homeTheme.accents.primary}33`,
+                    color: homeTheme.text.primary,
+                  }}
+                  placeholder="e.g., Standard 5v5 Comp"
+                  maxLength={200}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                  Description
+                </label>
+                <textarea
+                  value={templateDescription}
+                  onChange={(e) => setTemplateDescription(e.target.value)}
+                  rows={3}
+                  className="w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2 resize-none"
+                  style={{
+                    backgroundColor: homeTheme.background.primary,
+                    borderColor: `${homeTheme.accents.primary}33`,
+                    color: homeTheme.text.primary,
+                  }}
+                  placeholder="Describe your template configuration..."
+                  maxLength={2000}
+                />
+              </div>
+
+              {/* Summary of what will be saved */}
+              <div
+                className="p-3 rounded-lg"
+                style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+              >
+                <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                  This template will include:
+                </p>
+                <ul className="text-xs space-y-1" style={{ color: homeTheme.text.muted }}>
+                  <li>• {roleEntries.length} roles configured</li>
+                  <li>• {customFields.length} signup questions</li>
+                  {Object.keys(characterMappings).length > 0 && (
+                    <li>• Character-role mappings for {Object.keys(characterMappings).length} roles</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            <div className="p-6 border-t flex justify-end gap-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSaveTemplateModal(false);
+                  setTemplateName('');
+                  setTemplateDescription('');
+                  setError(null);
+                }}
+                disabled={savingTemplate}
+                className="px-4 py-2 rounded-lg font-medium transition-colors"
+                style={{
+                  backgroundColor: homeTheme.background.tertiary,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveAsTemplate}
+                disabled={savingTemplate || !templateName.trim()}
+                className="px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+                style={{
+                  backgroundColor: homeTheme.accents.primary,
+                  color: 'white',
+                }}
+              >
+                {savingTemplate ? 'Saving...' : 'Save Template'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

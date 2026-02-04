@@ -12,6 +12,7 @@ import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import committeeRoutes from './routes/committee.js';
 import trialsRoutes from './routes/trials.js';
+import templatesRoutes from './routes/templates.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -221,6 +222,9 @@ app.use('/api/committee', committeeRoutes);
 
 // Trials routes (public endpoints for sign-ups)
 app.use('/api/trials', trialsRoutes);
+
+// Templates routes (global trial templates)
+app.use('/api/templates', templatesRoutes);
 
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {

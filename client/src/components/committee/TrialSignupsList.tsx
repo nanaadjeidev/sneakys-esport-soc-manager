@@ -43,6 +43,13 @@ interface Signup {
   status: string;
   signed_up_at: string;
   comment_count: number;
+  rank_id?: number | null;
+  rank_name?: string | null;
+  rank_tier?: string | null;
+  rank_icon_url?: string | null;
+  rank_display_name?: string | null;
+  rank_order?: number | null;
+  custom_responses?: Record<string, any>;
 }
 
 interface Stats {
@@ -69,6 +76,16 @@ interface Trial {
   started_at: string | null;
   signup_count: number;
   public_url: string;
+  custom_role_config?: Record<string, { count: number; displayName?: string }>;
+  custom_fields?: Array<{
+    field_id: string;
+    label: string;
+    type: string;
+    showOnCard?: boolean;
+    isPrimaryRank?: boolean;
+    cardOrder?: number;
+    isCore?: boolean;
+  }>;
 }
 
 // Color coding for 1-10 rating scale
@@ -89,13 +106,93 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const [error, setError] = useState<string | null>(null);
 
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterRole, setFilterRole] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('signup_date');
   const [selectedSignup, setSelectedSignup] = useState<number | null>(null);
 
   useEffect(() => {
     fetchTrial();
     fetchSignups();
-  }, [trialSessionId, filterStatus, sortBy]);
+  }, [trialSessionId]); // Filtering and sorting is now client-side
+
+  // Get available roles from trial config
+  const getAvailableRoles = (): string[] => {
+    if (!trial?.custom_role_config) return [];
+    return Object.keys(trial.custom_role_config);
+  };
+
+  // Filter and sort signups (client-side)
+  const getFilteredAndSortedSignups = (): Signup[] => {
+    let filtered = [...signups];
+
+    // Filter by status
+    if (filterStatus !== 'all') {
+      filtered = filtered.filter(signup => signup.status === filterStatus);
+    }
+
+    // Filter by role
+    if (filterRole !== 'all') {
+      filtered = filtered.filter(signup => {
+        if (signup.custom_responses) {
+          const responses = typeof signup.custom_responses === 'string'
+            ? JSON.parse(signup.custom_responses)
+            : signup.custom_responses;
+          return Object.values(responses).includes(filterRole);
+        }
+        return false;
+      });
+    }
+
+    // Sort
+    filtered.sort((a, b) => {
+      switch (sortBy) {
+        case 'rating':
+          return (b.rating ?? 0) - (a.rating ?? 0);
+        case 'name':
+          return a.player_name.localeCompare(b.player_name);
+        case 'rank':
+          // Higher rank_order = higher rank, sort descending
+          return (b.rank_order ?? -1) - (a.rank_order ?? -1);
+        case 'signup_date':
+        default:
+          return new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
+      }
+    });
+
+    return filtered;
+  };
+
+  // Get card fields sorted by cardOrder
+  // Excludes core fields (like in_game_name) which are shown in the header
+  const getCardFields = () => {
+    if (!trial?.custom_fields) return [];
+    return trial.custom_fields
+      .filter(f => !f.isCore && (f.showOnCard || f.type === 'multiselect_characters'))
+      .sort((a, b) => (a.cardOrder ?? 999) - (b.cardOrder ?? 999));
+  };
+
+  // Get field value from signup for display
+  const getFieldValue = (signup: Signup, field: { field_id: string; type: string; label: string }) => {
+    // Check custom_responses first
+    if (signup.custom_responses) {
+      const responses = typeof signup.custom_responses === 'string'
+        ? JSON.parse(signup.custom_responses)
+        : signup.custom_responses;
+      if (responses[field.field_id] !== undefined) {
+        return responses[field.field_id];
+      }
+    }
+    // Fall back to direct properties for legacy fields
+    const legacyMap: Record<string, keyof Signup> = {
+      'current_rank': 'current_rank',
+      'peak_rank': 'peak_rank',
+      'roles_positions': 'roles_positions',
+    };
+    if (legacyMap[field.field_id]) {
+      return signup[legacyMap[field.field_id]];
+    }
+    return null;
+  };
 
   const fetchTrial = async () => {
     try {
@@ -125,13 +222,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
   const fetchSignups = async () => {
     try {
-      const params = new URLSearchParams();
-      if (filterStatus !== 'all') {
-        params.append('status', filterStatus);
-      }
-      params.append('sort', sortBy);
-
-      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups?${params}`, {
+      // Fetch all signups - filtering and sorting is done client-side
+      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups`, {
         credentials: 'include',
       });
 
@@ -397,7 +489,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       )}
 
       {/* Filters and Sort */}
-      <div className="mb-6 flex gap-4">
+      <div className="mb-6 flex flex-wrap gap-4">
         <div>
           <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Filter by Status</label>
           <select
@@ -418,6 +510,29 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           </select>
         </div>
 
+        {getAvailableRoles().length > 0 && (
+          <div>
+            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Filter by Role</label>
+            <select
+              value={filterRole}
+              onChange={(e) => setFilterRole(e.target.value)}
+              className="px-4 py-2 rounded-lg border"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            >
+              <option value="all">All Roles</option>
+              {getAvailableRoles().map(role => (
+                <option key={role} value={role}>
+                  {trial?.custom_role_config?.[role]?.displayName || role}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div>
           <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Sort By</label>
           <select
@@ -432,6 +547,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           >
             <option value="signup_date">Sign-up Date</option>
             <option value="rating">Rating</option>
+            <option value="rank">Rank (Highest First)</option>
             <option value="name">Name</option>
           </select>
         </div>
@@ -442,9 +558,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         <div className="text-center py-12 rounded-xl border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
           <p style={{ color: homeTheme.text.secondary }}>No signups yet</p>
         </div>
+      ) : getFilteredAndSortedSignups().length === 0 ? (
+        <div className="text-center py-12 rounded-xl border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <p style={{ color: homeTheme.text.secondary }}>No signups match the current filters</p>
+        </div>
       ) : (
         <div className="space-y-4">
-          {signups.map((signup) => (
+          {getFilteredAndSortedSignups().map((signup) => (
             <div
               key={signup.signup_id}
               className="rounded-xl border p-6"
@@ -454,117 +574,150 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               }}
             >
               <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
-                    {signup.player_name}
-                  </h3>
-                  <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-                    {signup.in_game_name} • {signup.player_email}
-                  </p>
+                <div className="flex items-center gap-3">
+                  {/* Rank Badge */}
+                  {signup.rank_display_name && (
+                    <div
+                      className="flex items-center gap-2 px-2 py-1 rounded-lg"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+                      title={signup.rank_display_name}
+                    >
+                      {signup.rank_icon_url ? (
+                        <img
+                          src={signup.rank_icon_url}
+                          alt={signup.rank_display_name}
+                          className="w-8 h-8 object-contain"
+                        />
+                      ) : (
+                        <span
+                          className="text-sm font-bold px-2"
+                          style={{ color: homeTheme.text.primary }}
+                        >
+                          {signup.rank_display_name || signup.rank_name}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div>
+                    <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+                      {signup.player_name}
+                    </h3>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      {signup.in_game_name} • {signup.player_email}
+                    </p>
+                  </div>
                 </div>
                 {getStatusBadge(signup.status)}
               </div>
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-sm">
-                {signup.current_rank && (
-                  <div>
-                    <p className="font-medium" style={{ color: homeTheme.text.secondary }}>Current Rank</p>
-                    <p style={{ color: homeTheme.text.primary }}>{signup.current_rank}</p>
-                  </div>
-                )}
-                {signup.roles_positions && (
-                  <div>
-                    <p className="font-medium" style={{ color: homeTheme.text.secondary }}>Roles</p>
-                    <p style={{ color: homeTheme.text.primary }}>{signup.roles_positions}</p>
-                  </div>
-                )}
-                {(signup.character_details && signup.character_details.length > 0) || (signup.character_names && signup.character_names.length > 0) || signup.main_characters ? (
-                  <div>
-                    <p className="font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Mains</p>
-                    {signup.character_details && Array.isArray(signup.character_details) && signup.character_details.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {[...signup.character_details]
-                          .sort((a: any, b: any) => {
-                            // Sort main character first
-                            if (a.character_id === signup.main_character_id) return -1;
-                            if (b.character_id === signup.main_character_id) return 1;
-                            return 0;
-                          })
-                          .map((char: any) => {
-                            const isMain = char.character_id === signup.main_character_id;
-                            const iconUrl = (isMain && char.icon_main_url) ? char.icon_main_url : char.icon_url;
+                {/* Render card fields in configured order */}
+                {getCardFields().map(field => {
+                  // Handle multiselect_characters (Mains)
+                  if (field.type === 'multiselect_characters') {
+                    const hasCharacters = (signup.character_details && signup.character_details.length > 0) ||
+                      (signup.character_names && signup.character_names.length > 0) || signup.main_characters;
+                    if (!hasCharacters) return null;
 
-                            return iconUrl ? (
-                              <div
-                                key={char.character_id}
-                                className="relative group"
-                                title={char.character_name}
-                              >
-                                <img
-                                  src={iconUrl}
-                                  alt={char.character_name}
-                                  className="w-10 h-10 object-contain rounded-lg border-2 transition-all"
-                                  style={{
-                                    borderColor: isMain ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
-                                    boxShadow: isMain ? `0 0 6px ${homeTheme.accents.primary}` : 'none'
-                                  }}
-                                />
-                                {isMain && (
+                    return (
+                      <div key={field.field_id}>
+                        <p className="font-medium mb-2" style={{ color: homeTheme.text.secondary }}>{field.label || 'Mains'}</p>
+                        {signup.character_details && Array.isArray(signup.character_details) && signup.character_details.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {[...signup.character_details]
+                              .sort((a: any, b: any) => {
+                                if (a.character_id === signup.main_character_id) return -1;
+                                if (b.character_id === signup.main_character_id) return 1;
+                                return 0;
+                              })
+                              .map((char: any) => {
+                                const isMain = char.character_id === signup.main_character_id;
+                                const iconUrl = (isMain && char.icon_main_url) ? char.icon_main_url : char.icon_url;
+
+                                return iconUrl ? (
+                                  <div key={char.character_id} className="relative group" title={char.character_name}>
+                                    <img
+                                      src={iconUrl}
+                                      alt={char.character_name}
+                                      className="w-10 h-10 object-contain rounded-lg border-2 transition-all"
+                                      style={{
+                                        borderColor: isMain ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                                        boxShadow: isMain ? `0 0 6px ${homeTheme.accents.primary}` : 'none'
+                                      }}
+                                    />
+                                    {isMain && (
+                                      <span className="absolute -top-1 -right-1 text-xs" style={{ color: homeTheme.accents.primary, textShadow: '0 0 3px black' }}>★</span>
+                                    )}
+                                  </div>
+                                ) : (
                                   <span
-                                    className="absolute -top-1 -right-1 text-xs"
-                                    style={{ color: homeTheme.accents.primary, textShadow: '0 0 3px black' }}
+                                    key={char.character_id}
+                                    className="text-xs px-2 py-1 rounded flex items-center gap-1"
+                                    style={{
+                                      backgroundColor: isMain ? homeTheme.accents.primary : homeTheme.accents.primary + '11',
+                                      color: isMain ? 'white' : homeTheme.text.primary,
+                                      fontWeight: isMain ? 'bold' : 'normal'
+                                    }}
+                                    title={char.character_name}
                                   >
-                                    ★
+                                    {isMain && <span style={{ fontSize: '0.7em' }}>★</span>}
+                                    {char.character_name}
                                   </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span
-                                key={char.character_id}
-                                className="text-xs px-2 py-1 rounded flex items-center gap-1"
-                                style={{
-                                  backgroundColor: isMain ? homeTheme.accents.primary : homeTheme.accents.primary + '11',
-                                  color: isMain ? 'white' : homeTheme.text.primary,
-                                  fontWeight: isMain ? 'bold' : 'normal'
-                                }}
-                                title={char.character_name}
-                              >
-                                {isMain && <span style={{ fontSize: '0.7em' }}>★</span>}
-                                {char.character_name}
+                                );
+                              })}
+                          </div>
+                        ) : signup.character_names && signup.character_names.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {signup.character_names.slice(0, 3).map((name: string) => {
+                              const isMain = name === signup.main_character_name;
+                              return (
+                                <span
+                                  key={name}
+                                  className="text-xs px-2 py-1 rounded flex items-center gap-1"
+                                  style={{
+                                    backgroundColor: isMain ? homeTheme.accents.primary : homeTheme.accents.primary + '11',
+                                    color: isMain ? 'white' : homeTheme.text.primary,
+                                    fontWeight: isMain ? 'bold' : 'normal'
+                                  }}
+                                >
+                                  {isMain && <span style={{ fontSize: '0.7em' }}>★</span>}
+                                  {name}
+                                </span>
+                              );
+                            })}
+                            {signup.character_names.length > 3 && (
+                              <span className="text-xs px-2 py-1" style={{ color: homeTheme.text.muted }}>
+                                +{signup.character_names.length - 3}
                               </span>
-                            );
-                          })}
-                      </div>
-                    ) : signup.character_names && signup.character_names.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {signup.character_names.slice(0, 3).map((name: string) => {
-                          const isMain = name === signup.main_character_name;
-                          return (
-                            <span
-                              key={name}
-                              className="text-xs px-2 py-1 rounded flex items-center gap-1"
-                              style={{
-                                backgroundColor: isMain ? homeTheme.accents.primary : homeTheme.accents.primary + '11',
-                                color: isMain ? 'white' : homeTheme.text.primary,
-                                fontWeight: isMain ? 'bold' : 'normal'
-                              }}
-                            >
-                              {isMain && <span style={{ fontSize: '0.7em' }}>★</span>}
-                              {name}
-                            </span>
-                          );
-                        })}
-                        {signup.character_names.length > 3 && (
-                          <span className="text-xs px-2 py-1" style={{ color: homeTheme.text.muted }}>
-                            +{signup.character_names.length - 3}
-                          </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p style={{ color: homeTheme.text.primary }}>{signup.main_characters}</p>
                         )}
                       </div>
-                    ) : (
-                      <p style={{ color: homeTheme.text.primary }}>{signup.main_characters}</p>
-                    )}
-                  </div>
-                ) : null}
+                    );
+                  }
+
+                  // Handle other field types (text, textarea, select, rank_selector, role_selector)
+                  const value = getFieldValue(signup, field);
+                  if (!value) return null;
+
+                  // Truncate long text for textarea fields
+                  const displayValue = field.type === 'textarea' && typeof value === 'string' && value.length > 50
+                    ? value.substring(0, 50) + '...'
+                    : value;
+
+                  return (
+                    <div key={field.field_id}>
+                      <p className="font-medium" style={{ color: homeTheme.text.secondary }}>{field.label}</p>
+                      <p style={{ color: homeTheme.text.primary }} className={field.type === 'textarea' ? 'truncate' : ''}>
+                        {displayValue}
+                      </p>
+                    </div>
+                  );
+                })}
+
+                {/* Signed Up date is always shown last */}
                 <div>
                   <p className="font-medium" style={{ color: homeTheme.text.secondary }}>Signed Up</p>
                   <p style={{ color: homeTheme.text.primary }}>

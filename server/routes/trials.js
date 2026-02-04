@@ -79,6 +79,38 @@ router.get('/games/:game_id/characters', async (req, res) => {
 });
 
 /**
+ * GET /api/trials/games/:game_id/ranks
+ * Fetch all ranks for a game (public endpoint)
+ */
+router.get('/games/:game_id/ranks', async (req, res) => {
+  const { game_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT rank_id, rank_name, rank_tier, rank_order, icon_url
+       FROM GameRank
+       WHERE game_id = $1
+       ORDER BY rank_order ASC`,
+      [game_id]
+    );
+
+    // Format display name with tier
+    const ranks = result.rows.map(rank => ({
+      ...rank,
+      display_name: rank.rank_tier ? `${rank.rank_name} ${rank.rank_tier}` : rank.rank_name,
+    }));
+
+    res.json({ ranks });
+  } catch (error) {
+    console.error('Error fetching ranks:', error);
+    res.status(500).json({
+      error: 'Failed to fetch ranks',
+      message: 'An error occurred while retrieving rank data'
+    });
+  }
+});
+
+/**
  * GET /api/trials/public/:url_slug/:game_name
  * Get active trial information for sign-up page (requires authentication)
  */
@@ -139,6 +171,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
         signup_deadline,
         created_at,
         custom_fields,
+        custom_role_config,
         (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = TrialSession.trial_session_id) as current_signups
       FROM TrialSession
       WHERE uni_id = $1 AND game_id = $2 AND status = 'open'
@@ -189,7 +222,8 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
         current_signups: parseInt(trial.current_signups),
         signup_deadline: trial.signup_deadline,
         spots_remaining: trial.max_signups ? trial.max_signups - parseInt(trial.current_signups) : null,
-        custom_fields: trial.custom_fields || []
+        custom_fields: trial.custom_fields || [],
+        custom_role_config: trial.custom_role_config || {}
       }
     });
   } catch (error) {
@@ -217,7 +251,8 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
   }
 
   const {
-    custom_responses
+    custom_responses,
+    rank_id
   } = req.body;
 
   try {
@@ -406,8 +441,9 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
         preferred_contact,
         discord_username,
         custom_responses,
-        status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        status,
+        rank_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING signup_id`,
       [
         trial.trial_session_id,
@@ -417,7 +453,8 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
         preferred_contact,
         user_discord_username || null,
         custom_responses ? JSON.stringify(custom_responses) : '{}',
-        signupStatus
+        signupStatus,
+        rank_id || null
       ]
     );
 

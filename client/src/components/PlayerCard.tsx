@@ -213,7 +213,20 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               {player.trialRating != null && typeof player.trialRating === 'number' ? player.trialRating.toFixed(1) : 'N/A'}
             </span>
           </div>
-          <p className={`text-xs ${roleColor}`}>{player.rank}</p>
+          {/* In-game Rank with Icon */}
+          <div className="flex items-center gap-1">
+            {player.gameRank?.icon_url ? (
+              <img
+                src={player.gameRank.icon_url}
+                alt={player.gameRank.display_name}
+                className="w-4 h-4 object-contain"
+                title={player.gameRank.display_name}
+              />
+            ) : null}
+            <p className={`text-xs ${roleColor}`}>
+              {player.gameRank?.display_name || player.rank}
+            </p>
+          </div>
         </div>
 
         {/* Comfort Dots (1-10 scale) - Only show when assigned to a role and game has multiple roles, but not for Flex */}
