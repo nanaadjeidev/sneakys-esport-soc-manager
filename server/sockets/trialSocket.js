@@ -1,0 +1,302 @@
+import { hasPermission } from '../middleware/permissions.js';
+
+// In-memory state
+// Map<trialSessionId, Map<lobbyId, { userId, displayName, socketId, timestamp }>>
+const lobbyLocks = new Map();
+// Map<trialSessionId, Map<socketId, { userId, displayName, avatarUrl }>>
+const sessionPresence = new Map();
+
+const LOCK_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+
+function getLockState(trialSessionId) {
+  const locks = lobbyLocks.get(trialSessionId);
+  if (!locks) return {};
+  const now = Date.now();
+  const result = {};
+  for (const [lobbyId, lock] of locks.entries()) {
+    // Skip expired locks
+    if (now - lock.timestamp > LOCK_EXPIRY_MS) {
+      locks.delete(lobbyId);
+      continue;
+    }
+    result[lobbyId] = lock;
+  }
+  return result;
+}
+
+function getPresenceList(trialSessionId) {
+  const presence = sessionPresence.get(trialSessionId);
+  if (!presence) return [];
+  return Array.from(presence.values());
+}
+
+function releaseLocksForSocket(trialSessionId, socketId) {
+  const locks = lobbyLocks.get(trialSessionId);
+  if (!locks) return false;
+  let released = false;
+  for (const [lobbyId, lock] of locks.entries()) {
+    if (lock.socketId === socketId) {
+      locks.delete(lobbyId);
+      released = true;
+    }
+  }
+  return released;
+}
+
+function removePresence(trialSessionId, socketId) {
+  const presence = sessionPresence.get(trialSessionId);
+  if (!presence) return;
+  presence.delete(socketId);
+  if (presence.size === 0) {
+    sessionPresence.delete(trialSessionId);
+  }
+}
+
+export function setupTrialSockets(io, pool) {
+  const trialsNsp = io.of('/trials');
+
+  // Auth middleware - check session exists
+  trialsNsp.use((socket, next) => {
+    const session = socket.request.session;
+    if (!session || !session.userId) {
+      return next(new Error('Not authenticated'));
+    }
+    next();
+  });
+
+  trialsNsp.on('connection', (socket) => {
+    const userId = socket.request.session.userId;
+    let currentTrialSessionId = null;
+
+    socket.on('join-trial', async ({ trialSessionId, uniId }, callback) => {
+      try {
+        // Verify permission
+        const trialResult = await pool.query(
+          'SELECT game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+          [trialSessionId, uniId]
+        );
+
+        if (trialResult.rows.length === 0) {
+          return callback?.({ error: 'Trial not found' });
+        }
+
+        const trial = trialResult.rows[0];
+        const canManage = await hasPermission(pool, userId, uniId, 'manage_teams', trial.game_id);
+
+        if (!canManage) {
+          return callback?.({ error: 'Insufficient permissions' });
+        }
+
+        // Fetch user info
+        const userResult = await pool.query(
+          'SELECT display_name, avatar_url FROM "User" WHERE user_id = $1',
+          [userId]
+        );
+
+        const user = userResult.rows[0] || {};
+        const displayName = user.display_name || `User ${userId}`;
+        const avatarUrl = user.avatar_url || null;
+
+        // Leave previous room if any
+        if (currentTrialSessionId) {
+          socket.leave(`trial:${currentTrialSessionId}`);
+          removePresence(currentTrialSessionId, socket.id);
+          releaseLocksForSocket(currentTrialSessionId, socket.id);
+          trialsNsp.to(`trial:${currentTrialSessionId}`).emit('presence-update', getPresenceList(currentTrialSessionId));
+          trialsNsp.to(`trial:${currentTrialSessionId}`).emit('lock-state', getLockState(currentTrialSessionId));
+        }
+
+        // Join room
+        const roomName = `trial:${trialSessionId}`;
+        socket.join(roomName);
+        currentTrialSessionId = trialSessionId;
+
+        // Add to presence
+        if (!sessionPresence.has(trialSessionId)) {
+          sessionPresence.set(trialSessionId, new Map());
+        }
+        sessionPresence.get(trialSessionId).set(socket.id, {
+          userId,
+          displayName,
+          avatarUrl
+        });
+
+        // Broadcast presence and send lock state
+        trialsNsp.to(roomName).emit('presence-update', getPresenceList(trialSessionId));
+        socket.emit('lock-state', getLockState(trialSessionId));
+
+        callback?.({ success: true });
+      } catch (error) {
+        console.error('[TrialSocket] join-trial error:', error);
+        callback?.({ error: 'Failed to join trial' });
+      }
+    });
+
+    socket.on('lobby-update', async ({ trialSessionId, lobbyIndex, lobby }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+
+      try {
+        // Get user display name for the broadcast
+        const presence = sessionPresence.get(trialSessionId);
+        const userInfo = presence?.get(socket.id);
+
+        // Update DB - use jsonb_set for granular lobby update
+        await pool.query(
+          `UPDATE TrialSession
+           SET lobby_state = jsonb_set(
+             COALESCE(lobby_state, '{"lobbies":[],"currentRound":1}'),
+             $1::text[],
+             $2::jsonb
+           )
+           WHERE trial_session_id = $3`,
+          [
+            `{lobbies,${lobbyIndex}}`,
+            JSON.stringify(lobby),
+            trialSessionId
+          ]
+        );
+
+        // Broadcast to others in the room
+        socket.to(`trial:${trialSessionId}`).emit('lobby-updated', {
+          lobbyIndex,
+          lobby,
+          updatedBy: userInfo?.displayName || `User ${userId}`
+        });
+      } catch (error) {
+        console.error('[TrialSocket] lobby-update error:', error);
+      }
+    });
+
+    socket.on('match-status-change', async ({ trialSessionId, lobbyIndex, matchIndex, status, winner }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+
+      try {
+        const presence = sessionPresence.get(trialSessionId);
+        const userInfo = presence?.get(socket.id);
+
+        // Read current lobby state, update match, write back
+        const result = await pool.query(
+          'SELECT lobby_state FROM TrialSession WHERE trial_session_id = $1',
+          [trialSessionId]
+        );
+
+        if (result.rows.length > 0 && result.rows[0].lobby_state) {
+          const lobbyState = result.rows[0].lobby_state;
+          if (lobbyState.lobbies && lobbyState.lobbies[lobbyIndex]) {
+            const match = lobbyState.lobbies[lobbyIndex].matches?.[matchIndex];
+            if (match) {
+              match.status = status;
+              if (winner !== undefined) {
+                match.winner = winner;
+              }
+
+              await pool.query(
+                `UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2`,
+                [JSON.stringify(lobbyState), trialSessionId]
+              );
+            }
+          }
+        }
+
+        socket.to(`trial:${trialSessionId}`).emit('match-status-changed', {
+          lobbyIndex,
+          matchIndex,
+          status,
+          winner,
+          updatedBy: userInfo?.displayName || `User ${userId}`
+        });
+      } catch (error) {
+        console.error('[TrialSocket] match-status-change error:', error);
+      }
+    });
+
+    socket.on('round-update', async ({ trialSessionId, currentRound, lobbies }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+
+      try {
+        // Full state save
+        const lobbyState = {
+          lobbies,
+          currentRound,
+          lastUpdated: new Date().toISOString(),
+          updatedBy: userId
+        };
+
+        await pool.query(
+          `UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2`,
+          [JSON.stringify(lobbyState), trialSessionId]
+        );
+
+        socket.to(`trial:${trialSessionId}`).emit('round-updated', {
+          currentRound,
+          lobbies
+        });
+      } catch (error) {
+        console.error('[TrialSocket] round-update error:', error);
+      }
+    });
+
+    socket.on('request-lock', ({ trialSessionId, lobbyId }, callback) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) {
+        return callback?.({ granted: false, reason: 'Not in this trial session' });
+      }
+
+      if (!lobbyLocks.has(trialSessionId)) {
+        lobbyLocks.set(trialSessionId, new Map());
+      }
+
+      const locks = lobbyLocks.get(trialSessionId);
+      const existing = locks.get(lobbyId);
+      const now = Date.now();
+
+      // Check if lock exists and hasn't expired
+      if (existing && existing.socketId !== socket.id && (now - existing.timestamp) < LOCK_EXPIRY_MS) {
+        return callback?.({
+          granted: false,
+          reason: `Lobby is being edited by ${existing.displayName}`,
+          heldBy: existing.displayName
+        });
+      }
+
+      // Grant lock
+      const presence = sessionPresence.get(trialSessionId);
+      const userInfo = presence?.get(socket.id);
+
+      locks.set(lobbyId, {
+        userId,
+        displayName: userInfo?.displayName || `User ${userId}`,
+        avatarUrl: userInfo?.avatarUrl || null,
+        socketId: socket.id,
+        timestamp: now
+      });
+
+      callback?.({ granted: true });
+
+      // Broadcast updated lock state
+      trialsNsp.to(`trial:${trialSessionId}`).emit('lock-state', getLockState(trialSessionId));
+    });
+
+    socket.on('release-lock', ({ trialSessionId, lobbyId }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+
+      const locks = lobbyLocks.get(trialSessionId);
+      if (!locks) return;
+
+      const existing = locks.get(lobbyId);
+      if (existing && existing.socketId === socket.id) {
+        locks.delete(lobbyId);
+        trialsNsp.to(`trial:${trialSessionId}`).emit('lock-state', getLockState(trialSessionId));
+      }
+    });
+
+    socket.on('disconnect', () => {
+      if (currentTrialSessionId) {
+        releaseLocksForSocket(currentTrialSessionId, socket.id);
+        removePresence(currentTrialSessionId, socket.id);
+
+        trialsNsp.to(`trial:${currentTrialSessionId}`).emit('presence-update', getPresenceList(currentTrialSessionId));
+        trialsNsp.to(`trial:${currentTrialSessionId}`).emit('lock-state', getLockState(currentTrialSessionId));
+      }
+    });
+  });
+}

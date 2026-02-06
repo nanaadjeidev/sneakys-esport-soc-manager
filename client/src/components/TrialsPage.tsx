@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
@@ -7,10 +7,12 @@ import { ManualAdjustModal } from './ManualAdjustModal';
 import { ContextMenu, type ContextMenuAction } from './ContextMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
+import { useTrialSocket } from '../hooks/useTrialSocket';
 import type {
   Player,
   Lobby,
   Match,
+  MatchStatus,
   GameConfig,
   GameConfigs,
   PlayerNotes,
@@ -136,6 +138,40 @@ const TrialsPage: React.FC = () => {
   // Lobbies with matches - initialized empty, populated from API
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
 
+  // WebSocket real-time collaboration
+  const onLobbyUpdated = useCallback((lobbyIndex: number, lobby: Lobby) => {
+    setLobbies(prev => prev.map((l, i) => i === lobbyIndex ? lobby : l));
+  }, []);
+
+  const onMatchStatusChanged = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
+    setLobbies(prev => prev.map((l, li) => li !== lobbyIndex ? l : {
+      ...l,
+      matches: l.matches.map((m, mi) => mi !== matchIndex ? m : { ...m, status, winner })
+    }));
+  }, []);
+
+  const onRoundUpdated = useCallback((round: number, updatedLobbies: Lobby[]) => {
+    setCurrentRound(round);
+    setLobbies(updatedLobbies);
+  }, []);
+
+  const {
+    isConnected,
+    connectedUsers,
+    lobbyLocks,
+    emitLobbyUpdate,
+    emitMatchStatusChange,
+    emitRoundUpdate,
+    requestLobbyLock,
+    releaseLobbyLock,
+  } = useTrialSocket({
+    uniId: uni_id,
+    trialSessionId: trial_session_id,
+    onLobbyUpdated,
+    onMatchStatusChanged,
+    onRoundUpdated,
+  });
+
   // Fetch data from API for active trial
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
     setIsLoading(true);
@@ -247,16 +283,18 @@ const TrialsPage: React.FC = () => {
   }, [trial_session_id, uni_id]);
 
   // Auto-save lobby state when it changes (debounced)
+  // When WebSocket is connected, DB writes happen per-event, so REST save is just a periodic checkpoint
   useEffect(() => {
     if (lobbies.length > 0 && trial_session_id && uni_id) {
       setHasUnsavedChanges(true);
+      const debounceMs = isConnected ? 10000 : 2000;
       const timeoutId = setTimeout(() => {
         saveLobbyState();
-      }, 2000); // Debounce 2 seconds
+      }, debounceMs);
 
       return () => clearTimeout(timeoutId);
     }
-  }, [lobbies, currentRound]);
+  }, [lobbies, currentRound, isConnected]);
 
   // Extract unique filter options from player data and game config
   useEffect(() => {
@@ -372,6 +410,7 @@ const TrialsPage: React.FC = () => {
         };
       });
     });
+    if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'in_progress');
   };
 
   const handleCancelMatch = (lobbyIndex: number, matchIndex: number): void => {
@@ -392,6 +431,7 @@ const TrialsPage: React.FC = () => {
         };
       });
     });
+    if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'pending');
   };
 
   const handleReportWin = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
@@ -464,13 +504,25 @@ const TrialsPage: React.FC = () => {
           };
         });
       });
+      if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
     } catch (error) {
       console.error('Error reporting match:', error);
       alert('Failed to report match result. Please try again.');
     }
   };
 
-  const handleManualAdjust = (lobbyIndex: number, matchIndex: number): void => {
+  const handleManualAdjust = async (lobbyIndex: number, matchIndex: number): Promise<void> => {
+    const lobby = lobbies[lobbyIndex];
+
+    // Request lock if WebSocket is connected
+    if (isConnected && lobby) {
+      const result = await requestLobbyLock(lobby.id);
+      if (!result.granted) {
+        alert(result.reason || 'This lobby is being edited by another user');
+        return;
+      }
+    }
+
     setModalState({
       isOpen: true,
       lobbyIndex,
@@ -479,6 +531,11 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleModalClose = (): void => {
+    // Release lock when closing modal
+    if (isConnected && modalState.lobbyIndex !== null && lobbies[modalState.lobbyIndex]) {
+      releaseLobbyLock(lobbies[modalState.lobbyIndex].id);
+    }
+
     setModalState({
       isOpen: false,
       lobbyIndex: null,
@@ -489,10 +546,12 @@ const TrialsPage: React.FC = () => {
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
     if (modalState.lobbyIndex === null || modalState.matchIndex === null) return;
 
+    const lobbyIndex = modalState.lobbyIndex;
+
     // Update the lobbies state with the new match data
     setLobbies(prevLobbies => {
-      return prevLobbies.map((lobby, lIdx) => {
-        if (lIdx !== modalState.lobbyIndex) return lobby;
+      const updated = prevLobbies.map((lobby, lIdx) => {
+        if (lIdx !== lobbyIndex) return lobby;
 
         return {
           ...lobby,
@@ -502,7 +561,17 @@ const TrialsPage: React.FC = () => {
           })
         };
       });
+
+      // Emit lobby update with the new lobby state
+      if (isConnected) emitLobbyUpdate(lobbyIndex, updated[lobbyIndex]);
+
+      return updated;
     });
+
+    // Release lock on modal close
+    if (isConnected && lobbies[lobbyIndex]) {
+      releaseLobbyLock(lobbies[lobbyIndex].id);
+    }
 
     // Note: unassignedPlayers is derived from lobbies, so it will update automatically
     handleModalClose();
@@ -530,7 +599,7 @@ const TrialsPage: React.FC = () => {
   const handleMoveToUnassigned = (player: Player): void => {
     // Remove player from all team slots
     setLobbies(prevLobbies => {
-      return prevLobbies.map(lobby => ({
+      const updated = prevLobbies.map(lobby => ({
         ...lobby,
         matches: lobby.matches.map(match => ({
           ...match,
@@ -548,6 +617,17 @@ const TrialsPage: React.FC = () => {
           }
         }))
       }));
+
+      // Emit updates for lobbies that changed
+      if (isConnected) {
+        updated.forEach((lobby, i) => {
+          if (JSON.stringify(lobby) !== JSON.stringify(prevLobbies[i])) {
+            emitLobbyUpdate(i, lobby);
+          }
+        });
+      }
+
+      return updated;
     });
     handleContextMenuClose();
   };
@@ -575,7 +655,7 @@ const TrialsPage: React.FC = () => {
       }));
 
       // Then, assign the player to the target slot
-      return lobbiesWithPlayerRemoved.map((lobby, lIdx) => {
+      const updated = lobbiesWithPlayerRemoved.map((lobby, lIdx) => {
         if (lIdx !== lobbyIndex) return lobby;
 
         return {
@@ -603,6 +683,17 @@ const TrialsPage: React.FC = () => {
           })
         };
       });
+
+      // Emit updates for changed lobbies
+      if (isConnected) {
+        updated.forEach((lobby, i) => {
+          if (JSON.stringify(lobby) !== JSON.stringify(prevLobbies[i])) {
+            emitLobbyUpdate(i, lobby);
+          }
+        });
+      }
+
+      return updated;
     });
     handleContextMenuClose();
   };
@@ -752,18 +843,23 @@ const TrialsPage: React.FC = () => {
       alert('All matches must be completed before starting the next round.');
       return;
     }
-    setCurrentRound(currentRound + 1);
+    const newRound = currentRound + 1;
+    setCurrentRound(newRound);
     // Reset all match statuses to pending for the new round
-    setLobbies(prevLobbies =>
-      prevLobbies.map(lobby => ({
+    setLobbies(prevLobbies => {
+      const updated = prevLobbies.map(lobby => ({
         ...lobby,
         matches: lobby.matches.map(match => ({
           ...match,
           status: 'pending' as const,
           winner: undefined
         }))
-      }))
-    );
+      }));
+
+      if (isConnected) emitRoundUpdate(newRound, updated);
+
+      return updated;
+    });
   };
 
   // Show loading state
@@ -825,6 +921,44 @@ const TrialsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Connected Users Indicator */}
+      {connectedUsers.length > 1 && (
+        <div className="max-w-7xl mx-auto mb-3">
+          <div className={`flex items-center gap-2 px-4 py-2 ${theme.surface} rounded-xl ${theme.border}`}>
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+              <span className={`text-xs font-medium ${theme.textMuted}`}>Live</span>
+            </div>
+            <div className="w-px h-4 bg-slate-600"></div>
+            <div className="flex items-center -space-x-2">
+              {connectedUsers.map((user) => (
+                <div
+                  key={user.userId}
+                  className="relative"
+                  title={user.displayName}
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.displayName}
+                      className="w-6 h-6 rounded-full border-2 border-slate-800 object-cover"
+                    />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full border-2 border-slate-800 bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center text-[10px] font-bold text-white">
+                      {user.displayName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-green-400 border border-slate-800"></div>
+                </div>
+              ))}
+            </div>
+            <span className={`text-xs ${theme.textMuted}`}>
+              {connectedUsers.length} organiser{connectedUsers.length !== 1 ? 's' : ''} connected
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Round Indicator */}
       <div className="max-w-7xl mx-auto mb-4 sm:mb-6">
@@ -914,6 +1048,21 @@ const TrialsPage: React.FC = () => {
                         </p>
                       </div>
                     </div>
+                    {/* Lock indicator */}
+                    {lobbyLocks[lobby.id] && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/20 border border-amber-500/30 rounded-lg">
+                        {lobbyLocks[lobby.id].avatarUrl ? (
+                          <img src={lobbyLocks[lobby.id].avatarUrl!} alt="" className="w-5 h-5 rounded-full" />
+                        ) : (
+                          <div className="w-5 h-5 rounded-full bg-amber-500/50 flex items-center justify-center text-[9px] font-bold text-white">
+                            {lobbyLocks[lobby.id].displayName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <span className="text-xs text-amber-300 font-medium">
+                          {lobbyLocks[lobby.id].displayName} is editing
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

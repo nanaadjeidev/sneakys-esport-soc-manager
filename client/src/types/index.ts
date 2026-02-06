@@ -81,3 +81,19 @@ export type PlayerNotes = {
 export type CollapsedLobbies = {
   [lobbyId: number]: boolean;
 };
+
+// WebSocket types for real-time collaboration
+export interface ConnectedUser {
+  userId: number;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface LobbyLock {
+  userId: number;
+  displayName: string;
+  avatarUrl: string | null;
+  socketId: string;
+}
+
+export type LobbyLockMap = Record<number, LobbyLock>;
