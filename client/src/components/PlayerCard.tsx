@@ -3,7 +3,6 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import type { Player } from '../types';
 import { getPlayerComfortForRole } from '../utils/matchUtils';
-import { getAssetsByIds } from '../utils/gameAssets';
 
 interface PlayerCardProps {
   player: Player | null;
@@ -16,6 +15,7 @@ interface PlayerCardProps {
   onSaveNote?: (playerId: number, note: string) => void;
   setEditingNoteId?: (id: number | null) => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
+  onUnassign?: (player: Player) => void;
   isDragging?: boolean;
   showRoleComfort?: boolean;
   showMains?: boolean;
@@ -33,6 +33,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   onSaveNote,
   setEditingNoteId,
   onContextMenu,
+  onUnassign,
   isDragging = false,
   showRoleComfort = true,
   showMains = true,
@@ -111,8 +112,8 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   };
 
   // Get rating color
-  const getRatingColor = (rating: number | null): string => {
-    if (rating === null) return 'text-slate-400';
+  const getRatingColor = (rating: number | null | undefined): string => {
+    if (rating == null || typeof rating !== 'number') return 'text-slate-400';
     if (rating >= 9) return 'text-green-400';
     if (rating >= 7.5) return 'text-lime-400';
     if (rating >= 6) return 'text-yellow-400';
@@ -193,13 +194,31 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       style={style}
       {...attributes}
       {...listeners}
-      className={`bg-gradient-to-br from-slate-600/70 to-slate-700/70 backdrop-blur-sm rounded-xl p-2 sm:p-2.5 border transition-all cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-purple-500/50 ${
+      className={`relative bg-gradient-to-br from-slate-600/70 to-slate-700/70 backdrop-blur-sm rounded-xl p-2 sm:p-2.5 border transition-all cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-purple-500/50 ${
         isDraggingThis ? 'opacity-50 border-purple-400 shadow-lg shadow-purple-500/20' : isOver ? 'border-purple-500 bg-purple-500/10' : `border-purple-400/30 ${borderColor}`
       }`}
       onContextMenu={handleContextMenuClick}
-      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating !== null ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
+      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
       aria-roledescription="draggable player card"
     >
+      {/* Unassign button */}
+      {onUnassign && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onUnassign(player);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-1 right-1 p-1 rounded-lg bg-slate-800/80 text-slate-400 hover:text-red-400 hover:bg-red-500/20 transition-colors z-10"
+          title="Remove from slot"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      )}
+
       {/* Player Info */}
       <div className="flex items-start justify-between mb-1.5 gap-2">
         <div className="flex-1 min-w-0">
@@ -211,10 +230,23 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               className={`text-xs font-bold whitespace-nowrap ${getRatingColor(player.trialRating)} cursor-help`}
               title="Trial Performance Rating (0-10)"
             >
-              {player.trialRating !== null ? player.trialRating.toFixed(1) : 'N/A'}
+              {player.trialRating != null && typeof player.trialRating === 'number' ? player.trialRating.toFixed(1) : 'N/A'}
             </span>
           </div>
-          <p className={`text-xs ${roleColor}`}>{player.rank}</p>
+          {/* In-game Rank with Icon */}
+          <div className="flex items-center gap-1">
+            {player.gameRank?.icon_url && player.gameRank.icon_url.trim() !== '' && !player.gameRank.icon_url.includes('null') ? (
+              <img
+                src={player.gameRank.icon_url}
+                alt={player.gameRank.display_name}
+                className="w-5 h-5 object-contain"
+                title={player.gameRank.display_name}
+              />
+            ) : null}
+            <p className={`text-xs ${roleColor}`}>
+              {player.gameRank?.display_name || player.rank}
+            </p>
+          </div>
         </div>
 
         {/* Comfort Dots (1-10 scale) - Only show when assigned to a role and game has multiple roles, but not for Flex */}
@@ -253,24 +285,21 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       {/* Weapon/Hero/Champion Mains */}
       {showMains && player.mains && player.mains.length > 0 && (
         <div className="flex items-center gap-1 mb-1.5 flex-wrap">
-          {getAssetsByIds(player.mains, currentGame).slice(0, 3).map((asset, idx) => (
+          {player.mains.map((main, idx) => (
             <div
-              key={idx}
+              key={main.id}
               className="relative group"
-              title={`${asset.name}${idx === 0 ? ' (Main)' : ''}`}
+              title={`${main.name}${idx === 0 ? ' (Main)' : ''}`}
             >
               <img
-                src={idx === 0 && asset.icon_main ? asset.icon_main : asset.icon}
-                alt={asset.name}
+                src={idx === 0 && main.icon_main ? main.icon_main : main.icon}
+                alt={main.name}
                 className={`w-6 h-6 rounded border bg-slate-900/50 hover:border-slate-400 transition-colors ${
                   idx === 0 ? 'border-yellow-500/50' : 'border-slate-600'
                 }`}
               />
             </div>
           ))}
-          {player.mains.length > 3 && (
-            <span className="text-xs text-slate-400">+{player.mains.length - 3}</span>
-          )}
         </div>
       )}
 

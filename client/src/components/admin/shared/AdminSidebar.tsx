@@ -1,6 +1,11 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import homeTheme from '../../../config/homeTheme';
 
+interface AdminSidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
 // SVG Icon Components
 const OverviewIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -38,7 +43,7 @@ const AuditLogsIcon = () => (
   </svg>
 );
 
-const AdminSidebar = () => {
+const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -58,19 +63,34 @@ const AdminSidebar = () => {
     return location.pathname.startsWith(path);
   };
 
+  const handleNavClick = (path: string) => {
+    navigate(path);
+    onClose?.();
+  };
+
   return (
-    <div
-      className="w-64 h-screen fixed left-0 top-0 border-r overflow-y-auto flex flex-col"
-      style={{
-        backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
-      }}
-    >
+    <>
+      {/* Mobile backdrop */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={onClose}
+        />
+      )}
+      <div
+        className={`w-64 h-screen fixed left-0 top-0 border-r overflow-y-auto flex flex-col z-50 transform transition-transform duration-300 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        } md:translate-x-0`}
+        style={{
+          backgroundColor: homeTheme.background.secondary,
+          borderColor: `${homeTheme.accents.primary}22`,
+        }}
+      >
       {/* Header */}
       <div className="flex-shrink-0 p-4 sm:p-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
         <div
           className="flex items-center gap-3 cursor-pointer"
-          onClick={() => navigate('/')}
+          onClick={() => handleNavClick('/')}
         >
           <div
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center flex-shrink-0"
@@ -96,7 +116,7 @@ const AdminSidebar = () => {
         {menuItems.map((item) => (
           <button
             key={item.path}
-            onClick={() => navigate(item.path)}
+            onClick={() => handleNavClick(item.path)}
             className="w-full flex items-center gap-3 px-3 sm:px-4 py-2 sm:py-3 rounded-lg mb-2 transition-all duration-200"
             style={{
               backgroundColor: isActive(item.path)
@@ -126,7 +146,7 @@ const AdminSidebar = () => {
       {/* Footer */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
         <button
-          onClick={() => navigate('/')}
+          onClick={() => handleNavClick('/')}
           className="w-full px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition-colors"
           style={{
             backgroundColor: `${homeTheme.accents.primary}11`,
@@ -145,6 +165,7 @@ const AdminSidebar = () => {
         </button>
       </div>
     </div>
+    </>
   );
 };
 

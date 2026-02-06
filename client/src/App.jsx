@@ -2,12 +2,15 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Homepage from './components/Homepage';
 import UniversitiesPage from './components/UniversitiesPage';
 import TrialsPage from './components/TrialsPage';
+import TrialSignupPage from './components/TrialSignupPage';
 import AuthSuccess from './components/AuthSuccess';
 import VerifyEmail from './components/VerifyEmail';
 import Unauthorized from './components/Unauthorized';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import AdminDashboard from './components/admin/AdminDashboard';
 import CommitteeDashboard from './components/committee/CommitteeDashboard';
+import PreTrialPage from './components/committee/PreTrialPage';
+import { TemplateBoardPage } from './components/templates';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 
@@ -21,6 +24,8 @@ function App() {
             <Route path="/universities" element={<UniversitiesPage />} />
             <Route path="/trials" element={<TrialsPage />} />
             <Route path="/university" element={<TrialsPage />} /> {/* Placeholder for user's university page */}
+            <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
+            <Route path="/templates" element={<TemplateBoardPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
             <Route path="/unauthorized" element={<Unauthorized />} />
@@ -41,6 +46,26 @@ function App() {
               element={
                 <ProtectedRoute>
                   <CommitteeDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Pre-Trial Setup Page - Protected */}
+            <Route
+              path="/committee/:uni_id/trials/:trial_session_id/pre-trial"
+              element={
+                <ProtectedRoute>
+                  <PreTrialPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Trials Organisation Page - Protected */}
+            <Route
+              path="/committee/:uni_id/trials/:trial_session_id/organise"
+              element={
+                <ProtectedRoute>
+                  <TrialsPage />
                 </ProtectedRoute>
               }
             />

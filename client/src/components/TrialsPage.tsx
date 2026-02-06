@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { PlayerCard } from './PlayerCard';
@@ -6,21 +7,28 @@ import { ManualAdjustModal } from './ManualAdjustModal';
 import { ContextMenu, type ContextMenuAction } from './ContextMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
+import { useTrialSocket } from '../hooks/useTrialSocket';
 import type {
   Player,
   Lobby,
   Match,
+  MatchStatus,
   GameConfig,
   GameConfigs,
   PlayerNotes,
   CollapsedLobbies
 } from '../types';
 
-// FEATURE FLAG: Set to true to enable game switcher
+// FEATURE FLAG: Set to true to enable game switcher (disabled when in active trial)
 const ENABLE_GAME_SWITCHER = true;
 
 const TrialsPage: React.FC = () => {
   const { theme } = useTheme();
+  const navigate = useNavigate();
+  const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
+
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
   const [currentRound, setCurrentRound] = useState<number>(1);
   const [playerFilterRole, setPlayerFilterRole] = useState<string>('all');
   const [playerFilterRank, setPlayerFilterRank] = useState<string>('all');
@@ -45,6 +53,7 @@ const TrialsPage: React.FC = () => {
     lobbyIndex: null,
     matchIndex: null
   });
+  const [showPlayerPanel, setShowPlayerPanel] = useState(false);
   const [contextMenu, setContextMenu] = useState<{
     isOpen: boolean;
     x: number;
@@ -68,21 +77,12 @@ const TrialsPage: React.FC = () => {
       ]
     },
     lobbyCount: 3,
-    availablePlayers: [
-      { id: 100, name: 'RollerMain', rank: 'S+', roles: ['Slayer'], availability: 'Weekends', comfort: 3, roleComfort: { Slayer: 9, Support: 4, Skirmisher: 6, Anchor: 2 }, trialRating: null, mains: ['splat_roller', 'carbon_roller', 'flingza_roller'] },
-      { id: 101, name: 'SquidKid', rank: 'S', roles: ['Skirmisher'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 6, Support: 5, Skirmisher: 9, Anchor: 3 }, trialRating: null, mains: ['splattershot', 'n-zap_85', 'splash-o-matic'] },
-      { id: 102, name: 'Charger4Life', rank: 'A+', roles: ['Anchor'], availability: 'Flexible', comfort: 4, roleComfort: { Slayer: 2, Support: 5, Skirmisher: 4, Anchor: 10 }, trialRating: null, mains: ['splat_charger', 'e-liter_4k', 'bamboozler_14_mk_i'] },
-      { id: 103, name: 'BrushRush', rank: 'S+', roles: ['Slayer'], availability: 'Weekdays', comfort: 3, roleComfort: { Slayer: 10, Support: 3, Skirmisher: 7, Anchor: 1 }, trialRating: null, mains: ['octobrush', 'inkbrush', 'painbrush'] },
-      { id: 104, name: 'DualieMain', rank: 'S', roles: ['Skirmisher', 'Slayer'], availability: 'Weekends', comfort: 5, roleComfort: { Slayer: 8, Support: 5, Skirmisher: 10, Anchor: 4 }, trialRating: null, mains: ['splat_dualies', 'dapple_dualies', 'dark_tetra_dualies'] },
-      { id: 105, name: 'SloshPro', rank: 'S+', roles: ['Support', 'Skirmisher'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 5, Support: 10, Skirmisher: 9, Anchor: 6 }, trialRating: null, mains: ['tri-slosher', 'slosher', 'explosher'] },
-      { id: 106, name: 'FlexPlayer', rank: 'S+', roles: ['Slayer', 'Support', 'Skirmisher', 'Anchor'], availability: 'Flexible', comfort: 5, roleComfort: { Slayer: 8, Support: 9, Skirmisher: 9, Anchor: 7 }, trialRating: 8.5, mains: ['splattershot', 'splat_roller', 'splat_charger', 'tri-slosher'] },
-      { id: 107, name: 'SupportMain', rank: 'S', roles: ['Support'], availability: 'Evenings', comfort: 4, roleComfort: { Slayer: 4, Support: 10, Skirmisher: 7, Anchor: 5 }, trialRating: 7.8, mains: ['sloshing_machine', 'bloblobber', 'explosher'] },
-      { id: 108, name: 'AnchorPro', rank: 'S+', roles: ['Anchor'], availability: 'Weekdays', comfort: 5, roleComfort: { Slayer: 3, Support: 6, Skirmisher: 5, Anchor: 10 }, trialRating: 8.2, mains: ['hydra_splatling', 'e-liter_4k_scope', 'heavy_splatling'] }
-    ]
+    availablePlayers: [] // Populated from API
   };
 
   // State for API data
   const [currentGame, setCurrentGame] = useState<string>(defaultTrialsData.game);
+  const [gameId, setGameId] = useState<number | null>(null);
   const [gameConfig, setGameConfig] = useState<GameConfig>(defaultTrialsData.gameConfig);
   const [allUnassignedPlayers, setAllUnassignedPlayers] = useState<Player[]>(defaultTrialsData.availablePlayers);
   const [lobbyCount, setLobbyCount] = useState<number>(defaultTrialsData.lobbyCount);
@@ -138,31 +138,88 @@ const TrialsPage: React.FC = () => {
   // Lobbies with matches - initialized empty, populated from API
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
 
-  // Load character/weapon/agent data for a game from server
-  const loadCharacterData = async (game: string, mainIds: string[]) => {
+  // WebSocket real-time collaboration
+  const onLobbyUpdated = useCallback((lobbyIndex: number, lobby: Lobby) => {
+    setLobbies(prev => prev.map((l, i) => i === lobbyIndex ? lobby : l));
+  }, []);
+
+  const onMatchStatusChanged = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
+    setLobbies(prev => prev.map((l, li) => li !== lobbyIndex ? l : {
+      ...l,
+      matches: l.matches.map((m, mi) => mi !== matchIndex ? m : { ...m, status, winner })
+    }));
+  }, []);
+
+  const onRoundUpdated = useCallback((round: number, updatedLobbies: Lobby[]) => {
+    setCurrentRound(round);
+    setLobbies(updatedLobbies);
+  }, []);
+
+  const {
+    isConnected,
+    connectedUsers,
+    lobbyLocks,
+    emitLobbyUpdate,
+    emitMatchStatusChange,
+    emitRoundUpdate,
+    requestLobbyLock,
+    releaseLobbyLock,
+  } = useTrialSocket({
+    uniId: uni_id,
+    trialSessionId: trial_session_id,
+    onLobbyUpdated,
+    onMatchStatusChanged,
+    onRoundUpdated,
+  });
+
+  // Fetch data from API for active trial
+  const fetchGameData = async (trialSessionId: number, uniId: number) => {
+    setIsLoading(true);
     try {
-      const response = await fetch(`/api/characters/${game}`);
-      if (response.ok) {
-        const data = await response.json();
-        // Handle different data structures (some have "agents", "heroes", "weapons", etc.)
-        const items = data.agents || data.heroes || data.operators || data.champions || data.weapons || [];
+      const response = await fetch(
+        `/api/committee/${uniId}/trials/session/${trialSessionId}/active`,
+        { credentials: 'include' }
+      );
 
-        // Filter to only the mains that exist in player data
-        const mainsData = items
-          .filter((item: any) => mainIds.includes(item.id))
-          .map((item: any) => ({ id: item.id, name: item.name, icon: item.icon }))
-          .sort((a: any, b: any) => a.name.localeCompare(b.name));
+      if (!response.ok) {
+        if (response.status === 403) {
+          alert('You do not have permission to manage this trial');
+          navigate('/committee');
+          return;
+        }
+        if (response.status === 400) {
+          alert('Trial is not in progress');
+          navigate('/committee');
+          return;
+        }
+        throw new Error('Failed to fetch trial data');
+      }
 
-        setAvailableMains(mainsData);
+      const data = await response.json();
+      setCurrentGame(data.trial.game);
+      setGameId(data.trial.game_id);
+      setGameConfig(data.gameConfig);
+      setLobbyCount(data.lobbyCount);
+      setAllUnassignedPlayers(data.availablePlayers);
+
+      // Initialize lobbies from saved state or create empty ones
+      if (data.lobbyState && data.lobbyState.lobbies) {
+        setLobbies(data.lobbyState.lobbies);
+        setCurrentRound(data.lobbyState.currentRound || 1);
+      } else {
+        const emptyLobbies = createEmptyLobbies(data.lobbyCount, data.gameConfig);
+        setLobbies(emptyLobbies);
       }
     } catch (error) {
-      console.error('Failed to load character data:', error);
-      setAvailableMains([]);
+      console.error('Failed to fetch trial data:', error);
+      alert('Failed to load trial data. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // Fetch data from API for a specific game
-  const fetchGameData = async (game: string) => {
+  // Fetch data from API for a specific game (fallback for when not in active trial)
+  const fetchGameDataByGame = async (game: string) => {
     try {
       const response = await fetch(`/api/trials/init?game=${game}`);
       if (response.ok) {
@@ -182,44 +239,102 @@ const TrialsPage: React.FC = () => {
     }
   };
 
-  // Handle game change
+  // Save lobby state to backend
+  const saveLobbyState = async () => {
+    if (!trial_session_id || !uni_id) return;
+
+    try {
+      const response = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/lobby-state`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            lobbies: lobbies,
+            currentRound: currentRound
+          })
+        }
+      );
+
+      if (response.ok) {
+        setHasUnsavedChanges(false);
+      }
+    } catch (error) {
+      console.error('Failed to save lobby state:', error);
+    }
+  };
+
+  // Handle game change (for fallback mode)
   const handleGameChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newGame = e.target.value;
-    fetchGameData(newGame);
+    fetchGameDataByGame(newGame);
   };
 
   // Fetch data from API on mount
   useEffect(() => {
-    fetchGameData('splatoon'); // Default to splatoon on initial load
-  }, []);
+    if (trial_session_id && uni_id) {
+      // Active trial mode - fetch real trial data
+      fetchGameData(parseInt(trial_session_id), parseInt(uni_id));
+    } else {
+      // Fallback mode - use default test data
+      fetchGameDataByGame('splatoon3');
+    }
+  }, [trial_session_id, uni_id]);
+
+  // Auto-save lobby state when it changes (debounced)
+  // When WebSocket is connected, DB writes happen per-event, so REST save is just a periodic checkpoint
+  useEffect(() => {
+    if (lobbies.length > 0 && trial_session_id && uni_id) {
+      setHasUnsavedChanges(true);
+      const debounceMs = isConnected ? 10000 : 2000;
+      const timeoutId = setTimeout(() => {
+        saveLobbyState();
+      }, debounceMs);
+
+      return () => clearTimeout(timeoutId);
+    }
+  }, [lobbies, currentRound, isConnected]);
 
   // Extract unique filter options from player data and game config
   useEffect(() => {
-    // Extract roles from gameConfig roleSlots
+    // Extract roles from gameConfig roleSlots (ensure strings only)
     if (gameConfig.roleSlots && gameConfig.roleSlots.length > 0) {
-      const roles = gameConfig.roleSlots.map(slot => slot.role);
+      const roles = gameConfig.roleSlots
+        .map(slot => slot.role)
+        .filter((r): r is string => typeof r === 'string' && r.trim() !== '');
       setAvailableRoles(roles);
     } else {
       setAvailableRoles([]);
     }
 
-    // Extract unique ranks from player data
-    const ranks = Array.from(new Set(allUnassignedPlayers.map(p => p.rank))).sort();
+    // Extract unique ranks from player data (ensure strings only)
+    const ranks = Array.from(new Set(
+      allUnassignedPlayers
+        .map(p => p.rank)
+        .filter((r): r is string => typeof r === 'string' && r.trim() !== '')
+    )).sort();
     setAvailableRanks(ranks);
 
-    // Extract unique availabilities from player data
-    const availabilities = Array.from(new Set(allUnassignedPlayers.map(p => p.availability))).sort();
+    // Extract unique availabilities from player data (ensure strings only)
+    const availabilities = Array.from(new Set(
+      allUnassignedPlayers
+        .map(p => p.availability)
+        .filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+    )).sort();
     setAvailableAvailabilities(availabilities);
 
     // Extract unique mains from player data (if game supports mains)
     if (gameConfig.showMains) {
       const allMains = allUnassignedPlayers
         .flatMap(p => p.mains || [])
-        .filter((main, index, self) => self.indexOf(main) === index)
-        .sort();
+        .filter((main, index, self) =>
+          self.findIndex(m => m.id === main.id) === index
+        )
+        .sort((a, b) => a.name.localeCompare(b.name));
 
-      // Load character data to get display names
-      loadCharacterData(currentGame, allMains);
+      // Mains already have name/icon from server, just map to expected format
+      setAvailableMains(allMains.map(m => ({ id: m.id, name: m.name, icon: m.icon })));
     } else {
       setAvailableMains([]);
     }
@@ -229,7 +344,7 @@ const TrialsPage: React.FC = () => {
     setPlayerFilterRank('all');
     setPlayerFilterAvailability('all');
     setPlayerFilterMains([]);
-  }, [allUnassignedPlayers, gameConfig, currentGame]);
+  }, [allUnassignedPlayers, gameConfig]);
 
   // Check if player is currently assigned to a team
   const isPlayerAssigned = (player: Player | null): boolean => {
@@ -246,18 +361,18 @@ const TrialsPage: React.FC = () => {
 
   // Filter unassigned players based on UI filters
   const filteredPlayers: Player[] = unassignedPlayers.filter(player => {
-    if (playerFilterRole !== 'all' && !player.roles.some(role => role.toLowerCase() === playerFilterRole.toLowerCase())) {
+    if (playerFilterRole !== 'all' && !player.roles.some(role => typeof role === 'string' && role.toLowerCase() === playerFilterRole.toLowerCase())) {
       return false;
     }
-    if (playerFilterRank !== 'all' && player.rank.toLowerCase() !== playerFilterRank.toLowerCase()) {
+    if (playerFilterRank !== 'all' && (typeof player.rank !== 'string' || player.rank.toLowerCase() !== playerFilterRank.toLowerCase())) {
       return false;
     }
-    if (playerFilterAvailability !== 'all' && player.availability.toLowerCase() !== playerFilterAvailability.toLowerCase()) {
+    if (playerFilterAvailability !== 'all' && (typeof player.availability !== 'string' || player.availability.toLowerCase() !== playerFilterAvailability.toLowerCase())) {
       return false;
     }
     // Filter by mains (if any are selected, player must have at least one matching main)
     if (playerFilterMains.length > 0 && player.mains) {
-      const hasMatchingMain = player.mains.some(main => playerFilterMains.includes(main));
+      const hasMatchingMain = player.mains.some(main => playerFilterMains.includes(main.id));
       if (!hasMatchingMain) {
         return false;
       }
@@ -295,6 +410,7 @@ const TrialsPage: React.FC = () => {
         };
       });
     });
+    if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'in_progress');
   };
 
   const handleCancelMatch = (lobbyIndex: number, matchIndex: number): void => {
@@ -315,6 +431,7 @@ const TrialsPage: React.FC = () => {
         };
       });
     });
+    if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'pending');
   };
 
   const handleReportWin = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
@@ -387,13 +504,25 @@ const TrialsPage: React.FC = () => {
           };
         });
       });
+      if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
     } catch (error) {
       console.error('Error reporting match:', error);
       alert('Failed to report match result. Please try again.');
     }
   };
 
-  const handleManualAdjust = (lobbyIndex: number, matchIndex: number): void => {
+  const handleManualAdjust = async (lobbyIndex: number, matchIndex: number): Promise<void> => {
+    const lobby = lobbies[lobbyIndex];
+
+    // Request lock if WebSocket is connected
+    if (isConnected && lobby) {
+      const result = await requestLobbyLock(lobby.id);
+      if (!result.granted) {
+        alert(result.reason || 'This lobby is being edited by another user');
+        return;
+      }
+    }
+
     setModalState({
       isOpen: true,
       lobbyIndex,
@@ -402,6 +531,11 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleModalClose = (): void => {
+    // Release lock when closing modal
+    if (isConnected && modalState.lobbyIndex !== null && lobbies[modalState.lobbyIndex]) {
+      releaseLobbyLock(lobbies[modalState.lobbyIndex].id);
+    }
+
     setModalState({
       isOpen: false,
       lobbyIndex: null,
@@ -412,10 +546,12 @@ const TrialsPage: React.FC = () => {
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
     if (modalState.lobbyIndex === null || modalState.matchIndex === null) return;
 
+    const lobbyIndex = modalState.lobbyIndex;
+
     // Update the lobbies state with the new match data
     setLobbies(prevLobbies => {
-      return prevLobbies.map((lobby, lIdx) => {
-        if (lIdx !== modalState.lobbyIndex) return lobby;
+      const updated = prevLobbies.map((lobby, lIdx) => {
+        if (lIdx !== lobbyIndex) return lobby;
 
         return {
           ...lobby,
@@ -425,7 +561,17 @@ const TrialsPage: React.FC = () => {
           })
         };
       });
+
+      // Emit lobby update with the new lobby state
+      if (isConnected) emitLobbyUpdate(lobbyIndex, updated[lobbyIndex]);
+
+      return updated;
     });
+
+    // Release lock on modal close
+    if (isConnected && lobbies[lobbyIndex]) {
+      releaseLobbyLock(lobbies[lobbyIndex].id);
+    }
 
     // Note: unassignedPlayers is derived from lobbies, so it will update automatically
     handleModalClose();
@@ -453,7 +599,7 @@ const TrialsPage: React.FC = () => {
   const handleMoveToUnassigned = (player: Player): void => {
     // Remove player from all team slots
     setLobbies(prevLobbies => {
-      return prevLobbies.map(lobby => ({
+      const updated = prevLobbies.map(lobby => ({
         ...lobby,
         matches: lobby.matches.map(match => ({
           ...match,
@@ -471,6 +617,17 @@ const TrialsPage: React.FC = () => {
           }
         }))
       }));
+
+      // Emit updates for lobbies that changed
+      if (isConnected) {
+        updated.forEach((lobby, i) => {
+          if (JSON.stringify(lobby) !== JSON.stringify(prevLobbies[i])) {
+            emitLobbyUpdate(i, lobby);
+          }
+        });
+      }
+
+      return updated;
     });
     handleContextMenuClose();
   };
@@ -498,7 +655,7 @@ const TrialsPage: React.FC = () => {
       }));
 
       // Then, assign the player to the target slot
-      return lobbiesWithPlayerRemoved.map((lobby, lIdx) => {
+      const updated = lobbiesWithPlayerRemoved.map((lobby, lIdx) => {
         if (lIdx !== lobbyIndex) return lobby;
 
         return {
@@ -526,6 +683,17 @@ const TrialsPage: React.FC = () => {
           })
         };
       });
+
+      // Emit updates for changed lobbies
+      if (isConnected) {
+        updated.forEach((lobby, i) => {
+          if (JSON.stringify(lobby) !== JSON.stringify(prevLobbies[i])) {
+            emitLobbyUpdate(i, lobby);
+          }
+        });
+      }
+
+      return updated;
     });
     handleContextMenuClose();
   };
@@ -675,19 +843,36 @@ const TrialsPage: React.FC = () => {
       alert('All matches must be completed before starting the next round.');
       return;
     }
-    setCurrentRound(currentRound + 1);
+    const newRound = currentRound + 1;
+    setCurrentRound(newRound);
     // Reset all match statuses to pending for the new round
-    setLobbies(prevLobbies =>
-      prevLobbies.map(lobby => ({
+    setLobbies(prevLobbies => {
+      const updated = prevLobbies.map(lobby => ({
         ...lobby,
         matches: lobby.matches.map(match => ({
           ...match,
           status: 'pending' as const,
           winner: undefined
         }))
-      }))
-    );
+      }));
+
+      if (isConnected) emitRoundUpdate(newRound, updated);
+
+      return updated;
+    });
   };
+
+  // Show loading state
+  if (isLoading) {
+    return (
+      <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6 flex items-center justify-center`}>
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-400 mb-4"></div>
+          <p className="text-lg text-gray-400">Loading trial data...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6`}>
@@ -705,7 +890,7 @@ const TrialsPage: React.FC = () => {
           <div className="sm:text-right">
             <p className={`text-xs sm:text-sm ${theme.textMuted} mb-1`}>Current Game</p>
             <div className="flex items-center gap-2">
-              {ENABLE_GAME_SWITCHER ? (
+              {ENABLE_GAME_SWITCHER && !trial_session_id ? (
                 <div className="relative">
                   <select
                     value={currentGame}
@@ -736,6 +921,44 @@ const TrialsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Connected Users Indicator */}
+      {connectedUsers.length > 1 && (
+        <div className="max-w-7xl mx-auto mb-3">
+          <div className={`flex items-center gap-2 px-4 py-2 ${theme.surface} rounded-xl ${theme.border}`}>
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+              <span className={`text-xs font-medium ${theme.textMuted}`}>Live</span>
+            </div>
+            <div className="w-px h-4 bg-slate-600"></div>
+            <div className="flex items-center -space-x-2">
+              {connectedUsers.map((user) => (
+                <div
+                  key={user.userId}
+                  className="relative"
+                  title={user.displayName}
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.displayName}
+                      className="w-6 h-6 rounded-full border-2 border-slate-800 object-cover"
+                    />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full border-2 border-slate-800 bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center text-[10px] font-bold text-white">
+                      {user.displayName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-green-400 border border-slate-800"></div>
+                </div>
+              ))}
+            </div>
+            <span className={`text-xs ${theme.textMuted}`}>
+              {connectedUsers.length} organiser{connectedUsers.length !== 1 ? 's' : ''} connected
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Round Indicator */}
       <div className="max-w-7xl mx-auto mb-4 sm:mb-6">
@@ -825,6 +1048,21 @@ const TrialsPage: React.FC = () => {
                         </p>
                       </div>
                     </div>
+                    {/* Lock indicator */}
+                    {lobbyLocks[lobby.id] && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/20 border border-amber-500/30 rounded-lg">
+                        {lobbyLocks[lobby.id].avatarUrl ? (
+                          <img src={lobbyLocks[lobby.id].avatarUrl!} alt="" className="w-5 h-5 rounded-full" />
+                        ) : (
+                          <div className="w-5 h-5 rounded-full bg-amber-500/50 flex items-center justify-center text-[9px] font-bold text-white">
+                            {lobbyLocks[lobby.id].displayName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <span className="text-xs text-amber-300 font-medium">
+                          {lobbyLocks[lobby.id].displayName} is editing
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -850,7 +1088,7 @@ const TrialsPage: React.FC = () => {
                             <span className="px-2 py-0.5 bg-green-600/50 text-green-300 text-xs rounded-full">Completed</span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {match.status === 'pending' && (
                             <button
                               onClick={() => handleStartMatch(lobbyIndex, matchIndex)}
@@ -891,6 +1129,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onUnassign={handleMoveToUnassigned}
                           showRoleComfort={showRoleComfort}
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
@@ -909,6 +1148,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onUnassign={handleMoveToUnassigned}
                           showRoleComfort={showRoleComfort}
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
@@ -926,9 +1166,38 @@ const TrialsPage: React.FC = () => {
       </div>
 
         {/* Unassigned Players Section */}
-        <div>
-          <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Unassigned Players</h2>
-          <div className={`${theme.surface} backdrop-blur-sm rounded-lg ${theme.border} overflow-hidden sticky top-6`}>
+        {/* Mobile backdrop */}
+        {showPlayerPanel && (
+          <div
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            onClick={() => setShowPlayerPanel(false)}
+          />
+        )}
+        <div className={`
+          lg:block
+          ${showPlayerPanel
+            ? 'fixed bottom-0 left-0 right-0 max-h-[70vh] z-50 rounded-t-2xl shadow-2xl'
+            : 'hidden lg:block'
+          }
+        `}>
+          <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4 hidden lg:block`}>Unassigned Players</h2>
+          <div className={`${theme.surface} backdrop-blur-sm rounded-lg lg:rounded-lg ${showPlayerPanel ? 'rounded-t-2xl rounded-b-none' : ''} ${theme.border} overflow-hidden lg:sticky lg:top-6`}>
+            {/* Mobile drag handle */}
+            <div className="lg:hidden flex justify-center pt-3 pb-1">
+              <div className="w-12 h-1.5 bg-slate-500 rounded-full" />
+            </div>
+            {/* Mobile close button + header */}
+            <div className="lg:hidden flex items-center justify-between px-4 py-2">
+              <h3 className={`text-lg font-bold ${theme.textSecondary}`}>Unassigned Players</h3>
+              <button
+                onClick={() => setShowPlayerPanel(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
             {/* Header */}
             <div className={`bg-gradient-to-r ${theme.bgGradientFrom} ${theme.bgGradientTo} px-4 py-3 ${theme.borderStrong} border-b`}>
               <p className={`text-sm ${theme.textMuted}`}>{filteredPlayers.length} player{filteredPlayers.length !== 1 ? 's' : ''}</p>
@@ -945,7 +1214,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All Roles</option>
                   {availableRoles.map(role => (
-                    <option key={role} value={role.toLowerCase()}>{role}</option>
+                    <option key={role} value={String(role).toLowerCase()}>{role}</option>
                   ))}
                 </select>
               </div>
@@ -958,7 +1227,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All Ranks</option>
                   {availableRanks.map(rank => (
-                    <option key={rank} value={rank.toLowerCase()}>{rank}</option>
+                    <option key={rank} value={String(rank).toLowerCase()}>{rank}</option>
                   ))}
                 </select>
               </div>
@@ -971,7 +1240,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All</option>
                   {availableAvailabilities.map(availability => (
-                    <option key={availability} value={availability.toLowerCase()}>{availability}</option>
+                    <option key={availability} value={String(availability).toLowerCase()}>{availability}</option>
                   ))}
                 </select>
               </div>
@@ -1079,6 +1348,20 @@ const TrialsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+    {/* Floating Players Button - mobile only */}
+    {!showPlayerPanel && (
+      <button
+        className="lg:hidden fixed bottom-4 right-4 z-30 px-5 py-3 rounded-2xl font-semibold text-white shadow-lg shadow-purple-500/30 flex items-center gap-2"
+        style={{ background: 'linear-gradient(135deg, #9333ea, #06b6d4)' }}
+        onClick={() => setShowPlayerPanel(true)}
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+        </svg>
+        Players ({unassignedPlayers.length})
+      </button>
+    )}
 
     {/* Manual Adjustment Modal */}
     {modalState.isOpen && modalState.lobbyIndex !== null && modalState.matchIndex !== null && (

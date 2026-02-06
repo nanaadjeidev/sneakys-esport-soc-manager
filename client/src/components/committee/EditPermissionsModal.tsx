@@ -31,7 +31,7 @@ const AVAILABLE_PERMISSIONS = [
   { type: 'admin', label: 'Admin', description: 'Full access to all features and permissions (presidents only)', game_specific: false, president_only: true },
   { type: 'manage_committee', label: 'Manage Committee', description: 'Add/remove committee members and assign roles', game_specific: false, president_only: false },
   { type: 'manage_teams', label: 'Manage Teams', description: 'Create and manage competitive teams', game_specific: true, president_only: false },
-  { type: 'manage_events', label: 'Manage Events', description: 'Create and organize events', game_specific: false, president_only: false },
+  { type: 'manage_events', label: 'Manage Events', description: 'Create and organise events', game_specific: false, president_only: false },
   { type: 'edit_public_page', label: 'Edit Public Page', description: 'Edit society\'s public page', game_specific: false, president_only: false },
   { type: 'view_analytics', label: 'View Analytics', description: 'Access analytics and reports', game_specific: false, president_only: false },
   { type: 'manage_tasks', label: 'Manage Tasks', description: 'Create and assign tasks', game_specific: false, president_only: false },

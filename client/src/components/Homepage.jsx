@@ -62,7 +62,7 @@ const Homepage = () => {
               className="text-xs sm:text-sm md:text-base max-w-2xl mx-auto px-4"
               style={{ color: homeTheme.text.muted }}
             >
-              Committee management • Team organization • Player trials • Discord integration
+              Committee management • Team organisation • Player trials • Discord integration
             </p>
           </div>
 

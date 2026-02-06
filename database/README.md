@@ -95,7 +95,7 @@ postgresql://esports_admin:dev_password_123@localhost:5432/esports_manager
 3. **CommitteeRole** - Committee role definitions per university
 4. **UserCommitteeRole** - Historical tracking of role assignments
 5. **Game** - Supported games
-6. **Team** - Teams organized by university and game
+6. **Team** - Teams organised by university and game
 7. **TeamUser** - Historical tracking of team memberships
 
 ### Key Features

@@ -1,0 +1,1057 @@
+import React, { useState, useEffect } from 'react';
+import homeTheme from '../../config/homeTheme';
+import { useAuth } from '../../contexts/AuthContext';
+import { CharacterRoleMappingModal } from '../templates';
+
+interface CustomField {
+  field_id: string;
+  label: string;
+  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
+  required: boolean;
+  options?: string[];
+  showOnCard?: boolean;
+  isPrimaryRank?: boolean;
+  cardOrder?: number;
+  isCore?: boolean;
+}
+
+interface RoleEntry {
+  id: string;
+  name: string;
+  count: number;
+}
+
+interface CharacterRoleMappings {
+  [roleName: string]: number[];
+}
+
+interface Template {
+  template_id: number;
+  template_name: string;
+  template_description?: string;
+  game_id: number;
+  game_name: string;
+  custom_fields?: CustomField[];
+  custom_role_config: Record<string, { count: number; displayName?: string }>;
+  character_role_mappings?: CharacterRoleMappings;
+  is_featured: boolean;
+  upvote_count: number;
+  usage_count: number;
+  created_at: string;
+  creator_name?: string;
+  creator_id?: number;
+  has_upvoted?: boolean;
+}
+
+interface Game {
+  game_id: number;
+  game_name: string;
+}
+
+const TemplatesManagement: React.FC = () => {
+  const { user } = useAuth();
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [filterGame, setFilterGame] = useState<string>('all');
+  const [filterView, setFilterView] = useState<'all' | 'mine'>('all');
+  const [sortBy, setSortBy] = useState<string>('popular');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
+  const [editRoleEntries, setEditRoleEntries] = useState<RoleEntry[]>([]);
+  const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
+  const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showMappingModal, setShowMappingModal] = useState(false);
+
+  const isPlatformAdmin = user?.is_platform_admin === true;
+
+  useEffect(() => {
+    fetchGames();
+    fetchTemplates();
+  }, [filterGame, sortBy, searchQuery]);
+
+  const fetchGames = async () => {
+    try {
+      const response = await fetch('/api/templates/games', { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        setGames(data.games);
+      }
+    } catch (err) {
+      console.error('Error fetching games:', err);
+    }
+  };
+
+  const fetchTemplates = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (filterGame !== 'all') params.append('game_id', filterGame);
+      if (searchQuery) params.append('search', searchQuery);
+      params.append('sort', sortBy);
+      params.append('limit', '50');
+
+      const response = await fetch(`/api/templates?${params}`, { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        setTemplates(data.templates);
+      } else {
+        setError('Failed to fetch templates');
+      }
+    } catch (err) {
+      setError('Failed to fetch templates');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpvote = async (templateId: number) => {
+    try {
+      const response = await fetch(`/api/templates/${templateId}/upvote`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (response.ok) {
+        fetchTemplates();
+      }
+    } catch (err) {
+      console.error('Failed to upvote:', err);
+    }
+  };
+
+  const handleDelete = async (templateId: number) => {
+    if (!confirm('Are you sure you want to delete this template? This cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/templates/${templateId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (response.ok) {
+        fetchTemplates();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to delete template');
+      }
+    } catch (err) {
+      alert('Failed to delete template');
+    }
+  };
+
+  const openEditModal = (template: Template) => {
+    setEditingTemplate(template);
+    // Convert role config to entries
+    const entries: RoleEntry[] = Object.entries(template.custom_role_config || {}).map(([name, config]) => ({
+      id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      name,
+      count: config.count,
+    }));
+    setEditRoleEntries(entries);
+    setEditCustomFields(template.custom_fields || []);
+    setEditCharacterMappings(template.character_role_mappings || {});
+    setShowEditModal(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingTemplate) return;
+
+    // Build request body based on permissions
+    const requestBody: Record<string, any> = {
+      template_name: editingTemplate.template_name,
+      template_description: editingTemplate.template_description,
+    };
+
+    // Only include roles, questions, and mappings if user is platform admin
+    if (isPlatformAdmin) {
+      // Convert role entries back to config
+      const roleConfig: Record<string, { count: number }> = {};
+      editRoleEntries.forEach(entry => {
+        if (entry.name.trim()) {
+          roleConfig[entry.name.trim()] = { count: entry.count };
+        }
+      });
+      requestBody.custom_fields = editCustomFields;
+      requestBody.custom_role_config = roleConfig;
+      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
+    }
+
+    try {
+      const response = await fetch(`/api/templates/${editingTemplate.template_id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(requestBody),
+      });
+
+      if (response.ok) {
+        setShowEditModal(false);
+        setEditingTemplate(null);
+        fetchTemplates();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update template');
+      }
+    } catch (err) {
+      alert('Failed to update template');
+    }
+  };
+
+  // Role editing helpers
+  const addRole = () => {
+    setEditRoleEntries([...editRoleEntries, {
+      id: `role_${Date.now()}`,
+      name: `Role ${editRoleEntries.length + 1}`,
+      count: 1,
+    }]);
+  };
+
+  const updateRole = (id: string, updates: Partial<RoleEntry>) => {
+    setEditRoleEntries(editRoleEntries.map(r => r.id === id ? { ...r, ...updates } : r));
+  };
+
+  const removeRole = (id: string) => {
+    setEditRoleEntries(editRoleEntries.filter(r => r.id !== id));
+  };
+
+  // Field editing helpers
+  const addField = () => {
+    setEditCustomFields([...editCustomFields, {
+      field_id: `field_${Date.now()}`,
+      label: '',
+      type: 'text',
+      required: false,
+    }]);
+  };
+
+  const updateField = (index: number, updates: Partial<CustomField>) => {
+    const updated = [...editCustomFields];
+    updated[index] = { ...updated[index], ...updates };
+
+    // If setting isPrimaryRank to true, unset it on all other rank_selectors
+    if (updates.isPrimaryRank === true) {
+      updated.forEach((field, i) => {
+        if (i !== index && field.type === 'rank_selector') {
+          field.isPrimaryRank = false;
+        }
+      });
+    }
+
+    setEditCustomFields(updated);
+  };
+
+  // Option helpers for select fields
+  const addOption = (fieldIndex: number) => {
+    const updated = [...editCustomFields];
+    if (!updated[fieldIndex].options) {
+      updated[fieldIndex].options = [];
+    }
+    updated[fieldIndex].options!.push('');
+    setEditCustomFields(updated);
+  };
+
+  const updateOption = (fieldIndex: number, optionIndex: number, value: string) => {
+    const updated = [...editCustomFields];
+    updated[fieldIndex].options![optionIndex] = value;
+    setEditCustomFields(updated);
+  };
+
+  const removeOption = (fieldIndex: number, optionIndex: number) => {
+    const updated = [...editCustomFields];
+    updated[fieldIndex].options = updated[fieldIndex].options!.filter((_, i) => i !== optionIndex);
+    setEditCustomFields(updated);
+  };
+
+  // Get available roles from role entries for role_selector
+  // Always includes "Flex" as a special option meaning any position
+  const getAvailableRoles = (): string[] => {
+    const roles = editRoleEntries.map(r => r.name).filter(name => name.trim() !== '');
+    // Add Flex if not already present
+    if (!roles.some(r => r.toLowerCase() === 'flex')) {
+      roles.push('Flex');
+    }
+    return roles;
+  };
+
+  // Check if the selected game supports characters
+  const gameSupportsCharacters = (gameName?: string): boolean => {
+    if (!gameName) return true;
+    // CS2 and Rocket League don't have characters
+    const noCharacterGames = ['Counter-Strike 2', 'Rocket League'];
+    return !noCharacterGames.includes(gameName);
+  };
+
+  const removeField = (index: number) => {
+    const field = editCustomFields[index];
+    if (field.isCore) return; // Can't remove core fields
+    setEditCustomFields(editCustomFields.filter((_, i) => i !== index));
+  };
+
+  const getDisplayedTemplates = () => {
+    let filtered = templates;
+    if (filterView === 'mine') {
+      filtered = templates.filter(t => t.creator_id === user?.user_id);
+    }
+    return filtered;
+  };
+
+  if (loading && templates.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
+        <p className="mt-4" style={{ color: homeTheme.text.secondary }}>Loading templates...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Filters */}
+      <div className="mb-6 flex flex-wrap gap-4">
+        <div>
+          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>View</label>
+          <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
+            <button
+              onClick={() => setFilterView('all')}
+              className="px-4 py-2 text-sm font-medium transition-colors"
+              style={{
+                backgroundColor: filterView === 'all' ? homeTheme.accents.primary : homeTheme.background.secondary,
+                color: filterView === 'all' ? 'white' : homeTheme.text.primary,
+              }}
+            >
+              All Templates
+            </button>
+            <button
+              onClick={() => setFilterView('mine')}
+              className="px-4 py-2 text-sm font-medium transition-colors"
+              style={{
+                backgroundColor: filterView === 'mine' ? homeTheme.accents.primary : homeTheme.background.secondary,
+                color: filterView === 'mine' ? 'white' : homeTheme.text.primary,
+              }}
+            >
+              My Templates
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Game</label>
+          <select
+            value={filterGame}
+            onChange={(e) => setFilterGame(e.target.value)}
+            className="px-4 py-2 rounded-lg border"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="all">All Games</option>
+            {games.map(game => (
+              <option key={game.game_id} value={game.game_id}>{game.game_name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Sort By</label>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="px-4 py-2 rounded-lg border"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          >
+            <option value="popular">Most Popular</option>
+            <option value="recent">Most Recent</option>
+            <option value="most_used">Most Used</option>
+          </select>
+        </div>
+
+        <div className="flex-1 min-w-[200px]">
+          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Search</label>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search templates..."
+            className="w-full px-4 py-2 rounded-lg border"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Templates Grid */}
+      {getDisplayedTemplates().length === 0 ? (
+        <div className="text-center py-12 rounded-xl border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <p style={{ color: homeTheme.text.secondary }}>
+            {filterView === 'mine' ? "You haven't created any templates yet" : 'No templates found'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {getDisplayedTemplates().map(template => (
+            <div
+              key={template.template_id}
+              className="rounded-xl border p-5"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: template.is_featured ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`,
+              }}
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-1">
+                    <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>
+                      {template.template_name}
+                    </h3>
+                    {template.is_featured && (
+                      <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}>
+                        Featured
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                    {template.game_name} &bull; by {template.creator_name || 'Unknown'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Description */}
+              {template.template_description && (
+                <p className="text-sm mb-3 line-clamp-2" style={{ color: homeTheme.text.secondary }}>
+                  {template.template_description}
+                </p>
+              )}
+
+              {/* Role Config */}
+              {template.custom_role_config && Object.keys(template.custom_role_config).length > 0 && (
+                <div className="mb-3">
+                  <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Roles</p>
+                  <div className="flex flex-wrap gap-1">
+                    {Object.entries(template.custom_role_config).map(([role, config]) => (
+                      <span
+                        key={role}
+                        className="text-xs px-2 py-0.5 rounded"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary }}
+                      >
+                        {config.count}x {role}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Custom Fields Summary */}
+              {template.custom_fields && template.custom_fields.length > 0 && (
+                <div className="mb-3">
+                  <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>
+                    {template.custom_fields.length} questions configured
+                  </p>
+                </div>
+              )}
+
+              {/* Character-Role Mappings */}
+              {template.character_role_mappings && Object.keys(template.character_role_mappings).length > 0 && (
+                <div className="mb-3">
+                  <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Character Mappings</p>
+                  <div className="flex flex-wrap gap-1">
+                    {Object.entries(template.character_role_mappings).map(([role, charIds]) => (
+                      <span
+                        key={role}
+                        className="text-xs px-2 py-0.5 rounded"
+                        style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                      >
+                        {role}: {charIds.length} chars
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Stats */}
+              <div className="flex items-center gap-4 mb-4 text-sm" style={{ color: homeTheme.text.muted }}>
+                <span className="flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                  </svg>
+                  {template.upvote_count}
+                </span>
+                <span className="flex items-center gap-1">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  {template.usage_count} uses
+                </span>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleUpvote(template.template_id)}
+                  className="flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1"
+                  style={{
+                    backgroundColor: template.has_upvoted ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`,
+                    color: template.has_upvoted ? 'white' : homeTheme.accents.primary,
+                  }}
+                >
+                  <svg className="w-4 h-4" fill={template.has_upvoted ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                  </svg>
+                  {template.has_upvoted ? 'Upvoted' : 'Upvote'}
+                </button>
+
+                {/* Edit button - for admins or template owners */}
+                {(isPlatformAdmin || template.creator_id === user?.user_id) && (
+                  <button
+                    onClick={() => openEditModal(template)}
+                    className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                    style={{
+                      backgroundColor: `${homeTheme.accents.secondary}22`,
+                      color: homeTheme.accents.secondary,
+                    }}
+                  >
+                    Edit
+                  </button>
+                )}
+
+                {/* Delete button - for template owners */}
+                {template.creator_id === user?.user_id && (
+                  <button
+                    onClick={() => handleDelete(template.template_id)}
+                    className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                    style={{
+                      backgroundColor: '#fee2e2',
+                      color: '#ef4444',
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Edit Modal - Full editing for admins */}
+      {showEditModal && editingTemplate && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div
+            className="rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto"
+            style={{ backgroundColor: homeTheme.background.secondary }}
+          >
+            <div className="p-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>
+                Edit Template
+              </h2>
+              <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
+                {editingTemplate.game_name}
+              </p>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Basic Info */}
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                    Template Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editingTemplate.template_name}
+                    onChange={(e) => setEditingTemplate({ ...editingTemplate, template_name: e.target.value })}
+                    className="w-full px-4 py-2 rounded-lg border"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                    Description
+                  </label>
+                  <textarea
+                    value={editingTemplate.template_description || ''}
+                    onChange={(e) => setEditingTemplate({ ...editingTemplate, template_description: e.target.value })}
+                    rows={3}
+                    className="w-full px-4 py-2 rounded-lg border"
+                    style={{
+                      backgroundColor: homeTheme.background.primary,
+                      borderColor: `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Admin-only notice for non-admins */}
+              {!isPlatformAdmin && (
+                <div
+                  className="p-4 rounded-lg text-sm"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}11`,
+                    color: homeTheme.text.secondary,
+                  }}
+                >
+                  Only platform administrators can edit template roles and questions. You can update the name and description above.
+                </div>
+              )}
+
+              {/* Roles Configuration - Admin Only */}
+              {isPlatformAdmin && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                    Team Roles
+                  </label>
+                  <button
+                    type="button"
+                    onClick={addRole}
+                    className="text-sm font-medium"
+                    style={{ color: homeTheme.accents.primary }}
+                  >
+                    + Add Role
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {editRoleEntries.map(role => (
+                    <div
+                      key={role.id}
+                      className="flex items-center gap-3 p-3 rounded-lg border"
+                      style={{
+                        backgroundColor: homeTheme.background.primary,
+                        borderColor: `${homeTheme.accents.primary}22`,
+                        opacity: role.count === 0 ? 0.7 : 1,
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={role.name}
+                        onChange={(e) => updateRole(role.id, { name: e.target.value })}
+                        className="flex-1 px-3 py-1 rounded border text-sm"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          borderColor: `${homeTheme.accents.primary}33`,
+                          color: homeTheme.text.primary,
+                        }}
+                        placeholder="Role name"
+                      />
+                      {role.count === 0 && (
+                        <span
+                          className="text-xs px-2 py-0.5 rounded"
+                          style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                        >
+                          preference only
+                        </span>
+                      )}
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => updateRole(role.id, { count: Math.max(0, role.count - 1) })}
+                          disabled={role.count <= 0}
+                          className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                          style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                        >
+                          -
+                        </button>
+                        <span className="w-8 text-center font-medium" style={{ color: homeTheme.text.primary }}>
+                          {role.count}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateRole(role.id, { count: role.count + 1 })}
+                          className="w-8 h-8 rounded flex items-center justify-center"
+                          style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeRole(role.id)}
+                        className="text-sm px-2"
+                        style={{ color: '#ef4444' }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {editRoleEntries.length === 0 && (
+                    <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
+                      No roles defined.
+                    </p>
+                  )}
+                  {editRoleEntries.length > 0 && (
+                    <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
+                      Set count to 0 to make a role selectable as a preference without requiring team slots.
+                    </p>
+                  )}
+                </div>
+
+                {/* Character-Role Mappings Button */}
+                {editRoleEntries.length > 0 && gameSupportsCharacters(editingTemplate?.game_name) && (
+                  <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                          Character-Role Mappings
+                        </p>
+                        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                          Define which characters belong to each role
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowMappingModal(true)}
+                        className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.accents.primary,
+                        }}
+                      >
+                        Configure
+                        {Object.keys(editCharacterMappings).length > 0 && (
+                          <span
+                            className="px-1.5 py-0.5 rounded text-xs"
+                            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                          >
+                            {Object.keys(editCharacterMappings).length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Mapping summary */}
+                    {Object.keys(editCharacterMappings).length > 0 && (
+                      <div
+                        className="mt-3 p-3 rounded-lg"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                      >
+                        <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                          Configured mappings:
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {Object.entries(editCharacterMappings).map(([role, ids]) => (
+                            <span
+                              key={role}
+                              className="px-2 py-0.5 rounded text-xs"
+                              style={{
+                                backgroundColor: homeTheme.background.secondary,
+                                color: homeTheme.text.primary,
+                              }}
+                            >
+                              {role}: {ids.length}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              )}
+
+              {/* Questions Configuration - Admin Only */}
+              {isPlatformAdmin && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                    Signup Questions
+                  </label>
+                  <button
+                    type="button"
+                    onClick={addField}
+                    className="text-sm font-medium"
+                    style={{ color: homeTheme.accents.primary }}
+                  >
+                    + Add Question
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  {editCustomFields.map((field, index) => (
+                    <div
+                      key={field.field_id}
+                      className="p-4 rounded-lg border"
+                      style={{
+                        backgroundColor: homeTheme.background.primary,
+                        borderColor: `${homeTheme.accents.primary}22`,
+                      }}
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                            Question {index + 1}
+                          </span>
+                          {field.isCore && (
+                            <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+                              Required
+                            </span>
+                          )}
+                        </div>
+                        {!field.isCore && (
+                          <button
+                            type="button"
+                            onClick={() => removeField(index)}
+                            className="text-sm"
+                            style={{ color: '#ef4444' }}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-3">
+                        <input
+                          type="text"
+                          value={field.label}
+                          onChange={(e) => updateField(index, { label: e.target.value })}
+                          disabled={field.isCore}
+                          placeholder="Question text"
+                          className="w-full px-3 py-2 rounded border text-sm disabled:opacity-60"
+                          style={{
+                            backgroundColor: homeTheme.background.secondary,
+                            borderColor: `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                          }}
+                        />
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <select
+                            value={field.type}
+                            onChange={(e) => updateField(index, { type: e.target.value as CustomField['type'] })}
+                            disabled={field.isCore}
+                            className="px-3 py-2 rounded border text-sm disabled:opacity-60"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                            }}
+                          >
+                            <option value="text">Short Text</option>
+                            <option value="textarea">Long Text</option>
+                            <option value="select">Multiple Choice</option>
+                            {gameSupportsCharacters(editingTemplate?.game_name) && (
+                              <option value="multiselect_characters">Character Selector</option>
+                            )}
+                            <option value="rank_selector">Rank Selector</option>
+                            <option value="role_selector">Role Selector</option>
+                          </select>
+
+                          <div className="flex items-center gap-4">
+                            <label className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={field.required}
+                                onChange={(e) => updateField(index, { required: e.target.checked })}
+                                disabled={field.isCore}
+                                style={{ accentColor: homeTheme.accents.primary }}
+                              />
+                              <span className="text-sm" style={{ color: homeTheme.text.primary }}>Required</span>
+                            </label>
+                            {!field.isCore && (
+                              <label className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={field.showOnCard || false}
+                                  onChange={(e) => updateField(index, { showOnCard: e.target.checked })}
+                                  style={{ accentColor: homeTheme.accents.primary }}
+                                />
+                                <span className="text-sm" style={{ color: homeTheme.text.primary }}>Show on Card</span>
+                              </label>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Options for Select Type */}
+                        {field.type === 'select' && (
+                          <div className="mt-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>
+                                Options
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => addOption(index)}
+                                className="text-xs"
+                                style={{ color: homeTheme.accents.primary }}
+                              >
+                                + Add Option
+                              </button>
+                            </div>
+                            {field.options && field.options.map((option, optionIndex) => (
+                              <div key={optionIndex} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={option}
+                                  onChange={(e) => updateOption(index, optionIndex, e.target.value)}
+                                  placeholder={`Option ${optionIndex + 1}`}
+                                  className="flex-1 px-3 py-1 rounded border text-sm"
+                                  style={{
+                                    backgroundColor: homeTheme.background.secondary,
+                                    borderColor: `${homeTheme.accents.primary}33`,
+                                    color: homeTheme.text.primary,
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removeOption(index, optionIndex)}
+                                  className="text-xs px-2"
+                                  style={{ color: '#ef4444' }}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Info for Character Selector Type */}
+                        {field.type === 'multiselect_characters' && (
+                          <div
+                            className="mt-3 p-3 rounded-lg"
+                            style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                          >
+                            <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                              Players will select from the platform-wide list of characters for this game.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Options for Rank Selector Type */}
+                        {field.type === 'rank_selector' && (
+                          <div className="mt-3 space-y-3">
+                            <div
+                              className="p-3 rounded-lg"
+                              style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                            >
+                              <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                                Players will select their rank from the official ranking system for this game.
+                              </p>
+                            </div>
+                            <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
+                              backgroundColor: field.isPrimaryRank ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+                              borderColor: field.isPrimaryRank ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                            }}>
+                              <input
+                                type="checkbox"
+                                checked={field.isPrimaryRank || false}
+                                onChange={(e) => updateField(index, { isPrimaryRank: e.target.checked })}
+                                style={{ accentColor: homeTheme.accents.primary }}
+                              />
+                              <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                                Primary Rank (for sorting/filtering)
+                              </span>
+                            </label>
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              Only one rank can be the primary rank. This determines the rank badge shown on player cards.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Options for Role Selector Type */}
+                        {field.type === 'role_selector' && (
+                          <div
+                            className="mt-3 p-3 rounded-lg"
+                            style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                          >
+                            <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                              Players will select their preferred team role. "Flex" is always available as a special option meaning they can play any position.
+                            </p>
+                            <div>
+                              <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                                Available roles:
+                              </p>
+                              <div className="flex flex-wrap gap-1">
+                                {getAvailableRoles().map(role => (
+                                  <span
+                                    key={role}
+                                    className={`px-2 py-0.5 rounded text-xs ${role === 'Flex' ? 'font-medium' : ''}`}
+                                    style={{
+                                      backgroundColor: role === 'Flex' ? `${homeTheme.accents.secondary}22` : homeTheme.background.secondary,
+                                      color: role === 'Flex' ? homeTheme.accents.secondary : homeTheme.text.primary,
+                                    }}
+                                  >
+                                    {role}{role === 'Flex' && ' (any)'}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              )}
+            </div>
+
+            <div className="p-6 border-t flex justify-end gap-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <button
+                onClick={() => {
+                  setShowEditModal(false);
+                  setEditingTemplate(null);
+                }}
+                className="px-6 py-2 rounded-lg font-medium"
+                style={{
+                  backgroundColor: homeTheme.background.tertiary,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                className="px-6 py-2 rounded-lg font-medium"
+                style={{
+                  backgroundColor: homeTheme.accents.primary,
+                  color: 'white',
+                }}
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Character Role Mapping Modal */}
+      {editingTemplate && editRoleEntries.length > 0 && gameSupportsCharacters(editingTemplate.game_name) && (
+        <CharacterRoleMappingModal
+          isOpen={showMappingModal}
+          onClose={() => setShowMappingModal(false)}
+          onSave={(mappings) => {
+            setEditCharacterMappings(mappings);
+            setShowMappingModal(false);
+          }}
+          gameId={editingTemplate.game_id}
+          gameName={editingTemplate.game_name}
+          roleConfig={Object.fromEntries(
+            editRoleEntries.map(r => [r.name, { count: r.count }])
+          )}
+          initialMappings={editCharacterMappings}
+        />
+      )}
+    </div>
+  );
+};
+
+export default TemplatesManagement;

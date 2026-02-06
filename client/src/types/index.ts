@@ -18,6 +18,21 @@ export interface Team {
   slots: PlayerSlot[];
 }
 
+export interface PlayerMain {
+  id: string;
+  name: string;
+  icon: string;
+  icon_main?: string;
+}
+
+export interface PlayerRank {
+  rank_id: number;
+  rank_name: string;
+  rank_tier?: string | null;
+  icon_url?: string | null;
+  display_name: string;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -27,7 +42,8 @@ export interface Player {
   comfort?: number; // Deprecated - kept for backward compatibility
   roleComfort: { [role: string]: number }; // 1-10 per role
   trialRating: number | null;
-  mains?: string[]; // Array of weapon IDs - first weapon is the primary main (shown with 10-star badge)
+  mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
+  gameRank?: PlayerRank | null; // In-game rank with icon
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
@@ -65,3 +81,19 @@ export type PlayerNotes = {
 export type CollapsedLobbies = {
   [lobbyId: number]: boolean;
 };
+
+// WebSocket types for real-time collaboration
+export interface ConnectedUser {
+  userId: number;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface LobbyLock {
+  userId: number;
+  displayName: string;
+  avatarUrl: string | null;
+  socketId: string;
+}
+
+export type LobbyLockMap = Record<number, LobbyLock>;

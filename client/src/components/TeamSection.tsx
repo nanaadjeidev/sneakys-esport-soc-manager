@@ -15,6 +15,7 @@ interface TeamSectionProps {
   setEditingNoteId: (id: number | null) => void;
   onReportWin: (winningTeam: 'teamA' | 'teamB') => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
+  onUnassign?: (player: Player) => void;
   showRoleComfort?: boolean;
   showMains?: boolean;
   currentGame?: string;
@@ -34,6 +35,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   setEditingNoteId,
   onReportWin,
   onContextMenu,
+  onUnassign,
   showRoleComfort = true,
   showMains = true,
   currentGame = 'splatoon',
@@ -124,6 +126,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
                     onSaveNote={onSaveNote}
                     setEditingNoteId={setEditingNoteId}
                     onContextMenu={onContextMenu}
+                    onUnassign={slot.player ? onUnassign : undefined}
                     showRoleComfort={showRoleComfort}
                     showMains={showMains}
                     currentGame={currentGame}

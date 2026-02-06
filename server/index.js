@@ -8,10 +8,15 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import { createServer } from 'http';
+import { Server as SocketIOServer } from 'socket.io';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import committeeRoutes from './routes/committee.js';
+import trialsRoutes from './routes/trials.js';
+import templatesRoutes from './routes/templates.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
+import { setupTrialSockets } from './sockets/trialSocket.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,23 +45,22 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Session middleware
-app.use(
-  session({
-    store: new PgSession({
-      pool: pool,
-      tableName: 'session',
-    }),
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production', // Only use secure cookies in production
-      sameSite: 'lax',
-    },
-  })
-);
+const sessionMiddleware = session({
+  store: new PgSession({
+    pool: pool,
+    tableName: 'session',
+  }),
+  secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production', // Only use secure cookies in production
+    sameSite: 'lax',
+  },
+});
+app.use(sessionMiddleware);
 
 // Database middleware - attach db pool to request object
 app.use((req, res, next) => {
@@ -95,10 +99,14 @@ const loadPlayerData = (gameName) => {
 const loadCharacterData = (gameName) => {
   const dataFileMap = {
     'splatoon': 'splatoon3_weapons',
+    'splatoon 3': 'splatoon3_weapons',
     'valorant': 'valorant_agents',
     'overwatch': 'overwatch_heroes',
+    'overwatch 2': 'overwatch_heroes',
     'siege': 'siege_operators',
-    'league': 'league_champions'
+    'rainbow six siege': 'siege_operators',
+    'league': 'league_champions',
+    'league of legends': 'league_champions'
   };
 
   const dataFile = dataFileMap[gameName];
@@ -213,6 +221,12 @@ app.use('/api/admin', requirePlatformAdmin, adminRoutes);
 
 // Committee routes (protected by permission middleware within routes)
 app.use('/api/committee', committeeRoutes);
+
+// Trials routes (public endpoints for sign-ups)
+app.use('/api/trials', trialsRoutes);
+
+// Templates routes (global trial templates)
+app.use('/api/templates', templatesRoutes);
 
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {
@@ -364,7 +378,18 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(clientDistPath, 'index.html'));
 });
 
-app.listen(PORT, () => {
+// Create HTTP server and socket.io
+const httpServer = createServer(app);
+const io = new SocketIOServer(httpServer, {
+  cors: {
+    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    credentials: true
+  }
+});
+io.engine.use(sessionMiddleware);
+setupTrialSockets(io, pool);
+
+httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
   console.log(`Trials page available at http://localhost:${PORT}/trials`);
 });

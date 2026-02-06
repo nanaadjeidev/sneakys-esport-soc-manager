@@ -128,6 +128,7 @@ router.get('/universities', async (req, res) => {
         society_name,
         email_domain,
         logo_url,
+        url_slug,
         created_at,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         (SELECT COUNT(*) FROM Team WHERE Team.uni_id = University.uni_id) as team_count,
@@ -151,7 +152,7 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
 
   // Validation
   if (!uni_name || !email_domain) {
@@ -162,25 +163,59 @@ router.post('/universities', async (req, res) => {
   }
 
   try {
+    // Generate url_slug from uni_name if not provided
+    let finalSlug = url_slug;
+    if (!finalSlug) {
+      // Auto-generate slug from university name
+      finalSlug = uni_name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    }
+
+    // Validate url_slug format
+    const slug_regex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+    if (!slug_regex.test(finalSlug) || finalSlug.length < 3 || finalSlug.length > 100) {
+      return res.status(400).json({
+        error: 'Invalid url_slug format',
+        message: 'URL slug must be 3-100 characters, lowercase alphanumeric with hyphens, and cannot start/end with hyphen',
+        generated_slug: finalSlug
+      });
+    }
+
     // Check if email domain already exists
-    const existing = await req.db.query(
+    const existingDomain = await req.db.query(
       'SELECT email_domain FROM University WHERE email_domain = $1',
       [email_domain]
     );
 
-    if (existing.rows.length > 0) {
+    if (existingDomain.rows.length > 0) {
       return res.status(409).json({
         error: 'University with this email domain already exists',
         conflicts: ['email_domain']
       });
     }
 
+    // Check if slug is already taken
+    const existingSlug = await req.db.query(
+      'SELECT url_slug FROM University WHERE url_slug = $1',
+      [finalSlug]
+    );
+
+    if (existingSlug.rows.length > 0) {
+      return res.status(409).json({
+        error: 'URL slug already in use',
+        conflicts: ['url_slug'],
+        message: 'This URL slug is already taken. Please choose a different one.'
+      });
+    }
+
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [uni_name, email_domain, logo_url || null, society_name || null]
+      [uni_name, email_domain, logo_url || null, society_name || null, finalSlug]
     );
 
     const newUniversity = result.rows[0];
@@ -190,7 +225,7 @@ router.post('/universities', async (req, res) => {
       adminUserId: req.adminUser.userId,
       actionType: 'add_university',
       targetUniId: newUniversity.uni_id,
-      actionDetails: { uni_name, email_domain, society_name },
+      actionDetails: { uni_name, email_domain, society_name, url_slug: finalSlug },
       ipAddress: getClientIp(req)
     });
 
@@ -207,9 +242,33 @@ router.post('/universities', async (req, res) => {
  */
 router.put('/universities/:uni_id', async (req, res) => {
   const { uni_id } = req.params;
-  const { uni_name, email_domain, logo_url, society_name } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
 
   try {
+    // Validate url_slug format if provided
+    if (url_slug !== undefined) {
+      const slug_regex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+      if (!slug_regex.test(url_slug) || url_slug.length < 3 || url_slug.length > 100) {
+        return res.status(400).json({
+          error: 'Invalid url_slug format',
+          message: 'URL slug must be 3-100 characters, lowercase alphanumeric with hyphens, and cannot start/end with hyphen'
+        });
+      }
+
+      // Check if slug is already taken by another university
+      const slugCheck = await req.db.query(
+        'SELECT uni_id FROM University WHERE url_slug = $1 AND uni_id != $2',
+        [url_slug, uni_id]
+      );
+
+      if (slugCheck.rows.length > 0) {
+        return res.status(409).json({
+          error: 'URL slug already in use',
+          message: 'This URL slug is already taken by another university'
+        });
+      }
+    }
+
     // Check if university exists
     const existing = await req.db.query(
       'SELECT * FROM University WHERE uni_id = $1',
@@ -240,6 +299,10 @@ router.put('/universities/:uni_id', async (req, res) => {
     if (society_name !== undefined) {
       updates.push(`society_name = $${paramCount++}`);
       values.push(society_name);
+    }
+    if (url_slug !== undefined) {
+      updates.push(`url_slug = $${paramCount++}`);
+      values.push(url_slug);
     }
 
     if (updates.length === 0) {
@@ -1296,17 +1359,38 @@ router.delete('/teams/:team_id', async (req, res) => {
 
 /**
  * GET /api/admin/games
- * Get list of all games
+ * Get list of all games with configuration
  */
 router.get('/games', async (req, res) => {
   try {
     const result = await req.db.query(
-      'SELECT game_id, game_name FROM Game ORDER BY game_name ASC'
+      'SELECT game_id, game_name, team_size, role_config FROM Game ORDER BY game_name ASC'
     );
     res.json({ games: result.rows });
   } catch (error) {
     console.error('Error fetching games:', error);
     res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+/**
+ * GET /api/admin/games/:game_id
+ * Get a single game with configuration
+ */
+router.get('/games/:game_id', async (req, res) => {
+  const { game_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT game_id, game_name, team_size, role_config FROM Game WHERE game_id = $1',
+      [game_id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Game not found' });
+    }
+    res.json({ game: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching game:', error);
+    res.status(500).json({ error: 'Failed to fetch game' });
   }
 });
 
@@ -1464,6 +1548,301 @@ router.get('/audit-logs', async (req, res) => {
   } catch (error) {
     console.error('Error fetching audit logs:', error);
     res.status(500).json({ error: 'Failed to fetch audit logs' });
+  }
+});
+
+// ============================================================================
+// Game Characters Management
+// ============================================================================
+
+/**
+ * GET /api/admin/games/:game_id/characters
+ * Get all characters for a game (admin view - includes inactive)
+ */
+router.get('/games/:game_id/characters', async (req, res) => {
+  const { game_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+        gc.character_id,
+        gc.character_name,
+        gc.character_type,
+        gc.icon_url,
+        gc.is_active,
+        gc.display_order,
+        gc.created_at,
+        g.game_name
+       FROM GameCharacter gc
+       JOIN Game g ON gc.game_id = g.game_id
+       WHERE gc.game_id = $1
+       ORDER BY gc.display_order, gc.character_name`,
+      [game_id]
+    );
+
+    res.json({ characters: result.rows });
+  } catch (error) {
+    console.error('Error fetching characters:', error);
+    res.status(500).json({
+      error: 'Failed to fetch characters',
+      message: 'An error occurred while retrieving character data'
+    });
+  }
+});
+
+/**
+ * POST /api/admin/games/:game_id/characters
+ * Add new character to a game
+ */
+router.post('/games/:game_id/characters', async (req, res) => {
+  const { game_id } = req.params;
+  const { character_name, character_type, icon_url, display_order } = req.body;
+
+  // Validation
+  if (!character_name || character_name.trim().length === 0) {
+    return res.status(400).json({
+      error: 'Character name is required'
+    });
+  }
+
+  try {
+    // Check if game exists
+    const gameCheck = await req.db.query(
+      'SELECT game_id, game_name FROM Game WHERE game_id = $1',
+      [game_id]
+    );
+
+    if (gameCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Game not found' });
+    }
+
+    const game = gameCheck.rows[0];
+
+    // Insert new character
+    const result = await req.db.query(
+      `INSERT INTO GameCharacter (
+        game_id,
+        character_name,
+        character_type,
+        icon_url,
+        display_order,
+        is_active
+      ) VALUES ($1, $2, $3, $4, $5, TRUE)
+      RETURNING character_id, character_name, character_type, icon_url, display_order, is_active, created_at`,
+      [
+        game_id,
+        character_name.trim(),
+        character_type?.trim() || null,
+        icon_url?.trim() || null,
+        display_order || 0
+      ]
+    );
+
+    const character = result.rows[0];
+
+    // Log to audit trail
+    await createAuditLog(
+      req.db,
+      req.session.userId,
+      'create',
+      'game_character',
+      character.character_id,
+      null,
+      character,
+      `Added character "${character.character_name}" to ${game.game_name}`
+    );
+
+    res.status(201).json({
+      success: true,
+      character
+    });
+  } catch (error) {
+    console.error('Error creating character:', error);
+
+    // Handle unique constraint violation
+    if (error.code === '23505') {
+      return res.status(409).json({
+        error: 'Character already exists',
+        message: 'A character with this name already exists for this game'
+      });
+    }
+
+    res.status(500).json({
+      error: 'Failed to create character',
+      message: 'An error occurred while creating the character'
+    });
+  }
+});
+
+/**
+ * PUT /api/admin/games/:game_id/characters/:character_id
+ * Update an existing character
+ */
+router.put('/games/:game_id/characters/:character_id', async (req, res) => {
+  const { game_id, character_id } = req.params;
+  const { character_name, character_type, icon_url, display_order, is_active } = req.body;
+
+  // Validation
+  if (character_name !== undefined && character_name.trim().length === 0) {
+    return res.status(400).json({
+      error: 'Character name cannot be empty'
+    });
+  }
+
+  try {
+    // Get existing character data
+    const existingResult = await req.db.query(
+      `SELECT gc.*, g.game_name
+       FROM GameCharacter gc
+       JOIN Game g ON gc.game_id = g.game_id
+       WHERE gc.character_id = $1 AND gc.game_id = $2`,
+      [character_id, game_id]
+    );
+
+    if (existingResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Character not found' });
+    }
+
+    const oldData = existingResult.rows[0];
+
+    // Build update query dynamically
+    const updates = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (character_name !== undefined) {
+      updates.push(`character_name = $${paramCount}`);
+      values.push(character_name.trim());
+      paramCount++;
+    }
+
+    if (character_type !== undefined) {
+      updates.push(`character_type = $${paramCount}`);
+      values.push(character_type?.trim() || null);
+      paramCount++;
+    }
+
+    if (icon_url !== undefined) {
+      updates.push(`icon_url = $${paramCount}`);
+      values.push(icon_url?.trim() || null);
+      paramCount++;
+    }
+
+    if (display_order !== undefined) {
+      updates.push(`display_order = $${paramCount}`);
+      values.push(display_order);
+      paramCount++;
+    }
+
+    if (is_active !== undefined) {
+      updates.push(`is_active = $${paramCount}`);
+      values.push(is_active);
+      paramCount++;
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No fields to update' });
+    }
+
+    // Add character_id and game_id to values
+    values.push(character_id);
+    values.push(game_id);
+
+    const result = await req.db.query(
+      `UPDATE GameCharacter
+       SET ${updates.join(', ')}
+       WHERE character_id = $${paramCount} AND game_id = $${paramCount + 1}
+       RETURNING character_id, character_name, character_type, icon_url, display_order, is_active, created_at`,
+      values
+    );
+
+    const updatedCharacter = result.rows[0];
+
+    // Log to audit trail
+    await createAuditLog(
+      req.db,
+      req.session.userId,
+      'update',
+      'game_character',
+      character_id,
+      oldData,
+      updatedCharacter,
+      `Updated character "${updatedCharacter.character_name}" in ${oldData.game_name}`
+    );
+
+    res.json({
+      success: true,
+      character: updatedCharacter
+    });
+  } catch (error) {
+    console.error('Error updating character:', error);
+
+    // Handle unique constraint violation
+    if (error.code === '23505') {
+      return res.status(409).json({
+        error: 'Character name already exists',
+        message: 'A character with this name already exists for this game'
+      });
+    }
+
+    res.status(500).json({
+      error: 'Failed to update character',
+      message: 'An error occurred while updating the character'
+    });
+  }
+});
+
+/**
+ * DELETE /api/admin/games/:game_id/characters/:character_id
+ * Soft delete a character (set is_active = false)
+ */
+router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
+  const { game_id, character_id } = req.params;
+
+  try {
+    // Get character data before deletion
+    const existingResult = await req.db.query(
+      `SELECT gc.*, g.game_name
+       FROM GameCharacter gc
+       JOIN Game g ON gc.game_id = g.game_id
+       WHERE gc.character_id = $1 AND gc.game_id = $2`,
+      [character_id, game_id]
+    );
+
+    if (existingResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Character not found' });
+    }
+
+    const character = existingResult.rows[0];
+
+    // Soft delete (set is_active = false)
+    await req.db.query(
+      'UPDATE GameCharacter SET is_active = FALSE WHERE character_id = $1 AND game_id = $2',
+      [character_id, game_id]
+    );
+
+    // Log to audit trail
+    await createAuditLog(
+      req.db,
+      req.session.userId,
+      'delete',
+      'game_character',
+      character_id,
+      character,
+      null,
+      `Deactivated character "${character.character_name}" in ${character.game_name}`
+    );
+
+    res.json({
+      success: true,
+      message: 'Character deactivated successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting character:', error);
+    res.status(500).json({
+      error: 'Failed to delete character',
+      message: 'An error occurred while deleting the character'
+    });
   }
 });
 
