@@ -383,7 +383,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           Back to Trials
         </button>
 
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             <h2 className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>
               {trial?.title || 'Trial Signups'}
@@ -394,7 +394,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           </div>
 
           {trial && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {trial.status === 'open' && (
                 <>
                   <button
@@ -460,29 +460,29 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: homeTheme.accents.primary }}>{stats.total}</p>
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-4 mb-6">
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.accents.primary }}>{stats.total}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Total</p>
           </div>
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: '#f59e0b' }}>{stats.pending}</p>
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: '#f59e0b' }}>{stats.pending}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Pending</p>
           </div>
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: '#10b981' }}>{stats.accepted}</p>
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: '#10b981' }}>{stats.accepted}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Accepted</p>
           </div>
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: '#ef4444' }}>{stats.rejected}</p>
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: '#ef4444' }}>{stats.rejected}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Rejected</p>
           </div>
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: '#6366f1' }}>{stats.waitlist}</p>
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: '#6366f1' }}>{stats.waitlist}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Waitlist</p>
           </div>
-          <div className="rounded-xl border p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
-            <p className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{stats.average_rating || '-'}</p>
+          <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+            <p className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{stats.average_rating || '-'}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Rating</p>
           </div>
         </div>
@@ -582,15 +582,15 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                       style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
                       title={signup.rank_display_name}
                     >
-                      {signup.rank_icon_url ? (
+                      {signup.rank_icon_url && signup.rank_icon_url.trim() !== '' && !signup.rank_icon_url.includes('null') ? (
                         <img
                           src={signup.rank_icon_url}
                           alt={signup.rank_display_name}
-                          className="w-8 h-8 object-contain"
+                          className="w-12 h-12 object-contain"
                         />
                       ) : (
                         <span
-                          className="text-sm font-bold px-2"
+                          className={`text-sm font-bold px-2 ${trial?.game_name === 'Splatoon 3' ? 'splatoon-rank' : ''}`}
                           style={{ color: homeTheme.text.primary }}
                         >
                           {signup.rank_display_name || signup.rank_name}
@@ -610,7 +610,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 {getStatusBadge(signup.status)}
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-sm">
                 {/* Render card fields in configured order */}
                 {getCardFields().map(field => {
                   // Handle multiselect_characters (Mains)
@@ -639,7 +639,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                                     <img
                                       src={iconUrl}
                                       alt={char.character_name}
-                                      className="w-10 h-10 object-contain rounded-lg border-2 transition-all"
+                                      className="w-14 h-14 object-contain rounded-lg border-2 transition-all"
                                       style={{
                                         borderColor: isMain ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
                                         boxShadow: isMain ? `0 0 6px ${homeTheme.accents.primary}` : 'none'
@@ -737,7 +737,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     step="0.5"
                     value={signup.rating ?? 5}
                     onChange={(e) => handleQuickRate(signup.signup_id, parseFloat(e.target.value))}
-                    className="w-40 h-2 rounded-lg appearance-none cursor-pointer"
+                    className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
                     style={{
                       background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 5)} 0%, ${getRatingColor(Number(signup.rating) || 5)} ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
                     }}
@@ -755,7 +755,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               </div>
 
               {/* Actions */}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => setSelectedSignup(signup.signup_id)}
                   className="px-4 py-2 rounded-lg font-medium border transition-colors"

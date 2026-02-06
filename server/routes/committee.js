@@ -2288,10 +2288,17 @@ router.post('/:uni_id/trials', async (req, res) => {
  */
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
+  const { lobby_count } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  // Validate lobby_count if provided
+  const lobbyCount = lobby_count ? parseInt(lobby_count) : 3;
+  if (lobbyCount < 1 || lobbyCount > 8) {
+    return res.status(400).json({ error: 'Lobby count must be between 1 and 8' });
   }
 
   try {
@@ -2319,12 +2326,12 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       return res.status(400).json({ error: 'Trial is not open' });
     }
 
-    // Update trial status
+    // Update trial status with lobby count
     await req.db.query(
       `UPDATE TrialSession
-       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP
+       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2
        WHERE trial_session_id = $1`,
-      [trial_session_id]
+      [trial_session_id, lobbyCount]
     );
 
     // Log the action
@@ -2620,6 +2627,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     // Get trial info
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
+              ts.custom_fields, ts.template_id, ts.lobby_count,
               g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
@@ -2669,23 +2677,92 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     const validCharIds = new Set(validCharsResult.rows.map(row => row.character_id));
     const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
 
+    // Get field IDs from custom_fields
+    const customFields = trial.custom_fields || [];
+    const roleSelectorFieldIds = customFields
+      .filter(f => f.type === 'role_selector')
+      .map(f => f.field_id);
+    const characterSelectorFieldIds = customFields
+      .filter(f => f.type === 'multiselect_characters')
+      .map(f => f.field_id);
+
+    // Get character role mappings from template if available
+    let characterRoleMappings = {};
+    if (trial.template_id) {
+      const templateResult = await req.db.query(
+        'SELECT character_role_mappings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      if (templateResult.rows.length > 0 && templateResult.rows[0].character_role_mappings) {
+        characterRoleMappings = templateResult.rows[0].character_role_mappings;
+      }
+    }
+
+    // Build reverse mapping: character_id -> [roles]
+    const charIdToRoles = new Map();
+    for (const [role, charIds] of Object.entries(characterRoleMappings)) {
+      for (const charId of charIds) {
+        if (!charIdToRoles.has(charId)) {
+          charIdToRoles.set(charId, []);
+        }
+        charIdToRoles.get(charId).push(role);
+      }
+    }
+
+    // Get all available roles from role config
+    const allRoles = Object.keys(trial.custom_role_config || {});
+
     // Transform signups to Player format
     const availablePlayers = signupsResult.rows.map(signup => {
       const customResp = signup.custom_responses || {};
 
-      // Parse roles (handle string or array format)
-      let roles = [];
-      if (customResp.roles_positions) {
-        roles = typeof customResp.roles_positions === 'string'
-          ? customResp.roles_positions.split(',').map(r => r.trim())
-          : customResp.roles_positions;
+      // Parse selected role from role_selector fields
+      let selectedRole = null;
+      for (const fieldId of roleSelectorFieldIds) {
+        const roleValue = customResp[fieldId];
+        if (roleValue && typeof roleValue === 'string') {
+          selectedRole = roleValue;
+          break;
+        }
       }
 
-      // Get mains from character selection with full details
+      // Build roles array (the roles the player selected/prefers)
+      let roles = selectedRole ? [selectedRole] : [];
+
+      // Fall back to legacy roles_positions if no role_selector values found
+      if (roles.length === 0 && customResp.roles_positions) {
+        const legacyRoles = typeof customResp.roles_positions === 'string'
+          ? customResp.roles_positions.split(',').map(r => r.trim())
+          : Array.isArray(customResp.roles_positions)
+            ? customResp.roles_positions.filter(r => typeof r === 'string')
+            : [];
+        roles = legacyRoles;
+      }
+
+      // Ensure roles is always an array of strings
+      roles = roles.filter(r => typeof r === 'string' && r.trim() !== '');
+
+      // Get mains from character selection - check all multiselect_characters fields
       let mains = [];
-      if (customResp.main_characters?.character_ids) {
-        const charIds = customResp.main_characters.character_ids;
-        mains = charIds
+      let playerCharIds = [];
+
+      // First try the field IDs from custom_fields
+      for (const fieldId of characterSelectorFieldIds) {
+        const charSelection = customResp[fieldId];
+        if (charSelection?.character_ids && Array.isArray(charSelection.character_ids)) {
+          playerCharIds = charSelection.character_ids;
+          break;
+        }
+      }
+
+      // Fall back to legacy main_characters field
+      if (playerCharIds.length === 0 && customResp.main_characters?.character_ids) {
+        playerCharIds = customResp.main_characters.character_ids;
+      }
+
+      // Build mains array with full details
+      if (playerCharIds.length > 0) {
+        mains = playerCharIds
           .filter(charId => validCharIds.has(parseInt(charId)))
           .map(charId => {
             const char = charMap.get(parseInt(charId));
@@ -2698,14 +2775,46 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
           });
 
         // Log warning if any characters were filtered out
-        if (mains.length < charIds.length) {
-          console.warn(`Filtered out ${charIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trial_session_id}`);
+        if (mains.length < playerCharIds.length) {
+          console.warn(`Filtered out ${playerCharIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trial_session_id}`);
         }
       }
 
-      // Generate roleComfort (default 5 for all roles)
+      // Calculate roleComfort based on character role mappings and selected role
       const roleComfort = {};
-      roles.forEach(role => { roleComfort[role] = 5; });
+
+      // Count how many of the player's mains belong to each role
+      const roleCharCount = {};
+      for (const charId of playerCharIds) {
+        const charRoles = charIdToRoles.get(charId) || charIdToRoles.get(parseInt(charId)) || [];
+        for (const role of charRoles) {
+          roleCharCount[role] = (roleCharCount[role] || 0) + 1;
+        }
+      }
+
+      // Calculate comfort for each role (1-10 scale)
+      // Base comfort: 3 (no characters for this role)
+      // +1 for each character that matches the role (up to 5 = +5)
+      // +2 if this is their selected role
+      // Max: 3 + 5 + 2 = 10 (selected role with all 5 mains matching)
+      for (const role of allRoles) {
+        let comfort = 3; // Base comfort
+
+        // Add comfort based on matching characters (+1 per char, up to 5)
+        const matchingChars = roleCharCount[role] || 0;
+        comfort += Math.min(matchingChars, 5);
+
+        // Bonus if this is their selected role
+        if (selectedRole && selectedRole.toLowerCase() === role.toLowerCase()) {
+          comfort += 2;
+        }
+
+        // Cap at 10
+        roleComfort[role] = Math.min(comfort, 10);
+      }
+
+      // Flex always has comfort 5 (neutral)
+      roleComfort['Flex'] = 5;
 
       // Build game rank info if available
       const gameRank = signup.rank_id ? {
@@ -2725,7 +2834,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         roles: roles,
         availability: customResp.availability || 'Not specified',
         roleComfort: roleComfort,
-        trialRating: signup.rating,
+        trialRating: signup.rating != null ? parseFloat(signup.rating) : null,
         mains: mains,
         gameRank: gameRank
       };
@@ -2734,10 +2843,13 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     // Build game config - use custom_role_config if set, otherwise game default
     const roleConfig = trial.custom_role_config || trial.role_config || {};
     const roleSlots = Object.keys(roleConfig).length > 0
-      ? Object.entries(roleConfig).map(([role, count]) => ({
-          role: role,
-          count: count
-        }))
+      ? Object.entries(roleConfig)
+          .map(([role, value]) => ({
+            role: role,
+            // Handle both formats: { "Role": 4 } and { "Role": { "count": 4 } }
+            count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0)
+          }))
+          .filter(slot => slot.count > 0) // Only include roles with count > 0
       : [{ role: 'Flex', count: trial.team_size }];
 
     const gameConfig = {
@@ -2757,7 +2869,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         status: trial.status
       },
       gameConfig: gameConfig,
-      lobbyCount: 3,
+      lobbyCount: trial.lobby_count || 3,
       availablePlayers: availablePlayers,
       lobbyState: trial.lobby_state
     });

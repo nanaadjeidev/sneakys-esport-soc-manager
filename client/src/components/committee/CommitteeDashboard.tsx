@@ -22,6 +22,7 @@ const CommitteeDashboard = () => {
   const [canManageTasks, setCanManageTasks] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (user?.uni_id) {
@@ -199,21 +200,34 @@ const CommitteeDashboard = () => {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+      {/* Mobile hamburger button */}
+      <button
+        className="md:hidden fixed top-4 left-4 z-30 p-2 rounded-lg"
+        style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+        onClick={() => setSidebarOpen(true)}
+      >
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+
       {/* Sidebar */}
       <CommitteeSidebar
         activeTab={activeTab}
         onTabChange={setActiveTab}
         isPresident={isPresident}
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
       />
 
       {/* Main Content */}
-      <div className="pl-64">
+      <div className="pl-0 md:pl-64">
         {/* Header */}
         <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
-          <div className="px-8 py-6">
-            <div className="flex items-center justify-between">
+          <div className="px-4 sm:px-8 py-4 sm:py-6 pt-14 md:pt-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+                <h1 className="text-xl sm:text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
                   {activeTab === 'members' && 'Committee Members'}
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'teams' && 'Team Management'}
@@ -251,7 +265,7 @@ const CommitteeDashboard = () => {
                   <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
                     Your roles:
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {roles.map((role: any) => (
                       <span
                         key={role.role_id}
@@ -391,7 +405,7 @@ const CommitteeDashboard = () => {
         </div>
 
         {/* Content */}
-        <div className="px-8 py-8">
+        <div className="px-4 sm:px-8 py-4 sm:py-8">
           {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
           {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}

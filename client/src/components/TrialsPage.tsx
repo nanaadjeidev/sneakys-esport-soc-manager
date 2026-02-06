@@ -51,6 +51,7 @@ const TrialsPage: React.FC = () => {
     lobbyIndex: null,
     matchIndex: null
   });
+  const [showPlayerPanel, setShowPlayerPanel] = useState(false);
   const [contextMenu, setContextMenu] = useState<{
     isOpen: boolean;
     x: number;
@@ -259,20 +260,30 @@ const TrialsPage: React.FC = () => {
 
   // Extract unique filter options from player data and game config
   useEffect(() => {
-    // Extract roles from gameConfig roleSlots
+    // Extract roles from gameConfig roleSlots (ensure strings only)
     if (gameConfig.roleSlots && gameConfig.roleSlots.length > 0) {
-      const roles = gameConfig.roleSlots.map(slot => slot.role);
+      const roles = gameConfig.roleSlots
+        .map(slot => slot.role)
+        .filter((r): r is string => typeof r === 'string' && r.trim() !== '');
       setAvailableRoles(roles);
     } else {
       setAvailableRoles([]);
     }
 
-    // Extract unique ranks from player data
-    const ranks = Array.from(new Set(allUnassignedPlayers.map(p => p.rank))).sort();
+    // Extract unique ranks from player data (ensure strings only)
+    const ranks = Array.from(new Set(
+      allUnassignedPlayers
+        .map(p => p.rank)
+        .filter((r): r is string => typeof r === 'string' && r.trim() !== '')
+    )).sort();
     setAvailableRanks(ranks);
 
-    // Extract unique availabilities from player data
-    const availabilities = Array.from(new Set(allUnassignedPlayers.map(p => p.availability))).sort();
+    // Extract unique availabilities from player data (ensure strings only)
+    const availabilities = Array.from(new Set(
+      allUnassignedPlayers
+        .map(p => p.availability)
+        .filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+    )).sort();
     setAvailableAvailabilities(availabilities);
 
     // Extract unique mains from player data (if game supports mains)
@@ -312,13 +323,13 @@ const TrialsPage: React.FC = () => {
 
   // Filter unassigned players based on UI filters
   const filteredPlayers: Player[] = unassignedPlayers.filter(player => {
-    if (playerFilterRole !== 'all' && !player.roles.some(role => role.toLowerCase() === playerFilterRole.toLowerCase())) {
+    if (playerFilterRole !== 'all' && !player.roles.some(role => typeof role === 'string' && role.toLowerCase() === playerFilterRole.toLowerCase())) {
       return false;
     }
-    if (playerFilterRank !== 'all' && player.rank.toLowerCase() !== playerFilterRank.toLowerCase()) {
+    if (playerFilterRank !== 'all' && (typeof player.rank !== 'string' || player.rank.toLowerCase() !== playerFilterRank.toLowerCase())) {
       return false;
     }
-    if (playerFilterAvailability !== 'all' && player.availability.toLowerCase() !== playerFilterAvailability.toLowerCase()) {
+    if (playerFilterAvailability !== 'all' && (typeof player.availability !== 'string' || player.availability.toLowerCase() !== playerFilterAvailability.toLowerCase())) {
       return false;
     }
     // Filter by mains (if any are selected, player must have at least one matching main)
@@ -928,7 +939,7 @@ const TrialsPage: React.FC = () => {
                             <span className="px-2 py-0.5 bg-green-600/50 text-green-300 text-xs rounded-full">Completed</span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {match.status === 'pending' && (
                             <button
                               onClick={() => handleStartMatch(lobbyIndex, matchIndex)}
@@ -969,6 +980,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onUnassign={handleMoveToUnassigned}
                           showRoleComfort={showRoleComfort}
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
@@ -987,6 +999,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onUnassign={handleMoveToUnassigned}
                           showRoleComfort={showRoleComfort}
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
@@ -1004,9 +1017,38 @@ const TrialsPage: React.FC = () => {
       </div>
 
         {/* Unassigned Players Section */}
-        <div>
-          <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Unassigned Players</h2>
-          <div className={`${theme.surface} backdrop-blur-sm rounded-lg ${theme.border} overflow-hidden sticky top-6`}>
+        {/* Mobile backdrop */}
+        {showPlayerPanel && (
+          <div
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            onClick={() => setShowPlayerPanel(false)}
+          />
+        )}
+        <div className={`
+          lg:block
+          ${showPlayerPanel
+            ? 'fixed bottom-0 left-0 right-0 max-h-[70vh] z-50 rounded-t-2xl shadow-2xl'
+            : 'hidden lg:block'
+          }
+        `}>
+          <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4 hidden lg:block`}>Unassigned Players</h2>
+          <div className={`${theme.surface} backdrop-blur-sm rounded-lg lg:rounded-lg ${showPlayerPanel ? 'rounded-t-2xl rounded-b-none' : ''} ${theme.border} overflow-hidden lg:sticky lg:top-6`}>
+            {/* Mobile drag handle */}
+            <div className="lg:hidden flex justify-center pt-3 pb-1">
+              <div className="w-12 h-1.5 bg-slate-500 rounded-full" />
+            </div>
+            {/* Mobile close button + header */}
+            <div className="lg:hidden flex items-center justify-between px-4 py-2">
+              <h3 className={`text-lg font-bold ${theme.textSecondary}`}>Unassigned Players</h3>
+              <button
+                onClick={() => setShowPlayerPanel(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
             {/* Header */}
             <div className={`bg-gradient-to-r ${theme.bgGradientFrom} ${theme.bgGradientTo} px-4 py-3 ${theme.borderStrong} border-b`}>
               <p className={`text-sm ${theme.textMuted}`}>{filteredPlayers.length} player{filteredPlayers.length !== 1 ? 's' : ''}</p>
@@ -1023,7 +1065,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All Roles</option>
                   {availableRoles.map(role => (
-                    <option key={role} value={role.toLowerCase()}>{role}</option>
+                    <option key={role} value={String(role).toLowerCase()}>{role}</option>
                   ))}
                 </select>
               </div>
@@ -1036,7 +1078,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All Ranks</option>
                   {availableRanks.map(rank => (
-                    <option key={rank} value={rank.toLowerCase()}>{rank}</option>
+                    <option key={rank} value={String(rank).toLowerCase()}>{rank}</option>
                   ))}
                 </select>
               </div>
@@ -1049,7 +1091,7 @@ const TrialsPage: React.FC = () => {
                 >
                   <option value="all">All</option>
                   {availableAvailabilities.map(availability => (
-                    <option key={availability} value={availability.toLowerCase()}>{availability}</option>
+                    <option key={availability} value={String(availability).toLowerCase()}>{availability}</option>
                   ))}
                 </select>
               </div>
@@ -1157,6 +1199,20 @@ const TrialsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+    {/* Floating Players Button - mobile only */}
+    {!showPlayerPanel && (
+      <button
+        className="lg:hidden fixed bottom-4 right-4 z-30 px-5 py-3 rounded-2xl font-semibold text-white shadow-lg shadow-purple-500/30 flex items-center gap-2"
+        style={{ background: 'linear-gradient(135deg, #9333ea, #06b6d4)' }}
+        onClick={() => setShowPlayerPanel(true)}
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+        </svg>
+        Players ({unassignedPlayers.length})
+      </button>
+    )}
 
     {/* Manual Adjustment Modal */}
     {modalState.isOpen && modalState.lobbyIndex !== null && modalState.matchIndex !== null && (

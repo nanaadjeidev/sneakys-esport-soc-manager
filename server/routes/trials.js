@@ -161,21 +161,25 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
     const game = gameResult.rows[0];
 
     // Find active trial for this university and game
+    // Join with TrialTemplate to get character_role_mappings if available
     const trialResult = await req.db.query(
       `SELECT
-        trial_session_id,
-        title,
-        description,
-        status,
-        max_signups,
-        signup_deadline,
-        created_at,
-        custom_fields,
-        custom_role_config,
-        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = TrialSession.trial_session_id) as current_signups
-      FROM TrialSession
-      WHERE uni_id = $1 AND game_id = $2 AND status = 'open'
-      ORDER BY created_at DESC
+        ts.trial_session_id,
+        ts.title,
+        ts.description,
+        ts.status,
+        ts.max_signups,
+        ts.signup_deadline,
+        ts.created_at,
+        ts.custom_fields,
+        ts.custom_role_config,
+        ts.template_id,
+        tt.character_role_mappings,
+        (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id) as current_signups
+      FROM TrialSession ts
+      LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id
+      WHERE ts.uni_id = $1 AND ts.game_id = $2 AND ts.status = 'open'
+      ORDER BY ts.created_at DESC
       LIMIT 1`,
       [university.uni_id, game.game_id]
     );
@@ -223,7 +227,8 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
         signup_deadline: trial.signup_deadline,
         spots_remaining: trial.max_signups ? trial.max_signups - parseInt(trial.current_signups) : null,
         custom_fields: trial.custom_fields || [],
-        custom_role_config: trial.custom_role_config || {}
+        custom_role_config: trial.custom_role_config || {},
+        character_role_mappings: trial.character_role_mappings || null
       }
     });
   } catch (error) {

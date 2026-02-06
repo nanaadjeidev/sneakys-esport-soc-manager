@@ -168,13 +168,96 @@ async function getGameData(gameId) {
   };
 }
 
-async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
+async function getTemplate(gameId) {
+  // Get the default template for this game (featured or most used)
+  const result = await pool.query(
+    `SELECT template_id, template_name, custom_fields, custom_role_config
+     FROM TrialTemplate
+     WHERE game_id = $1 AND is_active = true
+     ORDER BY is_featured DESC, usage_count DESC
+     LIMIT 1`,
+    [gameId]
+  );
+  return result.rows[0] || null;
+}
+
+async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, useTemplate = true) {
   const { game, characters, ranks } = await getGameData(gameId);
 
   console.log(`\nCreating trial for: ${game.game_name}`);
   console.log(`  Characters available: ${characters.length}`);
   console.log(`  Ranks available: ${ranks.length}`);
   console.log(`  Players to create: ${playerCount}`);
+
+  // Try to get a template for this game
+  let template = null;
+  let customFields;
+  let customRoleConfig = null;
+
+  if (useTemplate) {
+    template = await getTemplate(gameId);
+    if (template) {
+      console.log(`  Using template: ${template.template_name}`);
+      customFields = template.custom_fields || [];
+      customRoleConfig = template.custom_role_config;
+    }
+  }
+
+  // Fallback to default fields if no template
+  if (!customFields || customFields.length === 0) {
+    customFields = [
+      {
+        field_id: 'in_game_name',
+        label: 'In-Game Name',
+        type: 'text',
+        required: true,
+        isCore: true
+      },
+      {
+        field_id: 'current_rank',
+        label: 'Current Rank',
+        type: 'rank_selector',
+        required: true,
+        isPrimaryRank: true,
+        showOnCard: true,
+        cardOrder: 1
+      },
+      {
+        field_id: 'peak_rank',
+        label: 'Peak Rank',
+        type: 'rank_selector',
+        required: false,
+        showOnCard: true,
+        cardOrder: 2
+      }
+    ];
+    // Add character selector for games with characters
+    if (characters.length > 0) {
+      customFields.push({
+        field_id: 'main_characters',
+        label: 'Main Characters',
+        type: 'multiselect_characters',
+        required: true,
+        showOnCard: true,
+        cardOrder: 3
+      });
+    }
+    customFields.push(
+      {
+        field_id: 'availability',
+        label: 'Weekly Availability (hours)',
+        type: 'select',
+        required: true,
+        options: ['0-5', '5-10', '10-15', '15-20', '20+']
+      },
+      {
+        field_id: 'experience',
+        label: 'Previous Competitive Experience',
+        type: 'textarea',
+        required: false
+      }
+    );
+  }
 
   if (dryRun) {
     console.log('\n[DRY RUN] Would create the following:\n');
@@ -189,35 +272,12 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
     const trialTitle = `${game.game_name} Test Trial - ${new Date().toLocaleDateString()}`;
     const trialDescription = `Automatically generated test trial with ${playerCount} players.`;
 
-    // Build custom fields based on game
-    const customFields = [
-      {
-        field_id: 'peak_rank',
-        label: 'Peak Rank',
-        type: 'rank_selector',
-        required: true,
-        showOnCard: false
-      },
-      {
-        field_id: 'availability',
-        label: 'Weekly Availability (hours)',
-        type: 'select',
-        required: true,
-        options: ['0-5', '5-10', '10-15', '15-20', '20+']
-      },
-      {
-        field_id: 'experience',
-        label: 'Previous Competitive Experience',
-        type: 'textarea',
-        required: false
-      }
-    ];
-
     if (dryRun) {
       console.log(`Trial: "${trialTitle}"`);
       console.log(`  Game: ${game.game_name} (ID: ${gameId})`);
       console.log(`  University ID: ${uniId}`);
       console.log(`  Creator User ID: ${creatorUserId}`);
+      console.log(`  Custom fields: ${customFields.length}`);
     }
 
     let trialId;
@@ -241,10 +301,15 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
 
       const trialResult = await client.query(
         `INSERT INTO TrialSession (
-          uni_id, game_id, title, description, status, created_by, custom_fields, auto_accept
-        ) VALUES ($1, $2, $3, $4, 'open', $5, $6, false)
+          uni_id, game_id, title, description, status, created_by, custom_fields, custom_role_config, auto_accept, template_id
+        ) VALUES ($1, $2, $3, $4, 'open', $5, $6, $7, false, $8)
         RETURNING trial_session_id`,
-        [uniId, gameId, trialTitle, trialDescription, creatorUserId, JSON.stringify(customFields)]
+        [
+          uniId, gameId, trialTitle, trialDescription, creatorUserId,
+          JSON.stringify(customFields),
+          customRoleConfig ? JSON.stringify(customRoleConfig) : null,
+          template?.template_id || null
+        ]
       );
       trialId = trialResult.rows[0].trial_session_id;
       console.log(`  Created trial ID: ${trialId}`);
@@ -274,6 +339,14 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
         rank = ranks[rankIndex];
       }
 
+      // Generate peak rank (slightly higher than current)
+      let peakRank = rank;
+      if (ranks.length > 0 && rank && Math.random() > 0.3) {
+        const currentIndex = ranks.findIndex(r => r.rank_id === rank.rank_id);
+        const peakIndex = Math.min(currentIndex + randomInt(1, 3), ranks.length - 1);
+        peakRank = ranks[peakIndex];
+      }
+
       // Random characters (if game has characters)
       let mainCharacters = null;
       if (characters.length > 0 && game.supports_characters !== false) {
@@ -286,12 +359,56 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
         };
       }
 
-      // Random custom responses
-      const customResponses = {
-        peak_rank: rank ? rank.rank_id : null,
-        availability: randomElement(['0-5', '5-10', '10-15', '15-20', '20+']),
-        experience: randomInt(0, 1) ? `${randomInt(1, 5)} years of competitive play` : ''
-      };
+      // Generate custom responses based on custom_fields
+      const customResponses = {};
+      for (const field of customFields) {
+        switch (field.type) {
+          case 'rank_selector':
+            if (field.field_id === 'current_rank') {
+              customResponses[field.field_id] = rank?.rank_id || null;
+            } else if (field.field_id === 'peak_rank') {
+              customResponses[field.field_id] = peakRank?.rank_id || rank?.rank_id || null;
+            } else {
+              customResponses[field.field_id] = rank?.rank_id || null;
+            }
+            break;
+          case 'role_selector':
+            if (customRoleConfig && Object.keys(customRoleConfig).length > 0) {
+              const roles = Object.keys(customRoleConfig);
+              customResponses[field.field_id] = randomElement([...roles, 'Flex']);
+            } else {
+              customResponses[field.field_id] = 'Flex';
+            }
+            break;
+          case 'select':
+            if (field.options && field.options.length > 0) {
+              customResponses[field.field_id] = randomElement(field.options);
+            }
+            break;
+          case 'textarea':
+            if (field.field_id.includes('experience')) {
+              customResponses[field.field_id] = randomInt(0, 1) ? `${randomInt(1, 5)} years of competitive play` : '';
+            } else if (field.field_id.includes('availability')) {
+              customResponses[field.field_id] = `Available ${randomElement(['weekends', 'evenings', 'flexible', 'most days'])}`;
+            } else {
+              customResponses[field.field_id] = randomInt(0, 1) ? 'Looking forward to trying out!' : '';
+            }
+            break;
+          case 'text':
+            if (field.isCore && field.field_id === 'in_game_name') {
+              customResponses[field.field_id] = playerName;
+            } else if (!field.isCore) {
+              customResponses[field.field_id] = `Sample response ${randomInt(1, 100)}`;
+            }
+            break;
+          case 'multiselect_characters':
+            // Store characters in custom_responses with the field_id from template
+            if (mainCharacters) {
+              customResponses[field.field_id] = mainCharacters;
+            }
+            break;
+        }
+      }
 
       // Random status (mostly pending, some accepted/rejected)
       const statusRoll = Math.random();
@@ -303,7 +420,7 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
       let rating = null;
       let evaluatorNotes = null;
       if (status !== 'pending' || Math.random() > 0.5) {
-        rating = (randomInt(30, 100) / 10).toFixed(1); // 3.0 to 10.0
+        rating = Math.round(randomInt(30, 100)) / 10; // 3.0 to 10.0
         const notes = [
           'Good mechanical skills',
           'Strong game sense',
@@ -315,14 +432,6 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun) {
           'New but eager to learn'
         ];
         evaluatorNotes = randomElement(notes);
-      }
-
-      // Generate peak rank (slightly higher than current)
-      let peakRank = rank;
-      if (ranks.length > 0 && rank && Math.random() > 0.3) {
-        const currentIndex = ranks.findIndex(r => r.rank_id === rank.rank_id);
-        const peakIndex = Math.min(currentIndex + randomInt(1, 3), ranks.length - 1);
-        peakRank = ranks[peakIndex];
       }
 
       // Format rank display names

@@ -45,10 +45,10 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }: Mod
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between p-6 border-b flex-shrink-0"
+          className="flex items-center justify-between p-4 sm:p-6 border-b flex-shrink-0"
           style={{ borderColor: `${homeTheme.accents.primary}22` }}
         >
-          <h2 className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>
+          <h2 className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.text.primary }}>
             {title}
           </h2>
           <button
@@ -71,7 +71,7 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }: Mod
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1">
           {children}
         </div>
       </div>

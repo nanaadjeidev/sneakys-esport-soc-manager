@@ -4,9 +4,11 @@ interface CommitteeSidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   isPresident: boolean;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const tabs = [
     {
       id: 'members',
@@ -80,14 +82,29 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident }: CommitteeSide
     return true;
   });
 
+  const handleTabClick = (tabId: string) => {
+    onTabChange(tabId);
+    onClose?.();
+  };
+
   return (
-    <div
-      className="w-64 h-full fixed left-0 top-0 flex flex-col border-r"
-      style={{
-        backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
-      }}
-    >
+    <>
+      {/* Mobile backdrop */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={onClose}
+        />
+      )}
+      <div
+        className={`w-64 h-full fixed left-0 top-0 flex flex-col border-r z-50 transform transition-transform duration-300 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        } md:translate-x-0`}
+        style={{
+          backgroundColor: homeTheme.background.secondary,
+          borderColor: `${homeTheme.accents.primary}22`,
+        }}
+      >
       {/* Header */}
       <div className="p-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
         <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>
@@ -105,7 +122,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident }: CommitteeSide
           return (
             <button
               key={tab.id}
-              onClick={() => !tab.disabled && onTabChange(tab.id)}
+              onClick={() => !tab.disabled && handleTabClick(tab.id)}
               disabled={tab.disabled}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 text-left ${
                 tab.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
@@ -132,6 +149,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident }: CommitteeSide
         })}
       </nav>
     </div>
+    </>
   );
 };
 

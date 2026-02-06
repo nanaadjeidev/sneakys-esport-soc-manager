@@ -204,6 +204,7 @@ const PreTrialPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
+  const [lobbyCount, setLobbyCount] = useState<number>(3);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -306,7 +307,9 @@ const PreTrialPage: React.FC = () => {
         `/api/committee/${uni_id}/trials/${trial_session_id}/start`,
         {
           method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
+          body: JSON.stringify({ lobby_count: lobbyCount }),
         }
       );
 
@@ -365,9 +368,9 @@ const PreTrialPage: React.FC = () => {
             Back to Signups
           </button>
 
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold" style={{ color: homeTheme.text.primary }}>
+              <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: homeTheme.text.primary }}>
                 Pre-Trial Setup
               </h1>
               <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
@@ -378,7 +381,7 @@ const PreTrialPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 onClick={saveRankings}
                 disabled={saving || !hasChanges}
@@ -392,6 +395,33 @@ const PreTrialPage: React.FC = () => {
               >
                 {saving ? 'Saving...' : hasChanges ? 'Save Rankings' : 'Rankings Saved'}
               </button>
+
+              {/* Lobby Count Selector */}
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="lobbyCount"
+                  className="text-sm font-medium"
+                  style={{ color: homeTheme.text.secondary }}
+                >
+                  Lobbies:
+                </label>
+                <select
+                  id="lobbyCount"
+                  value={lobbyCount}
+                  onChange={(e) => setLobbyCount(parseInt(e.target.value))}
+                  className="px-3 py-2 rounded-lg border text-sm font-medium"
+                  style={{
+                    backgroundColor: homeTheme.background.secondary,
+                    borderColor: `${homeTheme.accents.primary}33`,
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
+                    <option key={num} value={num}>{num}</option>
+                  ))}
+                </select>
+              </div>
+
               <button
                 onClick={handleStartTrials}
                 className="px-4 py-2 rounded-lg font-medium transition-colors"
@@ -407,7 +437,7 @@ const PreTrialPage: React.FC = () => {
         </div>
 
         {/* Stats */}
-        <div className="flex gap-4 mb-6">
+        <div className="flex flex-wrap gap-3 sm:gap-4 mb-6">
           <div
             className="px-4 py-2 rounded-lg"
             style={{ backgroundColor: homeTheme.background.secondary }}

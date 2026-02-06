@@ -157,6 +157,7 @@ router.get('/', async (req, res) => {
         g.game_name,
         t.custom_fields,
         t.custom_role_config,
+        t.character_role_mappings,
         t.is_featured,
         t.upvote_count,
         t.usage_count,

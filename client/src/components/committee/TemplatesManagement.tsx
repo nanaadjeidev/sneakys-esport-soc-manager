@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useAuth } from '../../contexts/AuthContext';
+import { CharacterRoleMappingModal } from '../templates';
 
 interface CustomField {
   field_id: string;
@@ -20,6 +21,10 @@ interface RoleEntry {
   count: number;
 }
 
+interface CharacterRoleMappings {
+  [roleName: string]: number[];
+}
+
 interface Template {
   template_id: number;
   template_name: string;
@@ -28,6 +33,7 @@ interface Template {
   game_name: string;
   custom_fields?: CustomField[];
   custom_role_config: Record<string, { count: number; displayName?: string }>;
+  character_role_mappings?: CharacterRoleMappings;
   is_featured: boolean;
   upvote_count: number;
   usage_count: number;
@@ -57,7 +63,9 @@ const TemplatesManagement: React.FC = () => {
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
   const [editRoleEntries, setEditRoleEntries] = useState<RoleEntry[]>([]);
   const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
+  const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showMappingModal, setShowMappingModal] = useState(false);
 
   const isPlatformAdmin = user?.is_platform_admin === true;
 
@@ -146,6 +154,7 @@ const TemplatesManagement: React.FC = () => {
     }));
     setEditRoleEntries(entries);
     setEditCustomFields(template.custom_fields || []);
+    setEditCharacterMappings(template.character_role_mappings || {});
     setShowEditModal(true);
   };
 
@@ -158,7 +167,7 @@ const TemplatesManagement: React.FC = () => {
       template_description: editingTemplate.template_description,
     };
 
-    // Only include roles and questions if user is platform admin
+    // Only include roles, questions, and mappings if user is platform admin
     if (isPlatformAdmin) {
       // Convert role entries back to config
       const roleConfig: Record<string, { count: number }> = {};
@@ -169,6 +178,7 @@ const TemplatesManagement: React.FC = () => {
       });
       requestBody.custom_fields = editCustomFields;
       requestBody.custom_role_config = roleConfig;
+      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
     }
 
     try {
@@ -454,6 +464,24 @@ const TemplatesManagement: React.FC = () => {
                 </div>
               )}
 
+              {/* Character-Role Mappings */}
+              {template.character_role_mappings && Object.keys(template.character_role_mappings).length > 0 && (
+                <div className="mb-3">
+                  <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Character Mappings</p>
+                  <div className="flex flex-wrap gap-1">
+                    {Object.entries(template.character_role_mappings).map(([role, charIds]) => (
+                      <span
+                        key={role}
+                        className="text-xs px-2 py-0.5 rounded"
+                        style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                      >
+                        {role}: {charIds.length} chars
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Stats */}
               <div className="flex items-center gap-4 mb-4 text-sm" style={{ color: homeTheme.text.muted }}>
                 <span className="flex items-center gap-1">
@@ -677,6 +705,67 @@ const TemplatesManagement: React.FC = () => {
                     </p>
                   )}
                 </div>
+
+                {/* Character-Role Mappings Button */}
+                {editRoleEntries.length > 0 && gameSupportsCharacters(editingTemplate?.game_name) && (
+                  <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                          Character-Role Mappings
+                        </p>
+                        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                          Define which characters belong to each role
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowMappingModal(true)}
+                        className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                        style={{
+                          backgroundColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.accents.primary,
+                        }}
+                      >
+                        Configure
+                        {Object.keys(editCharacterMappings).length > 0 && (
+                          <span
+                            className="px-1.5 py-0.5 rounded text-xs"
+                            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                          >
+                            {Object.keys(editCharacterMappings).length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Mapping summary */}
+                    {Object.keys(editCharacterMappings).length > 0 && (
+                      <div
+                        className="mt-3 p-3 rounded-lg"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                      >
+                        <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                          Configured mappings:
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {Object.entries(editCharacterMappings).map(([role, ids]) => (
+                            <span
+                              key={role}
+                              className="px-2 py-0.5 rounded text-xs"
+                              style={{
+                                backgroundColor: homeTheme.background.secondary,
+                                color: homeTheme.text.primary,
+                              }}
+                            >
+                              {role}: {ids.length}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               )}
 
@@ -942,6 +1031,24 @@ const TemplatesManagement: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Character Role Mapping Modal */}
+      {editingTemplate && editRoleEntries.length > 0 && gameSupportsCharacters(editingTemplate.game_name) && (
+        <CharacterRoleMappingModal
+          isOpen={showMappingModal}
+          onClose={() => setShowMappingModal(false)}
+          onSave={(mappings) => {
+            setEditCharacterMappings(mappings);
+            setShowMappingModal(false);
+          }}
+          gameId={editingTemplate.game_id}
+          gameName={editingTemplate.game_name}
+          roleConfig={Object.fromEntries(
+            editRoleEntries.map(r => [r.name, { count: r.count }])
+          )}
+          initialMappings={editCharacterMappings}
+        />
       )}
     </div>
   );

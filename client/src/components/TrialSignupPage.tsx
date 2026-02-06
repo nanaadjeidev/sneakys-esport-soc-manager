@@ -30,6 +30,7 @@ interface TrialInfo {
   spots_remaining: number | null;
   custom_fields: CustomField[];
   custom_role_config?: Record<string, { count: number; displayName?: string }>;
+  character_role_mappings?: Record<string, number[]> | null;
 }
 
 interface GameRank {
@@ -112,8 +113,9 @@ const TrialSignupPage: React.FC = () => {
     }
   };
 
-  const validateForm = (): boolean => {
+  const validateForm = (): string | null => {
     const errors: Record<string, string> = {};
+    let firstErrorFieldId: string | null = null;
 
     // Validate required custom fields
     if (trial?.custom_fields) {
@@ -122,34 +124,44 @@ const TrialSignupPage: React.FC = () => {
           const selection = customResponses[field.field_id];
           if (!selection || !selection.character_ids || selection.character_ids.length === 0) {
             errors[`custom_${field.field_id}`] = `Please select at least one character`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.type === 'rank_selector' && field.required) {
           const value = customResponses[field.field_id];
           if (!value) {
             errors[`custom_${field.field_id}`] = `Please select your rank`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.type === 'role_selector' && field.required) {
           const value = customResponses[field.field_id];
           if (!value) {
             errors[`custom_${field.field_id}`] = `Please select your role`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.required) {
           const value = customResponses[field.field_id];
           if (!value || (typeof value === 'string' && !value.trim())) {
             errors[`custom_${field.field_id}`] = `${field.label} is required`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         }
       });
     }
 
     setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+    return Object.keys(errors).length === 0 ? null : firstErrorFieldId;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!validateForm()) {
+    const firstErrorFieldId = validateForm();
+    if (firstErrorFieldId) {
+      // Scroll to the first field with an error
+      const errorElement = document.getElementById(`field-${firstErrorFieldId}`);
+      if (errorElement) {
+        errorElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -274,7 +286,7 @@ const TrialSignupPage: React.FC = () => {
       <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="mb-8 text-center">
-          <h1 className="text-4xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+          <h1 className="text-2xl sm:text-4xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
             {trial.title}
           </h1>
           <p className="text-xl mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -305,13 +317,13 @@ const TrialSignupPage: React.FC = () => {
         )}
 
         {/* Signup Form */}
-        <form onSubmit={handleSubmit} className="rounded-xl border p-8" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+        <form onSubmit={handleSubmit} className="rounded-xl border p-4 sm:p-8" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
           <h2 className="text-2xl font-bold mb-6" style={{ color: homeTheme.text.primary }}>Trial Application</h2>
 
           {trial.custom_fields && trial.custom_fields.length > 0 ? (
             <div className="space-y-4">
               {trial.custom_fields.map((field) => (
-                <div key={field.field_id}>
+                <div key={field.field_id} id={`field-${field.field_id}`}>
                   <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                     {field.label} {field.required && <span style={{ color: '#ef4444' }}>*</span>}
                   </label>
@@ -373,12 +385,13 @@ const TrialSignupPage: React.FC = () => {
                       minSelections={1}
                       maxSelections={5}
                       error={validationErrors[`custom_${field.field_id}`]}
+                      characterRoleMappings={trial.character_role_mappings}
                     />
                   )}
 
                   {field.type === 'rank_selector' && (
                     <div>
-                      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2">
+                      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 gap-2">
                         {ranks.map((rank) => {
                           const isSelected = customResponses[field.field_id] === rank.rank_id;
                           return (

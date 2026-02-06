@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Splatoon font */
+@font-face {
+  font-family: 'Splatoon';
+  src: url('/fonts/Splatoon1.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+}
+
 @layer base {
   html, body {
     @apply bg-[#0f0f17] m-0 p-0;
@@ -11,4 +19,19 @@
   #root {
     @apply min-h-screen;
   }
+}
+
+/* Prevent iOS zoom on input focus (font-size < 16px triggers zoom) */
+@media screen and (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Splatoon rank text styling */
+.splatoon-rank {
+  font-family: 'Splatoon', sans-serif;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }

@@ -22,6 +22,7 @@ interface MultiSelectCharactersProps {
   maxSelections?: number;
   required?: boolean;
   error?: string;
+  characterRoleMappings?: Record<string, number[]> | null;
 }
 
 export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
@@ -31,7 +32,8 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
   minSelections = 1,
   maxSelections = 5,
   required = false,
-  error
+  error,
+  characterRoleMappings
 }) => {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -142,13 +144,52 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
     selectedIds.includes(c.character_id)
   );
 
-  // Group characters by type for organised display
-  const groupedCharacters = filteredCharacters.reduce((acc, char) => {
-    const type = char.character_type || 'Other';
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(char);
-    return acc;
-  }, {} as Record<string, Character[]>);
+  // Group characters by role mappings if available, otherwise by character_type
+  const groupedCharacters = React.useMemo(() => {
+    if (characterRoleMappings && Object.keys(characterRoleMappings).length > 0) {
+      // Create a map of character_id to roles
+      const charToRoles = new Map<number, string[]>();
+      Object.entries(characterRoleMappings).forEach(([role, charIds]) => {
+        charIds.forEach(charId => {
+          if (!charToRoles.has(charId)) {
+            charToRoles.set(charId, []);
+          }
+          charToRoles.get(charId)!.push(role);
+        });
+      });
+
+      // Group characters by their primary role (first role in mapping)
+      const grouped: Record<string, Character[]> = {};
+      const unmapped: Character[] = [];
+
+      filteredCharacters.forEach(char => {
+        const roles = charToRoles.get(char.character_id);
+        if (roles && roles.length > 0) {
+          // Add to first role group (primary role)
+          const primaryRole = roles[0];
+          if (!grouped[primaryRole]) grouped[primaryRole] = [];
+          grouped[primaryRole].push(char);
+        } else {
+          unmapped.push(char);
+        }
+      });
+
+      // Add unmapped characters to "Other" if any
+      if (unmapped.length > 0) {
+        grouped['Other'] = unmapped;
+      }
+
+      return grouped;
+    } else {
+      // Fall back to character_type grouping
+      return filteredCharacters.reduce((acc, char) => {
+        const type = char.character_type || 'Other';
+        if (!acc[type]) acc[type] = [];
+        acc[type].push(char);
+        return acc;
+      }, {} as Record<string, Character[]>);
+    }
+  }, [filteredCharacters, characterRoleMappings]);
 
   return (
     <div className="relative" ref={dropdownRef}>
