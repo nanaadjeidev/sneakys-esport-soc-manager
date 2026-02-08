@@ -4,6 +4,7 @@ import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
+import { RoundReviewModal } from './RoundReviewModal';
 import { ContextMenu, type ContextMenuAction } from './ContextMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
@@ -16,7 +17,8 @@ import type {
   GameConfig,
   GameConfigs,
   PlayerNotes,
-  CollapsedLobbies
+  CollapsedLobbies,
+  RoundTransitionState
 } from '../types';
 
 // FEATURE FLAG: Set to true to enable game switcher (disabled when in active trial)
@@ -64,6 +66,13 @@ const TrialsPage: React.FC = () => {
     x: 0,
     y: 0,
     player: null
+  });
+  const [roundTransition, setRoundTransition] = useState<RoundTransitionState>({
+    isOpen: false,
+    isLoading: false,
+    recommendedLobbies: null,
+    updatedPlayers: null,
+    error: null,
   });
 
   // Default fallback data - Test data as fallback
@@ -838,14 +847,94 @@ const TrialsPage: React.FC = () => {
     lobby.matches.every(match => match.status === 'completed')
   );
 
-  const handleNextRound = (): void => {
+  const handleNextRound = async (): Promise<void> => {
     if (!allMatchesCompleted) {
       alert('All matches must be completed before starting the next round.');
       return;
     }
+
+    // Fallback: demo mode (no trial_session_id) — simple increment + reset
+    if (!trial_session_id || !uni_id) {
+      const newRound = currentRound + 1;
+      setCurrentRound(newRound);
+      setLobbies(prevLobbies => {
+        const updated = prevLobbies.map(lobby => ({
+          ...lobby,
+          matches: lobby.matches.map(match => ({
+            ...match,
+            status: 'pending' as const,
+            winner: undefined
+          }))
+        }));
+        if (isConnected) emitRoundUpdate(newRound, updated);
+        return updated;
+      });
+      return;
+    }
+
+    // Open review modal with loading state
+    setRoundTransition({
+      isOpen: true,
+      isLoading: true,
+      recommendedLobbies: null,
+      updatedPlayers: null,
+      error: null,
+    });
+
+    try {
+      const response = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/next-round`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({ error: 'Request failed' }));
+        throw new Error(data.error || 'Failed to process next round');
+      }
+
+      const data = await response.json();
+      setRoundTransition(prev => ({
+        ...prev,
+        isLoading: false,
+        recommendedLobbies: data.recommendedLobbies,
+        updatedPlayers: data.updatedPlayers,
+      }));
+    } catch (err: any) {
+      setRoundTransition(prev => ({
+        ...prev,
+        isLoading: false,
+        error: err.message || 'An unexpected error occurred',
+      }));
+    }
+  };
+
+  const handleConfirmRecommendations = (finalLobbies: Lobby[]): void => {
     const newRound = currentRound + 1;
     setCurrentRound(newRound);
-    // Reset all match statuses to pending for the new round
+    setLobbies(finalLobbies);
+
+    // Update player list with fresh ratings from server
+    if (roundTransition.updatedPlayers) {
+      setAllUnassignedPlayers(roundTransition.updatedPlayers);
+    }
+
+    if (isConnected) emitRoundUpdate(newRound, finalLobbies);
+
+    setRoundTransition({
+      isOpen: false, isLoading: false,
+      recommendedLobbies: null, updatedPlayers: null, error: null,
+    });
+  };
+
+  const handleKeepCurrentTeams = (): void => {
+    const newRound = currentRound + 1;
+    setCurrentRound(newRound);
+
+    // Reset match statuses on current lobbies
     setLobbies(prevLobbies => {
       const updated = prevLobbies.map(lobby => ({
         ...lobby,
@@ -855,10 +944,25 @@ const TrialsPage: React.FC = () => {
           winner: undefined
         }))
       }));
-
       if (isConnected) emitRoundUpdate(newRound, updated);
-
       return updated;
+    });
+
+    // Update player ratings if available
+    if (roundTransition.updatedPlayers) {
+      setAllUnassignedPlayers(roundTransition.updatedPlayers);
+    }
+
+    setRoundTransition({
+      isOpen: false, isLoading: false,
+      recommendedLobbies: null, updatedPlayers: null, error: null,
+    });
+  };
+
+  const handleDismissRecommendations = (): void => {
+    setRoundTransition({
+      isOpen: false, isLoading: false,
+      recommendedLobbies: null, updatedPlayers: null, error: null,
     });
   };
 
@@ -1380,6 +1484,20 @@ const TrialsPage: React.FC = () => {
         lobbyName={lobbies[modalState.lobbyIndex].name}
       />
     )}
+
+    {/* Round Review Modal */}
+    <RoundReviewModal
+      isOpen={roundTransition.isOpen}
+      isLoading={roundTransition.isLoading}
+      error={roundTransition.error}
+      recommendedLobbies={roundTransition.recommendedLobbies}
+      allPlayers={allUnassignedPlayers}
+      gameConfig={gameConfig}
+      currentRound={currentRound + 1}
+      onConfirm={handleConfirmRecommendations}
+      onKeepCurrent={handleKeepCurrentTeams}
+      onDismiss={handleDismissRecommendations}
+    />
 
     {/* Context Menu */}
     <ContextMenu

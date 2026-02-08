@@ -97,3 +97,31 @@ export interface LobbyLock {
 }
 
 export type LobbyLockMap = Record<number, LobbyLock>;
+
+// Match history types for round transitions
+export interface MatchHistoryPlayer {
+  id: number;
+  name: string;
+  role: string;
+  ratingBefore: number | null;
+  ratingAfter?: number | null;
+}
+
+export interface MatchHistoryEntry {
+  round: number;
+  lobbyId: number;
+  lobbyName: string;
+  matchId: number;
+  winner: 'teamA' | 'teamB';
+  teamA: { players: MatchHistoryPlayer[] };
+  teamB: { players: MatchHistoryPlayer[] };
+  timestamp: string;
+}
+
+export interface RoundTransitionState {
+  isOpen: boolean;
+  isLoading: boolean;
+  recommendedLobbies: Lobby[] | null;
+  updatedPlayers: Player[] | null;
+  error: string | null;
+}

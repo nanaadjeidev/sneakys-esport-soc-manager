@@ -204,7 +204,7 @@ const PreTrialPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
-  const [lobbyCount, setLobbyCount] = useState<number>(3);
+  const [lobbyCount, setLobbyCount] = useState<number>(2);
 
   const sensors = useSensors(
     useSensor(PointerSensor),

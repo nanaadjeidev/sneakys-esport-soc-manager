@@ -7,6 +7,8 @@
 import express from 'express';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
+import { transformSignupsToPlayers, buildGameConfig } from '../utils/trialHelpers.js';
+import { calculateRatingUpdates, generateRecommendations } from '../utils/trialStubs.js';
 
 const router = express.Router();
 
@@ -2653,211 +2655,11 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       return res.status(400).json({ error: 'Trial is not in progress' });
     }
 
-    // Get accepted and pending signups (sorted by pre_trial_rank if available, then rating)
-    const signupsResult = await req.db.query(
-      `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.status, ts.pre_trial_rank,
-              ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
-       FROM TrialSignup ts
-       LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
-       WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
-       ORDER BY
-         CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
-         ts.pre_trial_rank NULLS LAST,
-         ts.rating DESC NULLS LAST,
-         ts.signed_up_at ASC`,
-      [trial_session_id]
-    );
+    // Transform signups to Player format using shared helper
+    const availablePlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
 
-    // Get all characters for this game (for filtering and display)
-    const validCharsResult = await req.db.query(
-      `SELECT character_id, character_name, icon_url, icon_main_url
-       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
-      [trial.game_id]
-    );
-    const validCharIds = new Set(validCharsResult.rows.map(row => row.character_id));
-    const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
-
-    // Get field IDs from custom_fields
-    const customFields = trial.custom_fields || [];
-    const roleSelectorFieldIds = customFields
-      .filter(f => f.type === 'role_selector')
-      .map(f => f.field_id);
-    const characterSelectorFieldIds = customFields
-      .filter(f => f.type === 'multiselect_characters')
-      .map(f => f.field_id);
-
-    // Get character role mappings from template if available
-    let characterRoleMappings = {};
-    if (trial.template_id) {
-      const templateResult = await req.db.query(
-        'SELECT character_role_mappings FROM TrialTemplate WHERE template_id = $1',
-        [trial.template_id]
-      );
-      if (templateResult.rows.length > 0 && templateResult.rows[0].character_role_mappings) {
-        characterRoleMappings = templateResult.rows[0].character_role_mappings;
-      }
-    }
-
-    // Build reverse mapping: character_id -> [roles]
-    const charIdToRoles = new Map();
-    for (const [role, charIds] of Object.entries(characterRoleMappings)) {
-      for (const charId of charIds) {
-        if (!charIdToRoles.has(charId)) {
-          charIdToRoles.set(charId, []);
-        }
-        charIdToRoles.get(charId).push(role);
-      }
-    }
-
-    // Get all available roles from role config
-    const allRoles = Object.keys(trial.custom_role_config || {});
-
-    // Transform signups to Player format
-    const availablePlayers = signupsResult.rows.map(signup => {
-      const customResp = signup.custom_responses || {};
-
-      // Parse selected role from role_selector fields
-      let selectedRole = null;
-      for (const fieldId of roleSelectorFieldIds) {
-        const roleValue = customResp[fieldId];
-        if (roleValue && typeof roleValue === 'string') {
-          selectedRole = roleValue;
-          break;
-        }
-      }
-
-      // Build roles array (the roles the player selected/prefers)
-      let roles = selectedRole ? [selectedRole] : [];
-
-      // Fall back to legacy roles_positions if no role_selector values found
-      if (roles.length === 0 && customResp.roles_positions) {
-        const legacyRoles = typeof customResp.roles_positions === 'string'
-          ? customResp.roles_positions.split(',').map(r => r.trim())
-          : Array.isArray(customResp.roles_positions)
-            ? customResp.roles_positions.filter(r => typeof r === 'string')
-            : [];
-        roles = legacyRoles;
-      }
-
-      // Ensure roles is always an array of strings
-      roles = roles.filter(r => typeof r === 'string' && r.trim() !== '');
-
-      // Get mains from character selection - check all multiselect_characters fields
-      let mains = [];
-      let playerCharIds = [];
-
-      // First try the field IDs from custom_fields
-      for (const fieldId of characterSelectorFieldIds) {
-        const charSelection = customResp[fieldId];
-        if (charSelection?.character_ids && Array.isArray(charSelection.character_ids)) {
-          playerCharIds = charSelection.character_ids;
-          break;
-        }
-      }
-
-      // Fall back to legacy main_characters field
-      if (playerCharIds.length === 0 && customResp.main_characters?.character_ids) {
-        playerCharIds = customResp.main_characters.character_ids;
-      }
-
-      // Build mains array with full details
-      if (playerCharIds.length > 0) {
-        mains = playerCharIds
-          .filter(charId => validCharIds.has(parseInt(charId)))
-          .map(charId => {
-            const char = charMap.get(parseInt(charId));
-            return {
-              id: String(charId),
-              name: char?.character_name || 'Unknown',
-              icon: char?.icon_url || '',
-              icon_main: char?.icon_main_url || ''
-            };
-          });
-
-        // Log warning if any characters were filtered out
-        if (mains.length < playerCharIds.length) {
-          console.warn(`Filtered out ${playerCharIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trial_session_id}`);
-        }
-      }
-
-      // Calculate roleComfort based on character role mappings and selected role
-      const roleComfort = {};
-
-      // Count how many of the player's mains belong to each role
-      const roleCharCount = {};
-      for (const charId of playerCharIds) {
-        const charRoles = charIdToRoles.get(charId) || charIdToRoles.get(parseInt(charId)) || [];
-        for (const role of charRoles) {
-          roleCharCount[role] = (roleCharCount[role] || 0) + 1;
-        }
-      }
-
-      // Calculate comfort for each role (1-10 scale)
-      // Base comfort: 3 (no characters for this role)
-      // +1 for each character that matches the role (up to 5 = +5)
-      // +2 if this is their selected role
-      // Max: 3 + 5 + 2 = 10 (selected role with all 5 mains matching)
-      for (const role of allRoles) {
-        let comfort = 3; // Base comfort
-
-        // Add comfort based on matching characters (+1 per char, up to 5)
-        const matchingChars = roleCharCount[role] || 0;
-        comfort += Math.min(matchingChars, 5);
-
-        // Bonus if this is their selected role
-        if (selectedRole && selectedRole.toLowerCase() === role.toLowerCase()) {
-          comfort += 2;
-        }
-
-        // Cap at 10
-        roleComfort[role] = Math.min(comfort, 10);
-      }
-
-      // Flex always has comfort 5 (neutral)
-      roleComfort['Flex'] = 5;
-
-      // Build game rank info if available
-      const gameRank = signup.rank_id ? {
-        rank_id: signup.rank_id,
-        rank_name: signup.rank_name,
-        rank_tier: signup.rank_tier,
-        icon_url: signup.rank_icon_url,
-        display_name: signup.rank_tier
-          ? `${signup.rank_name} ${signup.rank_tier}`
-          : signup.rank_name
-      } : null;
-
-      return {
-        id: signup.signup_id,
-        name: customResp.in_game_name || signup.player_name,
-        rank: customResp.current_rank || 'Unranked',
-        roles: roles,
-        availability: customResp.availability || 'Not specified',
-        roleComfort: roleComfort,
-        trialRating: signup.rating != null ? parseFloat(signup.rating) : null,
-        mains: mains,
-        gameRank: gameRank
-      };
-    });
-
-    // Build game config - use custom_role_config if set, otherwise game default
-    const roleConfig = trial.custom_role_config || trial.role_config || {};
-    const roleSlots = Object.keys(roleConfig).length > 0
-      ? Object.entries(roleConfig)
-          .map(([role, value]) => ({
-            role: role,
-            // Handle both formats: { "Role": 4 } and { "Role": { "count": 4 } }
-            count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0)
-          }))
-          .filter(slot => slot.count > 0) // Only include roles with count > 0
-      : [{ role: 'Flex', count: trial.team_size }];
-
-    const gameConfig = {
-      name: trial.game_name,
-      teamSize: trial.team_size,
-      roleSlots: roleSlots,
-      showMains: trial.supports_characters
-    };
+    // Build game config using shared helper
+    const gameConfig = buildGameConfig(trial);
 
     // Return trial data
     res.json({
@@ -2917,12 +2719,20 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
 
-    // Build lobby state object
+    // Fetch existing lobby_state to preserve matchHistory
+    const existingResult = await req.db.query(
+      'SELECT lobby_state FROM TrialSession WHERE trial_session_id = $1',
+      [trial_session_id]
+    );
+    const existingState = existingResult.rows[0]?.lobby_state || {};
+
+    // Build lobby state object, preserving matchHistory
     const lobbyState = {
       lobbies: lobbies,
       currentRound: currentRound || 1,
       lastUpdated: new Date().toISOString(),
-      updatedBy: req.session.userId
+      updatedBy: req.session.userId,
+      ...(existingState.matchHistory ? { matchHistory: existingState.matchHistory } : {})
     };
 
     // Update trial with lobby state
@@ -2940,6 +2750,185 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
   } catch (error) {
     console.error('Error saving lobby state:', error);
     res.status(500).json({ error: 'Failed to save lobby state' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/next-round
+ * Archive match results, update ratings, and generate team recommendations for the next round.
+ * Does NOT commit the new lobbies — returns recommendations for organiser review.
+ */
+router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info with game details
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
+              ts.custom_fields, ts.template_id, ts.lobby_count,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const lobbyState = trial.lobby_state || {};
+    const lobbies = lobbyState.lobbies || [];
+    const currentRound = lobbyState.currentRound || 1;
+
+    // Validate all matches are completed
+    const allCompleted = lobbies.every(lobby =>
+      lobby.matches.every(match => match.status === 'completed')
+    );
+    if (!allCompleted) {
+      return res.status(400).json({ error: 'All matches must be completed before starting the next round' });
+    }
+
+    // Build MatchHistoryEntry[] from current lobbies
+    const timestamp = new Date().toISOString();
+    const newHistoryEntries = [];
+
+    // Collect all player IDs to build current ratings map
+    const playerIdsInMatches = new Set();
+
+    for (const lobby of lobbies) {
+      for (const match of lobby.matches) {
+        const extractPlayers = (team) =>
+          (team.slots || [])
+            .filter(slot => slot.player)
+            .map(slot => {
+              playerIdsInMatches.add(slot.player.id);
+              return {
+                id: slot.player.id,
+                name: slot.player.name,
+                role: slot.role,
+                ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
+              };
+            });
+
+        newHistoryEntries.push({
+          round: currentRound,
+          lobbyId: lobby.id,
+          lobbyName: lobby.name,
+          matchId: match.id,
+          winner: match.winner || 'teamA',
+          teamA: { players: extractPlayers(match.teamA) },
+          teamB: { players: extractPlayers(match.teamB) },
+          timestamp,
+        });
+      }
+    }
+
+    // Get current ratings from DB for all players in matches
+    const playerIds = Array.from(playerIdsInMatches);
+    let currentRatingsMap = new Map();
+    if (playerIds.length > 0) {
+      const ratingsResult = await req.db.query(
+        `SELECT signup_id, player_name, rating FROM TrialSignup
+         WHERE signup_id = ANY($1)`,
+        [playerIds]
+      );
+      for (const row of ratingsResult.rows) {
+        currentRatingsMap.set(row.signup_id, {
+          playerId: row.signup_id,
+          playerName: row.player_name,
+          currentRating: row.rating != null ? parseFloat(row.rating) : null,
+        });
+      }
+    }
+
+    // Call rating update stub
+    const currentRatings = playerIds.map(id => currentRatingsMap.get(id) || {
+      playerId: id, playerName: 'Unknown', currentRating: null,
+    });
+    const { updatedRatings } = calculateRatingUpdates({
+      matchHistory: newHistoryEntries,
+      currentRatings,
+    });
+
+    // Write updated ratings to DB
+    for (const { playerId, newRating } of updatedRatings) {
+      await req.db.query(
+        'UPDATE TrialSignup SET rating = $1 WHERE signup_id = $2',
+        [newRating, playerId]
+      );
+    }
+
+    // Build a map of new ratings for backfilling history
+    const newRatingMap = new Map(updatedRatings.map(r => [r.playerId, r.newRating]));
+
+    // Backfill ratingAfter into history entries
+    for (const entry of newHistoryEntries) {
+      for (const player of entry.teamA.players) {
+        player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+      }
+      for (const player of entry.teamB.players) {
+        player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+      }
+    }
+
+    // Append to existing matchHistory and save
+    const existingHistory = lobbyState.matchHistory || [];
+    const fullHistory = [...existingHistory, ...newHistoryEntries];
+
+    const updatedLobbyState = {
+      ...lobbyState,
+      matchHistory: fullHistory,
+      lastUpdated: timestamp,
+      updatedBy: req.session.userId,
+    };
+
+    await req.db.query(
+      'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+      [JSON.stringify(updatedLobbyState), trial_session_id]
+    );
+
+    // Re-fetch players with fresh ratings
+    const updatedPlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
+
+    // Build game config
+    const gameConfig = buildGameConfig(trial);
+
+    // Generate recommendations for next round
+    const newRound = currentRound + 1;
+    const { lobbies: recommendedLobbies } = generateRecommendations({
+      players: updatedPlayers,
+      matchHistory: fullHistory,
+      gameConfig,
+      lobbyCount: trial.lobby_count || 3,
+      currentRound: newRound,
+    });
+
+    res.json({
+      newRound,
+      recommendedLobbies,
+      updatedPlayers,
+      matchHistory: fullHistory,
+    });
+  } catch (error) {
+    console.error('Error processing next round:', error);
+    res.status(500).json({ error: 'Failed to process next round' });
   }
 });
 
