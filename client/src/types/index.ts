@@ -33,6 +33,12 @@ export interface PlayerRank {
   display_name: string;
 }
 
+export interface RoleRating {
+  mu: number;
+  sigma: number;
+  matchesInRole: number;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -42,6 +48,7 @@ export interface Player {
   comfort?: number; // Deprecated - kept for backward compatibility
   roleComfort: { [role: string]: number }; // 1-10 per role
   trialRating: number | null;
+  roleRatings?: { [role: string]: RoleRating } | null; // Per-role TrueSkill ratings
   mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
   gameRank?: PlayerRank | null; // In-game rank with icon
 }
@@ -105,6 +112,7 @@ export interface MatchHistoryPlayer {
   role: string;
   ratingBefore: number | null;
   ratingAfter?: number | null;
+  roleRatingAfter?: { mu: number; sigma: number } | null;
 }
 
 export interface MatchHistoryEntry {
@@ -118,10 +126,3 @@ export interface MatchHistoryEntry {
   timestamp: string;
 }
 
-export interface RoundTransitionState {
-  isOpen: boolean;
-  isLoading: boolean;
-  recommendedLobbies: Lobby[] | null;
-  updatedPlayers: Player[] | null;
-  error: string | null;
-}

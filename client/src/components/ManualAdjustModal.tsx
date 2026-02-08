@@ -94,13 +94,11 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
       return null;
     }
 
-    // Calculate average rating (skill) for each team
+    // Calculate average skill (0-100 scale) for each team
     const getAvgRating = (players: Array<{ player: Player; role: string }>) => {
-      if (players.length === 0) return 5; // Default to 5 if no players
+      if (players.length === 0) return 50; // Default to 50 if no players
       const sum = players.reduce((acc, { player }) => {
-        const rating = player.trialRating;
-        // Handle null, undefined, or NaN ratings
-        return acc + (typeof rating === 'number' && !isNaN(rating) ? rating : 5);
+        return acc + getPlayerSkillValue(player);
       }, 0);
       return sum / players.length;
     };
@@ -127,9 +125,9 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     let comfortBalance = 100;
 
     if (teamAPlayers.length > 0 && teamBPlayers.length > 0) {
-      // Rating balance: how close the average ratings are (max diff would be ~10)
+      // Rating balance: how close the average ratings are (max diff would be ~100)
       const ratingDiff = Math.abs(teamARating - teamBRating);
-      rankBalance = Math.max(0, Math.min(100, 100 - (ratingDiff * 10))); // 1 point diff = 10% penalty
+      rankBalance = Math.max(0, Math.min(100, 100 - ratingDiff)); // 1 point diff = 1% penalty
 
       // Comfort balance: how close the average comforts are (max diff would be ~10)
       const comfortDiff = Math.abs(teamAComfort - teamBComfort);
@@ -150,8 +148,8 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     const overallBalance = Math.round((rankBalance * 0.4) + (comfortBalance * 0.3) + (comfortScore * 0.3));
 
     return {
-      teamARating: isNaN(teamARating) ? '5.0' : teamARating.toFixed(1),
-      teamBRating: isNaN(teamBRating) ? '5.0' : teamBRating.toFixed(1),
+      teamARating: isNaN(teamARating) ? '50' : Math.round(teamARating).toString(),
+      teamBRating: isNaN(teamBRating) ? '50' : Math.round(teamBRating).toString(),
       teamAComfort: isNaN(teamAComfort) ? '5.0' : teamAComfort.toFixed(1),
       teamBComfort: isNaN(teamBComfort) ? '5.0' : teamBComfort.toFixed(1),
       rankBalance: isNaN(rankBalance) ? 100 : Math.round(rankBalance),
@@ -162,15 +160,20 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     };
   }, [workingMatch]);
 
-  // Get player's rank value for sorting (higher = better)
-  const getPlayerRankValue = (player: Player): number => {
-    // Use gameRank rank_order if available, otherwise try to parse from rank string
-    if (player.gameRank?.rank_id) {
-      // Higher rank_id typically means higher rank, but this varies by game
-      // We'll use the rating as a proxy for skill if available
-      return player.trialRating || 5;
+  // Get player's skill value for sorting/balancing (0-100 scale)
+  const getPlayerSkillValue = (player: Player): number => {
+    // If the player has TrueSkill match data, use average mu across roles
+    const roleRatings = player.roleRatings;
+    if (roleRatings) {
+      const roles = Object.values(roleRatings);
+      const played = roles.filter(rr => rr.matchesInRole > 0);
+      if (played.length > 0) {
+        return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
+      }
     }
-    return player.trialRating || 5;
+    // No match data yet — use pretrial seeding (1-10) mapped to 0-100 scale
+    if (player.trialRating != null) return player.trialRating * 10;
+    return 50;
   };
 
   // Auto-assign players to maximize comfort and balance teams
@@ -219,12 +222,12 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
       const slotsForRole = slotsByRole[role] || [];
       const playersForRole = playersByRoleComfort[role].filter(p => !assignedPlayerIds.has(p.id));
 
-      // Sort players by comfort desc, then by rank for tiebreaking
+      // Sort players by comfort desc, then by skill for tiebreaking
       playersForRole.sort((a, b) => {
         const comfortA = a.roleComfort?.[role] || 5;
         const comfortB = b.roleComfort?.[role] || 5;
         if (comfortB !== comfortA) return comfortB - comfortA;
-        return getPlayerRankValue(b) - getPlayerRankValue(a);
+        return getPlayerSkillValue(b) - getPlayerSkillValue(a);
       });
 
       // Separate slots by team

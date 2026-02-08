@@ -111,14 +111,38 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     return 'bg-green-500';
   };
 
-  // Get rating color
+  // Get rating color (1-100 scale)
   const getRatingColor = (rating: number | null | undefined): string => {
     if (rating == null || typeof rating !== 'number') return 'text-slate-400';
-    if (rating >= 9) return 'text-green-400';
-    if (rating >= 7.5) return 'text-lime-400';
-    if (rating >= 6) return 'text-yellow-400';
-    if (rating >= 4) return 'text-orange-400';
+    if (rating >= 90) return 'text-green-400';
+    if (rating >= 75) return 'text-lime-400';
+    if (rating >= 60) return 'text-yellow-400';
+    if (rating >= 40) return 'text-orange-400';
     return 'text-red-400';
+  };
+
+  // Get confidence dot color based on average sigma
+  const getConfidenceColor = (): string | null => {
+    if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) return null;
+    const sigmas = Object.values(player.roleRatings).map(rr => rr.sigma);
+    const avgSigma = sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
+    if (avgSigma < 8) return 'bg-green-400';
+    if (avgSigma < 12) return 'bg-yellow-400';
+    if (avgSigma < 15) return 'bg-orange-400';
+    return 'bg-red-400';
+  };
+
+  // Build detailed rating tooltip
+  const buildRatingTooltip = (): string => {
+    if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) {
+      return 'Trial Rating (1-100)';
+    }
+    const lines = ['Trial Rating (precision-weighted average)'];
+    for (const [role, rr] of Object.entries(player.roleRatings)) {
+      const conf = Math.max(0, Math.round((1 - rr.sigma / 16.667) * 100));
+      lines.push(`  ${role}: ${Math.round(rr.mu)} (${conf}% confidence, ${rr.matchesInRole} games)`);
+    }
+    return lines.join('\n');
   };
 
   // Get player's best roles based on comfort levels
@@ -198,7 +222,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         isDraggingThis ? 'opacity-50 border-purple-400 shadow-lg shadow-purple-500/20' : isOver ? 'border-purple-500 bg-purple-500/10' : `border-purple-400/30 ${borderColor}`
       }`}
       onContextMenu={handleContextMenuClick}
-      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
+      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${Math.round(player.trialRating)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
       aria-roledescription="draggable player card"
     >
       {/* Unassign button */}
@@ -228,10 +252,16 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             </h6>
             <span
               className={`text-xs font-bold whitespace-nowrap ${getRatingColor(player.trialRating)} cursor-help`}
-              title="Trial Performance Rating (0-10)"
+              title={buildRatingTooltip()}
             >
-              {player.trialRating != null && typeof player.trialRating === 'number' ? player.trialRating.toFixed(1) : 'N/A'}
+              {player.trialRating != null && typeof player.trialRating === 'number' ? Math.round(player.trialRating) : 'N/A'}
             </span>
+            {getConfidenceColor() && (
+              <div
+                className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${getConfidenceColor()}`}
+                title="Rating confidence"
+              />
+            )}
           </div>
           {/* In-game Rank with Icon */}
           <div className="flex items-center gap-1">
@@ -269,14 +299,26 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
       {/* Roles and Availability */}
       <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-        {displayRoles.map((role, idx) => (
-          <span
-            key={idx}
-            className={`px-1.5 py-0.5 bg-${teamColor}-600/30 text-${teamColor}-300 text-xs rounded border border-${teamColor}-500/30`}
-          >
-            {role}
-          </span>
-        ))}
+        {displayRoles.map((role, idx) => {
+          const rr = player.roleRatings?.[role];
+          const hasRoleData = rr && rr.matchesInRole > 0;
+          return (
+            <span
+              key={idx}
+              className={`px-1.5 py-0.5 bg-${teamColor}-600/30 text-${teamColor}-300 text-xs rounded border border-${teamColor}-500/30 inline-flex items-center gap-1`}
+              title={hasRoleData
+                ? `${role}: ${Math.round(rr.mu)} (\u00b1${rr.sigma.toFixed(1)}, ${rr.matchesInRole} games)`
+                : `${role}: Not yet rated`}
+            >
+              {role}
+              {hasRoleData && (
+                <span className={`text-[10px] font-bold ${getRatingColor(rr.mu)}`}>
+                  {Math.round(rr.mu)}
+                </span>
+              )}
+            </span>
+          );
+        })}
         <span className="px-1.5 py-0.5 bg-purple-600/20 text-purple-300 text-xs rounded border border-purple-500/20">
           {player.availability}
         </span>

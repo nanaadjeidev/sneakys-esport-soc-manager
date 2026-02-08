@@ -4,7 +4,6 @@ import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
-import { RoundReviewModal } from './RoundReviewModal';
 import { ContextMenu, type ContextMenuAction } from './ContextMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
@@ -18,7 +17,6 @@ import type {
   GameConfigs,
   PlayerNotes,
   CollapsedLobbies,
-  RoundTransitionState
 } from '../types';
 
 // FEATURE FLAG: Set to true to enable game switcher (disabled when in active trial)
@@ -67,13 +65,8 @@ const TrialsPage: React.FC = () => {
     y: 0,
     player: null
   });
-  const [roundTransition, setRoundTransition] = useState<RoundTransitionState>({
-    isOpen: false,
-    isLoading: false,
-    recommendedLobbies: null,
-    updatedPlayers: null,
-    error: null,
-  });
+  const [isProcessingNextRound, setIsProcessingNextRound] = useState(false);
+  const [showRecommendedBanner, setShowRecommendedBanner] = useState(false);
 
   // Default fallback data - Test data as fallback
   const defaultTrialsData = {
@@ -304,6 +297,15 @@ const TrialsPage: React.FC = () => {
       return () => clearTimeout(timeoutId);
     }
   }, [lobbies, currentRound, isConnected]);
+
+  // Auto-dismiss recommended banner when any match starts
+  useEffect(() => {
+    if (!showRecommendedBanner) return;
+    const anyInProgress = lobbies.some(lobby =>
+      lobby.matches.some(match => match.status === 'in_progress')
+    );
+    if (anyInProgress) setShowRecommendedBanner(false);
+  }, [lobbies, showRecommendedBanner]);
 
   // Extract unique filter options from player data and game config
   useEffect(() => {
@@ -872,14 +874,7 @@ const TrialsPage: React.FC = () => {
       return;
     }
 
-    // Open review modal with loading state
-    setRoundTransition({
-      isOpen: true,
-      isLoading: true,
-      recommendedLobbies: null,
-      updatedPlayers: null,
-      error: null,
-    });
+    setIsProcessingNextRound(true);
 
     try {
       const response = await fetch(
@@ -897,73 +892,19 @@ const TrialsPage: React.FC = () => {
       }
 
       const data = await response.json();
-      setRoundTransition(prev => ({
-        ...prev,
-        isLoading: false,
-        recommendedLobbies: data.recommendedLobbies,
-        updatedPlayers: data.updatedPlayers,
-      }));
+      const newRound = currentRound + 1;
+      setCurrentRound(newRound);
+      setLobbies(data.recommendedLobbies);
+      if (data.updatedPlayers) {
+        setAllUnassignedPlayers(data.updatedPlayers);
+      }
+      if (isConnected) emitRoundUpdate(newRound, data.recommendedLobbies);
+      setShowRecommendedBanner(true);
     } catch (err: any) {
-      setRoundTransition(prev => ({
-        ...prev,
-        isLoading: false,
-        error: err.message || 'An unexpected error occurred',
-      }));
+      alert(err.message || 'An unexpected error occurred');
+    } finally {
+      setIsProcessingNextRound(false);
     }
-  };
-
-  const handleConfirmRecommendations = (finalLobbies: Lobby[]): void => {
-    const newRound = currentRound + 1;
-    setCurrentRound(newRound);
-    setLobbies(finalLobbies);
-
-    // Update player list with fresh ratings from server
-    if (roundTransition.updatedPlayers) {
-      setAllUnassignedPlayers(roundTransition.updatedPlayers);
-    }
-
-    if (isConnected) emitRoundUpdate(newRound, finalLobbies);
-
-    setRoundTransition({
-      isOpen: false, isLoading: false,
-      recommendedLobbies: null, updatedPlayers: null, error: null,
-    });
-  };
-
-  const handleKeepCurrentTeams = (): void => {
-    const newRound = currentRound + 1;
-    setCurrentRound(newRound);
-
-    // Reset match statuses on current lobbies
-    setLobbies(prevLobbies => {
-      const updated = prevLobbies.map(lobby => ({
-        ...lobby,
-        matches: lobby.matches.map(match => ({
-          ...match,
-          status: 'pending' as const,
-          winner: undefined
-        }))
-      }));
-      if (isConnected) emitRoundUpdate(newRound, updated);
-      return updated;
-    });
-
-    // Update player ratings if available
-    if (roundTransition.updatedPlayers) {
-      setAllUnassignedPlayers(roundTransition.updatedPlayers);
-    }
-
-    setRoundTransition({
-      isOpen: false, isLoading: false,
-      recommendedLobbies: null, updatedPlayers: null, error: null,
-    });
-  };
-
-  const handleDismissRecommendations = (): void => {
-    setRoundTransition({
-      isOpen: false, isLoading: false,
-      recommendedLobbies: null, updatedPlayers: null, error: null,
-    });
   };
 
   // Show loading state
@@ -1102,17 +1043,44 @@ const TrialsPage: React.FC = () => {
                 </button>
                 <button
                   onClick={handleNextRound}
-                  disabled={!allMatchesCompleted}
-                  className="px-4 sm:px-5 py-2 sm:py-2.5 bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-white/20 font-semibold text-sm sm:text-base text-white"
+                  disabled={!allMatchesCompleted || isProcessingNextRound}
+                  className="px-4 sm:px-5 py-2 sm:py-2.5 bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-white/20 font-semibold text-sm sm:text-base text-white flex items-center gap-2"
                   title={!allMatchesCompleted ? 'Complete all matches to proceed' : ''}
                 >
-                  Next Round
+                  {isProcessingNextRound && (
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  )}
+                  {isProcessingNextRound ? 'Processing...' : 'Next Round'}
                 </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* AI Recommended Banner */}
+      {showRecommendedBanner && (
+        <div className="max-w-7xl mx-auto mb-4">
+          <div className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border ${theme.surface} border-purple-500/30 bg-purple-500/10`}>
+            <div className="flex items-center gap-2 text-sm">
+              <svg className="w-5 h-5 text-purple-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+              </svg>
+              <span className="text-purple-200">
+                AI-recommended teams for Round {currentRound} — edit freely before starting matches.
+              </span>
+            </div>
+            <button
+              onClick={() => setShowRecommendedBanner(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/50 transition-colors flex-shrink-0"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="max-w-[1920px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-6 items-start">
           {/* Lobbies Section */}
@@ -1484,20 +1452,6 @@ const TrialsPage: React.FC = () => {
         lobbyName={lobbies[modalState.lobbyIndex].name}
       />
     )}
-
-    {/* Round Review Modal */}
-    <RoundReviewModal
-      isOpen={roundTransition.isOpen}
-      isLoading={roundTransition.isLoading}
-      error={roundTransition.error}
-      recommendedLobbies={roundTransition.recommendedLobbies}
-      allPlayers={allUnassignedPlayers}
-      gameConfig={gameConfig}
-      currentRound={currentRound + 1}
-      onConfirm={handleConfirmRecommendations}
-      onKeepCurrent={handleKeepCurrentTeams}
-      onDismiss={handleDismissRecommendations}
-    />
 
     {/* Context Menu */}
     <ContextMenu

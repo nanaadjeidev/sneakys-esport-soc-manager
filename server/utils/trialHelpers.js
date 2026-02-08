@@ -16,7 +16,7 @@
 export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   // Get accepted and pending signups
   const signupsResult = await db.query(
-    `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.status, ts.pre_trial_rank,
+    `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.role_ratings, ts.status, ts.pre_trial_rank,
             ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
@@ -178,6 +178,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       availability: customResp.availability || 'Not specified',
       roleComfort: roleComfort,
       trialRating: signup.rating != null ? parseFloat(signup.rating) : null,
+      roleRatings: signup.role_ratings || null,
       mains: mains,
       gameRank: gameRank
     };

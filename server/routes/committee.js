@@ -8,7 +8,7 @@ import express from 'express';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig } from '../utils/trialHelpers.js';
-import { calculateRatingUpdates, generateRecommendations } from '../utils/trialStubs.js';
+import { calculateRatingUpdates, generateRecommendations } from '../utils/trialRating.js';
 
 const router = express.Router();
 
@@ -2824,8 +2824,27 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
                 name: slot.player.name,
                 role: slot.role,
                 ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
+                roleComfort: slot.player.roleComfort || {},
+                mains: slot.player.mains || [],
+                gameRank: slot.player.gameRank
+                  ? { rankName: slot.player.gameRank.rank_name, rankTier: slot.player.gameRank.rank_tier ?? null }
+                  : null,
+                opponentTeamAvgRating: null, // filled in below
               };
             });
+
+        const teamAPlayers = extractPlayers(match.teamA);
+        const teamBPlayers = extractPlayers(match.teamB);
+
+        // Pre-compute opponent team average ratings
+        const avgRating = (players) => {
+          const rated = players.filter(p => p.ratingBefore != null);
+          return rated.length > 0 ? rated.reduce((sum, p) => sum + p.ratingBefore, 0) / rated.length : null;
+        };
+        const teamAAvg = avgRating(teamAPlayers);
+        const teamBAvg = avgRating(teamBPlayers);
+        for (const p of teamAPlayers) p.opponentTeamAvgRating = teamBAvg;
+        for (const p of teamBPlayers) p.opponentTeamAvgRating = teamAAvg;
 
         newHistoryEntries.push({
           round: currentRound,
@@ -2833,8 +2852,8 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
           lobbyName: lobby.name,
           matchId: match.id,
           winner: match.winner || 'teamA',
-          teamA: { players: extractPlayers(match.teamA) },
-          teamB: { players: extractPlayers(match.teamB) },
+          teamA: { players: teamAPlayers },
+          teamB: { players: teamBPlayers },
           timestamp,
         });
       }
@@ -2845,7 +2864,7 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
     let currentRatingsMap = new Map();
     if (playerIds.length > 0) {
       const ratingsResult = await req.db.query(
-        `SELECT signup_id, player_name, rating FROM TrialSignup
+        `SELECT signup_id, player_name, rating, role_ratings FROM TrialSignup
          WHERE signup_id = ANY($1)`,
         [playerIds]
       );
@@ -2854,42 +2873,54 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
           playerId: row.signup_id,
           playerName: row.player_name,
           currentRating: row.rating != null ? parseFloat(row.rating) : null,
+          roleRatings: row.role_ratings || null,
         });
       }
     }
 
-    // Call rating update stub
-    const currentRatings = playerIds.map(id => currentRatingsMap.get(id) || {
-      playerId: id, playerName: 'Unknown', currentRating: null,
-    });
+    // Build current ratings with per-role TrueSkill data from DB
+    const existingHistory = lobbyState.matchHistory || [];
+
+    const currentRatings = playerIds.map(id =>
+      currentRatingsMap.get(id) || {
+        playerId: id, playerName: 'Unknown', currentRating: null, roleRatings: null,
+      }
+    );
+
     const { updatedRatings } = calculateRatingUpdates({
       matchHistory: newHistoryEntries,
       currentRatings,
     });
 
-    // Write updated ratings to DB
-    for (const { playerId, newRating } of updatedRatings) {
+    // Write updated ratings and per-role TrueSkill data to DB
+    for (const { playerId, newRating, roleRatings } of updatedRatings) {
       await req.db.query(
-        'UPDATE TrialSignup SET rating = $1 WHERE signup_id = $2',
-        [newRating, playerId]
+        'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
+        [newRating, JSON.stringify(roleRatings), playerId]
       );
     }
 
-    // Build a map of new ratings for backfilling history
+    // Build maps for backfilling history
     const newRatingMap = new Map(updatedRatings.map(r => [r.playerId, r.newRating]));
+    const newRoleRatingsMap = new Map(updatedRatings.map(r => [r.playerId, r.roleRatings]));
 
-    // Backfill ratingAfter into history entries
+    // Backfill ratingAfter and per-role data into history entries
     for (const entry of newHistoryEntries) {
-      for (const player of entry.teamA.players) {
-        player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
-      }
-      for (const player of entry.teamB.players) {
-        player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+      for (const team of [entry.teamA, entry.teamB]) {
+        for (const player of team.players) {
+          player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+          const roleRatings = newRoleRatingsMap.get(player.id);
+          if (roleRatings && roleRatings[player.role]) {
+            player.roleRatingAfter = {
+              mu: roleRatings[player.role].mu,
+              sigma: roleRatings[player.role].sigma,
+            };
+          }
+        }
       }
     }
 
     // Append to existing matchHistory and save
-    const existingHistory = lobbyState.matchHistory || [];
     const fullHistory = [...existingHistory, ...newHistoryEntries];
 
     const updatedLobbyState = {
@@ -2910,10 +2941,53 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
     // Build game config
     const gameConfig = buildGameConfig(trial);
 
+    // Build enriched players for recommendation engine
+    const lastRoundEntries = fullHistory.filter(e => e.round === currentRound);
+
+    // Derive per-player recent teammates / opponents from the last round
+    const recentTeammatesMap = new Map(); // playerId -> Set<playerId>
+    const recentOpponentsMap = new Map(); // playerId -> Set<playerId>
+    for (const entry of lastRoundEntries) {
+      const teamAIds = entry.teamA.players.map(p => p.id);
+      const teamBIds = entry.teamB.players.map(p => p.id);
+      for (const pid of teamAIds) {
+        if (!recentTeammatesMap.has(pid)) recentTeammatesMap.set(pid, new Set());
+        if (!recentOpponentsMap.has(pid)) recentOpponentsMap.set(pid, new Set());
+        for (const tid of teamAIds) { if (tid !== pid) recentTeammatesMap.get(pid).add(tid); }
+        for (const oid of teamBIds) { recentOpponentsMap.get(pid).add(oid); }
+      }
+      for (const pid of teamBIds) {
+        if (!recentTeammatesMap.has(pid)) recentTeammatesMap.set(pid, new Set());
+        if (!recentOpponentsMap.has(pid)) recentOpponentsMap.set(pid, new Set());
+        for (const tid of teamBIds) { if (tid !== pid) recentTeammatesMap.get(pid).add(tid); }
+        for (const oid of teamAIds) { recentOpponentsMap.get(pid).add(oid); }
+      }
+    }
+
+    // Count matches played per player across full history
+    const matchesPlayedMap = new Map();
+    for (const entry of fullHistory) {
+      for (const team of [entry.teamA, entry.teamB]) {
+        for (const p of team.players) {
+          matchesPlayedMap.set(p.id, (matchesPlayedMap.get(p.id) || 0) + 1);
+        }
+      }
+    }
+
+    const enrichedPlayers = updatedPlayers.map(player => {
+      return {
+        ...player,
+        // roleRatings already comes from transformSignupsToPlayers (DB JSONB)
+        matchesPlayed: matchesPlayedMap.get(player.id) || 0,
+        recentTeammates: Array.from(recentTeammatesMap.get(player.id) || []),
+        recentOpponents: Array.from(recentOpponentsMap.get(player.id) || []),
+      };
+    });
+
     // Generate recommendations for next round
     const newRound = currentRound + 1;
     const { lobbies: recommendedLobbies } = generateRecommendations({
-      players: updatedPlayers,
+      players: enrichedPlayers,
       matchHistory: fullHistory,
       gameConfig,
       lobbyCount: trial.lobby_count || 3,

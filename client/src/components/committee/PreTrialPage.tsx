@@ -1,21 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import homeTheme from '../../config/homeTheme';
 
 interface PlayerMain {
@@ -56,51 +40,29 @@ interface Trial {
 
 // Color coding for 1-10 rating scale
 const getRatingColor = (rating: number): string => {
-  if (rating < 4) return '#ef4444';      // red
-  if (rating < 6) return '#f97316';      // orange
-  if (rating < 7.5) return '#eab308';    // yellow
+  if (rating < 3) return '#ef4444';      // red
+  if (rating < 5) return '#f97316';      // orange
+  if (rating < 7) return '#eab308';      // yellow
   if (rating < 9) return '#84cc16';      // lime
   return '#22c55e';                       // green
 };
 
-// Sortable player card component
-const SortablePlayerCard: React.FC<{
+// Static player card (no drag)
+const PlayerCard: React.FC<{
   signup: Signup;
   index: number;
 }> = ({ signup, index }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: signup.signup_id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className="flex items-center gap-4 p-4 rounded-lg border mb-2 cursor-move"
-      {...attributes}
-      {...listeners}
-      css={{
+      className="flex items-center gap-4 p-4 rounded-lg border mb-2"
+      style={{
         backgroundColor: homeTheme.background.secondary,
         borderColor: `${homeTheme.accents.primary}22`,
-        '&:hover': {
-          borderColor: homeTheme.accents.primary,
-        }
       }}
     >
       {/* Rank Number */}
       <div
-        className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg"
+        className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg flex-shrink-0"
         style={{
           backgroundColor: `${homeTheme.accents.primary}22`,
           color: homeTheme.accents.primary,
@@ -110,12 +72,12 @@ const SortablePlayerCard: React.FC<{
       </div>
 
       {/* Player Info */}
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="font-bold" style={{ color: homeTheme.text.primary }}>
+          <span className="font-bold truncate" style={{ color: homeTheme.text.primary }}>
             {signup.in_game_name || signup.player_name}
           </span>
-          <span className="text-sm" style={{ color: homeTheme.text.muted }}>
+          <span className="text-sm flex-shrink-0" style={{ color: homeTheme.text.muted }}>
             ({signup.player_name})
           </span>
         </div>
@@ -144,7 +106,7 @@ const SortablePlayerCard: React.FC<{
 
       {/* Mains */}
       {signup.mains && signup.mains.length > 0 && (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 flex-shrink-0">
           {signup.mains.slice(0, 3).map((main, idx) => (
             <img
               key={main.id}
@@ -166,8 +128,8 @@ const SortablePlayerCard: React.FC<{
       )}
 
       {/* Rating */}
-      <div className="text-center">
-        {signup.rating ? (
+      <div className="text-center flex-shrink-0">
+        {signup.rating != null ? (
           <span
             className="text-lg font-bold px-3 py-1 rounded"
             style={{
@@ -183,13 +145,6 @@ const SortablePlayerCard: React.FC<{
           </span>
         )}
       </div>
-
-      {/* Drag Handle Icon */}
-      <div style={{ color: homeTheme.text.muted }}>
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
-        </svg>
-      </div>
     </div>
   );
 };
@@ -201,17 +156,8 @@ const PreTrialPage: React.FC = () => {
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasChanges, setHasChanges] = useState(false);
   const [lobbyCount, setLobbyCount] = useState<number>(2);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
 
   useEffect(() => {
     fetchPreTrialData();
@@ -234,7 +180,14 @@ const PreTrialPage: React.FC = () => {
 
       const data = await response.json();
       setTrial(data.trial);
-      setSignups(data.signups);
+      // Sort by rating descending (unrated players last)
+      const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
+        if (a.rating == null && b.rating == null) return 0;
+        if (a.rating == null) return 1;
+        if (b.rating == null) return -1;
+        return Number(b.rating) - Number(a.rating);
+      });
+      setSignups(sorted);
       setLoading(false);
     } catch (err: any) {
       setError(err.message);
@@ -242,62 +195,7 @@ const PreTrialPage: React.FC = () => {
     }
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-
-    if (over && active.id !== over.id) {
-      const oldIndex = signups.findIndex((s) => s.signup_id === active.id);
-      const newIndex = signups.findIndex((s) => s.signup_id === over.id);
-
-      const newSignups = [...signups];
-      const [removed] = newSignups.splice(oldIndex, 1);
-      newSignups.splice(newIndex, 0, removed);
-
-      setSignups(newSignups);
-      setHasChanges(true);
-    }
-  };
-
-  const saveRankings = async () => {
-    setSaving(true);
-    try {
-      const rankings = signups.map((signup, index) => ({
-        signup_id: signup.signup_id,
-        rank: index + 1,
-      }));
-
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/rankings`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ rankings }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to save rankings');
-      }
-
-      setHasChanges(false);
-      alert('Rankings saved successfully!');
-    } catch (err: any) {
-      alert(err.message || 'Failed to save rankings');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleStartTrials = async () => {
-    // Save rankings first if there are changes
-    if (hasChanges) {
-      const shouldSave = confirm('You have unsaved changes. Save rankings before starting trials?');
-      if (shouldSave) {
-        await saveRankings();
-      }
-    }
-
     if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
       return;
     }
@@ -352,6 +250,8 @@ const PreTrialPage: React.FC = () => {
     );
   }
 
+  const ratedCount = signups.filter(s => s.rating != null).length;
+
   return (
     <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -376,26 +276,9 @@ const PreTrialPage: React.FC = () => {
               <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
                 {trial?.title} - {trial?.game_name}
               </p>
-              <p className="mt-2 text-sm" style={{ color: homeTheme.text.muted }}>
-                Drag players to set their preliminary ranking. Higher ranked players will be prioritized in team assignments.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={saveRankings}
-                disabled={saving || !hasChanges}
-                className="px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
-                style={{
-                  backgroundColor: hasChanges ? homeTheme.accents.primary : homeTheme.background.secondary,
-                  color: hasChanges ? 'white' : homeTheme.text.muted,
-                  borderColor: `${homeTheme.accents.primary}33`,
-                  borderWidth: 1,
-                }}
-              >
-                {saving ? 'Saving...' : hasChanges ? 'Save Rankings' : 'Rankings Saved'}
-              </button>
-
               {/* Lobby Count Selector */}
               <div className="flex items-center gap-2">
                 <label
@@ -436,6 +319,30 @@ const PreTrialPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Info Banner */}
+        <div
+          className="mb-6 p-4 rounded-xl border"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}08`,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <div className="flex gap-3">
+            <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke={homeTheme.accents.primary} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div className="text-sm" style={{ color: homeTheme.text.secondary }}>
+              <p className="font-medium mb-1" style={{ color: homeTheme.text.primary }}>How ratings work</p>
+              <p>
+                Players are ordered by the rating you gave them on the signups page. These ratings (1-10) are used
+                to seed initial team matchups when using <strong>Auto Assign</strong> in the trials organiser, creating
+                fair matches before the system has any match data. After matches are played, TrueSkill takes over and
+                balances teams based on actual performance.
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Stats */}
         <div className="flex flex-wrap gap-3 sm:gap-4 mb-6">
           <div
@@ -454,12 +361,25 @@ const PreTrialPage: React.FC = () => {
             style={{ backgroundColor: homeTheme.background.secondary }}
           >
             <span className="font-bold" style={{ color: homeTheme.text.primary }}>
-              {signups.filter(s => s.rating !== null).length}
+              {ratedCount}
             </span>
             <span className="ml-2" style={{ color: homeTheme.text.secondary }}>
               rated
             </span>
           </div>
+          {ratedCount < signups.length && (
+            <div
+              className="px-4 py-2 rounded-lg"
+              style={{ backgroundColor: '#f59e0b22' }}
+            >
+              <span className="font-bold" style={{ color: '#f59e0b' }}>
+                {signups.length - ratedCount}
+              </span>
+              <span className="ml-2" style={{ color: '#f59e0b' }}>
+                unrated — will be treated as average skill
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Player List */}
@@ -476,32 +396,21 @@ const PreTrialPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
+          <div
+            className="rounded-xl border p-4"
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              borderColor: `${homeTheme.accents.primary}22`,
+            }}
           >
-            <SortableContext
-              items={signups.map(s => s.signup_id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <div
-                className="rounded-xl border p-4"
-                style={{
-                  backgroundColor: homeTheme.background.secondary,
-                  borderColor: `${homeTheme.accents.primary}22`,
-                }}
-              >
-                {signups.map((signup, index) => (
-                  <SortablePlayerCard
-                    key={signup.signup_id}
-                    signup={signup}
-                    index={index}
-                  />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
+            {signups.map((signup, index) => (
+              <PlayerCard
+                key={signup.signup_id}
+                signup={signup}
+                index={index}
+              />
+            ))}
+          </div>
         )}
       </div>
     </div>

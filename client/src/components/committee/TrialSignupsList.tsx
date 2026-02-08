@@ -88,13 +88,13 @@ interface Trial {
   }>;
 }
 
-// Color coding for 1-10 rating scale
+// Color coding for 1-100 rating scale
 const getRatingColor = (rating: number): string => {
-  if (rating < 4) return '#ef4444';      // red
-  if (rating < 6) return '#f97316';      // orange
-  if (rating < 7.5) return '#eab308';    // yellow
-  if (rating < 9) return '#84cc16';      // lime
-  return '#22c55e';                       // green
+  if (rating < 40) return '#ef4444';      // red
+  if (rating < 60) return '#f97316';      // orange
+  if (rating < 75) return '#eab308';      // yellow
+  if (rating < 90) return '#84cc16';      // lime
+  return '#22c55e';                        // green
 };
 
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
@@ -733,23 +733,23 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                   <input
                     type="range"
                     min="1"
-                    max="10"
-                    step="0.5"
-                    value={signup.rating ?? 5}
+                    max="100"
+                    step="1"
+                    value={signup.rating ?? 50}
                     onChange={(e) => handleQuickRate(signup.signup_id, parseFloat(e.target.value))}
                     className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
                     style={{
-                      background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 5)} 0%, ${getRatingColor(Number(signup.rating) || 5)} ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
+                      background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 50)} 0%, ${getRatingColor(Number(signup.rating) || 50)} ${((Number(signup.rating) || 50) - 1) / 99 * 100}%, #374151 ${((Number(signup.rating) || 50) - 1) / 99 * 100}%, #374151 100%)`,
                     }}
                   />
                   <span
                     className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
                     style={{
-                      color: getRatingColor(Number(signup.rating) || 5),
-                      backgroundColor: `${getRatingColor(Number(signup.rating) || 5)}22`,
+                      color: getRatingColor(Number(signup.rating) || 50),
+                      backgroundColor: `${getRatingColor(Number(signup.rating) || 50)}22`,
                     }}
                   >
-                    {signup.rating != null ? Number(signup.rating).toFixed(1) : '-'}
+                    {signup.rating != null ? Math.round(Number(signup.rating)) : '-'}
                   </span>
                 </div>
               </div>
