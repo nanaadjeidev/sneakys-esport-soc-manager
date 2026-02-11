@@ -119,7 +119,7 @@ export function calculateRatingUpdates({ matchHistory, currentRatings }) {
  * @param {number} params.currentRound - Next round number
  * @returns {{ lobbies: Array }}
  */
-export function generateRecommendations({ players, matchHistory, gameConfig, lobbyCount, currentRound }) {
+export function generateRecommendations({ players, matchHistory, gameConfig, lobbyCount, currentRound, maxRounds }) {
   const roleSlots = gameConfig.roleSlots || [{ role: 'Flex', count: gameConfig.teamSize }];
   const teamSize = roleSlots.reduce((sum, s) => sum + s.count, 0);
   const playersPerLobby = teamSize * 2;
@@ -129,6 +129,13 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
   const slotTemplate = roleSlots.flatMap(({ role, count }) =>
     Array.from({ length: count }, () => role),
   );
+
+  // ── Exploration weight: tapers from 1.0 → 0.3 as trial progresses ──
+  let explorationWeight = 1.0;
+  if (maxRounds != null && maxRounds > 0) {
+    const remainingRounds = Math.max(0, maxRounds - currentRound + 1);
+    explorationWeight = Math.max(0.3, Math.min(1.0, remainingRounds / (maxRounds * 0.6)));
+  }
 
   // ── Phase 1: Compute per-player information scores ──
   const allRoles = roleSlots.map(s => s.role);
@@ -143,7 +150,8 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
       const sigma = rr ? rr.sigma : SIGMA_DEFAULT;
       const comfort = roleComfort[role] ?? 3;
       // Higher sigma + decent comfort = most informative test
-      const infoScore = sigma * (0.3 + 0.7 * comfort / 10);
+      // explorationWeight dampens sigma influence as trial progresses
+      const infoScore = Math.pow(sigma, explorationWeight) * (0.3 + 0.7 * comfort / 10);
       const mu = rr ? rr.mu : MU_DEFAULT;
       return { role, sigma, comfort, infoScore, mu };
     });
@@ -160,9 +168,14 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
   // Sort by info need descending — most uncertain players get priority
   enriched.sort((a, b) => b._infoNeed - a._infoNeed);
 
+  // Fill each lobby to capacity before moving to the next.
+  // This ensures full-size matches (e.g. 5v5) rather than spreading players thin
+  // across all lobbies (e.g. 3 lobbies of 4v4 instead of 2 full + 1 smaller).
   const lobbyBuckets = Array.from({ length: lobbyCount }, () => []);
-  for (let i = 0; i < Math.min(enriched.length, totalSlots); i++) {
-    lobbyBuckets[i % lobbyCount].push(enriched[i]);
+  const maxToAssign = Math.min(enriched.length, totalSlots);
+  for (let i = 0; i < maxToAssign; i++) {
+    const lobbyIdx = Math.min(Math.floor(i / playersPerLobby), lobbyCount - 1);
+    lobbyBuckets[lobbyIdx].push(enriched[i]);
   }
 
   // ── Build last-round opponent/teammate sets for avoidance ──
@@ -214,6 +227,108 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
   return { lobbies };
 }
 
+// ─── Final Teams ─────────────────────────────────────────────────────────────
+
+/**
+ * Generate recommended roster teams (A Team, B Team, etc.) from final trial ratings.
+ *
+ * Uses serpentine draft + swap-balancing for within-team fairness.
+ *
+ * @param {Object} params
+ * @param {Array} params.players  - All players with trialRating
+ * @param {number} params.teamSize - Players per team
+ * @returns {{ teams: Array<{ name: string, players: Array, avgRating: number }> }}
+ */
+export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrder = null }) {
+  const numTeams = Math.ceil(players.length / teamSize);
+  if (numTeams === 0) return { teams: [] };
+
+  // Blended score: (1 - bias) * trialRating + bias * normalisedRank
+  const normaliseRank = (rankOrder) => {
+    if (rankOrder == null || !maxRankOrder) return null;
+    return (rankOrder / maxRankOrder) * 100;
+  };
+
+  const getScore = (player) => {
+    const trial = player.trialRating != null ? player.trialRating : 50;
+    const rank = normaliseRank(player.rankOrder);
+    if (rank == null || rankBias === 0) return trial;
+    const bias = rankBias / 100;
+    return (1 - bias) * trial + bias * rank;
+  };
+
+  // Sort by blended score descending
+  const sorted = [...players].sort((a, b) => getScore(b) - getScore(a));
+
+  // Serpentine draft into N team buckets
+  const buckets = Array.from({ length: numTeams }, () => []);
+  let direction = 1; // 1 = forward, -1 = backward
+  let teamIdx = 0;
+
+  for (const player of sorted) {
+    buckets[teamIdx].push(player);
+    const nextIdx = teamIdx + direction;
+    if (nextIdx >= numTeams || nextIdx < 0) {
+      direction *= -1;
+    } else {
+      teamIdx = nextIdx;
+    }
+  }
+
+  // Swap-balance phase: reduce avg score diff between teams
+  const avgScore = (team) => {
+    if (team.length === 0) return 0;
+    return team.reduce((sum, p) => sum + getScore(p), 0) / team.length;
+  };
+
+  for (let iter = 0; iter < 30; iter++) {
+    let improved = false;
+    for (let i = 0; i < numTeams && !improved; i++) {
+      for (let j = i + 1; j < numTeams && !improved; j++) {
+        const avgI = avgScore(buckets[i]);
+        const avgJ = avgScore(buckets[j]);
+        const currentDiff = Math.abs(avgI - avgJ);
+
+        for (let pi = 0; pi < buckets[i].length && !improved; pi++) {
+          for (let pj = 0; pj < buckets[j].length; pj++) {
+            // Simulate swap
+            const sI = getScore(buckets[i][pi]);
+            const sJ = getScore(buckets[j][pj]);
+            const newSumI = buckets[i].reduce((s, p, idx) => s + (idx === pi ? sJ : getScore(p)), 0);
+            const newSumJ = buckets[j].reduce((s, p, idx) => s + (idx === pj ? sI : getScore(p)), 0);
+            const newDiff = Math.abs(newSumI / buckets[i].length - newSumJ / buckets[j].length);
+
+            if (newDiff < currentDiff - 0.5) {
+              const tmp = buckets[i][pi];
+              buckets[i][pi] = buckets[j][pj];
+              buckets[j][pj] = tmp;
+              improved = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (!improved) break;
+  }
+
+  // Sort teams by avgScore descending, name them A Team, B Team, ...
+  const teamLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const teams = buckets
+    .map(bucket => ({
+      name: '',
+      players: bucket,
+      avgRating: Math.round(avgScore(bucket) * 10) / 10,
+    }))
+    .sort((a, b) => b.avgRating - a.avgRating)
+    .map((team, idx) => ({
+      ...team,
+      name: `${teamLetters[idx] || idx + 1} Team`,
+    }));
+
+  return { teams };
+}
+
 // ─── Internal Helpers ────────────────────────────────────────────────────────
 
 /**
@@ -255,27 +370,53 @@ function assignAndBalance(lobbyPlayers, slotTemplate, _allRoles, _recentOpponent
     if (assigned.length >= lobbyPlayers.length) break;
   }
 
-  // ── Phase 4: Split into teams using serpentine draft ──
+  // ── Phase 4: Split into teams using role-aware serpentine draft ──
   // Sort assigned by mu descending for the draft
   assigned.sort((a, b) => b.mu - a.mu);
+
+  // Compute per-team slot limits from slotTemplate
+  const slotsPerTeam = {};
+  for (const role of slotTemplate) {
+    slotsPerTeam[role] = (slotsPerTeam[role] || 0) + 1;
+  }
 
   const teamA = [];
   const teamB = [];
   let teamASum = 0;
   let teamBSum = 0;
+  const teamARoleFilled = {};
+  const teamBRoleFilled = {};
 
   for (const entry of assigned) {
-    // Place on the weaker team
-    if (teamA.length < slotTemplate.length && (teamASum <= teamBSum || teamB.length >= slotTemplate.length)) {
+    const role = entry.role;
+    const aFilled = teamARoleFilled[role] || 0;
+    const bFilled = teamBRoleFilled[role] || 0;
+    const maxPerTeam = slotsPerTeam[role] || 0;
+
+    const canGoA = teamA.length < slotTemplate.length && aFilled < maxPerTeam;
+    const canGoB = teamB.length < slotTemplate.length && bFilled < maxPerTeam;
+
+    if (canGoA && canGoB) {
+      // Both teams can take this role — place on the weaker team
+      if (teamASum <= teamBSum) {
+        teamA.push({ ...entry, _placed: false });
+        teamASum += entry.mu;
+        teamARoleFilled[role] = aFilled + 1;
+      } else {
+        teamB.push({ ...entry, _placed: false });
+        teamBSum += entry.mu;
+        teamBRoleFilled[role] = bFilled + 1;
+      }
+    } else if (canGoA) {
       teamA.push({ ...entry, _placed: false });
       teamASum += entry.mu;
-    } else if (teamB.length < slotTemplate.length) {
+      teamARoleFilled[role] = aFilled + 1;
+    } else if (canGoB) {
       teamB.push({ ...entry, _placed: false });
       teamBSum += entry.mu;
-    } else {
-      teamA.push({ ...entry, _placed: false });
-      teamASum += entry.mu;
+      teamBRoleFilled[role] = bFilled + 1;
     }
+    // else: shouldn't happen — global assignment guarantees ≤2 per role
   }
 
   // ── Iterative swap balancing ──

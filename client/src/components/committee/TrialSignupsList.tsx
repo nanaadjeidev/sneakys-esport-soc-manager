@@ -88,13 +88,13 @@ interface Trial {
   }>;
 }
 
-// Color coding for 1-100 rating scale
+// Color coding for 1-10 rating scale
 const getRatingColor = (rating: number): string => {
-  if (rating < 40) return '#ef4444';      // red
-  if (rating < 60) return '#f97316';      // orange
-  if (rating < 75) return '#eab308';      // yellow
-  if (rating < 90) return '#84cc16';      // lime
-  return '#22c55e';                        // green
+  if (rating < 3) return '#ef4444';      // red
+  if (rating < 5) return '#f97316';      // orange
+  if (rating < 7) return '#eab308';      // yellow
+  if (rating < 9) return '#84cc16';      // lime
+  return '#22c55e';                       // green
 };
 
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
@@ -109,6 +109,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const [filterRole, setFilterRole] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('signup_date');
   const [selectedSignup, setSelectedSignup] = useState<number | null>(null);
+  const [pendingRatings, setPendingRatings] = useState<Record<number, number>>({});
 
   useEffect(() => {
     fetchTrial();
@@ -145,18 +146,24 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
     // Sort
     filtered.sort((a, b) => {
+      let cmp = 0;
       switch (sortBy) {
         case 'rating':
-          return (b.rating ?? 0) - (a.rating ?? 0);
+          cmp = (b.rating ?? 0) - (a.rating ?? 0);
+          break;
         case 'name':
-          return a.player_name.localeCompare(b.player_name);
+          cmp = a.player_name.localeCompare(b.player_name);
+          break;
         case 'rank':
-          // Higher rank_order = higher rank, sort descending
-          return (b.rank_order ?? -1) - (a.rank_order ?? -1);
+          cmp = (b.rank_order ?? -1) - (a.rank_order ?? -1);
+          break;
         case 'signup_date':
         default:
-          return new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
+          cmp = new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
+          break;
       }
+      // Stable tiebreaker — prevent order from shifting on re-render
+      return cmp !== 0 ? cmp : a.signup_id - b.signup_id;
     });
 
     return filtered;
@@ -287,13 +294,27 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     }
   };
 
-  const handleQuickRate = async (signupId: number, rating: number) => {
+  // Update slider visually while dragging (local only, no API call)
+  const handleRatingDrag = (signupId: number, rating: number) => {
+    setPendingRatings(prev => ({ ...prev, [signupId]: rating }));
+  };
+
+  // Commit rating to server when slider is released
+  const handleRatingCommit = async (signupId: number) => {
+    const rating = pendingRatings[signupId];
+    if (rating == null) return;
+
+    // Clear pending state
+    setPendingRatings(prev => {
+      const next = { ...prev };
+      delete next[signupId];
+      return next;
+    });
+
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ rating }),
       });
@@ -727,32 +748,40 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               </div>
 
               {/* Rating (1-10 slider) */}
-              <div className="mb-4">
-                <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="1"
-                    max="100"
-                    step="1"
-                    value={signup.rating ?? 50}
-                    onChange={(e) => handleQuickRate(signup.signup_id, parseFloat(e.target.value))}
-                    className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 50)} 0%, ${getRatingColor(Number(signup.rating) || 50)} ${((Number(signup.rating) || 50) - 1) / 99 * 100}%, #374151 ${((Number(signup.rating) || 50) - 1) / 99 * 100}%, #374151 100%)`,
-                    }}
-                  />
-                  <span
-                    className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
-                    style={{
-                      color: getRatingColor(Number(signup.rating) || 50),
-                      backgroundColor: `${getRatingColor(Number(signup.rating) || 50)}22`,
-                    }}
-                  >
-                    {signup.rating != null ? Math.round(Number(signup.rating)) : '-'}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const displayRating = pendingRatings[signup.signup_id] ?? signup.rating;
+                const ratingValue = Number(displayRating) || 5;
+                return (
+                  <div className="mb-4">
+                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        value={displayRating ?? 5}
+                        onChange={(e) => handleRatingDrag(signup.signup_id, parseFloat(e.target.value))}
+                        onPointerUp={() => handleRatingCommit(signup.signup_id)}
+                        onTouchEnd={() => handleRatingCommit(signup.signup_id)}
+                        className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${getRatingColor(ratingValue)} 0%, ${getRatingColor(ratingValue)} ${(ratingValue - 1) / 9 * 100}%, #374151 ${(ratingValue - 1) / 9 * 100}%, #374151 100%)`,
+                        }}
+                      />
+                      <span
+                        className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
+                        style={{
+                          color: getRatingColor(ratingValue),
+                          backgroundColor: `${getRatingColor(ratingValue)}22`,
+                        }}
+                      >
+                        {displayRating != null ? Number(displayRating).toFixed(1) : '-'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">

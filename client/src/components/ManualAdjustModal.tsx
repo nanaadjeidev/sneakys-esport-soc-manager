@@ -77,6 +77,22 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     setWorkingUnassigned(unassignedPlayers);
   }, [match, unassignedPlayers, isOpen]);
 
+  // Get player's skill value for sorting/balancing (0-100 scale)
+  const getPlayerSkillValue = (player: Player): number => {
+    // If the player has TrueSkill match data, use average mu across roles
+    const roleRatings = player.roleRatings;
+    if (roleRatings) {
+      const roles = Object.values(roleRatings);
+      const played = roles.filter(rr => rr.matchesInRole > 0);
+      if (played.length > 0) {
+        return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
+      }
+    }
+    // No match data yet — use pretrial seeding (1-10) mapped to 0-100 scale
+    if (player.trialRating != null) return player.trialRating * 10;
+    return 50;
+  };
+
   // Check if all slots are empty (no players assigned)
   const allSlotsEmpty = useMemo(() => {
     const teamAEmpty = workingMatch.teamA.slots.every(slot => slot.player === null);
@@ -159,22 +175,6 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
       hasPlayers: teamAPlayers.length > 0 || teamBPlayers.length > 0
     };
   }, [workingMatch]);
-
-  // Get player's skill value for sorting/balancing (0-100 scale)
-  const getPlayerSkillValue = (player: Player): number => {
-    // If the player has TrueSkill match data, use average mu across roles
-    const roleRatings = player.roleRatings;
-    if (roleRatings) {
-      const roles = Object.values(roleRatings);
-      const played = roles.filter(rr => rr.matchesInRole > 0);
-      if (played.length > 0) {
-        return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
-      }
-    }
-    // No match data yet — use pretrial seeding (1-10) mapped to 0-100 scale
-    if (player.trialRating != null) return player.trialRating * 10;
-    return 50;
-  };
 
   // Auto-assign players to maximize comfort and balance teams
   const handleAutoAssign = () => {

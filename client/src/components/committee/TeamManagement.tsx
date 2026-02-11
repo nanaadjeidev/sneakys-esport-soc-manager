@@ -14,6 +14,7 @@ interface Team {
   player_count: number;
   nse_link: string | null;
   nuel_link: string | null;
+  is_casual: boolean;
 }
 
 interface TeamManagementProps {
@@ -374,6 +375,17 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                   }}
                 >
                   {team.team_rating}
+                </span>
+              )}
+              {team.is_casual && (
+                <span
+                  className="text-xs px-2 py-1 rounded font-medium"
+                  style={{
+                    backgroundColor: '#f59e0b22',
+                    color: '#fbbf24',
+                  }}
+                >
+                  Casual
                 </span>
               )}
             </div>

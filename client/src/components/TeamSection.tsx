@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { Team, RoleSlot, PlayerNotes, Player } from '../types';
+import type { Team, RoleSlot, PlayerNotes, Player, PlayerRatingDelta } from '../types';
 import { PlayerCard } from './PlayerCard';
 
 interface TeamSectionProps {
@@ -16,10 +16,12 @@ interface TeamSectionProps {
   onReportWin: (winningTeam: 'teamA' | 'teamB') => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
   onUnassign?: (player: Player) => void;
+  onPlayerClick?: (player: Player) => void;
   showRoleComfort?: boolean;
   showMains?: boolean;
   currentGame?: string;
   matchStatus?: 'pending' | 'in_progress' | 'completed';
+  ratingDeltas?: Record<number, PlayerRatingDelta>;
 }
 
 export const TeamSection: React.FC<TeamSectionProps> = ({
@@ -36,10 +38,12 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   onReportWin,
   onContextMenu,
   onUnassign,
+  onPlayerClick,
   showRoleComfort = true,
   showMains = true,
   currentGame = 'splatoon',
-  matchStatus = 'pending'
+  matchStatus = 'pending',
+  ratingDeltas
 }) => {
   // Group slots by role
   const slotsByRole = useMemo(() => {
@@ -127,9 +131,11 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
                     setEditingNoteId={setEditingNoteId}
                     onContextMenu={onContextMenu}
                     onUnassign={slot.player ? onUnassign : undefined}
+                    onClick={slot.player ? onPlayerClick : undefined}
                     showRoleComfort={showRoleComfort}
                     showMains={showMains}
                     currentGame={currentGame}
+                    ratingDelta={ratingDeltas?.[slot.player?.id ?? -1]}
                   />
                 ))}
               </div>

@@ -70,6 +70,7 @@ export const ACTION_TYPES = {
   UPDATE_SIGNUP_STATUS: 'update_signup_status',
   DELETE_SIGNUP: 'delete_signup',
   ADD_SIGNUP_COMMENT: 'add_signup_comment',
+  SAVE_TRIAL_TEAMS: 'save_trial_teams',
 };
 
 /**

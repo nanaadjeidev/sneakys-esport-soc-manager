@@ -5,6 +5,8 @@
  * and building game configuration.
  */
 
+import { calculateRatingUpdates } from './trialRating.js';
+
 /**
  * Transform signups into Player[] format for the trials page.
  *
@@ -17,7 +19,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   // Get accepted and pending signups
   const signupsResult = await db.query(
     `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.role_ratings, ts.status, ts.pre_trial_rank,
-            ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
+            ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url, gr.rank_order
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
      WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
@@ -165,6 +167,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       rank_name: signup.rank_name,
       rank_tier: signup.rank_tier,
       icon_url: signup.rank_icon_url,
+      rank_order: signup.rank_order,
       display_name: signup.rank_tier
         ? `${signup.rank_name} ${signup.rank_tier}`
         : signup.rank_name
@@ -177,10 +180,26 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       roles: roles,
       availability: customResp.availability || 'Not specified',
       roleComfort: roleComfort,
-      trialRating: signup.rating != null ? parseFloat(signup.rating) : null,
+      trialRating: (() => {
+        const rr = signup.role_ratings;
+        if (rr && Object.keys(rr).length > 0) {
+          // Compute precision-weighted average from TrueSkill role ratings
+          const roles = Object.values(rr);
+          let sumWeightedMu = 0, sumPrecision = 0;
+          for (const { mu, sigma } of roles) {
+            const precision = 1 / (sigma * sigma);
+            sumWeightedMu += mu * precision;
+            sumPrecision += precision;
+          }
+          const overall = sumPrecision > 0 ? sumWeightedMu / sumPrecision : 50;
+          return Math.max(0, Math.min(100, Math.round(overall * 10) / 10));
+        }
+        return null; // No matches played yet
+      })(),
       roleRatings: signup.role_ratings || null,
       mains: mains,
-      gameRank: gameRank
+      gameRank: gameRank,
+      rankOrder: signup.rank_order || null,
     };
   });
 
@@ -210,4 +229,144 @@ export function buildGameConfig(trial) {
     roleSlots: roleSlots,
     showMains: trial.supports_characters
   };
+}
+
+/**
+ * Process rating updates for completed matches in a round.
+ * Shared between next-round and finish-trial endpoints.
+ *
+ * @param {object} db - Database connection
+ * @param {object} lobbyState - Current lobby_state from TrialSession
+ * @param {number} trialSessionId - Trial session ID
+ * @param {number} userId - User performing the action
+ * @returns {Promise<{ fullHistory: Array, updatedLobbyState: object }>}
+ */
+export async function processRoundRatings(db, lobbyState, trialSessionId, userId) {
+  const lobbies = lobbyState.lobbies || [];
+  const currentRound = lobbyState.currentRound || 1;
+
+  // Build MatchHistoryEntry[] from current lobbies
+  const timestamp = new Date().toISOString();
+  const newHistoryEntries = [];
+  const playerIdsInMatches = new Set();
+
+  for (const lobby of lobbies) {
+    for (const match of lobby.matches) {
+      const extractPlayers = (team) =>
+        (team.slots || [])
+          .filter(slot => slot.player)
+          .map(slot => {
+            playerIdsInMatches.add(slot.player.id);
+            return {
+              id: slot.player.id,
+              name: slot.player.name,
+              role: slot.role,
+              ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
+              roleComfort: slot.player.roleComfort || {},
+              mains: slot.player.mains || [],
+              gameRank: slot.player.gameRank
+                ? { rankName: slot.player.gameRank.rank_name, rankTier: slot.player.gameRank.rank_tier ?? null }
+                : null,
+              opponentTeamAvgRating: null,
+            };
+          });
+
+      const teamAPlayers = extractPlayers(match.teamA);
+      const teamBPlayers = extractPlayers(match.teamB);
+
+      const avgRating = (players) => {
+        const rated = players.filter(p => p.ratingBefore != null);
+        return rated.length > 0 ? rated.reduce((sum, p) => sum + p.ratingBefore, 0) / rated.length : null;
+      };
+      const teamAAvg = avgRating(teamAPlayers);
+      const teamBAvg = avgRating(teamBPlayers);
+      for (const p of teamAPlayers) p.opponentTeamAvgRating = teamBAvg;
+      for (const p of teamBPlayers) p.opponentTeamAvgRating = teamAAvg;
+
+      newHistoryEntries.push({
+        round: currentRound,
+        lobbyId: lobby.id,
+        lobbyName: lobby.name,
+        matchId: match.id,
+        winner: match.winner || 'teamA',
+        teamA: { players: teamAPlayers },
+        teamB: { players: teamBPlayers },
+        timestamp,
+      });
+    }
+  }
+
+  // Get current ratings from DB
+  const playerIds = Array.from(playerIdsInMatches);
+  let currentRatingsMap = new Map();
+  if (playerIds.length > 0) {
+    const ratingsResult = await db.query(
+      `SELECT signup_id, player_name, rating, role_ratings FROM TrialSignup
+       WHERE signup_id = ANY($1)`,
+      [playerIds]
+    );
+    for (const row of ratingsResult.rows) {
+      currentRatingsMap.set(row.signup_id, {
+        playerId: row.signup_id,
+        playerName: row.player_name,
+        currentRating: row.rating != null ? parseFloat(row.rating) : null,
+        roleRatings: row.role_ratings || null,
+      });
+    }
+  }
+
+  const existingHistory = lobbyState.matchHistory || [];
+  const currentRatings = playerIds.map(id =>
+    currentRatingsMap.get(id) || {
+      playerId: id, playerName: 'Unknown', currentRating: null, roleRatings: null,
+    }
+  );
+
+  const { updatedRatings } = calculateRatingUpdates({
+    matchHistory: newHistoryEntries,
+    currentRatings,
+  });
+
+  // Write updated ratings to DB
+  for (const { playerId, newRating, roleRatings } of updatedRatings) {
+    await db.query(
+      'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
+      [newRating, JSON.stringify(roleRatings), playerId]
+    );
+  }
+
+  // Backfill ratingAfter into history entries
+  const newRatingMap = new Map(updatedRatings.map(r => [r.playerId, r.newRating]));
+  const newRoleRatingsMap = new Map(updatedRatings.map(r => [r.playerId, r.roleRatings]));
+
+  for (const entry of newHistoryEntries) {
+    for (const team of [entry.teamA, entry.teamB]) {
+      for (const player of team.players) {
+        player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+        const roleRatings = newRoleRatingsMap.get(player.id);
+        if (roleRatings && roleRatings[player.role]) {
+          player.roleRatingAfter = {
+            mu: roleRatings[player.role].mu,
+            sigma: roleRatings[player.role].sigma,
+          };
+        }
+      }
+    }
+  }
+
+  const fullHistory = [...existingHistory, ...newHistoryEntries];
+
+  const updatedLobbyState = {
+    ...lobbyState,
+    matchHistory: fullHistory,
+    lastUpdated: timestamp,
+    updatedBy: userId,
+  };
+
+  await db.query(
+    'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+    [JSON.stringify(updatedLobbyState), trialSessionId]
+  );
+
+  return { fullHistory, updatedLobbyState };
 }

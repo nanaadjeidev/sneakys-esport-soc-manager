@@ -51,6 +51,7 @@ export interface Player {
   roleRatings?: { [role: string]: RoleRating } | null; // Per-role TrueSkill ratings
   mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
   gameRank?: PlayerRank | null; // In-game rank with icon
+  rankOrder?: number | null; // GameRank.rank_order for rank bias
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
@@ -105,6 +106,11 @@ export interface LobbyLock {
 
 export type LobbyLockMap = Record<number, LobbyLock>;
 
+export interface PlayerRatingDelta {
+  muDelta: number;     // change in trialRating (0-100 scale)
+  sigmaDelta: number;  // change in average sigma
+}
+
 // Match history types for round transitions
 export interface MatchHistoryPlayer {
   id: number;
@@ -113,6 +119,18 @@ export interface MatchHistoryPlayer {
   ratingBefore: number | null;
   ratingAfter?: number | null;
   roleRatingAfter?: { mu: number; sigma: number } | null;
+}
+
+export interface FinalTeam {
+  name: string;        // "A Team", "B Team", etc.
+  players: Player[];
+  avgRating: number;
+}
+
+export interface EditableFinalTeam extends FinalTeam {
+  enabled: boolean;
+  subs: number[];                      // Player IDs marked as sub (array for JSON compat)
+  playerRoles: Record<number, string>; // Player ID → assigned role
 }
 
 export interface MatchHistoryEntry {
