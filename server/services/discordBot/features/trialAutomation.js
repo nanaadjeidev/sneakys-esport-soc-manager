@@ -1,0 +1,314 @@
+const DEFAULT_SYNC_DEBOUNCE_MS = 1500;
+
+function parsePositiveInt(value) {
+  if (value == null || value === '') return null;
+  const parsed = Number.parseInt(String(value), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseJsonMap(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function sanitizeNamePart(input, fallback) {
+  const trimmed = String(input || '').trim().toLowerCase();
+  const safe = trimmed.replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return (safe || fallback).slice(0, 60);
+}
+
+export function createTrialAutomationFeature() {
+  return {
+    name: 'trialAutomation',
+    async init({ client, pool, discord, env }) {
+      const { ChannelType } = discord;
+
+      const guildMap = parseJsonMap(env.DISCORD_TRIAL_GUILD_MAP);
+      const categoryMap = parseJsonMap(env.DISCORD_TRIAL_CATEGORY_MAP);
+      const stagingVoiceMap = parseJsonMap(env.DISCORD_TRIAL_STAGING_VOICE_MAP);
+
+      const globalGuildId = env.DISCORD_GUILD_ID || null;
+      const globalCategoryId = env.DISCORD_TRIAL_CATEGORY_ID || null;
+      const globalStagingVoiceId = env.DISCORD_TRIAL_STAGING_VOICE_CHANNEL_ID || null;
+
+      const syncDebounceMs = parsePositiveInt(env.DISCORD_TRIAL_SYNC_DEBOUNCE_MS) || DEFAULT_SYNC_DEBOUNCE_MS;
+
+      const pendingByKey = new Map();
+      const syncTimerByKey = new Map();
+      const syncChainByKey = new Map();
+      // Map<trialSessionId, { guildId, managedVoiceIds: Set<string>, stagingVoiceId: string|null }>
+      const trialChannelMap = new Map();
+
+      const resolveScoped = (map, globalValue, uniId) => {
+        const uniKey = String(uniId);
+        return map[uniKey] || globalValue || null;
+      };
+
+      const resolveEnvConfig = (uniId) => ({
+        guildId: resolveScoped(guildMap, globalGuildId, uniId),
+        categoryId: resolveScoped(categoryMap, globalCategoryId, uniId),
+        stagingVoiceId: resolveScoped(stagingVoiceMap, globalStagingVoiceId, uniId),
+      });
+
+      // DB-first config: query University + TrialSession, fall back to env var maps
+      const resolveConfig = async (uniId, trialSessionId) => {
+        const envConfig = resolveEnvConfig(uniId);
+        try {
+          const uniResult = await pool.query(
+            `SELECT discord_guild_id, discord_default_category_id,
+                    discord_staging_voice_id
+             FROM University WHERE uni_id = $1`,
+            [uniId]
+          );
+          const uni = uniResult.rows[0];
+          if (!uni?.discord_guild_id && !envConfig.guildId) {
+            return envConfig;
+          }
+
+          let trialOverrides = {};
+          if (trialSessionId) {
+            const tsResult = await pool.query(
+              `SELECT discord_category_id, discord_staging_voice_id
+               FROM TrialSession WHERE trial_session_id = $1`,
+              [trialSessionId]
+            );
+            if (tsResult.rows.length > 0) trialOverrides = tsResult.rows[0];
+          }
+
+          return {
+            guildId: uni?.discord_guild_id || envConfig.guildId,
+            categoryId: trialOverrides.discord_category_id || uni?.discord_default_category_id || envConfig.categoryId,
+            stagingVoiceId: trialOverrides.discord_staging_voice_id || uni?.discord_staging_voice_id || envConfig.stagingVoiceId,
+          };
+        } catch (err) {
+          console.warn('[DiscordTrialBot] DB config lookup failed, using env:', err.message);
+          return envConfig;
+        }
+      };
+
+      const findChannelByNameAndType = (guild, name, type) => {
+        return guild.channels.cache.find((c) => c.name === name && c.type === type) || null;
+      };
+
+      const ensureChannel = async (guild, { name, type, parent }) => {
+        const existing = findChannelByNameAndType(guild, name, type);
+        if (existing) return existing;
+
+        try {
+          return await guild.channels.create({
+            name,
+            type,
+            ...(parent ? { parent } : {}),
+          });
+        } catch (error) {
+          if (!parent) throw error;
+          console.warn(`[DiscordTrialBot] Falling back to top-level channel for ${name}:`, error.message);
+          return guild.channels.create({ name, type });
+        }
+      };
+
+      // Create voice channels for a single lobby's match (team A + team B)
+      const ensureLobbyVoiceChannels = async (guild, config, trialSessionId, lobbyIndex, lobby) => {
+        const lobbyNum = lobbyIndex + 1;
+        const lobbySlug = sanitizeNamePart(lobby?.name || `lobby-${lobbyNum}`, `lobby-${lobbyNum}`);
+
+        const teamAChannel = await ensureChannel(guild, {
+          name: `trial-${trialSessionId}-l${lobbyNum}-${lobbySlug}-team-a`,
+          type: ChannelType.GuildVoice,
+          parent: config.categoryId,
+        });
+
+        const teamBChannel = await ensureChannel(guild, {
+          name: `trial-${trialSessionId}-l${lobbyNum}-${lobbySlug}-team-b`,
+          type: ChannelType.GuildVoice,
+          parent: config.categoryId,
+        });
+
+        const teamVoiceChannels = new Map();
+        teamVoiceChannels.set(`${lobbyNum}:teamA`, teamAChannel);
+        teamVoiceChannels.set(`${lobbyNum}:teamB`, teamBChannel);
+
+        return { teamVoiceChannels, voiceIds: [teamAChannel.id, teamBChannel.id] };
+      };
+
+      // Collect discord assignments for a single match in a lobby
+      const collectMatchAssignments = async (lobbyIndex, match) => {
+        const lobbyNum = lobbyIndex + 1;
+        const signupIds = new Set();
+
+        for (const teamKey of ['teamA', 'teamB']) {
+          const slots = match?.[teamKey]?.slots || [];
+          for (const slot of slots) {
+            const id = Number.parseInt(String(slot?.player?.id), 10);
+            if (Number.isFinite(id)) signupIds.add(id);
+          }
+        }
+
+        if (signupIds.size === 0) return [];
+
+        const result = await pool.query(
+          `SELECT ts.signup_id, u.discord_id, COALESCE(u.display_name, ts.player_name) as display_name
+           FROM TrialSignup ts
+           LEFT JOIN "User" u ON ts.user_id = u.user_id
+           WHERE ts.signup_id = ANY($1)`,
+          [Array.from(signupIds)]
+        );
+
+        const signupToDiscord = new Map();
+        for (const row of result.rows) {
+          signupToDiscord.set(row.signup_id, {
+            discordId: row.discord_id || null,
+            displayName: row.display_name || `Signup ${row.signup_id}`,
+          });
+        }
+
+        const assignments = [];
+        for (const teamKey of ['teamA', 'teamB']) {
+          const slots = match?.[teamKey]?.slots || [];
+          for (const slot of slots) {
+            const id = Number.parseInt(String(slot?.player?.id), 10);
+            if (!Number.isFinite(id)) continue;
+
+            const data = signupToDiscord.get(id);
+            if (!data?.discordId) continue;
+
+            assignments.push({
+              discordId: data.discordId,
+              displayName: data.displayName,
+              targetTeamKey: `${lobbyNum}:${teamKey}`,
+            });
+          }
+        }
+
+        return assignments;
+      };
+
+      const moveAssignedMembers = async ({ guild, config, assignments, teamVoiceChannels, managedVoiceIds }) => {
+        for (const assignment of assignments) {
+          const targetChannel = teamVoiceChannels.get(assignment.targetTeamKey);
+          if (!targetChannel) continue;
+
+          const member = await guild.members.fetch(assignment.discordId).catch(() => null);
+          if (!member?.voice?.channelId) continue;
+
+          const currentVoiceId = member.voice.channelId;
+          const inTrialFlow = currentVoiceId === config.stagingVoiceId || managedVoiceIds.has(currentVoiceId);
+          if (!inTrialFlow || currentVoiceId === targetChannel.id) continue;
+
+          try {
+            await member.voice.setChannel(targetChannel.id, 'Moved by trial match start');
+          } catch (error) {
+            console.warn(`[DiscordTrialBot] Failed to move ${assignment.displayName} (${assignment.discordId}):`, error.message);
+          }
+        }
+      };
+
+      const matchStartNow = async ({ trialSessionId, uniId, lobbyIndex, match, lobby }) => {
+        if (!match) return;
+
+        const trialResult = await pool.query(
+          `SELECT ts.uni_id FROM TrialSession ts WHERE ts.trial_session_id = $1`,
+          [trialSessionId]
+        );
+        if (trialResult.rows.length === 0) return;
+
+        const resolvedUniId = uniId || trialResult.rows[0].uni_id;
+        const config = await resolveConfig(resolvedUniId, trialSessionId);
+        if (!config.guildId) return;
+
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) {
+          console.warn(`[DiscordTrialBot] Guild ${config.guildId} not found for trial ${trialSessionId}`);
+          return;
+        }
+
+        await guild.channels.fetch().catch(() => null);
+
+        const { teamVoiceChannels, voiceIds } = await ensureLobbyVoiceChannels(
+          guild, config, trialSessionId, lobbyIndex, lobby
+        );
+
+        // Update managed voice IDs for voice presence tracking
+        const existing = trialChannelMap.get(String(trialSessionId));
+        const managedVoiceIds = new Set(existing?.managedVoiceIds || []);
+        for (const id of voiceIds) managedVoiceIds.add(id);
+
+        trialChannelMap.set(String(trialSessionId), {
+          guildId: config.guildId,
+          managedVoiceIds,
+          stagingVoiceId: config.stagingVoiceId,
+        });
+
+        const assignments = await collectMatchAssignments(lobbyIndex, match);
+        await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds });
+      };
+
+      const requestMatchStart = ({ trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, onError }) => {
+        if (!trialSessionId) return;
+
+        const key = `${trialSessionId}:${lobbyIndex}:${matchIndex}`;
+        pendingByKey.set(key, { trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, onError });
+
+        if (syncTimerByKey.has(key)) {
+          clearTimeout(syncTimerByKey.get(key));
+        }
+
+        const timer = setTimeout(() => {
+          syncTimerByKey.delete(key);
+          const payload = pendingByKey.get(key);
+          pendingByKey.delete(key);
+          if (!payload) return;
+
+          const chain = syncChainByKey.get(key) || Promise.resolve();
+          const nextChain = chain
+            .then(() => matchStartNow(payload))
+            .catch((error) => {
+              console.error(`[DiscordTrialBot] Match start sync failed for trial ${payload.trialSessionId} lobby ${payload.lobbyIndex}:`, error.message);
+              if (payload.onError) {
+                const msg = error.message?.includes('Missing Permissions')
+                  ? 'Discord bot is missing permissions. Check the bot role has Manage Channels, Move Members, and Connect permissions in your Discord server.'
+                  : `Discord sync failed: ${error.message}`;
+                payload.onError(msg);
+              }
+            });
+
+          syncChainByKey.set(key, nextChain);
+        }, syncDebounceMs);
+
+        syncTimerByKey.set(key, timer);
+      };
+
+      // Register a trial's staging VC so voice presence works before any match starts
+      const registerTrial = async (trialSessionId, uniId) => {
+        const key = String(trialSessionId);
+        if (trialChannelMap.has(key)) return; // already registered
+
+        try {
+          const config = await resolveConfig(uniId, trialSessionId);
+          if (!config.guildId) return;
+
+          trialChannelMap.set(key, {
+            guildId: config.guildId,
+            managedVoiceIds: new Set(),
+            stagingVoiceId: config.stagingVoiceId,
+          });
+        } catch (err) {
+          console.warn('[DiscordTrialBot] Failed to register trial channels:', err.message);
+        }
+      };
+
+      return {
+        requestMatchStart,
+        registerTrial,
+        getTrialChannels(trialSessionId) {
+          return trialChannelMap.get(String(trialSessionId)) || null;
+        },
+      };
+    },
+  };
+}

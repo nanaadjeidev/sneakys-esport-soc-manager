@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useAuth } from '../../contexts/AuthContext';
 import { CharacterRoleMappingModal } from '../templates';
+import type { MetricDefinition } from '../../types';
 
 interface CustomField {
   field_id: string;
@@ -34,6 +35,10 @@ interface Template {
   custom_fields?: CustomField[];
   custom_role_config: Record<string, { count: number; displayName?: string }>;
   character_role_mappings?: CharacterRoleMappings;
+  settings?: {
+    version?: number;
+    metrics?: MetricDefinition[];
+  };
   is_featured: boolean;
   upvote_count: number;
   usage_count: number;
@@ -64,6 +69,7 @@ const TemplatesManagement: React.FC = () => {
   const [editRoleEntries, setEditRoleEntries] = useState<RoleEntry[]>([]);
   const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
   const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
+  const [editMetrics, setEditMetrics] = useState<MetricDefinition[]>([]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
 
@@ -155,6 +161,7 @@ const TemplatesManagement: React.FC = () => {
     setEditRoleEntries(entries);
     setEditCustomFields(template.custom_fields || []);
     setEditCharacterMappings(template.character_role_mappings || {});
+    setEditMetrics(template.settings?.metrics || []);
     setShowEditModal(true);
   };
 
@@ -179,6 +186,7 @@ const TemplatesManagement: React.FC = () => {
       requestBody.custom_fields = editCustomFields;
       requestBody.custom_role_config = roleConfig;
       requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
+      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
     }
 
     try {
@@ -766,6 +774,130 @@ const TemplatesManagement: React.FC = () => {
                     )}
                   </div>
                 )}
+              </div>
+              )}
+
+              {/* Metrics Configuration - Admin Only */}
+              {isPlatformAdmin && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                    Player Metrics
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditMetrics([...editMetrics, {
+                      id: `metric_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+                      name: '',
+                      roles: [],
+                      weight: 1,
+                    }])}
+                    className="text-sm font-medium"
+                    style={{ color: homeTheme.accents.primary }}
+                  >
+                    + Add Metric
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {editMetrics.map((metric, idx) => (
+                    <div
+                      key={metric.id}
+                      className="flex items-start gap-3 p-3 rounded-lg border"
+                      style={{
+                        backgroundColor: homeTheme.background.primary,
+                        borderColor: `${homeTheme.accents.primary}22`,
+                      }}
+                    >
+                      <div className="flex-1 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={metric.name}
+                            onChange={(e) => {
+                              const updated = [...editMetrics];
+                              updated[idx] = { ...metric, name: e.target.value };
+                              setEditMetrics(updated);
+                            }}
+                            placeholder="Metric name (e.g. Healing, Comms)"
+                            className="flex-1 px-3 py-1 rounded border text-sm"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                            }}
+                          />
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Weight:</span>
+                            <div className="flex gap-0.5">
+                              {[1, 2, 3, 4, 5].map(w => (
+                                <button
+                                  key={w}
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = [...editMetrics];
+                                    updated[idx] = { ...metric, weight: w };
+                                    setEditMetrics(updated);
+                                  }}
+                                  className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                  style={{
+                                    backgroundColor: (metric.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                    color: (metric.weight || 1) >= w ? 'white' : homeTheme.text.muted,
+                                  }}
+                                >
+                                  {w}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
+                            Applies to roles {metric.roles.length === 0 ? '(all)' : ''}:
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {editRoleEntries.map(role => {
+                              const isSelected = metric.roles.includes(role.name);
+                              return (
+                                <button
+                                  key={role.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = [...editMetrics];
+                                    const newRoles = isSelected
+                                      ? metric.roles.filter(r => r !== role.name)
+                                      : [...metric.roles, role.name];
+                                    updated[idx] = { ...metric, roles: newRoles };
+                                    setEditMetrics(updated);
+                                  }}
+                                  className="px-2 py-0.5 rounded text-xs transition-colors"
+                                  style={{
+                                    backgroundColor: isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                    color: isSelected ? 'white' : homeTheme.text.muted,
+                                  }}
+                                >
+                                  {role.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditMetrics(editMetrics.filter((_, i) => i !== idx))}
+                        className="text-sm px-2 mt-1"
+                        style={{ color: '#ef4444' }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {editMetrics.length === 0 && (
+                    <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
+                      No metrics defined. Add metrics to rate players on specific skills during trials.
+                    </p>
+                  )}
+                </div>
               </div>
               )}
 

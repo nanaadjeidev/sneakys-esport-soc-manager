@@ -2291,7 +2291,8 @@ router.post('/:uni_id/trials', async (req, res) => {
  */
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobby_count, max_rounds, match_mode, rank_bias } = req.body;
+  const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
+          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2344,12 +2345,29 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       return res.status(400).json({ error: 'Trial is not open' });
     }
 
-    // Update trial status with lobby count, max rounds, match mode, and rank bias
+    // Build initial lobby_state with metrics config if provided
+    const initialLobbyState = {};
+    if (metrics_config && Array.isArray(metrics_config) && metrics_config.length > 0) {
+      initialLobbyState.metricsConfig = metrics_config;
+    }
+    if (metric_weight != null && parseInt(metric_weight) > 0) {
+      initialLobbyState.metricWeight = parseInt(metric_weight);
+    }
+
+    // Sanitize discord channel IDs (VARCHAR(30))
+    const discCategoryId = typeof discord_category_id === 'string' ? discord_category_id.slice(0, 30) : null;
+    const discStagingVoiceId = typeof discord_staging_voice_id === 'string' ? discord_staging_voice_id.slice(0, 30) : null;
+    const discAnnouncementsId = typeof discord_announcements_channel_id === 'string' ? discord_announcements_channel_id.slice(0, 30) : null;
+
+    // Update trial status with lobby count, max rounds, match mode, rank bias, discord overrides, and initial lobby state
     await req.db.query(
       `UPDATE TrialSession
-       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6
+       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6,
+           lobby_state = COALESCE(lobby_state, '{}'::jsonb) || $7::jsonb,
+           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10
        WHERE trial_session_id = $1`,
-      [trial_session_id, lobbyCount, req.session.userId, maxRounds, matchMode, rankBias]
+      [trial_session_id, lobbyCount, req.session.userId, maxRounds, matchMode, rankBias, JSON.stringify(initialLobbyState),
+       discCategoryId, discStagingVoiceId, discAnnouncementsId]
     );
 
     // Log the action
@@ -2389,7 +2407,7 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     // Get trial info with game config
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.uni_id, ts.game_id, ts.title, ts.status,
-              ts.custom_role_config,
+              ts.custom_role_config, ts.template_id,
               g.game_name, g.team_size, g.role_config, g.supports_characters
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
@@ -2408,6 +2426,15 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     if (!canManage) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
+
+    // Get university discord config
+    const uniDiscordResult = await req.db.query(
+      `SELECT discord_guild_id, discord_default_category_id,
+              discord_staging_voice_id, discord_announcements_channel_id
+       FROM University WHERE uni_id = $1`,
+      [uni_id]
+    );
+    const uniDiscord = uniDiscordResult.rows[0] || {};
 
     // Get accepted signups with character details and rank, sorted by pre_trial_rank or rating
     const signupsResult = await req.db.query(
@@ -2491,6 +2518,18 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
         }, 0)
       : trial.team_size;
 
+    // Fetch template settings (metrics) if template_id is set
+    let templateSettings = null;
+    if (trial.template_id) {
+      const templateResult = await req.db.query(
+        'SELECT settings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      if (templateResult.rows.length > 0) {
+        templateSettings = templateResult.rows[0].settings || null;
+      }
+    }
+
     res.json({
       trial: {
         trial_session_id: trial.trial_session_id,
@@ -2501,7 +2540,14 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
       },
       roleConfig: roleConfig,
       teamSize: effectiveTeamSize || trial.team_size,
-      signups: signups
+      signups: signups,
+      templateSettings: templateSettings,
+      discordConfig: {
+        guildId: uniDiscord.discord_guild_id || null,
+        defaultCategoryId: uniDiscord.discord_default_category_id || null,
+        defaultStagingVoiceId: uniDiscord.discord_staging_voice_id || null,
+        defaultAnnouncementsId: uniDiscord.discord_announcements_channel_id || null,
+      },
     });
   } catch (error) {
     console.error('Error fetching pre-trial data:', error);
@@ -2656,9 +2702,14 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
               ts.custom_fields, ts.template_id, ts.lobby_count, ts.started_by,
               ts.max_rounds, ts.match_mode, ts.rank_bias,
-              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+              ts.discord_category_id, ts.discord_staging_voice_id,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters,
+              u.discord_guild_id AS uni_discord_guild_id,
+              u.discord_default_category_id AS uni_discord_default_category_id,
+              u.discord_staging_voice_id AS uni_discord_staging_voice_id
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
+       JOIN University u ON ts.uni_id = u.uni_id
        WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
       [trial_session_id, uni_id]
     );
@@ -2701,6 +2752,11 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         matchMode: trial.match_mode || null,
         rankBias: trial.rank_bias || 0,
       },
+      discordConfig: {
+        guildId: trial.uni_discord_guild_id || null,
+        categoryId: trial.discord_category_id || trial.uni_discord_default_category_id || null,
+        stagingVoiceId: trial.discord_staging_voice_id || trial.uni_discord_staging_voice_id || null,
+      },
       gameConfig: gameConfig,
       lobbyCount: trial.lobby_count || 3,
       availablePlayers: availablePlayers,
@@ -2719,7 +2775,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
  */
 router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobbies, currentRound, editableFinalTeams } = req.body;
+  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2768,6 +2824,10 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
       ...(existingState.finalTeams ? { finalTeams: existingState.finalTeams } : {}),
       ...(existingState.teamsSaved ? { teamsSaved: existingState.teamsSaved } : {}),
       ...(editableFinalTeams ? { editableFinalTeams } : (existingState.editableFinalTeams ? { editableFinalTeams: existingState.editableFinalTeams } : {})),
+      // Preserve metrics config and scores
+      ...(metricsConfig != null ? { metricsConfig } : (existingState.metricsConfig ? { metricsConfig: existingState.metricsConfig } : {})),
+      ...(metricWeight != null ? { metricWeight } : (existingState.metricWeight != null ? { metricWeight: existingState.metricWeight } : {})),
+      ...(metricScores != null ? { metricScores } : (existingState.metricScores ? { metricScores: existingState.metricScores } : {})),
     };
 
     // Update trial with lobby state
@@ -2777,6 +2837,13 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
        WHERE trial_session_id = $2`,
       [JSON.stringify(lobbyState), trial_session_id]
     );
+
+    req.app.locals.discordTrialBot?.requestRoundSync?.({
+      trialSessionId: parseInt(trial_session_id),
+      uniId: parseInt(uni_id),
+      currentRound: lobbyState.currentRound || 1,
+      lobbies: lobbyState.lobbies || [],
+    });
 
     res.json({
       success: true,
@@ -3049,6 +3116,7 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
  */
 router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
+  const { metricScores: reqMetricScores, metricWeight: reqMetricWeight } = req.body || {};
 
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
@@ -3109,11 +3177,46 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
       );
       maxRankOrderVal = maxRankOrderResult.rows[0]?.max || null;
     }
+
+    // Compute per-player weighted metric averages from metric scores
+    const metricScores = reqMetricScores || lobbyState.metricScores || {};
+    const metricWeight = reqMetricWeight != null ? reqMetricWeight : (lobbyState.metricWeight || 0);
+    const metricsConfig = lobbyState.metricsConfig || [];
+    // Build a lookup for per-metric weights
+    const metricWeightMap = {};
+    for (const m of metricsConfig) {
+      metricWeightMap[m.id] = m.weight || 1;
+    }
+    const playerMetricAvg = {};
+    if (metricScores && metricWeight > 0) {
+      // Collect { value, weight } pairs per player across all matches
+      const playerEntries = {};
+      for (const [, matchScores] of Object.entries(metricScores)) {
+        for (const [playerId, metricRatings] of Object.entries(matchScores)) {
+          if (!playerEntries[playerId]) playerEntries[playerId] = [];
+          for (const [metricId, score] of Object.entries(metricRatings)) {
+            const w = metricWeightMap[metricId] || 1;
+            playerEntries[playerId].push({ score, weight: w });
+          }
+        }
+      }
+      // Weighted average per player, normalized to 0-100
+      for (const [playerId, entries] of Object.entries(playerEntries)) {
+        const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
+        if (totalWeight > 0) {
+          const weightedSum = entries.reduce((sum, e) => sum + e.score * e.weight, 0);
+          playerMetricAvg[playerId] = (weightedSum / totalWeight / 10) * 100; // 1-10 -> 0-100
+        }
+      }
+    }
+
     const { teams: finalTeams } = generateFinalTeams({
       players: updatedPlayers,
       teamSize: gameConfig.teamSize,
       rankBias: trial.rank_bias || 0,
       maxRankOrder: maxRankOrderVal,
+      metricScores: playerMetricAvg,
+      metricWeight: metricWeight,
     });
 
     // Store finalTeams in lobby_state (keep trial in_progress so page still loads)

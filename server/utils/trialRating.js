@@ -239,7 +239,7 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
  * @param {number} params.teamSize - Players per team
  * @returns {{ teams: Array<{ name: string, players: Array, avgRating: number }> }}
  */
-export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrder = null }) {
+export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrder = null, metricScores = {}, metricWeight = 0 }) {
   const numTeams = Math.ceil(players.length / teamSize);
   if (numTeams === 0) return { teams: [] };
 
@@ -252,9 +252,24 @@ export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrd
   const getScore = (player) => {
     const trial = player.trialRating != null ? player.trialRating : 50;
     const rank = normaliseRank(player.rankOrder);
-    if (rank == null || rankBias === 0) return trial;
-    const bias = rankBias / 100;
-    return (1 - bias) * trial + bias * rank;
+
+    // Base score: blend trial rating with rank
+    let baseScore;
+    if (rank != null && rankBias > 0) {
+      const rBias = rankBias / 100;
+      baseScore = (1 - rBias) * trial + rBias * rank;
+    } else {
+      baseScore = trial;
+    }
+
+    // Blend in metric scores
+    const metricAvg = metricScores[player.id];
+    if (metricAvg != null && metricWeight > 0) {
+      const mBias = metricWeight / 100;
+      return (1 - mBias) * baseScore + mBias * metricAvg;
+    }
+
+    return baseScore;
   };
 
   // Sort by blended score descending

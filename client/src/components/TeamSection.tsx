@@ -21,7 +21,9 @@ interface TeamSectionProps {
   showMains?: boolean;
   currentGame?: string;
   matchStatus?: 'pending' | 'in_progress' | 'completed';
+  matchWinner?: 'teamA' | 'teamB';
   ratingDeltas?: Record<number, PlayerRatingDelta>;
+  voicePresenceSet?: Set<number>;
 }
 
 export const TeamSection: React.FC<TeamSectionProps> = ({
@@ -43,7 +45,9 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   showMains = true,
   currentGame = 'splatoon',
   matchStatus = 'pending',
-  ratingDeltas
+  matchWinner,
+  ratingDeltas,
+  voicePresenceSet
 }) => {
   // Group slots by role
   const slotsByRole = useMemo(() => {
@@ -77,6 +81,12 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
         <div className="flex items-center gap-2">
           <div className={`w-3 h-3 rounded-full ${dotColor}`}></div>
           <h5 className={`font-semibold ${textColor} text-sm`}>{teamName}</h5>
+          {matchStatus === 'completed' && matchWinner === team.id && (
+            <svg className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5z" />
+              <path d="M19 19H5v-2h14v2z" />
+            </svg>
+          )}
           <span className="text-xs text-slate-500">
             ({filledSlots}/{team.slots.length})
           </span>
@@ -136,6 +146,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
                     showMains={showMains}
                     currentGame={currentGame}
                     ratingDelta={ratingDeltas?.[slot.player?.id ?? -1]}
+                    isInVoice={slot.player ? voicePresenceSet?.has(slot.player.id) : false}
                   />
                 ))}
               </div>

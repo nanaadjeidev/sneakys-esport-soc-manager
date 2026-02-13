@@ -22,6 +22,7 @@ interface PlayerCardProps {
   showMains?: boolean;
   currentGame?: string;
   ratingDelta?: PlayerRatingDelta;
+  isInVoice?: boolean;
 }
 
 export const PlayerCard: React.FC<PlayerCardProps> = ({
@@ -41,7 +42,8 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   showRoleComfort = true,
   showMains = true,
   currentGame = 'splatoon',
-  ratingDelta
+  ratingDelta,
+  isInVoice = false
 }) => {
   // Set up draggable (only for filled slots)
   const draggableId = player ? `player-${player.id}` : `empty-${slotId || 'unknown'}`;
@@ -269,6 +271,18 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             <h6 className="font-semibold text-xs sm:text-sm text-white truncate">
               {player.name}
             </h6>
+            {player.discordId && (
+              <span title={isInVoice ? 'In Discord voice channel' : 'Not in voice channel'} className="relative flex-shrink-0">
+                <svg className={`w-3.5 h-3.5 ${isInVoice ? 'text-green-400' : 'text-slate-500'}`} fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 1a9 9 0 00-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2a7 7 0 0114 0v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 00-9-9z"/>
+                </svg>
+                {!isInVoice && (
+                  <svg className="w-3.5 h-3.5 text-red-400/80 absolute inset-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
+                    <path strokeLinecap="round" d="M4 20L20 4" />
+                  </svg>
+                )}
+              </span>
+            )}
             {onClick && (
               <button
                 onClick={(e) => {

@@ -52,8 +52,42 @@ function removePresence(trialSessionId, socketId) {
   }
 }
 
-export function setupTrialSockets(io, pool) {
+// Compute which discord user IDs are in voice for a trial's channels
+function computeVoicePresence(discordTrialBot, trialSessionId) {
+  const voicePresence = discordTrialBot?.voicePresence;
+  const trialChannels = discordTrialBot?.getTrialChannels?.(trialSessionId);
+  if (!voicePresence || !trialChannels) return [];
+
+  const { guildId, managedVoiceIds, stagingVoiceId } = trialChannels;
+  const channelIds = [...managedVoiceIds];
+  if (stagingVoiceId) channelIds.push(stagingVoiceId);
+
+  const users = voicePresence.getUsersInChannels(guildId, channelIds);
+  return Array.from(users);
+}
+
+export function setupTrialSockets(io, pool, discordTrialBot = null) {
   const trialsNsp = io.of('/trials');
+
+  // Subscribe to voice changes and relay to trial rooms
+  if (discordTrialBot?.voicePresence) {
+    discordTrialBot.voicePresence.onVoiceChange(({ guildId, channelId }) => {
+      // Check each active trial room to see if this channel belongs to it
+      for (const [roomKey] of trialsNsp.adapter.rooms) {
+        if (!roomKey.startsWith('trial:')) continue;
+        const trialSessionId = roomKey.slice(6);
+        const trialChannels = discordTrialBot.getTrialChannels?.(trialSessionId);
+        if (!trialChannels || trialChannels.guildId !== guildId) continue;
+
+        const isRelevant = trialChannels.managedVoiceIds.has(channelId) ||
+                           trialChannels.stagingVoiceId === channelId;
+        if (!isRelevant) continue;
+
+        const discordUserIds = computeVoicePresence(discordTrialBot, trialSessionId);
+        trialsNsp.to(roomKey).emit('voice-presence', { discordUserIds });
+      }
+    });
+  }
 
   // Auth middleware - check session exists
   trialsNsp.use((socket, next) => {
@@ -125,6 +159,11 @@ export function setupTrialSockets(io, pool) {
         trialsNsp.to(roomName).emit('presence-update', getPresenceList(trialSessionId));
         socket.emit('lock-state', getLockState(trialSessionId));
 
+        // Register trial's staging VC for voice presence tracking, then send snapshot
+        await discordTrialBot?.registerTrial?.(trialSessionId, uniId);
+        const discordUserIds = computeVoicePresence(discordTrialBot, trialSessionId);
+        socket.emit('voice-presence', { discordUserIds });
+
         callback?.({ success: true });
       } catch (error) {
         console.error('[TrialSocket] join-trial error:', error);
@@ -167,7 +206,7 @@ export function setupTrialSockets(io, pool) {
       }
     });
 
-    socket.on('match-status-change', async ({ trialSessionId, lobbyIndex, matchIndex, status, winner }) => {
+    socket.on('match-status-change', async ({ trialSessionId, uniId, lobbyIndex, matchIndex, status, winner }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
 
       try {
@@ -180,8 +219,9 @@ export function setupTrialSockets(io, pool) {
           [trialSessionId]
         );
 
+        let lobbyState = null;
         if (result.rows.length > 0 && result.rows[0].lobby_state) {
-          const lobbyState = result.rows[0].lobby_state;
+          lobbyState = result.rows[0].lobby_state;
           if (lobbyState.lobbies && lobbyState.lobbies[lobbyIndex]) {
             const match = lobbyState.lobbies[lobbyIndex].matches?.[matchIndex];
             if (match) {
@@ -205,12 +245,29 @@ export function setupTrialSockets(io, pool) {
           winner,
           updatedBy: userInfo?.displayName || `User ${userId}`
         });
+
+        // Trigger Discord voice channel creation + member moves on match start
+        if (status === 'in_progress' && lobbyState?.lobbies?.[lobbyIndex]) {
+          const lobby = lobbyState.lobbies[lobbyIndex];
+          const match = lobby.matches?.[matchIndex];
+          discordTrialBot?.requestMatchStart?.({
+            trialSessionId,
+            uniId,
+            lobbyIndex,
+            matchIndex,
+            match,
+            lobby,
+            onError(message) {
+              trialsNsp.to(`trial:${trialSessionId}`).emit('discord-error', { message });
+            },
+          });
+        }
       } catch (error) {
         console.error('[TrialSocket] match-status-change error:', error);
       }
     });
 
-    socket.on('round-update', async ({ trialSessionId, currentRound, lobbies }) => {
+    socket.on('round-update', async ({ trialSessionId, uniId, currentRound, lobbies }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
 
       try {

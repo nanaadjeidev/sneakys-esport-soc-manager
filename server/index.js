@@ -17,6 +17,8 @@ import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 import { setupTrialSockets } from './sockets/trialSocket.js';
+import { initDiscordTrialBot } from './services/discordTrialBot.js';
+import discordRoutes from './routes/discord.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -228,6 +230,9 @@ app.use('/api/trials', trialsRoutes);
 // Templates routes (global trial templates)
 app.use('/api/templates', templatesRoutes);
 
+// Discord integration routes
+app.use('/api/committee/:uni_id/discord', discordRoutes);
+
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {
   try {
@@ -387,7 +392,10 @@ const io = new SocketIOServer(httpServer, {
   }
 });
 io.engine.use(sessionMiddleware);
-setupTrialSockets(io, pool);
+const discordTrialBot = await initDiscordTrialBot(pool);
+app.locals.discordTrialBot = discordTrialBot;
+app.locals.discordBot = discordTrialBot?.bot || null;
+setupTrialSockets(io, pool, discordTrialBot);
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

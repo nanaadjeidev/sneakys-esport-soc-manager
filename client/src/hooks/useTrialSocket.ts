@@ -14,6 +14,9 @@ interface UseTrialSocketReturn {
   isConnected: boolean;
   connectedUsers: ConnectedUser[];
   lobbyLocks: LobbyLockMap;
+  voicePresenceIds: Set<string>;
+  discordError: string | null;
+  clearDiscordError: () => void;
   emitLobbyUpdate: (lobbyIndex: number, lobby: Lobby) => void;
   emitMatchStatusChange: (lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => void;
   emitRoundUpdate: (currentRound: number, lobbies: Lobby[]) => void;
@@ -31,6 +34,8 @@ export function useTrialSocket({
   const [isConnected, setIsConnected] = useState(false);
   const [connectedUsers, setConnectedUsers] = useState<ConnectedUser[]>([]);
   const [lobbyLocks, setLobbyLocks] = useState<LobbyLockMap>({});
+  const [voicePresenceIds, setVoicePresenceIds] = useState<Set<string>>(new Set());
+  const [discordError, setDiscordError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
   // Use refs for callbacks to avoid reconnection on callback changes
@@ -97,6 +102,14 @@ export function useTrialSocket({
       setLobbyLocks(locks);
     });
 
+    socket.on('voice-presence', ({ discordUserIds }: { discordUserIds: string[] }) => {
+      setVoicePresenceIds(new Set(discordUserIds));
+    });
+
+    socket.on('discord-error', ({ message }: { message: string }) => {
+      setDiscordError(message);
+    });
+
     return () => {
       socket.disconnect();
       socketRef.current = null;
@@ -114,15 +127,16 @@ export function useTrialSocket({
   }, [trialSessionId, uniId]);
 
   const emitMatchStatusChange = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
-    if (!socketRef.current || !trialSessionId) return;
+    if (!socketRef.current || !trialSessionId || !uniId) return;
     socketRef.current.emit('match-status-change', {
       trialSessionId: parseInt(trialSessionId),
+      uniId: parseInt(uniId),
       lobbyIndex,
       matchIndex,
       status,
       winner,
     });
-  }, [trialSessionId]);
+  }, [trialSessionId, uniId]);
 
   const emitRoundUpdate = useCallback((currentRound: number, lobbies: Lobby[]) => {
     if (!socketRef.current || !trialSessionId || !uniId) return;
@@ -157,10 +171,15 @@ export function useTrialSocket({
     });
   }, [trialSessionId]);
 
+  const clearDiscordError = useCallback(() => setDiscordError(null), []);
+
   return {
     isConnected,
     connectedUsers,
     lobbyLocks,
+    voicePresenceIds,
+    discordError,
+    clearDiscordError,
     emitLobbyUpdate,
     emitMatchStatusChange,
     emitRoundUpdate,

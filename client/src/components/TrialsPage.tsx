@@ -10,6 +10,7 @@ import {
 } from '@dnd-kit/core';
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
+import { MetricsRatingModal } from './MetricsRatingModal';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
 import { PlayerDetailModal } from './PlayerDetailModal';
@@ -32,6 +33,8 @@ import type {
   MatchHistoryEntry,
   FinalTeam,
   EditableFinalTeam,
+  MetricDefinition,
+  MetricScores,
 } from '../types';
 
 // FEATURE FLAG: Set to true to enable game switcher (disabled when in active trial)
@@ -54,25 +57,22 @@ const FinalTeamDropZone: React.FC<{ id: string; children: React.ReactNode }> = (
 };
 
 // Draggable player row for final team editing
+// Uses DragOverlay for the floating card, so hide the original during drag
 const DraggableFinalPlayer: React.FC<{
   player: Player;
   sourceId: string;
   children: React.ReactNode;
 }> = ({ player, sourceId, children }) => {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `final-player-${player.id}`,
     data: { player, sourceId },
   });
-  const style = transform ? {
-    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-  } : undefined;
   return (
     <div
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      style={style}
-      className={`cursor-grab active:cursor-grabbing ${isDragging ? 'opacity-30' : ''}`}
+      className={`cursor-grab active:cursor-grabbing ${isDragging ? 'opacity-0 h-0 overflow-hidden' : ''}`}
     >
       {children}
     </div>
@@ -141,6 +141,23 @@ const TrialsPage: React.FC = () => {
   const [editableFinalTeams, setEditableFinalTeams] = useState<EditableFinalTeam[] | null>(null);
   const [unassignedFromTeams, setUnassignedFromTeams] = useState<Player[]>([]);
   const [activeDragPlayer, setActiveDragPlayer] = useState<Player | null>(null);
+
+  // Settings panel state
+  const [showSettings, setShowSettings] = useState(false);
+  const [matchMode, setMatchMode] = useState<string | null>(null);
+  const [rankBias, setRankBias] = useState<number>(0);
+  const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
+
+  // Metrics state
+  const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
+  const [metricWeight, setMetricWeight] = useState<number>(0);
+  const [metricScores, setMetricScores] = useState<MetricScores>({});
+  const [metricsModal, setMetricsModal] = useState<{
+    isOpen: boolean;
+    lobbyIndex: number;
+    matchIndex: number;
+    winningTeam: 'teamA' | 'teamB';
+  } | null>(null);
 
   // Default fallback data - Test data as fallback
   const defaultTrialsData = {
@@ -258,6 +275,9 @@ const TrialsPage: React.FC = () => {
     isConnected,
     connectedUsers,
     lobbyLocks,
+    voicePresenceIds,
+    discordError,
+    clearDiscordError,
     emitLobbyUpdate,
     emitMatchStatusChange,
     emitRoundUpdate,
@@ -270,6 +290,30 @@ const TrialsPage: React.FC = () => {
     onMatchStatusChanged,
     onRoundUpdated,
   });
+
+  // Compute voice presence: map discordId -> player.id for all players
+  const playerVoicePresence = React.useMemo(() => {
+    if (voicePresenceIds.size === 0) return new Set<number>();
+    const result = new Set<number>();
+    for (const player of allUnassignedPlayers) {
+      if (player.discordId && voicePresenceIds.has(player.discordId)) {
+        result.add(player.id);
+      }
+    }
+    // Also check players assigned in lobbies
+    for (const lobby of lobbies) {
+      for (const match of lobby.matches) {
+        for (const team of [match.teamA, match.teamB]) {
+          for (const slot of team.slots) {
+            if (slot.player?.discordId && voicePresenceIds.has(slot.player.discordId)) {
+              result.add(slot.player.id);
+            }
+          }
+        }
+      }
+    }
+    return result;
+  }, [voicePresenceIds, allUnassignedPlayers, lobbies]);
 
   // Fetch data from API for active trial
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
@@ -302,6 +346,16 @@ const TrialsPage: React.FC = () => {
       setAllUnassignedPlayers(data.availablePlayers);
       setTrialStartedBy(data.trial.started_by ?? null);
       setMaxRounds(data.trial.maxRounds ?? null);
+      setMatchMode(data.trial.matchMode ?? null);
+      setRankBias(data.trial.rankBias ?? 0);
+      setDiscordConfig(data.discordConfig ?? null);
+
+      // Load metrics config from lobby state (set at trial start, before lobbies exist)
+      if (data.lobbyState) {
+        if (data.lobbyState.metricsConfig) setMetricsConfig(data.lobbyState.metricsConfig);
+        if (data.lobbyState.metricWeight != null) setMetricWeight(data.lobbyState.metricWeight);
+        if (data.lobbyState.metricScores) setMetricScores(data.lobbyState.metricScores);
+      }
 
       // Initialize lobbies from saved state or create empty ones
       if (data.lobbyState && data.lobbyState.lobbies) {
@@ -323,10 +377,13 @@ const TrialsPage: React.FC = () => {
         setFinalTeams(data.finalTeams);
         setIsShowingFinalTeams(true);
 
-        // Restore editable state if previously saved
+        // Restore editable state if previously saved, otherwise build fresh
         if (data.lobbyState?.editableFinalTeams) {
           setEditableFinalTeams(data.lobbyState.editableFinalTeams);
+        } else {
+          setEditableFinalTeams(buildEditableTeams(data.finalTeams));
         }
+        setUnassignedFromTeams([]);
       }
 
       // Check if teams were already saved
@@ -377,6 +434,9 @@ const TrialsPage: React.FC = () => {
             lobbies: lobbies,
             currentRound: currentRound,
             ...(editableFinalTeams ? { editableFinalTeams } : {}),
+            ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
+            ...(metricWeight > 0 ? { metricWeight } : {}),
+            ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
           })
         }
       );
@@ -429,20 +489,16 @@ const TrialsPage: React.FC = () => {
     if (anyInProgress) setShowRecommendedBanner(false);
   }, [lobbies, showRecommendedBanner]);
 
-  // Initialise editable final teams when finalTeams is set
-  useEffect(() => {
-    if (finalTeams) {
-      setEditableFinalTeams(finalTeams.map(t => ({
-        ...t,
-        enabled: true,
-        subs: [],
-        playerRoles: Object.fromEntries(
-          t.players.map(p => [p.id, p.roles?.[0] || ''])
-        ),
-      })));
-      setUnassignedFromTeams([]);
-    }
-  }, [finalTeams]);
+  // Helper: build fresh editable teams from raw finalTeams
+  const buildEditableTeams = (teams: FinalTeam[]): EditableFinalTeam[] =>
+    teams.map(t => ({
+      ...t,
+      enabled: true,
+      subs: [],
+      playerRoles: Object.fromEntries(
+        t.players.map(p => [p.id, p.roles?.[0] || ''])
+      ),
+    }));
 
   // Editable final teams helpers
   const toggleSub = (teamIdx: number, playerId: number) => {
@@ -690,7 +746,7 @@ const TrialsPage: React.FC = () => {
     if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'pending');
   };
 
-  const handleReportWin = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
+  const completeMatch = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
     const lobby = lobbies[lobbyIndex];
     const match = lobby.matches[matchIndex];
 
@@ -764,6 +820,44 @@ const TrialsPage: React.FC = () => {
     } catch (error) {
       console.error('Error reporting match:', error);
       alert('Failed to report match result. Please try again.');
+    }
+  };
+
+  const handleReportWin = (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): void => {
+    // If metrics are configured, open the rating modal first
+    if (metricsConfig.length > 0) {
+      setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam });
+      return;
+    }
+    // No metrics configured — complete immediately
+    completeMatch(lobbyIndex, matchIndex, winningTeam);
+  };
+
+  const isMatchRated = (lobbyIndex: number, matchIndex: number): boolean => {
+    const matchKey = `round${currentRound}_lobby${lobbyIndex}_match${matchIndex}`;
+    return metricScores[matchKey] != null;
+  };
+
+  const handleRateMatch = (lobbyIndex: number, matchIndex: number): void => {
+    const match = lobbies[lobbyIndex].matches[matchIndex];
+    if (!match.winner) return;
+    setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner });
+  };
+
+  const handleMetricsSubmit = (scores: Record<number, Record<string, number>>) => {
+    if (!metricsModal) return;
+    const { lobbyIndex, matchIndex, winningTeam } = metricsModal;
+
+    // Always store scores (defaults are 5)
+    const matchKey = `round${currentRound}_lobby${lobbyIndex}_match${matchIndex}`;
+    setMetricScores(prev => ({ ...prev, [matchKey]: scores }));
+
+    const match = lobbies[lobbyIndex].matches[matchIndex];
+    setMetricsModal(null);
+
+    // Only complete the match if it isn't already completed (re-rating case)
+    if (match.status !== 'completed') {
+      completeMatch(lobbyIndex, matchIndex, winningTeam);
     }
   };
 
@@ -1118,6 +1212,10 @@ const TrialsPage: React.FC = () => {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            metricScores,
+            metricWeight,
+          }),
         }
       );
 
@@ -1136,6 +1234,8 @@ const TrialsPage: React.FC = () => {
       }
 
       setFinalTeams(data.finalTeams);
+      setEditableFinalTeams(buildEditableTeams(data.finalTeams));
+      setUnassignedFromTeams([]);
       setIsShowingFinalTeams(true);
     } catch (err: any) {
       alert(err.message || 'An unexpected error occurred');
@@ -1148,6 +1248,18 @@ const TrialsPage: React.FC = () => {
     if (!allMatchesCompleted) {
       alert('All matches must be completed before starting the next round.');
       return;
+    }
+
+    // Warn if any completed matches haven't been rated
+    if (metricsConfig.length > 0) {
+      const hasUnrated = lobbies.some((lobby, li) =>
+        lobby.matches.some((match, mi) =>
+          match.status === 'completed' && !isMatchRated(li, mi)
+        )
+      );
+      if (hasUnrated && !confirm('Some matches have not been rated. Continue anyway?')) {
+        return;
+      }
     }
 
     // Fallback: demo mode (no trial_session_id) — simple increment + reset
@@ -1267,6 +1379,22 @@ const TrialsPage: React.FC = () => {
 
   return (
     <div className={`min-h-screen bg-gradient-to-br ${theme.bgPrimary} ${theme.textPrimary} p-3 sm:p-6`}>
+      {/* Discord Error Banner */}
+      {discordError && (
+        <div className="max-w-7xl mx-auto mb-4">
+          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300">
+            <svg className="w-5 h-5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />
+            </svg>
+            <span className="text-sm flex-1">{discordError}</span>
+            <button onClick={clearDiscordError} className="text-red-400 hover:text-red-300 transition-colors">
+              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div className="max-w-7xl mx-auto mb-4 sm:mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1308,6 +1436,21 @@ const TrialsPage: React.FC = () => {
               <span className="px-3 sm:px-4 py-1.5 bg-gradient-to-r from-purple-600/30 to-cyan-600/30 text-cyan-300 rounded-xl border border-cyan-500/30 text-xs sm:text-sm font-semibold backdrop-blur-sm">
                 {(() => { const s = gameConfig.roleSlots?.reduce((sum, r) => sum + r.count, 0) ?? gameConfig.teamSize; return `${s}v${s}`; })()}
               </span>
+              {trial_session_id && (
+                <button
+                  onClick={() => setShowSettings(prev => !prev)}
+                  className={`p-2 rounded-xl border transition-all ${showSettings
+                    ? 'bg-purple-500/20 border-purple-500/40 text-purple-300'
+                    : `${theme.bgTertiary} ${theme.border} ${theme.textMuted} hover:text-purple-300`
+                  }`}
+                  title="Trial settings"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1347,6 +1490,53 @@ const TrialsPage: React.FC = () => {
             <span className={`text-xs ${theme.textMuted}`}>
               {connectedUsers.length} organiser{connectedUsers.length !== 1 ? 's' : ''} connected
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Info Panel */}
+      {showSettings && trial_session_id && (
+        <div className="max-w-7xl mx-auto mb-3">
+          <div className={`${theme.surface} ${theme.border} rounded-xl px-4 py-3 flex flex-wrap items-center gap-2`}>
+            {/* Mode */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Mode</span>
+              <span className={`text-xs font-medium ${theme.textPrimary}`}>{matchMode || 'Standard'}</span>
+            </div>
+            {/* Lobbies */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Lobbies</span>
+              <span className={`text-xs font-medium ${theme.textPrimary}`}>{lobbyCount}</span>
+            </div>
+            {/* Rounds */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Rounds</span>
+              <span className={`text-xs font-medium ${theme.textPrimary}`}>{maxRounds ?? 'Unlimited'}</span>
+            </div>
+            {/* Rank Bias */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Rank Bias</span>
+              <span className={`text-xs font-medium ${theme.textPrimary}`}>{rankBias}% Rank / {100 - rankBias}% Trial</span>
+            </div>
+            {/* Metrics */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Metrics</span>
+              <span className={`text-xs font-medium ${theme.textPrimary}`}>
+                {metricsConfig.length > 0 ? `${metricsConfig.length} metrics (weight: ${metricWeight}%)` : 'None'}
+              </span>
+            </div>
+            {/* Discord */}
+            <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
+              <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Discord</span>
+              {discordConfig?.guildId ? (
+                <span className="flex items-center gap-1 text-xs font-medium text-green-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-400"></span>
+                  Connected
+                </span>
+              ) : (
+                <span className={`text-xs font-medium ${theme.textMuted}`}>Not configured</span>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1803,6 +1993,18 @@ const TrialsPage: React.FC = () => {
                               Cancel Match
                             </button>
                           )}
+                          {metricsConfig.length > 0 && match.status === 'completed' && !isViewingHistory && (
+                            <button
+                              onClick={() => handleRateMatch(lobbyIndex, matchIndex)}
+                              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
+                                isMatchRated(lobbyIndex, matchIndex)
+                                  ? 'bg-slate-600/80 hover:bg-slate-500/80'
+                                  : 'bg-amber-600/80 hover:bg-amber-500/80'
+                              }`}
+                            >
+                              {isMatchRated(lobbyIndex, matchIndex) ? 'Re-rate' : 'Rate'}
+                            </button>
+                          )}
                           {!isViewingHistory && (
                             <button
                               onClick={() => handleManualAdjust(lobbyIndex, matchIndex)}
@@ -1835,7 +2037,9 @@ const TrialsPage: React.FC = () => {
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
                           matchStatus={match.status}
+                          matchWinner={match.winner}
                           ratingDeltas={displayedDeltas}
+                          voicePresenceSet={playerVoicePresence}
                         />
                         <TeamSection
                           team={match.teamB}
@@ -1856,7 +2060,9 @@ const TrialsPage: React.FC = () => {
                           showMains={gameConfig.showMains}
                           currentGame={currentGame}
                           matchStatus={match.status}
+                          matchWinner={match.winner}
                           ratingDeltas={displayedDeltas}
+                          voicePresenceSet={playerVoicePresence}
                         />
                       </div>
                     </div>
@@ -2043,6 +2249,7 @@ const TrialsPage: React.FC = () => {
                     showMains={gameConfig.showMains}
                     currentGame={currentGame}
                     ratingDelta={displayedDeltas[player.id]}
+                    isInVoice={playerVoicePresence.has(player.id)}
                   />
                 ))
               ) : (
@@ -2121,6 +2328,22 @@ const TrialsPage: React.FC = () => {
         uniId={uni_id}
         trialSessionId={trial_session_id}
         onSaved={() => { setTeamsSaved(true); setShowSaveTeamsModal(false); }}
+      />
+    )}
+
+    {/* Metrics Rating Modal */}
+    {metricsModal && (
+      <MetricsRatingModal
+        isOpen={true}
+        onClose={() => setMetricsModal(null)}
+        onSubmit={handleMetricsSubmit}
+        match={lobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex]}
+        winningTeam={metricsModal.winningTeam}
+        metricsConfig={metricsConfig}
+        lobbyName={lobbies[metricsModal.lobbyIndex].name}
+        matchName={lobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex].name}
+        theme={theme}
+        initialScores={metricScores[`round${currentRound}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`]}
       />
     )}
     </div>

@@ -1,5 +1,21 @@
 // Shared type definitions for the Trials system
 
+export interface MetricDefinition {
+  id: string;           // e.g. "metric_abc123"
+  name: string;         // e.g. "Healing", "Comms", "Game Sense"
+  roles: string[];      // Roles this metric applies to. Empty array = all roles
+  weight: number;       // Importance weight 1-5 (default 1). Higher = more influence on final score
+}
+
+export interface MetricScores {
+  // matchKey -> playerId -> metricId -> score (1-10)
+  [matchKey: string]: {
+    [playerId: number]: {
+      [metricId: string]: number;
+    };
+  };
+}
+
 export interface RoleSlot {
   role: string;
   count: number;
@@ -52,6 +68,7 @@ export interface Player {
   mains?: PlayerMain[]; // Array of character/weapon objects - first is the primary main
   gameRank?: PlayerRank | null; // In-game rank with icon
   rankOrder?: number | null; // GameRank.rank_order for rank bias
+  discordId?: string | null; // Discord user ID for voice presence
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
