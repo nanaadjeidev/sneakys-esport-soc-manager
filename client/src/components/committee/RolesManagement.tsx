@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import CreateRoleModal from './CreateRoleModal';
 import EditPermissionsModal from './EditPermissionsModal';
 
@@ -24,6 +25,7 @@ interface RolesManagementProps {
 }
 
 const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
+  const dialog = useDialog();
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -51,9 +53,8 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
   };
 
   const handleDeleteRole = async (roleId: number, roleName: string) => {
-    if (!confirm(`Are you sure you want to delete the "${roleName}" role? This action cannot be undone.`)) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: `Are you sure you want to delete the "${roleName}" role? This action cannot be undone.`, variant: 'danger' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/roles/${roleId}`, {
@@ -65,11 +66,11 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
         await fetchRoles();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to delete role');
+        await dialog.alert({ message: data.error || 'Failed to delete role', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error deleting role:', error);
-      alert('Failed to delete role');
+      await dialog.alert({ message: 'Failed to delete role', variant: 'danger' });
     }
   };
 

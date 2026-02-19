@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap } from '../types';
+import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap, MatchClaimMap } from '../types';
 
 interface UseTrialSocketOptions {
   uniId: string | undefined;
@@ -14,11 +14,17 @@ interface UseTrialSocketReturn {
   isConnected: boolean;
   connectedUsers: ConnectedUser[];
   lobbyLocks: LobbyLockMap;
+  matchClaims: MatchClaimMap;
+  voicePresenceIds: Set<string>;
+  discordError: string | null;
+  clearDiscordError: () => void;
   emitLobbyUpdate: (lobbyIndex: number, lobby: Lobby) => void;
   emitMatchStatusChange: (lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => void;
   emitRoundUpdate: (currentRound: number, lobbies: Lobby[]) => void;
   requestLobbyLock: (lobbyId: number) => Promise<{ granted: boolean; reason?: string; heldBy?: string }>;
   releaseLobbyLock: (lobbyId: number) => void;
+  claimTeam: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => Promise<{ granted: boolean; reason?: string }>;
+  releaseTeam: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => void;
 }
 
 export function useTrialSocket({
@@ -31,6 +37,9 @@ export function useTrialSocket({
   const [isConnected, setIsConnected] = useState(false);
   const [connectedUsers, setConnectedUsers] = useState<ConnectedUser[]>([]);
   const [lobbyLocks, setLobbyLocks] = useState<LobbyLockMap>({});
+  const [matchClaims, setMatchClaims] = useState<MatchClaimMap>({});
+  const [voicePresenceIds, setVoicePresenceIds] = useState<Set<string>>(new Set());
+  const [discordError, setDiscordError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
   // Use refs for callbacks to avoid reconnection on callback changes
@@ -97,6 +106,18 @@ export function useTrialSocket({
       setLobbyLocks(locks);
     });
 
+    socket.on('match-claims-update', (claims: MatchClaimMap) => {
+      setMatchClaims(claims);
+    });
+
+    socket.on('voice-presence', ({ discordUserIds }: { discordUserIds: string[] }) => {
+      setVoicePresenceIds(new Set(discordUserIds));
+    });
+
+    socket.on('discord-error', ({ message }: { message: string }) => {
+      setDiscordError(message);
+    });
+
     return () => {
       socket.disconnect();
       socketRef.current = null;
@@ -114,15 +135,16 @@ export function useTrialSocket({
   }, [trialSessionId, uniId]);
 
   const emitMatchStatusChange = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
-    if (!socketRef.current || !trialSessionId) return;
+    if (!socketRef.current || !trialSessionId || !uniId) return;
     socketRef.current.emit('match-status-change', {
       trialSessionId: parseInt(trialSessionId),
+      uniId: parseInt(uniId),
       lobbyIndex,
       matchIndex,
       status,
       winner,
     });
-  }, [trialSessionId]);
+  }, [trialSessionId, uniId]);
 
   const emitRoundUpdate = useCallback((currentRound: number, lobbies: Lobby[]) => {
     if (!socketRef.current || !trialSessionId || !uniId) return;
@@ -157,14 +179,49 @@ export function useTrialSocket({
     });
   }, [trialSessionId]);
 
+  const claimTeam = useCallback((lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB'): Promise<{ granted: boolean; reason?: string }> => {
+    return new Promise((resolve) => {
+      if (!socketRef.current || !trialSessionId) {
+        resolve({ granted: false, reason: 'Not connected' });
+        return;
+      }
+      socketRef.current.emit('claim-team', {
+        trialSessionId: parseInt(trialSessionId),
+        lobbyIndex,
+        matchIndex,
+        teamId,
+      }, (response: any) => {
+        resolve(response || { granted: false, reason: 'No response' });
+      });
+    });
+  }, [trialSessionId]);
+
+  const releaseTeam = useCallback((lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => {
+    if (!socketRef.current || !trialSessionId) return;
+    socketRef.current.emit('release-team', {
+      trialSessionId: parseInt(trialSessionId),
+      lobbyIndex,
+      matchIndex,
+      teamId,
+    });
+  }, [trialSessionId]);
+
+  const clearDiscordError = useCallback(() => setDiscordError(null), []);
+
   return {
     isConnected,
     connectedUsers,
     lobbyLocks,
+    matchClaims,
+    voicePresenceIds,
+    discordError,
+    clearDiscordError,
     emitLobbyUpdate,
     emitMatchStatusChange,
     emitRoundUpdate,
     requestLobbyLock,
     releaseLobbyLock,
+    claimTeam,
+    releaseTeam,
   };
 }

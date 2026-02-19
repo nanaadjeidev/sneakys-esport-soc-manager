@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import CreateTrialModal from './CreateTrialModal';
 import TrialSignupsList from './TrialSignupsList';
@@ -29,6 +30,7 @@ interface Trial {
 }
 
 const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
+  const navigate = useNavigate();
   const [trials, setTrials] = useState<Trial[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +259,18 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
                       >
                         View Signups ({trial.signup_count})
                       </button>
+                      {trial.status === 'in_progress' && (
+                        <button
+                          onClick={() => navigate(`/committee/${uniId}/trials/${trial.trial_session_id}/organise`)}
+                          className="px-4 py-2 rounded-lg font-medium transition-colors"
+                          style={{
+                            backgroundColor: homeTheme.accents.primary,
+                            color: 'white',
+                          }}
+                        >
+                          Organise
+                        </button>
+                      )}
                       <button
                         onClick={() => handleCopyLink(trial)}
                         className="px-4 py-2 rounded-lg font-medium transition-colors"

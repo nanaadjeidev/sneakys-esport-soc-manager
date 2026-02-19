@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import AssignRoleModal from './AssignRoleModal';
@@ -25,6 +26,7 @@ interface UniversityFormData {
 }
 
 const UniversitiesManager = () => {
+  const dialog = useDialog();
   const [universities, setUniversities] = useState<University[]>([]);
   const [filteredUniversities, setFilteredUniversities] = useState<University[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -231,7 +233,7 @@ const UniversitiesManager = () => {
       setShowDeleteDialog(false);
       setSelectedUniversity(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete university');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete university', variant: 'danger' });
     } finally {
       setIsSubmitting(false);
     }

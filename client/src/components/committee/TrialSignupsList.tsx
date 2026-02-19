@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import SignupDetailsModal from './SignupDetailsModal';
 
 interface TrialSignupsListProps {
@@ -90,15 +91,16 @@ interface Trial {
 
 // Color coding for 1-10 rating scale
 const getRatingColor = (rating: number): string => {
-  if (rating < 4) return '#ef4444';      // red
-  if (rating < 6) return '#f97316';      // orange
-  if (rating < 7.5) return '#eab308';    // yellow
+  if (rating < 3) return '#ef4444';      // red
+  if (rating < 5) return '#f97316';      // orange
+  if (rating < 7) return '#eab308';      // yellow
   if (rating < 9) return '#84cc16';      // lime
   return '#22c55e';                       // green
 };
 
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
   const navigate = useNavigate();
+  const dialog = useDialog();
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -109,6 +111,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const [filterRole, setFilterRole] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('signup_date');
   const [selectedSignup, setSelectedSignup] = useState<number | null>(null);
+  const [pendingRatings, setPendingRatings] = useState<Record<number, number>>({});
 
   useEffect(() => {
     fetchTrial();
@@ -145,18 +148,24 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
     // Sort
     filtered.sort((a, b) => {
+      let cmp = 0;
       switch (sortBy) {
         case 'rating':
-          return (b.rating ?? 0) - (a.rating ?? 0);
+          cmp = (b.rating ?? 0) - (a.rating ?? 0);
+          break;
         case 'name':
-          return a.player_name.localeCompare(b.player_name);
+          cmp = a.player_name.localeCompare(b.player_name);
+          break;
         case 'rank':
-          // Higher rank_order = higher rank, sort descending
-          return (b.rank_order ?? -1) - (a.rank_order ?? -1);
+          cmp = (b.rank_order ?? -1) - (a.rank_order ?? -1);
+          break;
         case 'signup_date':
         default:
-          return new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
+          cmp = new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
+          break;
       }
+      // Stable tiebreaker — prevent order from shifting on re-render
+      return cmp !== 0 ? cmp : a.signup_id - b.signup_id;
     });
 
     return filtered;
@@ -242,9 +251,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   };
 
   const handleStartTrials = async () => {
-    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to start trials? This will lock signups and open the trials organiser.', variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
@@ -257,17 +265,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`);
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to start trials');
+        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to start trials');
+      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
     }
   };
 
   const handleCloseTrials = async () => {
-    if (!confirm('Are you sure you want to close this trial? This cannot be undone.')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to close this trial? This cannot be undone.', variant: 'danger' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/close`, {
@@ -276,24 +283,38 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       });
 
       if (response.ok) {
-        alert('Trial closed successfully!');
+        await dialog.alert('Trial closed successfully!');
         onBack();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to close trial');
+        await dialog.alert({ message: data.error || 'Failed to close trial', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to close trial');
+      await dialog.alert({ message: 'Failed to close trial', variant: 'danger' });
     }
   };
 
-  const handleQuickRate = async (signupId: number, rating: number) => {
+  // Update slider visually while dragging (local only, no API call)
+  const handleRatingDrag = (signupId: number, rating: number) => {
+    setPendingRatings(prev => ({ ...prev, [signupId]: rating }));
+  };
+
+  // Commit rating to server when slider is released
+  const handleRatingCommit = async (signupId: number) => {
+    const rating = pendingRatings[signupId];
+    if (rating == null) return;
+
+    // Clear pending state
+    setPendingRatings(prev => {
+      const next = { ...prev };
+      delete next[signupId];
+      return next;
+    });
+
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ rating }),
       });
@@ -302,10 +323,10 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         fetchSignups();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update rating');
+        await dialog.alert({ message: data.error || 'Failed to update rating', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to update rating');
+      await dialog.alert({ message: 'Failed to update rating', variant: 'danger' });
     }
   };
 
@@ -324,18 +345,18 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         fetchSignups();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update status');
+        await dialog.alert({ message: data.error || 'Failed to update status', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to update status');
+      await dialog.alert({ message: 'Failed to update status', variant: 'danger' });
     }
   };
 
-  const copyPublicUrl = () => {
+  const copyPublicUrl = async () => {
     if (trial?.public_url) {
       const fullUrl = `${window.location.origin}${trial.public_url}`;
       navigator.clipboard.writeText(fullUrl);
-      alert('Public URL copied to clipboard!');
+      await dialog.alert('Public URL copied to clipboard!');
     }
   };
 
@@ -727,32 +748,40 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               </div>
 
               {/* Rating (1-10 slider) */}
-              <div className="mb-4">
-                <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    step="0.5"
-                    value={signup.rating ?? 5}
-                    onChange={(e) => handleQuickRate(signup.signup_id, parseFloat(e.target.value))}
-                    className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, ${getRatingColor(Number(signup.rating) || 5)} 0%, ${getRatingColor(Number(signup.rating) || 5)} ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(signup.rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
-                    }}
-                  />
-                  <span
-                    className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
-                    style={{
-                      color: getRatingColor(Number(signup.rating) || 5),
-                      backgroundColor: `${getRatingColor(Number(signup.rating) || 5)}22`,
-                    }}
-                  >
-                    {signup.rating != null ? Number(signup.rating).toFixed(1) : '-'}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const displayRating = pendingRatings[signup.signup_id] ?? signup.rating;
+                const ratingValue = Number(displayRating) || 5;
+                return (
+                  <div className="mb-4">
+                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        value={displayRating ?? 5}
+                        onChange={(e) => handleRatingDrag(signup.signup_id, parseFloat(e.target.value))}
+                        onPointerUp={() => handleRatingCommit(signup.signup_id)}
+                        onTouchEnd={() => handleRatingCommit(signup.signup_id)}
+                        className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${getRatingColor(ratingValue)} 0%, ${getRatingColor(ratingValue)} ${(ratingValue - 1) / 9 * 100}%, #374151 ${(ratingValue - 1) / 9 * 100}%, #374151 100%)`,
+                        }}
+                      />
+                      <span
+                        className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
+                        style={{
+                          color: getRatingColor(ratingValue),
+                          backgroundColor: `${getRatingColor(ratingValue)}22`,
+                        }}
+                      >
+                        {displayRating != null ? Number(displayRating).toFixed(1) : '-'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">

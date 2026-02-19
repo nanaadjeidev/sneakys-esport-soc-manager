@@ -59,9 +59,9 @@ interface Comment {
 
 // Color coding for 1-10 rating scale
 const getRatingColor = (rating: number): string => {
-  if (rating < 4) return '#ef4444';      // red
-  if (rating < 6) return '#f97316';      // orange
-  if (rating < 7.5) return '#eab308';    // yellow
+  if (rating < 3) return '#ef4444';      // red
+  if (rating < 5) return '#f97316';      // orange
+  if (rating < 7) return '#eab308';      // yellow
   if (rating < 9) return '#84cc16';      // lime
   return '#22c55e';                       // green
 };
@@ -411,7 +411,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                         type="range"
                         min="1"
                         max="10"
-                        step="0.5"
+                        step="0.1"
                         value={rating ?? 5}
                         onChange={(e) => setRating(parseFloat(e.target.value))}
                         className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"

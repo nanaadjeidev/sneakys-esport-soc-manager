@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import homeTheme from '../../config/homeTheme';
 import CommitteeSidebar from './CommitteeSidebar';
@@ -9,10 +10,17 @@ import TrialsManagement from './TrialsManagement';
 import TemplatesManagement from './TemplatesManagement';
 import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
+import DiscordSettings from './DiscordSettings';
 
 const CommitteeDashboard = () => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('members');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'members');
+
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
   const [permissions, setPermissions] = useState([]);
   const [roles, setRoles] = useState([]);
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
@@ -214,7 +222,7 @@ const CommitteeDashboard = () => {
       {/* Sidebar */}
       <CommitteeSidebar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         isPresident={isPresident}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -234,6 +242,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Trials Management'}
                   {activeTab === 'templates' && 'Trial Templates'}
                   {activeTab === 'tasks' && 'Task Management'}
+                  {activeTab === 'settings' && 'Settings'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
@@ -242,6 +251,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Manage player trials and sign-ups'}
                   {activeTab === 'templates' && 'Browse, create, and manage trial templates'}
                   {activeTab === 'tasks' && 'Assign and track tasks'}
+                  {activeTab === 'settings' && 'Manage university integrations'}
                 </p>
               </div>
               {isPresident && (
@@ -413,6 +423,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'templates' && <TemplatesManagement />}
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
+          {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} />}
         </div>
       </div>
     </div>

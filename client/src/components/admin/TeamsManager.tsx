@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 
@@ -50,6 +51,7 @@ interface TeamFormData {
 }
 
 const TeamsManager = () => {
+  const dialog = useDialog();
   const [teams, setTeams] = useState<Team[]>([]);
   const [filteredTeams, setFilteredTeams] = useState<Team[]>([]);
   const [universities, setUniversities] = useState<University[]>([]);
@@ -306,7 +308,7 @@ const TeamsManager = () => {
       setShowDeleteDialog(false);
       setSelectedTeam(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete team');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete team', variant: 'danger' });
     } finally {
       setIsSubmitting(false);
     }

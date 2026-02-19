@@ -532,7 +532,7 @@ router.get('/users/:user_id', async (req, res) => {
         g.game_name
       FROM Team t
       LEFT JOIN Game g ON t.game_id = g.game_id
-      WHERE t.team_id IN (
+      WHERE t.is_active = TRUE AND t.team_id IN (
         SELECT DISTINCT team_id FROM TeamUser WHERE user_id = $1 AND is_active = TRUE
       )`,
       [user_id]
@@ -1123,7 +1123,7 @@ router.get('/teams', async (req, res) => {
   const { uni_id, game_id, team_type, search } = req.query;
 
   try {
-    const conditions = [];
+    const conditions = ['t.is_active = TRUE'];
     const values = [];
     let paramCount = 1;
 
@@ -1144,7 +1144,7 @@ router.get('/teams', async (req, res) => {
       values.push(`%${search}%`);
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
     const result = await req.db.query(
       `SELECT
@@ -1161,6 +1161,7 @@ router.get('/teams', async (req, res) => {
         t.team_rating,
         t.nse_link,
         t.nuel_link,
+        t.is_casual,
         t.created_at,
         t.uni_id,
         uni.uni_name,

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import type { Player } from '../types';
+import type { Player, PlayerRatingDelta, PlayedCharacter } from '../types';
 import { getPlayerComfortForRole } from '../utils/matchUtils';
 
 interface PlayerCardProps {
@@ -16,10 +16,17 @@ interface PlayerCardProps {
   setEditingNoteId?: (id: number | null) => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
   onUnassign?: (player: Player) => void;
+  onClick?: (player: Player) => void;
   isDragging?: boolean;
   showRoleComfort?: boolean;
   showMains?: boolean;
   currentGame?: string;
+  ratingDelta?: PlayerRatingDelta;
+  isInVoice?: boolean;
+  playedCharacter?: PlayedCharacter | null;
+  gameCharacters?: Array<{ id: number; name: string; icon: string; icon_main: string; type: string }>;
+  matchStatus?: 'pending' | 'in_progress' | 'completed';
+  onSelectCharacter?: (character: PlayedCharacter | null) => void;
 }
 
 export const PlayerCard: React.FC<PlayerCardProps> = ({
@@ -34,11 +41,21 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   setEditingNoteId,
   onContextMenu,
   onUnassign,
+  onClick,
   isDragging = false,
   showRoleComfort = true,
   showMains = true,
-  currentGame = 'splatoon'
+  currentGame = 'splatoon',
+  ratingDelta,
+  isInVoice = false,
+  playedCharacter,
+  gameCharacters = [],
+  matchStatus: cardMatchStatus,
+  onSelectCharacter
 }) => {
+  const [showCharacterPicker, setShowCharacterPicker] = React.useState(false);
+  const [characterSearch, setCharacterSearch] = React.useState('');
+  const pickerRef = React.useRef<HTMLDivElement>(null);
   // Set up draggable (only for filled slots)
   const draggableId = player ? `player-${player.id}` : `empty-${slotId || 'unknown'}`;
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging: isDraggingThis } = useDraggable({
@@ -111,14 +128,53 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     return 'bg-green-500';
   };
 
-  // Get rating color
+  // Get rating color (1-100 scale)
   const getRatingColor = (rating: number | null | undefined): string => {
     if (rating == null || typeof rating !== 'number') return 'text-slate-400';
-    if (rating >= 9) return 'text-green-400';
-    if (rating >= 7.5) return 'text-lime-400';
-    if (rating >= 6) return 'text-yellow-400';
-    if (rating >= 4) return 'text-orange-400';
+    if (rating >= 90) return 'text-green-400';
+    if (rating >= 75) return 'text-lime-400';
+    if (rating >= 60) return 'text-yellow-400';
+    if (rating >= 40) return 'text-orange-400';
     return 'text-red-400';
+  };
+
+  // Get confidence dot color based on average sigma
+  const getConfidenceColor = (): string | null => {
+    if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) return null;
+    const sigmas = Object.values(player.roleRatings).map(rr => rr.sigma);
+    const avgSigma = sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
+    if (avgSigma < 8) return 'bg-green-400';
+    if (avgSigma < 12) return 'bg-yellow-400';
+    if (avgSigma < 15) return 'bg-orange-400';
+    return 'bg-red-400';
+  };
+
+  // Get average sigma across all role ratings
+  const getAverageSigma = (): number | null => {
+    if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) return null;
+    const sigmas = Object.values(player.roleRatings).map(rr => rr.sigma);
+    return sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
+  };
+
+  // Get sigma text color based on value
+  const getSigmaColor = (sigma: number): string => {
+    if (sigma < 8) return 'text-green-400';
+    if (sigma < 12) return 'text-yellow-400';
+    if (sigma < 15) return 'text-orange-400';
+    return 'text-red-400';
+  };
+
+  // Build detailed rating tooltip
+  const buildRatingTooltip = (): string => {
+    if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) {
+      return 'Trial Rating (1-100)';
+    }
+    const lines = ['Trial Rating (precision-weighted average)'];
+    for (const [role, rr] of Object.entries(player.roleRatings)) {
+      const conf = Math.max(0, Math.round((1 - rr.sigma / 16.667) * 100));
+      lines.push(`  ${role}: ${Math.round(rr.mu)} (${conf}% confidence, ${rr.matchesInRole} games)`);
+    }
+    return lines.join('\n');
   };
 
   // Get player's best roles based on comfort levels
@@ -198,7 +254,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         isDraggingThis ? 'opacity-50 border-purple-400 shadow-lg shadow-purple-500/20' : isOver ? 'border-purple-500 bg-purple-500/10' : `border-purple-400/30 ${borderColor}`
       }`}
       onContextMenu={handleContextMenuClick}
-      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${player.trialRating.toFixed(1)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
+      aria-label={`${player.name}, ${player.rank}, ${roleSlot || 'unassigned'}${roleSlot ? `, comfort level ${displayComfort} out of 10` : ''}. ${player.trialRating != null && typeof player.trialRating === 'number' ? `Trial rating ${Math.round(player.trialRating)}` : 'No trial rating'}. Press space or enter to pick up and move.`}
       aria-roledescription="draggable player card"
     >
       {/* Unassign button */}
@@ -226,12 +282,34 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             <h6 className="font-semibold text-xs sm:text-sm text-white truncate">
               {player.name}
             </h6>
-            <span
-              className={`text-xs font-bold whitespace-nowrap ${getRatingColor(player.trialRating)} cursor-help`}
-              title="Trial Performance Rating (0-10)"
-            >
-              {player.trialRating != null && typeof player.trialRating === 'number' ? player.trialRating.toFixed(1) : 'N/A'}
-            </span>
+            {player.discordId && (
+              <span title={isInVoice ? 'In Discord voice channel' : 'Not in voice channel'} className="relative flex-shrink-0">
+                <svg className={`w-3.5 h-3.5 ${isInVoice ? 'text-green-400' : 'text-slate-500'}`} fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 1a9 9 0 00-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2a7 7 0 0114 0v2h-4v8h3c1.66 0 3-1.34 3-3v-7a9 9 0 00-9-9z"/>
+                </svg>
+                {!isInVoice && (
+                  <svg className="w-3.5 h-3.5 text-red-400/80 absolute inset-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
+                    <path strokeLinecap="round" d="M4 20L20 4" />
+                  </svg>
+                )}
+              </span>
+            )}
+            {onClick && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onClick(player);
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="p-1 rounded-md bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/30 hover:text-cyan-300 transition-colors flex-shrink-0 border border-cyan-500/20"
+                title="View player details"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+            )}
           </div>
           {/* In-game Rank with Icon */}
           <div className="flex items-center gap-1">
@@ -282,6 +360,95 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         </span>
       </div>
 
+      {/* Played Character */}
+      {gameCharacters.length > 0 && onSelectCharacter && (cardMatchStatus === 'in_progress' || cardMatchStatus === 'completed') && (
+        <div className="flex items-center gap-1.5 mb-1.5 relative">
+          {playedCharacter ? (
+            <div className="flex items-center gap-1.5">
+              <img
+                src={playedCharacter.icon}
+                alt={playedCharacter.name}
+                className="w-6 h-6 rounded border border-amber-500/40 bg-slate-900/50"
+                title={playedCharacter.name}
+              />
+              <span className="text-[10px] text-amber-300/80">{playedCharacter.name}</span>
+              {cardMatchStatus === 'in_progress' && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); setShowCharacterPicker(!showCharacterPicker); }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                  title="Change character"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          ) : cardMatchStatus === 'in_progress' ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); e.preventDefault(); setShowCharacterPicker(!showCharacterPicker); }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 text-[10px] text-slate-500 hover:text-amber-400 transition-colors"
+              title="Select played character"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Character
+            </button>
+          ) : null}
+
+          {/* Character Picker Dropdown */}
+          {showCharacterPicker && (
+            <div
+              ref={pickerRef}
+              className="absolute top-full left-0 mt-1 z-30 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-2 w-56 max-h-48 overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <input
+                type="text"
+                value={characterSearch}
+                onChange={(e) => setCharacterSearch(e.target.value)}
+                placeholder="Search..."
+                className="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500/50 mb-1.5"
+                autoFocus
+              />
+              {playedCharacter && (
+                <button
+                  onClick={() => { onSelectCharacter(null); setShowCharacterPicker(false); setCharacterSearch(''); }}
+                  className="w-full text-left px-2 py-1 text-xs text-red-400 hover:bg-red-500/20 rounded transition-colors mb-1"
+                >
+                  Clear selection
+                </button>
+              )}
+              <div className="grid grid-cols-4 gap-1">
+                {gameCharacters
+                  .filter(c => c.name.toLowerCase().includes(characterSearch.toLowerCase()))
+                  .map(c => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        onSelectCharacter({ id: c.id, name: c.name, icon: c.icon });
+                        setShowCharacterPicker(false);
+                        setCharacterSearch('');
+                      }}
+                      className={`flex flex-col items-center p-1 rounded hover:bg-slate-700 transition-colors ${
+                        playedCharacter?.id === c.id ? 'bg-amber-500/20 ring-1 ring-amber-500/50' : ''
+                      }`}
+                      title={c.name}
+                    >
+                      <img src={c.icon} alt={c.name} className="w-7 h-7 rounded object-contain" />
+                      <span className="text-[8px] text-slate-400 truncate w-full text-center mt-0.5">{c.name}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Weapon/Hero/Champion Mains */}
       {showMains && player.mains && player.mains.length > 0 && (
         <div className="flex items-center gap-1 mb-1.5 flex-wrap">
@@ -300,6 +467,55 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               />
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Trial Stats Section - only show when TrueSkill data exists */}
+      {(player.trialRating != null || (player.roleRatings && Object.keys(player.roleRatings).length > 0)) && (
+        <div
+          className="mt-1.5 px-2 py-1.5 rounded bg-slate-800/60 border border-slate-600/30 cursor-help"
+          title={buildRatingTooltip()}
+        >
+          {/* Overall rating row */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`text-sm font-bold ${getRatingColor(player.trialRating)}`}>
+              {player.trialRating != null && typeof player.trialRating === 'number' ? Math.round(player.trialRating) : 'N/A'}
+            </span>
+            {ratingDelta && ratingDelta.muDelta !== 0 && (
+              <span className={`text-[10px] font-bold ${ratingDelta.muDelta > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                {ratingDelta.muDelta > 0 ? '+' : ''}{ratingDelta.muDelta}
+              </span>
+            )}
+            {getAverageSigma() !== null && (
+              <span className={`text-[10px] ${getSigmaColor(getAverageSigma()!)}`}>
+                ±{getAverageSigma()!.toFixed(1)}
+              </span>
+            )}
+            {ratingDelta && ratingDelta.sigmaDelta !== 0 && (
+              <span className={`text-[10px] font-bold ${ratingDelta.sigmaDelta < 0 ? 'text-green-400' : 'text-red-400'}`}>
+                ({ratingDelta.sigmaDelta > 0 ? '+' : ''}{ratingDelta.sigmaDelta.toFixed(1)})
+              </span>
+            )}
+            {getConfidenceColor() && (
+              <div className={`w-1.5 h-1.5 rounded-full ${getConfidenceColor()}`} title="Confidence indicator" />
+            )}
+          </div>
+          {/* Per-role breakdown */}
+          {player.roleRatings && Object.keys(player.roleRatings).length > 0 && (
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              {Object.entries(player.roleRatings).map(([role, rr]) => (
+                <span
+                  key={role}
+                  className="text-[10px] text-slate-400"
+                  title={`${role}: ${Math.round(rr.mu)} (\u00b1${rr.sigma.toFixed(1)}, ${rr.matchesInRole} game${rr.matchesInRole !== 1 ? 's' : ''})`}
+                >
+                  <span className="text-slate-500">{role}</span>{' '}
+                  <span className={getRatingColor(rr.mu)}>{Math.round(rr.mu)}</span>
+                  <span className="text-slate-600">({rr.matchesInRole})</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -17,6 +17,8 @@ import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 import { setupTrialSockets } from './sockets/trialSocket.js';
+import { initDiscordTrialBot } from './services/discordTrialBot.js';
+import discordRoutes from './routes/discord.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +28,10 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 // PostgreSQL connection pool
 const { Pool } = pg;
@@ -37,8 +43,13 @@ const pool = new Pool({
 const PgSession = connectPgSimple(session);
 
 // Middleware
+const defaultOrigins = ['http://localhost:5173', 'http://localhost:3000'];
+const allowedOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : defaultOrigins;
+
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:3000'], // Allow requests from Vite dev server and production
+  origin: allowedOrigins,
   credentials: true, // Allow cookies to be sent
 }));
 app.use(express.json());
@@ -228,6 +239,9 @@ app.use('/api/trials', trialsRoutes);
 // Templates routes (global trial templates)
 app.use('/api/templates', templatesRoutes);
 
+// Discord integration routes
+app.use('/api/committee/:uni_id/discord', discordRoutes);
+
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {
   try {
@@ -382,14 +396,16 @@ app.get('*', (req, res) => {
 const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
   cors: {
-    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    origin: allowedOrigins,
     credentials: true
   }
 });
 io.engine.use(sessionMiddleware);
-setupTrialSockets(io, pool);
+const discordTrialBot = await initDiscordTrialBot(pool);
+app.locals.discordTrialBot = discordTrialBot;
+app.locals.discordBot = discordTrialBot?.bot || null;
+setupTrialSockets(io, pool, discordTrialBot);
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
-  console.log(`Trials page available at http://localhost:${PORT}/trials`);
 });

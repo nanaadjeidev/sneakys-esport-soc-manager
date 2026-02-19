@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 
 interface CommitteeManagementModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ interface CommitteeMember {
 }
 
 const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalProps) => {
+  const dialog = useDialog();
   const [universities, setUniversities] = useState<University[]>([]);
   const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
   const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
@@ -91,9 +93,8 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
   };
 
   const handleEndRole = async (userId: number, roleId: number, displayName: string, roleName: string) => {
-    if (!confirm(`End committee role for ${displayName} (${roleName})?`)) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: `End committee role for ${displayName} (${roleName})?`, variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch('/api/admin/committee-roles/end', {
@@ -113,7 +114,7 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
 
       fetchCommittee();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to end role');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to end role', variant: 'danger' });
     }
   };
 

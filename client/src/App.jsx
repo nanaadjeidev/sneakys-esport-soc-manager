@@ -13,11 +13,13 @@ import PreTrialPage from './components/committee/PreTrialPage';
 import { TemplateBoardPage } from './components/templates';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
+import { DialogProvider } from './contexts/DialogContext';
 
 function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <DialogProvider>
         <Router>
           <Routes>
             <Route path="/" element={<Homepage />} />
@@ -71,6 +73,7 @@ function App() {
             />
           </Routes>
         </Router>
+        </DialogProvider>
       </AuthProvider>
     </ThemeProvider>
   );

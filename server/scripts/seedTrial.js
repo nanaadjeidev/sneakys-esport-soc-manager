@@ -416,11 +416,19 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
       if (statusRoll > 0.7) status = 'accepted';
       else if (statusRoll > 0.6) status = 'rejected';
 
-      // Random rating for evaluated players
-      let rating = null;
+      // Initial rating (1-10) — used to seed fair matches before TrueSkill learns
+      // Bell-curve distribution: most players cluster around 4-7
+      const normalRating = () => {
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      };
+      const rawRating = 5.5 + normalRating() * 1.8; // Center around 5.5 with spread
+      const rating = Math.round(Math.min(10, Math.max(1, rawRating)) * 10) / 10;
+
       let evaluatorNotes = null;
       if (status !== 'pending' || Math.random() > 0.5) {
-        rating = Math.round(randomInt(30, 100)) / 10; // 3.0 to 10.0
         const notes = [
           'Good mechanical skills',
           'Strong game sense',

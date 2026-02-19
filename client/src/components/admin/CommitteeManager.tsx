@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 
@@ -34,6 +35,7 @@ interface RoleHistory {
 }
 
 const CommitteeManager = () => {
+  const dialog = useDialog();
   const [universities, setUniversities] = useState<University[]>([]);
   const [selectedUniversity, setSelectedUniversity] = useState<number | null>(null);
   const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
@@ -120,7 +122,7 @@ const CommitteeManager = () => {
       setRoleHistory(data.history);
       setShowHistoryModal(true);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load role history');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to load role history', variant: 'danger' });
     } finally {
       setIsLoadingHistory(false);
     }
@@ -145,7 +147,7 @@ const CommitteeManager = () => {
       setShowEndDialog(false);
       setSelectedRole(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to end role');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to end role', variant: 'danger' });
     } finally {
       setIsSubmitting(false);
     }

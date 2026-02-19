@@ -122,6 +122,38 @@ psql -U esports_admin -d esports_manager -f database/schema.sql
 psql -U esports_admin -d esports_manager -f database/seed.sql
 ```
 
+## Running Migrations
+
+Migration files live in `database/migrations/` and follow the naming convention `###_description.sql` (e.g. `034_add_role_ratings.sql`). They are applied manually in order.
+
+### With Docker (recommended)
+
+```bash
+# Run a single migration
+docker exec -i esports-postgres psql -U esports_admin -d esports_manager < database/migrations/034_add_role_ratings.sql
+
+# Run all migrations in order (from project root)
+for f in database/migrations/[0-9]*.sql; do
+  echo "Running $f..."
+  docker exec -i esports-postgres psql -U esports_admin -d esports_manager < "$f"
+done
+```
+
+### Without Docker
+
+```bash
+# Run a single migration
+psql -U esports_admin -d esports_manager -f database/migrations/034_add_role_ratings.sql
+
+# Run all migrations in order
+for f in database/migrations/[0-9]*.sql; do
+  echo "Running $f..."
+  psql -U esports_admin -d esports_manager -f "$f"
+done
+```
+
+> **Note**: Migrations are idempotent where possible (`IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS`), but re-running data transforms (e.g. `UPDATE ... SET rating = rating * 10`) can cause issues. Check the migration SQL before re-running.
+
 ## Resetting the Database
 
 To completely reset the database:

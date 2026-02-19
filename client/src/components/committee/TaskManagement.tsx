@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
 
 interface Task {
@@ -284,6 +285,7 @@ interface TaskCardProps {
 }
 
 const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers }: TaskCardProps) => {
+  const dialog = useDialog();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -304,18 +306,18 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
         onUpdate();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update task');
+        await dialog.alert({ message: data.error || 'Failed to update task', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error updating task:', error);
-      alert('Failed to update task');
+      await dialog.alert({ message: 'Failed to update task', variant: 'danger' });
     } finally {
       setUpdating(false);
     }
   };
 
   const deleteTask = async () => {
-    if (!confirm('Are you sure you want to delete this task?')) return;
+    if (!await dialog.confirm({ message: 'Are you sure you want to delete this task?', variant: 'danger' })) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/tasks/${task.task_id}`, {
@@ -327,11 +329,11 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
         onUpdate();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to delete task');
+        await dialog.alert({ message: data.error || 'Failed to delete task', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error deleting task:', error);
-      alert('Failed to delete task');
+      await dialog.alert({ message: 'Failed to delete task', variant: 'danger' });
     }
   };
 
@@ -480,6 +482,7 @@ interface CreateTaskModalProps {
 }
 
 const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }: CreateTaskModalProps) => {
+  const dialog = useDialog();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
@@ -493,7 +496,7 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
     e.preventDefault();
 
     if (!title.trim()) {
-      alert('Title is required');
+      await dialog.alert('Title is required');
       return;
     }
 
@@ -524,11 +527,11 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
         onSuccess();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to create task');
+        await dialog.alert({ message: data.error || 'Failed to create task', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error creating task:', error);
-      alert('Failed to create task');
+      await dialog.alert({ message: 'Failed to create task', variant: 'danger' });
     } finally {
       setCreating(false);
     }

@@ -7,6 +7,8 @@
 import express from 'express';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
+import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
+import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 
 const router = express.Router();
 
@@ -867,6 +869,7 @@ router.get('/:uni_id/teams', async (req, res) => {
         t.game_id,
         g.game_name,
         t.captain_id,
+        t.is_casual,
         captain.display_name as captain_name,
         captain.username as captain_username,
         -- Count players
@@ -874,7 +877,7 @@ router.get('/:uni_id/teams', async (req, res) => {
       FROM team t
       JOIN game g ON t.game_id = g.game_id
       LEFT JOIN "User" captain ON t.captain_id = captain.user_id
-      WHERE t.uni_id = $1
+      WHERE t.uni_id = $1 AND t.is_active = TRUE
     `;
 
     const params = [uni_id];
@@ -2288,7 +2291,8 @@ router.post('/:uni_id/trials', async (req, res) => {
  */
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobby_count } = req.body;
+  const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
+          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2299,6 +2303,21 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const lobbyCount = lobby_count ? parseInt(lobby_count) : 3;
   if (lobbyCount < 1 || lobbyCount > 8) {
     return res.status(400).json({ error: 'Lobby count must be between 1 and 8' });
+  }
+
+  // Validate max_rounds if provided
+  const maxRounds = max_rounds != null ? parseInt(max_rounds) : null;
+  if (maxRounds != null && (maxRounds < 1 || maxRounds > 100 || isNaN(maxRounds))) {
+    return res.status(400).json({ error: 'Max rounds must be between 1 and 100' });
+  }
+
+  // Validate match_mode if provided
+  const matchMode = match_mode && typeof match_mode === 'string' ? match_mode.substring(0, 50) : null;
+
+  // Validate rank_bias if provided (0-100, default 0)
+  const rankBias = rank_bias != null ? parseInt(rank_bias) : 0;
+  if (isNaN(rankBias) || rankBias < 0 || rankBias > 100) {
+    return res.status(400).json({ error: 'Rank bias must be between 0 and 100' });
   }
 
   try {
@@ -2326,13 +2345,63 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       return res.status(400).json({ error: 'Trial is not open' });
     }
 
-    // Update trial status with lobby count
+    // Build initial lobby_state with metrics config if provided
+    const initialLobbyState = {};
+    if (metrics_config && Array.isArray(metrics_config) && metrics_config.length > 0) {
+      initialLobbyState.metricsConfig = metrics_config;
+    }
+    if (metric_weight != null && parseInt(metric_weight) > 0) {
+      initialLobbyState.metricWeight = parseInt(metric_weight);
+    }
+
+    // Sanitize discord channel IDs (VARCHAR(30))
+    const discCategoryId = typeof discord_category_id === 'string' ? discord_category_id.slice(0, 30) : null;
+    const discStagingVoiceId = typeof discord_staging_voice_id === 'string' ? discord_staging_voice_id.slice(0, 30) : null;
+    const discAnnouncementsId = typeof discord_announcements_channel_id === 'string' ? discord_announcements_channel_id.slice(0, 30) : null;
+
+    // Update trial status with lobby count, max rounds, match mode, rank bias, discord overrides, and initial lobby state
     await req.db.query(
       `UPDATE TrialSession
-       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2
+       SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6,
+           lobby_state = COALESCE(lobby_state, '{}'::jsonb) || $7::jsonb,
+           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10
        WHERE trial_session_id = $1`,
-      [trial_session_id, lobbyCount]
+      [trial_session_id, lobbyCount, req.session.userId, maxRounds, matchMode, rankBias, JSON.stringify(initialLobbyState),
+       discCategoryId, discStagingVoiceId, discAnnouncementsId]
     );
+
+    // Clear Discord category channels if a category was selected
+    let discordCleared = false;
+    let discordClearCount = 0;
+    if (discCategoryId) {
+      try {
+        const uniResult = await req.db.query(
+          'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+          [uni_id]
+        );
+        const guildId = uniResult.rows[0]?.discord_guild_id;
+        const botClient = req.app.locals.discordBot?.client;
+        const guild = guildId ? botClient?.guilds?.cache?.get(guildId) : null;
+
+        if (guild) {
+          await guild.channels.fetch().catch(() => null);
+          const childChannels = guild.channels.cache.filter(
+            ch => ch.parentId === discCategoryId && ch.id !== discCategoryId
+          );
+          for (const [, channel] of childChannels) {
+            try {
+              await channel.delete('Clearing category for new trial');
+              discordClearCount++;
+            } catch (delErr) {
+              console.warn(`[TrialStart] Failed to delete channel ${channel.name}:`, delErr.message);
+            }
+          }
+          discordCleared = true;
+        }
+      } catch (clearErr) {
+        console.warn('[TrialStart] Discord category clear failed:', clearErr.message);
+      }
+    }
 
     // Log the action
     await logCommitteeAction(
@@ -2347,7 +2416,9 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Trials started - sign-ups are now locked'
+      message: 'Trials started - sign-ups are now locked',
+      discordCategoryCleared: discordCleared,
+      discordChannelsDeleted: discordClearCount,
     });
   } catch (error) {
     console.error('Error starting trial:', error);
@@ -2371,7 +2442,7 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     // Get trial info with game config
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.uni_id, ts.game_id, ts.title, ts.status,
-              ts.custom_role_config,
+              ts.custom_role_config, ts.template_id,
               g.game_name, g.team_size, g.role_config, g.supports_characters
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
@@ -2390,6 +2461,15 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     if (!canManage) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
+
+    // Get university discord config
+    const uniDiscordResult = await req.db.query(
+      `SELECT discord_guild_id, discord_default_category_id,
+              discord_staging_voice_id, discord_announcements_channel_id
+       FROM University WHERE uni_id = $1`,
+      [uni_id]
+    );
+    const uniDiscord = uniDiscordResult.rows[0] || {};
 
     // Get accepted signups with character details and rank, sorted by pre_trial_rank or rating
     const signupsResult = await req.db.query(
@@ -2464,6 +2544,27 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     // Use custom role config if set, otherwise game default
     const roleConfig = trial.custom_role_config || trial.role_config || {};
 
+    // Compute effective team size from role config (sum of slot counts)
+    const roleEntries = Object.entries(roleConfig);
+    const effectiveTeamSize = roleEntries.length > 0
+      ? roleEntries.reduce((sum, [, value]) => {
+          const count = typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0);
+          return sum + count;
+        }, 0)
+      : trial.team_size;
+
+    // Fetch template settings (metrics) if template_id is set
+    let templateSettings = null;
+    if (trial.template_id) {
+      const templateResult = await req.db.query(
+        'SELECT settings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      if (templateResult.rows.length > 0) {
+        templateSettings = templateResult.rows[0].settings || null;
+      }
+    }
+
     res.json({
       trial: {
         trial_session_id: trial.trial_session_id,
@@ -2473,8 +2574,15 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
         game_name: trial.game_name
       },
       roleConfig: roleConfig,
-      teamSize: trial.team_size,
-      signups: signups
+      teamSize: effectiveTeamSize || trial.team_size,
+      signups: signups,
+      templateSettings: templateSettings,
+      discordConfig: {
+        guildId: uniDiscord.discord_guild_id || null,
+        defaultCategoryId: uniDiscord.discord_default_category_id || null,
+        defaultStagingVoiceId: uniDiscord.discord_staging_voice_id || null,
+        defaultAnnouncementsId: uniDiscord.discord_announcements_channel_id || null,
+      },
     });
   } catch (error) {
     console.error('Error fetching pre-trial data:', error);
@@ -2627,10 +2735,18 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     // Get trial info
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
-              ts.custom_fields, ts.template_id, ts.lobby_count,
-              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+              ts.custom_fields, ts.template_id, ts.lobby_count, ts.started_by,
+              ts.max_rounds, ts.match_mode, ts.rank_bias,
+              ts.discord_category_id, ts.discord_staging_voice_id,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters,
+              u.discord_guild_id AS uni_discord_guild_id,
+              u.discord_default_category_id AS uni_discord_default_category_id,
+              u.discord_staging_voice_id AS uni_discord_staging_voice_id,
+              starter.display_name AS started_by_name
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
+       JOIN University u ON ts.uni_id = u.uni_id
+       LEFT JOIN "User" starter ON ts.started_by = starter.user_id
        WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
       [trial_session_id, uni_id]
     );
@@ -2653,225 +2769,67 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       return res.status(400).json({ error: 'Trial is not in progress' });
     }
 
-    // Get accepted and pending signups (sorted by pre_trial_rank if available, then rating)
-    const signupsResult = await req.db.query(
-      `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.status, ts.pre_trial_rank,
-              ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
-       FROM TrialSignup ts
-       LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
-       WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
-       ORDER BY
-         CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
-         ts.pre_trial_rank NULLS LAST,
-         ts.rating DESC NULLS LAST,
-         ts.signed_up_at ASC`,
-      [trial_session_id]
-    );
+    // Transform signups to Player format using shared helper
+    const availablePlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
 
-    // Get all characters for this game (for filtering and display)
-    const validCharsResult = await req.db.query(
-      `SELECT character_id, character_name, icon_url, icon_main_url
-       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
-      [trial.game_id]
-    );
-    const validCharIds = new Set(validCharsResult.rows.map(row => row.character_id));
-    const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
+    // Build game config using shared helper
+    const gameConfig = buildGameConfig(trial);
 
-    // Get field IDs from custom_fields
-    const customFields = trial.custom_fields || [];
-    const roleSelectorFieldIds = customFields
-      .filter(f => f.type === 'role_selector')
-      .map(f => f.field_id);
-    const characterSelectorFieldIds = customFields
-      .filter(f => f.type === 'multiselect_characters')
-      .map(f => f.field_id);
-
-    // Get character role mappings from template if available
-    let characterRoleMappings = {};
-    if (trial.template_id) {
-      const templateResult = await req.db.query(
-        'SELECT character_role_mappings FROM TrialTemplate WHERE template_id = $1',
-        [trial.template_id]
+    // Load game characters for character picker (with role mapping)
+    let gameCharacters = [];
+    if (trial.supports_characters) {
+      const charResult = await req.db.query(
+        `SELECT c.character_id, c.character_name, c.icon_url, c.icon_main_url, c.character_type,
+                COALESCE(
+                  array_agg(cr.role_name ORDER BY cr.is_primary DESC, cr.role_name)
+                    FILTER (WHERE cr.role_name IS NOT NULL),
+                  '{}'::text[]
+                ) AS roles,
+                MAX(CASE WHEN cr.is_primary THEN cr.role_name END) AS primary_role
+         FROM GameCharacter c
+         LEFT JOIN GameCharacterRole cr ON c.character_id = cr.character_id
+         WHERE c.game_id = $1 AND c.is_active = TRUE
+         GROUP BY c.character_id, c.character_name, c.icon_url, c.icon_main_url, c.character_type
+         ORDER BY c.display_order, c.character_name`,
+        [trial.game_id]
       );
-      if (templateResult.rows.length > 0 && templateResult.rows[0].character_role_mappings) {
-        characterRoleMappings = templateResult.rows[0].character_role_mappings;
-      }
+      gameCharacters = charResult.rows.map(row => ({
+        id: row.character_id,
+        name: row.character_name,
+        icon: row.icon_url || '',
+        icon_main: row.icon_main_url || '',
+        type: row.character_type || '',
+        roles: row.roles || [],
+        primaryRole: row.primary_role || null,
+      }));
     }
-
-    // Build reverse mapping: character_id -> [roles]
-    const charIdToRoles = new Map();
-    for (const [role, charIds] of Object.entries(characterRoleMappings)) {
-      for (const charId of charIds) {
-        if (!charIdToRoles.has(charId)) {
-          charIdToRoles.set(charId, []);
-        }
-        charIdToRoles.get(charId).push(role);
-      }
-    }
-
-    // Get all available roles from role config
-    const allRoles = Object.keys(trial.custom_role_config || {});
-
-    // Transform signups to Player format
-    const availablePlayers = signupsResult.rows.map(signup => {
-      const customResp = signup.custom_responses || {};
-
-      // Parse selected role from role_selector fields
-      let selectedRole = null;
-      for (const fieldId of roleSelectorFieldIds) {
-        const roleValue = customResp[fieldId];
-        if (roleValue && typeof roleValue === 'string') {
-          selectedRole = roleValue;
-          break;
-        }
-      }
-
-      // Build roles array (the roles the player selected/prefers)
-      let roles = selectedRole ? [selectedRole] : [];
-
-      // Fall back to legacy roles_positions if no role_selector values found
-      if (roles.length === 0 && customResp.roles_positions) {
-        const legacyRoles = typeof customResp.roles_positions === 'string'
-          ? customResp.roles_positions.split(',').map(r => r.trim())
-          : Array.isArray(customResp.roles_positions)
-            ? customResp.roles_positions.filter(r => typeof r === 'string')
-            : [];
-        roles = legacyRoles;
-      }
-
-      // Ensure roles is always an array of strings
-      roles = roles.filter(r => typeof r === 'string' && r.trim() !== '');
-
-      // Get mains from character selection - check all multiselect_characters fields
-      let mains = [];
-      let playerCharIds = [];
-
-      // First try the field IDs from custom_fields
-      for (const fieldId of characterSelectorFieldIds) {
-        const charSelection = customResp[fieldId];
-        if (charSelection?.character_ids && Array.isArray(charSelection.character_ids)) {
-          playerCharIds = charSelection.character_ids;
-          break;
-        }
-      }
-
-      // Fall back to legacy main_characters field
-      if (playerCharIds.length === 0 && customResp.main_characters?.character_ids) {
-        playerCharIds = customResp.main_characters.character_ids;
-      }
-
-      // Build mains array with full details
-      if (playerCharIds.length > 0) {
-        mains = playerCharIds
-          .filter(charId => validCharIds.has(parseInt(charId)))
-          .map(charId => {
-            const char = charMap.get(parseInt(charId));
-            return {
-              id: String(charId),
-              name: char?.character_name || 'Unknown',
-              icon: char?.icon_url || '',
-              icon_main: char?.icon_main_url || ''
-            };
-          });
-
-        // Log warning if any characters were filtered out
-        if (mains.length < playerCharIds.length) {
-          console.warn(`Filtered out ${playerCharIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trial_session_id}`);
-        }
-      }
-
-      // Calculate roleComfort based on character role mappings and selected role
-      const roleComfort = {};
-
-      // Count how many of the player's mains belong to each role
-      const roleCharCount = {};
-      for (const charId of playerCharIds) {
-        const charRoles = charIdToRoles.get(charId) || charIdToRoles.get(parseInt(charId)) || [];
-        for (const role of charRoles) {
-          roleCharCount[role] = (roleCharCount[role] || 0) + 1;
-        }
-      }
-
-      // Calculate comfort for each role (1-10 scale)
-      // Base comfort: 3 (no characters for this role)
-      // +1 for each character that matches the role (up to 5 = +5)
-      // +2 if this is their selected role
-      // Max: 3 + 5 + 2 = 10 (selected role with all 5 mains matching)
-      for (const role of allRoles) {
-        let comfort = 3; // Base comfort
-
-        // Add comfort based on matching characters (+1 per char, up to 5)
-        const matchingChars = roleCharCount[role] || 0;
-        comfort += Math.min(matchingChars, 5);
-
-        // Bonus if this is their selected role
-        if (selectedRole && selectedRole.toLowerCase() === role.toLowerCase()) {
-          comfort += 2;
-        }
-
-        // Cap at 10
-        roleComfort[role] = Math.min(comfort, 10);
-      }
-
-      // Flex always has comfort 5 (neutral)
-      roleComfort['Flex'] = 5;
-
-      // Build game rank info if available
-      const gameRank = signup.rank_id ? {
-        rank_id: signup.rank_id,
-        rank_name: signup.rank_name,
-        rank_tier: signup.rank_tier,
-        icon_url: signup.rank_icon_url,
-        display_name: signup.rank_tier
-          ? `${signup.rank_name} ${signup.rank_tier}`
-          : signup.rank_name
-      } : null;
-
-      return {
-        id: signup.signup_id,
-        name: customResp.in_game_name || signup.player_name,
-        rank: customResp.current_rank || 'Unranked',
-        roles: roles,
-        availability: customResp.availability || 'Not specified',
-        roleComfort: roleComfort,
-        trialRating: signup.rating != null ? parseFloat(signup.rating) : null,
-        mains: mains,
-        gameRank: gameRank
-      };
-    });
-
-    // Build game config - use custom_role_config if set, otherwise game default
-    const roleConfig = trial.custom_role_config || trial.role_config || {};
-    const roleSlots = Object.keys(roleConfig).length > 0
-      ? Object.entries(roleConfig)
-          .map(([role, value]) => ({
-            role: role,
-            // Handle both formats: { "Role": 4 } and { "Role": { "count": 4 } }
-            count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0)
-          }))
-          .filter(slot => slot.count > 0) // Only include roles with count > 0
-      : [{ role: 'Flex', count: trial.team_size }];
-
-    const gameConfig = {
-      name: trial.game_name,
-      teamSize: trial.team_size,
-      roleSlots: roleSlots,
-      showMains: trial.supports_characters
-    };
 
     // Return trial data
+    const lobbyState = trial.lobby_state || {};
     res.json({
       trial: {
         trial_session_id: trial.trial_session_id,
         game_id: trial.game_id,
         game: trial.game,
         game_name: trial.game_name,
-        status: trial.status
+        status: trial.status,
+        started_by: trial.started_by,
+        started_by_name: trial.started_by_name || null,
+        maxRounds: trial.max_rounds || null,
+        matchMode: trial.match_mode || null,
+        rankBias: trial.rank_bias || 0,
+      },
+      discordConfig: {
+        guildId: trial.uni_discord_guild_id || null,
+        categoryId: trial.discord_category_id || trial.uni_discord_default_category_id || null,
+        stagingVoiceId: trial.discord_staging_voice_id || trial.uni_discord_staging_voice_id || null,
       },
       gameConfig: gameConfig,
       lobbyCount: trial.lobby_count || 3,
       availablePlayers: availablePlayers,
-      lobbyState: trial.lobby_state
+      lobbyState: lobbyState,
+      ...(lobbyState.finalTeams ? { finalTeams: lobbyState.finalTeams } : {}),
+      ...(gameCharacters.length > 0 ? { gameCharacters } : {}),
     });
   } catch (error) {
     console.error('Error fetching active trial:', error);
@@ -2885,7 +2843,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
  */
 router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobbies, currentRound } = req.body;
+  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2917,12 +2875,28 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
 
-    // Build lobby state object
+    // Fetch existing lobby_state to preserve matchHistory, finalTeams, teamsSaved
+    const existingResult = await req.db.query(
+      'SELECT lobby_state FROM TrialSession WHERE trial_session_id = $1',
+      [trial_session_id]
+    );
+    const existingState = existingResult.rows[0]?.lobby_state || {};
+
+    // Build lobby state object, preserving matchHistory and finalTeams
     const lobbyState = {
       lobbies: lobbies,
       currentRound: currentRound || 1,
       lastUpdated: new Date().toISOString(),
-      updatedBy: req.session.userId
+      updatedBy: req.session.userId,
+      ...(existingState.matchHistory ? { matchHistory: existingState.matchHistory } : {}),
+      ...(existingState.finalTeams ? { finalTeams: existingState.finalTeams } : {}),
+      ...(existingState.teamsSaved ? { teamsSaved: existingState.teamsSaved } : {}),
+      ...(editableFinalTeams ? { editableFinalTeams } : (existingState.editableFinalTeams ? { editableFinalTeams: existingState.editableFinalTeams } : {})),
+      // Preserve metrics config and scores
+      ...(metricsConfig != null ? { metricsConfig } : (existingState.metricsConfig ? { metricsConfig: existingState.metricsConfig } : {})),
+      ...(metricWeight != null ? { metricWeight } : (existingState.metricWeight != null ? { metricWeight: existingState.metricWeight } : {})),
+      ...(metricScores != null ? { metricScores } : (existingState.metricScores ? { metricScores: existingState.metricScores } : {})),
+      ...(roundNotes != null ? { roundNotes } : (existingState.roundNotes ? { roundNotes: existingState.roundNotes } : {})),
     };
 
     // Update trial with lobby state
@@ -2933,6 +2907,13 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
       [JSON.stringify(lobbyState), trial_session_id]
     );
 
+    req.app.locals.discordTrialBot?.requestRoundSync?.({
+      trialSessionId: parseInt(trial_session_id),
+      uniId: parseInt(uni_id),
+      currentRound: lobbyState.currentRound || 1,
+      lobbies: lobbyState.lobbies || [],
+    });
+
     res.json({
       success: true,
       message: 'Lobby state saved successfully'
@@ -2940,6 +2921,740 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
   } catch (error) {
     console.error('Error saving lobby state:', error);
     res.status(500).json({ error: 'Failed to save lobby state' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/next-round
+ * Archive match results, update ratings, and generate team recommendations for the next round.
+ * Does NOT commit the new lobbies — returns recommendations for organiser review.
+ */
+router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get trial info with game details
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
+              ts.custom_fields, ts.template_id, ts.lobby_count, ts.max_rounds,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const lobbyState = trial.lobby_state || {};
+    const lobbies = lobbyState.lobbies || [];
+    const currentRound = lobbyState.currentRound || 1;
+
+    // Validate all matches are completed
+    const allCompleted = lobbies.every(lobby =>
+      lobby.matches.every(match => match.status === 'completed')
+    );
+    if (!allCompleted) {
+      return res.status(400).json({ error: 'All matches must be completed before starting the next round' });
+    }
+
+    // Build MatchHistoryEntry[] from current lobbies
+    const timestamp = new Date().toISOString();
+    const newHistoryEntries = [];
+
+    // Collect all player IDs to build current ratings map
+    const playerIdsInMatches = new Set();
+
+    for (let lobbyIdx = 0; lobbyIdx < lobbies.length; lobbyIdx++) {
+      const lobby = lobbies[lobbyIdx];
+      for (let matchIdx = 0; matchIdx < lobby.matches.length; matchIdx++) {
+        const match = lobby.matches[matchIdx];
+        const extractPlayers = (team) =>
+          (team.slots || [])
+            .filter(slot => slot.player)
+            .map(slot => {
+              playerIdsInMatches.add(slot.player.id);
+              return {
+                id: slot.player.id,
+                name: slot.player.name,
+                role: slot.role,
+                ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
+                roleComfort: slot.player.roleComfort || {},
+                mains: slot.player.mains || [],
+                playedCharacter: slot.playedCharacter || null,
+                gameRank: slot.player.gameRank
+                  ? { rankName: slot.player.gameRank.rank_name, rankTier: slot.player.gameRank.rank_tier ?? null }
+                  : null,
+                opponentTeamAvgRating: null, // filled in below
+              };
+            });
+
+        const teamAPlayers = extractPlayers(match.teamA);
+        const teamBPlayers = extractPlayers(match.teamB);
+
+        // Pre-compute opponent team average ratings
+        const avgRating = (players) => {
+          const rated = players.filter(p => p.ratingBefore != null);
+          return rated.length > 0 ? rated.reduce((sum, p) => sum + p.ratingBefore, 0) / rated.length : null;
+        };
+        const teamAAvg = avgRating(teamAPlayers);
+        const teamBAvg = avgRating(teamBPlayers);
+        for (const p of teamAPlayers) p.opponentTeamAvgRating = teamBAvg;
+        for (const p of teamBPlayers) p.opponentTeamAvgRating = teamAAvg;
+
+        newHistoryEntries.push({
+          round: currentRound,
+          lobbyId: lobby.id,
+          lobbyName: lobby.name,
+          matchId: match.id,
+          matchKey: `round${currentRound}_lobby${lobbyIdx}_match${matchIdx}`,
+          winner: match.winner || 'teamA',
+          teamA: { players: teamAPlayers },
+          teamB: { players: teamBPlayers },
+          timestamp,
+        });
+      }
+    }
+
+    // Get current ratings from DB for all players in matches
+    const playerIds = Array.from(playerIdsInMatches);
+    let currentRatingsMap = new Map();
+    if (playerIds.length > 0) {
+      const ratingsResult = await req.db.query(
+        `SELECT signup_id, player_name, rating, role_ratings FROM TrialSignup
+         WHERE signup_id = ANY($1)`,
+        [playerIds]
+      );
+      for (const row of ratingsResult.rows) {
+        currentRatingsMap.set(row.signup_id, {
+          playerId: row.signup_id,
+          playerName: row.player_name,
+          currentRating: row.rating != null ? parseFloat(row.rating) : null,
+          roleRatings: row.role_ratings || null,
+        });
+      }
+    }
+
+    // Build current ratings with per-role TrueSkill data from DB
+    const existingHistory = lobbyState.matchHistory || [];
+
+    const currentRatings = playerIds.map(id =>
+      currentRatingsMap.get(id) || {
+        playerId: id, playerName: 'Unknown', currentRating: null, roleRatings: null,
+      }
+    );
+
+    const { updatedRatings } = calculateRatingUpdates({
+      matchHistory: newHistoryEntries,
+      currentRatings,
+    });
+
+    // Write updated ratings and per-role TrueSkill data to DB
+    for (const { playerId, newRating, roleRatings } of updatedRatings) {
+      await req.db.query(
+        'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
+        [newRating, JSON.stringify(roleRatings), playerId]
+      );
+    }
+
+    // Build maps for backfilling history
+    const newRatingMap = new Map(updatedRatings.map(r => [r.playerId, r.newRating]));
+    const newRoleRatingsMap = new Map(updatedRatings.map(r => [r.playerId, r.roleRatings]));
+
+    // Backfill ratingAfter and per-role data into history entries
+    for (const entry of newHistoryEntries) {
+      for (const team of [entry.teamA, entry.teamB]) {
+        for (const player of team.players) {
+          player.ratingAfter = newRatingMap.get(player.id) ?? player.ratingBefore;
+          const roleRatings = newRoleRatingsMap.get(player.id);
+          if (roleRatings && roleRatings[player.role]) {
+            player.roleRatingAfter = {
+              mu: roleRatings[player.role].mu,
+              sigma: roleRatings[player.role].sigma,
+            };
+          }
+        }
+      }
+    }
+
+    // Append to existing matchHistory and save
+    const fullHistory = [...existingHistory, ...newHistoryEntries];
+
+    const updatedLobbyState = {
+      ...lobbyState,
+      matchHistory: fullHistory,
+      lastUpdated: timestamp,
+      updatedBy: req.session.userId,
+    };
+
+    await req.db.query(
+      'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+      [JSON.stringify(updatedLobbyState), trial_session_id]
+    );
+
+    // Re-fetch players with fresh ratings
+    const updatedPlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
+
+    // Build game config
+    const gameConfig = buildGameConfig(trial);
+
+    // Build enriched players for recommendation engine
+    const lastRoundEntries = fullHistory.filter(e => e.round === currentRound);
+
+    // Derive per-player recent teammates / opponents from the last round
+    const recentTeammatesMap = new Map(); // playerId -> Set<playerId>
+    const recentOpponentsMap = new Map(); // playerId -> Set<playerId>
+    for (const entry of lastRoundEntries) {
+      const teamAIds = entry.teamA.players.map(p => p.id);
+      const teamBIds = entry.teamB.players.map(p => p.id);
+      for (const pid of teamAIds) {
+        if (!recentTeammatesMap.has(pid)) recentTeammatesMap.set(pid, new Set());
+        if (!recentOpponentsMap.has(pid)) recentOpponentsMap.set(pid, new Set());
+        for (const tid of teamAIds) { if (tid !== pid) recentTeammatesMap.get(pid).add(tid); }
+        for (const oid of teamBIds) { recentOpponentsMap.get(pid).add(oid); }
+      }
+      for (const pid of teamBIds) {
+        if (!recentTeammatesMap.has(pid)) recentTeammatesMap.set(pid, new Set());
+        if (!recentOpponentsMap.has(pid)) recentOpponentsMap.set(pid, new Set());
+        for (const tid of teamBIds) { if (tid !== pid) recentTeammatesMap.get(pid).add(tid); }
+        for (const oid of teamAIds) { recentOpponentsMap.get(pid).add(oid); }
+      }
+    }
+
+    // Count matches played per player across full history
+    const matchesPlayedMap = new Map();
+    for (const entry of fullHistory) {
+      for (const team of [entry.teamA, entry.teamB]) {
+        for (const p of team.players) {
+          matchesPlayedMap.set(p.id, (matchesPlayedMap.get(p.id) || 0) + 1);
+        }
+      }
+    }
+
+    const enrichedPlayers = updatedPlayers.map(player => {
+      return {
+        ...player,
+        // roleRatings already comes from transformSignupsToPlayers (DB JSONB)
+        matchesPlayed: matchesPlayedMap.get(player.id) || 0,
+        recentTeammates: Array.from(recentTeammatesMap.get(player.id) || []),
+        recentOpponents: Array.from(recentOpponentsMap.get(player.id) || []),
+      };
+    });
+
+    // Generate recommendations for next round
+    const newRound = currentRound + 1;
+    const { lobbies: recommendedLobbies } = generateRecommendations({
+      players: enrichedPlayers,
+      matchHistory: fullHistory,
+      gameConfig,
+      lobbyCount: trial.lobby_count || 3,
+      currentRound: newRound,
+      maxRounds: trial.max_rounds || null,
+    });
+
+    res.json({
+      newRound,
+      recommendedLobbies,
+      updatedPlayers,
+      matchHistory: fullHistory,
+    });
+  } catch (error) {
+    console.error('Error processing next round:', error);
+    res.status(500).json({ error: 'Failed to process next round' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/finish-trial
+ * Process final round ratings and generate recommended roster teams (A, B, C, etc.)
+ * Does NOT close the trial — committee can review/alter teams first.
+ */
+router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { metricScores: reqMetricScores, metricWeight: reqMetricWeight } = req.body || {};
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
+              ts.custom_fields, ts.template_id, ts.lobby_count, ts.max_rounds, ts.rank_bias,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const lobbyState = trial.lobby_state || {};
+    const lobbies = lobbyState.lobbies || [];
+
+    // Validate all matches are completed
+    const allCompleted = lobbies.every(lobby =>
+      lobby.matches.every(match => match.status === 'completed')
+    );
+    if (!allCompleted) {
+      return res.status(400).json({ error: 'All matches must be completed before finishing the trial' });
+    }
+
+    // Process ratings for the final round
+    const { fullHistory, updatedLobbyState } = await processRoundRatings(
+      req.db, lobbyState, parseInt(trial_session_id), req.session.userId
+    );
+
+    // Re-fetch players with fresh ratings
+    const updatedPlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
+
+    // Generate final team recommendations (with optional rank bias)
+    const gameConfig = buildGameConfig(trial);
+    let maxRankOrderVal = null;
+    if (trial.rank_bias > 0) {
+      const maxRankOrderResult = await req.db.query(
+        'SELECT MAX(rank_order) as max FROM GameRank WHERE game_id = $1',
+        [trial.game_id]
+      );
+      maxRankOrderVal = maxRankOrderResult.rows[0]?.max || null;
+    }
+
+    // Compute per-player weighted metric averages from metric scores
+    const metricScores = reqMetricScores || lobbyState.metricScores || {};
+    const metricWeight = reqMetricWeight != null ? reqMetricWeight : (lobbyState.metricWeight || 0);
+    const metricsConfig = lobbyState.metricsConfig || [];
+    // Build a lookup for per-metric weights
+    const metricWeightMap = {};
+    for (const m of metricsConfig) {
+      metricWeightMap[m.id] = m.weight || 1;
+    }
+    const playerMetricAvg = {};
+    if (metricScores && metricWeight > 0) {
+      // Collect { value, weight } pairs per player across all matches
+      const playerEntries = {};
+      for (const [, matchScores] of Object.entries(metricScores)) {
+        for (const [playerId, metricRatings] of Object.entries(matchScores)) {
+          if (!playerEntries[playerId]) playerEntries[playerId] = [];
+          for (const [metricId, score] of Object.entries(metricRatings)) {
+            const w = metricWeightMap[metricId] || 1;
+            playerEntries[playerId].push({ score, weight: w });
+          }
+        }
+      }
+      // Weighted average per player, normalized to 0-100
+      for (const [playerId, entries] of Object.entries(playerEntries)) {
+        const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
+        if (totalWeight > 0) {
+          const weightedSum = entries.reduce((sum, e) => sum + e.score * e.weight, 0);
+          playerMetricAvg[playerId] = (weightedSum / totalWeight / 10) * 100; // 1-10 -> 0-100
+        }
+      }
+    }
+
+    const { teams: finalTeams } = generateFinalTeams({
+      players: updatedPlayers,
+      teamSize: gameConfig.teamSize,
+      roleSlots: gameConfig.roleSlots,
+      rankBias: trial.rank_bias || 0,
+      maxRankOrder: maxRankOrderVal,
+      metricScores: playerMetricAvg,
+      metricWeight: metricWeight,
+    });
+
+    // Store finalTeams in lobby_state (keep trial in_progress so page still loads)
+    const stateWithFinalTeams = {
+      ...updatedLobbyState,
+      finalTeams,
+    };
+
+    await req.db.query(
+      'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+      [JSON.stringify(stateWithFinalTeams), trial_session_id]
+    );
+
+    res.json({
+      finalTeams,
+      updatedPlayers,
+      matchHistory: fullHistory,
+    });
+  } catch (error) {
+    console.error('Error finishing trial:', error);
+    res.status(500).json({ error: 'Failed to finish trial' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/regenerate-teams
+ * Re-generate final team recommendations using current ratings and updated metric scores.
+ * Unlike finish-trial, this does NOT re-process TrueSkill ratings — it only recalculates
+ * the team composition based on already-updated player ratings and new metric scores.
+ */
+router.post('/:uni_id/trials/:trial_session_id/regenerate-teams', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { metricScores: reqMetricScores, metricWeight: reqMetricWeight } = req.body || {};
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
+              ts.custom_fields, ts.template_id, ts.lobby_count, ts.max_rounds, ts.rank_bias,
+              g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const lobbyState = trial.lobby_state || {};
+
+    // Re-fetch players with current ratings (already updated by previous finish-trial)
+    const updatedPlayers = await transformSignupsToPlayers(req.db, trial_session_id, trial);
+
+    const gameConfig = buildGameConfig(trial);
+    let maxRankOrderVal = null;
+    if (trial.rank_bias > 0) {
+      const maxRankOrderResult = await req.db.query(
+        'SELECT MAX(rank_order) as max FROM GameRank WHERE game_id = $1',
+        [trial.game_id]
+      );
+      maxRankOrderVal = maxRankOrderResult.rows[0]?.max || null;
+    }
+
+    // Compute per-player weighted metric averages
+    const metricScores = reqMetricScores || lobbyState.metricScores || {};
+    const metricWeight = reqMetricWeight != null ? reqMetricWeight : (lobbyState.metricWeight || 0);
+    const metricsConfig = lobbyState.metricsConfig || [];
+    const metricWeightMap = {};
+    for (const m of metricsConfig) {
+      metricWeightMap[m.id] = m.weight || 1;
+    }
+    const playerMetricAvg = {};
+    if (metricScores && metricWeight > 0) {
+      const playerEntries = {};
+      for (const [, matchScores] of Object.entries(metricScores)) {
+        for (const [playerId, metricRatings] of Object.entries(matchScores)) {
+          if (!playerEntries[playerId]) playerEntries[playerId] = [];
+          for (const [metricId, score] of Object.entries(metricRatings)) {
+            const w = metricWeightMap[metricId] || 1;
+            playerEntries[playerId].push({ score, weight: w });
+          }
+        }
+      }
+      for (const [playerId, entries] of Object.entries(playerEntries)) {
+        const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
+        if (totalWeight > 0) {
+          const weightedSum = entries.reduce((sum, e) => sum + e.score * e.weight, 0);
+          playerMetricAvg[playerId] = (weightedSum / totalWeight / 10) * 100;
+        }
+      }
+    }
+
+    const { teams: finalTeams } = generateFinalTeams({
+      players: updatedPlayers,
+      teamSize: gameConfig.teamSize,
+      roleSlots: gameConfig.roleSlots,
+      rankBias: trial.rank_bias || 0,
+      maxRankOrder: maxRankOrderVal,
+      metricScores: playerMetricAvg,
+      metricWeight: metricWeight,
+    });
+
+    // Update lobby_state with new finalTeams and metricScores
+    const updatedLobbyState = {
+      ...lobbyState,
+      finalTeams,
+      metricScores,
+    };
+
+    await req.db.query(
+      'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+      [JSON.stringify(updatedLobbyState), trial_session_id]
+    );
+
+    res.json({ finalTeams });
+  } catch (error) {
+    console.error('Error regenerating teams:', error);
+    res.status(500).json({ error: 'Failed to regenerate teams' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/save-teams
+ * Save final trial teams as official university teams
+ */
+router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { teams, mode } = req.body;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  if (!teams || !Array.isArray(teams) || teams.length === 0) {
+    return res.status(400).json({ error: 'teams array is required' });
+  }
+
+  if (!mode || !['replace', 'add'].includes(mode)) {
+    return res.status(400).json({ error: 'mode must be "replace" or "add"' });
+  }
+
+  try {
+    // Get trial info
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.status, ts.game_id, ts.lobby_state,
+              g.game_name
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const lobbyState = trial.lobby_state || {};
+    if (!lobbyState.finalTeams) {
+      return res.status(400).json({ error: 'Trial has no final teams yet. Finish the trial first.' });
+    }
+
+    // Support both old format (playerIds: number[]) and new format (players: [{signupId, isSub, role}])
+    // Normalise to new format internally
+    const normalizedTeams = teams.map(t => {
+      if (t.players && Array.isArray(t.players)) {
+        return { ...t, _players: t.players };
+      }
+      // Legacy format: flat playerIds array
+      return { ...t, _players: (t.playerIds || []).map(id => ({ signupId: id, isSub: false, role: null })) };
+    });
+
+    // Skip disabled teams
+    const enabledTeams = normalizedTeams.filter(t => t.enabled !== false);
+
+    // Collect all signup_ids from request
+    const allSignupIds = enabledTeams.flatMap(t => t._players.map(p => p.signupId));
+
+    // Look up user_id for each signup
+    const signupsResult = await req.db.query(
+      `SELECT signup_id, user_id, player_name
+       FROM TrialSignup
+       WHERE signup_id = ANY($1) AND trial_session_id = $2`,
+      [allSignupIds, trial_session_id]
+    );
+
+    const signupMap = new Map();
+    for (const row of signupsResult.rows) {
+      signupMap.set(row.signup_id, row);
+    }
+
+    // Build warnings for players without linked accounts
+    const warnings = [];
+    for (const row of signupsResult.rows) {
+      if (!row.user_id) {
+        warnings.push(`${row.player_name} (signup #${row.signup_id}) has no linked account and will be skipped`);
+      }
+    }
+
+    // Look up is_alumni for all valid user_ids
+    const validUserIds = signupsResult.rows
+      .filter(r => r.user_id)
+      .map(r => r.user_id);
+
+    let alumniSet = new Set();
+    if (validUserIds.length > 0) {
+      const alumniResult = await req.db.query(
+        `SELECT user_id FROM "User" WHERE user_id = ANY($1) AND is_alumni = TRUE`,
+        [validUserIds]
+      );
+      alumniSet = new Set(alumniResult.rows.map(r => r.user_id));
+    }
+
+    const client = await req.db.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      // If replace mode, deactivate existing teams for this game
+      if (mode === 'replace') {
+        const existingTeams = await client.query(
+          `SELECT team_id FROM Team WHERE uni_id = $1 AND game_id = $2 AND is_active = TRUE`,
+          [uni_id, trial.game_id]
+        );
+
+        const existingTeamIds = existingTeams.rows.map(r => r.team_id);
+
+        if (existingTeamIds.length > 0) {
+          // Deactivate memberships
+          await client.query(
+            `UPDATE TeamUser SET is_active = FALSE, left_at = NOW()
+             WHERE team_id = ANY($1) AND is_active = TRUE`,
+            [existingTeamIds]
+          );
+
+          // Deactivate teams
+          await client.query(
+            `UPDATE Team SET is_active = FALSE WHERE team_id = ANY($1)`,
+            [existingTeamIds]
+          );
+        }
+      }
+
+      const createdTeams = [];
+
+      for (const teamData of enabledTeams) {
+        // Determine team_type based on members
+        const teamUserIds = teamData._players
+          .map(p => signupMap.get(p.signupId))
+          .filter(s => s && s.user_id)
+          .map(s => s.user_id);
+
+        const hasAlumni = teamUserIds.some(uid => alumniSet.has(uid));
+        const teamType = hasAlumni ? 'alumni' : 'student';
+
+        // Determine rating letter from position (A, B, C, ...)
+        const rating = teamData.rating || null;
+
+        const teamResult = await client.query(
+          `INSERT INTO Team (team_name, team_type, team_rating, uni_id, game_id, is_casual, is_active, trial_session_id)
+           VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7)
+           RETURNING team_id, team_name, team_rating, is_casual`,
+          [
+            teamData.name,
+            teamType,
+            rating,
+            uni_id,
+            trial.game_id,
+            teamData.isCasual || false,
+            trial_session_id
+          ]
+        );
+
+        const newTeam = teamResult.rows[0];
+
+        // Insert team members (only those with user_id)
+        let addedCount = 0;
+        for (const playerData of teamData._players) {
+          const signup = signupMap.get(playerData.signupId);
+          if (signup && signup.user_id) {
+            // Build player_role: use "Sub" prefix if sub, otherwise use provided role
+            let playerRole = playerData.role || null;
+            if (playerData.isSub) {
+              playerRole = playerRole ? `Sub - ${playerRole}` : 'Sub';
+            }
+
+            await client.query(
+              `INSERT INTO TeamUser (user_id, team_id, is_active, player_role)
+               VALUES ($1, $2, TRUE, $3)
+               ON CONFLICT (user_id, team_id, joined_at) DO NOTHING`,
+              [signup.user_id, newTeam.team_id, playerRole]
+            );
+            addedCount++;
+          }
+        }
+
+        createdTeams.push({
+          team_id: newTeam.team_id,
+          team_name: newTeam.team_name,
+          team_rating: newTeam.team_rating,
+          is_casual: newTeam.is_casual,
+          player_count: addedCount,
+        });
+      }
+
+      await client.query('COMMIT');
+
+      // Update lobby_state to mark teams as saved
+      const updatedLobbyState = {
+        ...lobbyState,
+        teamsSaved: true,
+      };
+      await req.db.query(
+        'UPDATE TrialSession SET lobby_state = $1 WHERE trial_session_id = $2',
+        [JSON.stringify(updatedLobbyState), trial_session_id]
+      );
+
+      // Log the action
+      await logCommitteeAction(
+        req.db,
+        parseInt(uni_id),
+        req.session.userId,
+        ACTION_TYPES.SAVE_TRIAL_TEAMS,
+        TARGET_TYPES.TRIAL,
+        parseInt(trial_session_id),
+        { teamsCreated: createdTeams.length, mode }
+      );
+
+      res.json({ createdTeams, warnings });
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error saving trial teams:', error);
+    res.status(500).json({ error: 'Failed to save teams' });
   }
 });
 
