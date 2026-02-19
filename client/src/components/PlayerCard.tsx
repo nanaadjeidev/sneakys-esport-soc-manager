@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import type { Player, PlayerRatingDelta } from '../types';
+import type { Player, PlayerRatingDelta, PlayedCharacter } from '../types';
 import { getPlayerComfortForRole } from '../utils/matchUtils';
 
 interface PlayerCardProps {
@@ -23,6 +23,10 @@ interface PlayerCardProps {
   currentGame?: string;
   ratingDelta?: PlayerRatingDelta;
   isInVoice?: boolean;
+  playedCharacter?: PlayedCharacter | null;
+  gameCharacters?: Array<{ id: number; name: string; icon: string; icon_main: string; type: string }>;
+  matchStatus?: 'pending' | 'in_progress' | 'completed';
+  onSelectCharacter?: (character: PlayedCharacter | null) => void;
 }
 
 export const PlayerCard: React.FC<PlayerCardProps> = ({
@@ -43,8 +47,15 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   showMains = true,
   currentGame = 'splatoon',
   ratingDelta,
-  isInVoice = false
+  isInVoice = false,
+  playedCharacter,
+  gameCharacters = [],
+  matchStatus: cardMatchStatus,
+  onSelectCharacter
 }) => {
+  const [showCharacterPicker, setShowCharacterPicker] = React.useState(false);
+  const [characterSearch, setCharacterSearch] = React.useState('');
+  const pickerRef = React.useRef<HTMLDivElement>(null);
   // Set up draggable (only for filled slots)
   const draggableId = player ? `player-${player.id}` : `empty-${slotId || 'unknown'}`;
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging: isDraggingThis } = useDraggable({
@@ -348,6 +359,95 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
           {player.availability}
         </span>
       </div>
+
+      {/* Played Character */}
+      {gameCharacters.length > 0 && onSelectCharacter && (cardMatchStatus === 'in_progress' || cardMatchStatus === 'completed') && (
+        <div className="flex items-center gap-1.5 mb-1.5 relative">
+          {playedCharacter ? (
+            <div className="flex items-center gap-1.5">
+              <img
+                src={playedCharacter.icon}
+                alt={playedCharacter.name}
+                className="w-6 h-6 rounded border border-amber-500/40 bg-slate-900/50"
+                title={playedCharacter.name}
+              />
+              <span className="text-[10px] text-amber-300/80">{playedCharacter.name}</span>
+              {cardMatchStatus === 'in_progress' && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); setShowCharacterPicker(!showCharacterPicker); }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                  title="Change character"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          ) : cardMatchStatus === 'in_progress' ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); e.preventDefault(); setShowCharacterPicker(!showCharacterPicker); }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex items-center gap-1 text-[10px] text-slate-500 hover:text-amber-400 transition-colors"
+              title="Select played character"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Character
+            </button>
+          ) : null}
+
+          {/* Character Picker Dropdown */}
+          {showCharacterPicker && (
+            <div
+              ref={pickerRef}
+              className="absolute top-full left-0 mt-1 z-30 bg-slate-800 border border-slate-600 rounded-lg shadow-xl p-2 w-56 max-h-48 overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <input
+                type="text"
+                value={characterSearch}
+                onChange={(e) => setCharacterSearch(e.target.value)}
+                placeholder="Search..."
+                className="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-amber-500/50 mb-1.5"
+                autoFocus
+              />
+              {playedCharacter && (
+                <button
+                  onClick={() => { onSelectCharacter(null); setShowCharacterPicker(false); setCharacterSearch(''); }}
+                  className="w-full text-left px-2 py-1 text-xs text-red-400 hover:bg-red-500/20 rounded transition-colors mb-1"
+                >
+                  Clear selection
+                </button>
+              )}
+              <div className="grid grid-cols-4 gap-1">
+                {gameCharacters
+                  .filter(c => c.name.toLowerCase().includes(characterSearch.toLowerCase()))
+                  .map(c => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        onSelectCharacter({ id: c.id, name: c.name, icon: c.icon });
+                        setShowCharacterPicker(false);
+                        setCharacterSearch('');
+                      }}
+                      className={`flex flex-col items-center p-1 rounded hover:bg-slate-700 transition-colors ${
+                        playedCharacter?.id === c.id ? 'bg-amber-500/20 ring-1 ring-amber-500/50' : ''
+                      }`}
+                      title={c.name}
+                    >
+                      <img src={c.icon} alt={c.name} className="w-7 h-7 rounded object-contain" />
+                      <span className="text-[8px] text-slate-400 truncate w-full text-center mt-0.5">{c.name}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Weapon/Hero/Champion Mains */}
       {showMains && player.mains && player.mains.length > 0 && (

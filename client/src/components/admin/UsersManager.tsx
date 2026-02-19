@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 
@@ -36,6 +37,7 @@ interface UserDetails extends User {
 }
 
 const UsersManager = () => {
+  const dialog = useDialog();
   const [users, setUsers] = useState<User[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -138,7 +140,7 @@ const UsersManager = () => {
       setSelectedUser(data.user);
       setShowUserModal(true);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load user details');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to load user details', variant: 'danger' });
     } finally {
       setIsLoadingUser(false);
     }
@@ -163,7 +165,7 @@ const UsersManager = () => {
       await fetchUserDetails(selectedUser.user_id);
       setShowPromoteDialog(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to promote user');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to promote user', variant: 'danger' });
     } finally {
       setIsActionSubmitting(false);
     }
@@ -188,7 +190,7 @@ const UsersManager = () => {
       await fetchUserDetails(selectedUser.user_id);
       setShowDemoteDialog(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to demote user');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to demote user', variant: 'danger' });
     } finally {
       setIsActionSubmitting(false);
     }
@@ -215,7 +217,7 @@ const UsersManager = () => {
       await fetchUserDetails(selectedUser.user_id);
       setShowAlumniDialog(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to update alumni status');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update alumni status', variant: 'danger' });
     } finally {
       setIsActionSubmitting(false);
     }

@@ -41,8 +41,6 @@ npm run dev
 ```
 This builds the client and serves it through Express on `http://localhost:3000`
 
-The trials page is available at: **http://localhost:3000/trials**
-
 #### Development with hot-reload:
 
 For client development with Vite hot-reload:

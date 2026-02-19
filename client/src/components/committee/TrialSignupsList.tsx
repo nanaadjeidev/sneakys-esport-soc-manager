@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import SignupDetailsModal from './SignupDetailsModal';
 
 interface TrialSignupsListProps {
@@ -99,6 +100,7 @@ const getRatingColor = (rating: number): string => {
 
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
   const navigate = useNavigate();
+  const dialog = useDialog();
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -249,9 +251,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   };
 
   const handleStartTrials = async () => {
-    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to start trials? This will lock signups and open the trials organiser.', variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
@@ -264,17 +265,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`);
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to start trials');
+        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to start trials');
+      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
     }
   };
 
   const handleCloseTrials = async () => {
-    if (!confirm('Are you sure you want to close this trial? This cannot be undone.')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to close this trial? This cannot be undone.', variant: 'danger' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/close`, {
@@ -283,14 +283,14 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       });
 
       if (response.ok) {
-        alert('Trial closed successfully!');
+        await dialog.alert('Trial closed successfully!');
         onBack();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to close trial');
+        await dialog.alert({ message: data.error || 'Failed to close trial', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to close trial');
+      await dialog.alert({ message: 'Failed to close trial', variant: 'danger' });
     }
   };
 
@@ -323,10 +323,10 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         fetchSignups();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update rating');
+        await dialog.alert({ message: data.error || 'Failed to update rating', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to update rating');
+      await dialog.alert({ message: 'Failed to update rating', variant: 'danger' });
     }
   };
 
@@ -345,18 +345,18 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         fetchSignups();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update status');
+        await dialog.alert({ message: data.error || 'Failed to update status', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to update status');
+      await dialog.alert({ message: 'Failed to update status', variant: 'danger' });
     }
   };
 
-  const copyPublicUrl = () => {
+  const copyPublicUrl = async () => {
     if (trial?.public_url) {
       const fullUrl = `${window.location.origin}${trial.public_url}`;
       navigator.clipboard.writeText(fullUrl);
-      alert('Public URL copied to clipboard!');
+      await dialog.alert('Public URL copied to clipboard!');
     }
   };
 

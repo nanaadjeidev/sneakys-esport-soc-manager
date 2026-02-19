@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import type { MetricDefinition } from '../../types';
 
 interface PlayerMain {
@@ -183,6 +184,7 @@ const PlayerCard: React.FC<{
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
   const navigate = useNavigate();
+  const dialog = useDialog();
 
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
@@ -207,6 +209,7 @@ const PreTrialPage: React.FC = () => {
     categories: { id: string; name: string }[];
     voiceChannels: { id: string; name: string }[];
     textChannels: { id: string; name: string }[];
+    usedCategoryIds?: string[];
   } | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
 
@@ -310,9 +313,11 @@ const PreTrialPage: React.FC = () => {
     : null;
 
   const handleStartTrials = async () => {
-    if (!confirm('Are you sure you want to start trials? This will lock signups and open the trials organiser.')) {
-      return;
-    }
+    const warningMessage = discordCategoryId
+      ? 'Are you sure you want to start trials? This will lock signups and open the trials organiser.\n\nAll existing channels in the selected Discord category will be deleted to make room for trial channels.'
+      : 'Are you sure you want to start trials? This will lock signups and open the trials organiser.';
+    const ok = await dialog.confirm({ message: warningMessage, variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(
@@ -339,10 +344,10 @@ const PreTrialPage: React.FC = () => {
         navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to start trials');
+        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
       }
     } catch (err) {
-      alert('Failed to start trials');
+      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
     }
   };
 
@@ -943,9 +948,14 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None (top-level)</option>
-                        {discordChannels.categories.map(c => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
+                        {discordChannels.categories.map(c => {
+                          const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
+                          return (
+                            <option key={c.id} value={c.id} disabled={inUse}>
+                              {c.name}{inUse ? ' (in use)' : ''}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                     <div>

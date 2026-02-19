@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -34,7 +34,7 @@ const UnassignedDropZone: React.FC<{ children: React.ReactNode }> = ({ children 
     </div>
   );
 };
-import type { Match, Player, GameConfig, PlayerNotes, RoleSlot, PlayerSlot } from '../types';
+import type { Match, Player, GameConfig, PlayerNotes, RoleSlot, PlayerSlot, PlayedCharacter } from '../types';
 
 interface ManualAdjustModalProps {
   isOpen: boolean;
@@ -49,6 +49,11 @@ interface ManualAdjustModalProps {
   onSaveNote: (playerId: number, note: string) => void;
   setEditingNoteId: (id: number | null) => void;
   lobbyName: string;
+  gameCharacters?: Array<{ id: number; name: string; icon: string; icon_main: string; type: string }>;
+  lobbyIndex?: number;
+  matchIndex?: number;
+  matchStatus?: 'pending' | 'in_progress' | 'completed';
+  onSetPlayedCharacter?: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB', slotId: string, character: PlayedCharacter | null) => void;
 }
 
 export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
@@ -63,7 +68,12 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
   onAddNote,
   onSaveNote,
   setEditingNoteId,
-  lobbyName
+  lobbyName,
+  gameCharacters,
+  lobbyIndex,
+  matchIndex,
+  matchStatus,
+  onSetPlayedCharacter,
 }) => {
   // Local working state - changes don't affect parent until saved
   const [workingMatch, setWorkingMatch] = useState<Match>(match);
@@ -71,11 +81,16 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
   const [activePlayer, setActivePlayer] = useState<Player | null>(null);
   const [mobileTab, setMobileTab] = useState<'teamA' | 'teamB' | 'unassigned'>('teamA');
 
-  // Update working state when props change
+  // Only reset working state when the modal opens fresh — NOT on every prop change,
+  // which would wipe out local edits (e.g. auto-assign) when socket events update lobbies
+  const prevIsOpen = useRef(false);
   useEffect(() => {
-    setWorkingMatch(match);
-    setWorkingUnassigned(unassignedPlayers);
-  }, [match, unassignedPlayers, isOpen]);
+    if (isOpen && !prevIsOpen.current) {
+      setWorkingMatch(match);
+      setWorkingUnassigned(unassignedPlayers);
+    }
+    prevIsOpen.current = isOpen;
+  }, [isOpen, match, unassignedPlayers]);
 
   // Get player's skill value for sorting/balancing (0-100 scale)
   const getPlayerSkillValue = (player: Player): number => {
@@ -645,6 +660,11 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
                     setEditingNoteId={setEditingNoteId}
                     onReportWin={() => {}}
                     onUnassign={handleUnassignPlayer}
+                    gameCharacters={gameCharacters}
+                    lobbyIndex={lobbyIndex}
+                    matchIndex={matchIndex}
+                    matchStatus={matchStatus}
+                    onSetPlayedCharacter={onSetPlayedCharacter}
                   />
                 </div>
               </div>
@@ -668,6 +688,11 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
                     setEditingNoteId={setEditingNoteId}
                     onReportWin={() => {}}
                     onUnassign={handleUnassignPlayer}
+                    gameCharacters={gameCharacters}
+                    lobbyIndex={lobbyIndex}
+                    matchIndex={matchIndex}
+                    matchStatus={matchStatus}
+                    onSetPlayedCharacter={onSetPlayedCharacter}
                   />
                 </div>
               </div>

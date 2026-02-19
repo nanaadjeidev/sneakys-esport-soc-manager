@@ -11,6 +11,7 @@ import {
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { MetricsRatingModal } from './MetricsRatingModal';
+import { LiveRatingPanel } from './LiveRatingPanel';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
 import { PlayerDetailModal } from './PlayerDetailModal';
@@ -19,6 +20,7 @@ import { ContextMenu, type ContextMenuAction } from './ContextMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useDialog } from '../contexts/DialogContext';
 import { useTrialSocket } from '../hooks/useTrialSocket';
 import type {
   Player,
@@ -28,6 +30,7 @@ import type {
   GameConfig,
   GameConfigs,
   PlayerNotes,
+  RoundNotes,
   CollapsedLobbies,
   PlayerRatingDelta,
   MatchHistoryEntry,
@@ -82,6 +85,7 @@ const DraggableFinalPlayer: React.FC<{
 const TrialsPage: React.FC = () => {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
 
@@ -99,7 +103,7 @@ const TrialsPage: React.FC = () => {
   const [availableAvailabilities, setAvailableAvailabilities] = useState<string[]>([]);
   const [availableMains, setAvailableMains] = useState<Array<{id: string, name: string, icon: string}>>([]);
   const [mainsFilterCollapsed, setMainsFilterCollapsed] = useState<boolean>(true);
-  const [playerNotes, setPlayerNotes] = useState<PlayerNotes>({});
+  const [roundNotes, setRoundNotes] = useState<RoundNotes>({});
   const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
   const [collapsedLobbies, setCollapsedLobbies] = useState<CollapsedLobbies>({});
   const [modalState, setModalState] = useState<{
@@ -126,6 +130,7 @@ const TrialsPage: React.FC = () => {
   const [isProcessingNextRound, setIsProcessingNextRound] = useState(false);
   const [showRecommendedBanner, setShowRecommendedBanner] = useState(false);
   const [trialStartedBy, setTrialStartedBy] = useState<number | null>(null);
+  const [trialStarterName, setTrialStarterName] = useState<string | null>(null);
   const [playerRatingDeltas, setPlayerRatingDeltas] = useState<Record<number, PlayerRatingDelta>>({});
   const [viewingRound, setViewingRound] = useState<number>(1);
   const roundSnapshotsRef = useRef<Map<number, RoundSnapshot>>(new Map());
@@ -142,8 +147,11 @@ const TrialsPage: React.FC = () => {
   const [unassignedFromTeams, setUnassignedFromTeams] = useState<Player[]>([]);
   const [activeDragPlayer, setActiveDragPlayer] = useState<Player | null>(null);
 
+  // Game characters for character picker
+  const [gameCharacters, setGameCharacters] = useState<Array<{ id: number; name: string; icon: string; icon_main: string; type: string }>>([]);
+
   // Settings panel state
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setShowSettings] = useState(true);
   const [matchMode, setMatchMode] = useState<string | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
@@ -157,6 +165,11 @@ const TrialsPage: React.FC = () => {
     lobbyIndex: number;
     matchIndex: number;
     winningTeam: 'teamA' | 'teamB';
+    round: number;
+  } | null>(null);
+  const [liveRatingPanel, setLiveRatingPanel] = useState<{
+    lobbyIndex: number;
+    matchIndex: number;
   } | null>(null);
 
   // Default fallback data - Test data as fallback
@@ -243,6 +256,9 @@ const TrialsPage: React.FC = () => {
     ? (roundSnapshotsRef.current.get(viewingRound)?.ratingDeltas ?? {})
     : playerRatingDeltas;
 
+  // Derive current-round player notes from roundNotes
+  const playerNotes: PlayerNotes = roundNotes[currentRound] || {};
+
   // WebSocket real-time collaboration
   const onLobbyUpdated = useCallback((lobbyIndex: number, lobby: Lobby) => {
     setLobbies(prev => prev.map((l, i) => i === lobbyIndex ? lobby : l));
@@ -275,6 +291,7 @@ const TrialsPage: React.FC = () => {
     isConnected,
     connectedUsers,
     lobbyLocks,
+    matchClaims,
     voicePresenceIds,
     discordError,
     clearDiscordError,
@@ -283,6 +300,8 @@ const TrialsPage: React.FC = () => {
     emitRoundUpdate,
     requestLobbyLock,
     releaseLobbyLock,
+    claimTeam,
+    releaseTeam,
   } = useTrialSocket({
     uniId: uni_id,
     trialSessionId: trial_session_id,
@@ -326,12 +345,12 @@ const TrialsPage: React.FC = () => {
 
       if (!response.ok) {
         if (response.status === 403) {
-          alert('You do not have permission to manage this trial');
+          await dialog.alert({ message: 'You do not have permission to manage this trial', variant: 'danger' });
           navigate('/committee');
           return;
         }
         if (response.status === 400) {
-          alert('Trial is not in progress');
+          await dialog.alert({ message: 'Trial is not in progress', variant: 'warning' });
           navigate('/committee');
           return;
         }
@@ -345,16 +364,21 @@ const TrialsPage: React.FC = () => {
       setLobbyCount(data.lobbyCount);
       setAllUnassignedPlayers(data.availablePlayers);
       setTrialStartedBy(data.trial.started_by ?? null);
+      setTrialStarterName(data.trial.started_by_name ?? null);
       setMaxRounds(data.trial.maxRounds ?? null);
       setMatchMode(data.trial.matchMode ?? null);
       setRankBias(data.trial.rankBias ?? 0);
       setDiscordConfig(data.discordConfig ?? null);
+
+      // Load game characters for character picker
+      if (data.gameCharacters) setGameCharacters(data.gameCharacters);
 
       // Load metrics config from lobby state (set at trial start, before lobbies exist)
       if (data.lobbyState) {
         if (data.lobbyState.metricsConfig) setMetricsConfig(data.lobbyState.metricsConfig);
         if (data.lobbyState.metricWeight != null) setMetricWeight(data.lobbyState.metricWeight);
         if (data.lobbyState.metricScores) setMetricScores(data.lobbyState.metricScores);
+        if (data.lobbyState.roundNotes) setRoundNotes(data.lobbyState.roundNotes);
       }
 
       // Initialize lobbies from saved state or create empty ones
@@ -392,7 +416,7 @@ const TrialsPage: React.FC = () => {
       }
     } catch (error) {
       console.error('Failed to fetch trial data:', error);
-      alert('Failed to load trial data. Please try again.');
+      await dialog.alert('Failed to load trial data. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -437,6 +461,7 @@ const TrialsPage: React.FC = () => {
             ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
             ...(metricWeight > 0 ? { metricWeight } : {}),
             ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
+            ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
           })
         }
       );
@@ -478,7 +503,7 @@ const TrialsPage: React.FC = () => {
 
       return () => clearTimeout(timeoutId);
     }
-  }, [lobbies, currentRound, isConnected]);
+  }, [lobbies, currentRound, isConnected, roundNotes]);
 
   // Auto-dismiss recommended banner when any match starts
   useEffect(() => {
@@ -675,7 +700,13 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleSaveNote = (playerId: number, note: string): void => {
-    setPlayerNotes({ ...playerNotes, [playerId]: note });
+    setRoundNotes(prev => ({
+      ...prev,
+      [currentRound]: {
+        ...(prev[currentRound] || {}),
+        [playerId]: note,
+      }
+    }));
     setEditingNoteId(null);
   };
 
@@ -686,7 +717,7 @@ const TrialsPage: React.FC = () => {
     }));
   };
 
-  const handleStartMatch = (lobbyIndex: number, matchIndex: number): void => {
+  const handleStartMatch = async (lobbyIndex: number, matchIndex: number): Promise<void> => {
     const match = lobbies[lobbyIndex]?.matches[matchIndex];
     if (match) {
       const teamACount = match.teamA.slots.filter(s => s.player != null).length;
@@ -704,8 +735,9 @@ const TrialsPage: React.FC = () => {
         warnings.push(`Teams have empty slots (${teamACount}/${teamASlots} vs ${teamBCount}/${teamBSlots}).`);
       }
 
-      if (warnings.length > 0 && !confirm(`${warnings.join(' ')} Start match anyway?`)) {
-        return;
+      if (warnings.length > 0) {
+        const ok = await dialog.confirm({ message: `${warnings.join(' ')} Start match anyway?`, variant: 'warning' });
+        if (!ok) return;
       }
     }
 
@@ -747,50 +779,36 @@ const TrialsPage: React.FC = () => {
   };
 
   const completeMatch = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
-    const lobby = lobbies[lobbyIndex];
-    const match = lobby.matches[matchIndex];
-
-    // Prepare match result data
-    const matchResult = {
-      round: currentRound,
-      lobbyName: lobby.name,
-      matchName: match.name,
-      winner: winningTeam,
-      teamA: {
-        players: match.teamA.slots
-          .filter(slot => slot.player !== null)
-          .map(slot => ({
-            id: slot.player!.id,
-            name: slot.player!.name,
-            rank: slot.player!.rank,
-            role: slot.role,
-            roleComfort: slot.player!.roleComfort[slot.role] || 5,
-            trialRating: slot.player!.trialRating,
-            mains: slot.player!.mains || []
-          }))
-      },
-      teamB: {
-        players: match.teamB.slots
-          .filter(slot => slot.player !== null)
-          .map(slot => ({
-            id: slot.player!.id,
-            name: slot.player!.name,
-            rank: slot.player!.rank,
-            role: slot.role,
-            roleComfort: slot.player!.roleComfort[slot.role] || 5,
-            trialRating: slot.player!.trialRating,
-            mains: slot.player!.mains || []
-          }))
-      }
-    };
-
-    // Send to server
     try {
+      const lobby = lobbies[lobbyIndex];
+      const match = lobby?.matches[matchIndex];
+
+      const extractPlayers = (team: any) =>
+        (team?.slots || [])
+          .filter((slot: any) => slot.player !== null)
+          .map((slot: any) => ({
+            id: slot.player.id,
+            name: slot.player.name,
+            rank: slot.player.rank,
+            role: slot.role,
+            roleComfort: (slot.player.roleComfort || {})[slot.role] || 5,
+            trialRating: slot.player.trialRating,
+            mains: slot.player.mains || [],
+            playedCharacter: slot.playedCharacter || null
+          }));
+
+      const matchResult = {
+        round: currentRound,
+        lobbyName: lobby?.name,
+        matchName: match?.name,
+        winner: winningTeam,
+        teamA: { players: extractPlayers(match?.teamA) },
+        teamB: { players: extractPlayers(match?.teamB) }
+      };
+
       const response = await fetch('/api/report-match', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(matchResult)
       });
 
@@ -819,46 +837,211 @@ const TrialsPage: React.FC = () => {
       if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
     } catch (error) {
       console.error('Error reporting match:', error);
-      alert('Failed to report match result. Please try again.');
+      await dialog.alert('Failed to report match result. Please try again.');
     }
   };
 
   const handleReportWin = (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): void => {
     // If metrics are configured, open the rating modal first
     if (metricsConfig.length > 0) {
-      setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam });
+      setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam, round: currentRound });
       return;
     }
     // No metrics configured — complete immediately
     completeMatch(lobbyIndex, matchIndex, winningTeam);
   };
 
-  const isMatchRated = (lobbyIndex: number, matchIndex: number): boolean => {
-    const matchKey = `round${currentRound}_lobby${lobbyIndex}_match${matchIndex}`;
+  const isMatchRated = (round: number, lobbyIndex: number, matchIndex: number): boolean => {
+    const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
     return metricScores[matchKey] != null;
   };
 
   const handleRateMatch = (lobbyIndex: number, matchIndex: number): void => {
-    const match = lobbies[lobbyIndex].matches[matchIndex];
+    const match = displayedLobbies[lobbyIndex].matches[matchIndex];
     if (!match.winner) return;
-    setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner });
+    setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner, round: viewingRound });
+  };
+
+  const handleRegenerateTeams = async (updatedScores: MetricScores) => {
+    if (!trial_session_id || !uni_id) return;
+    try {
+      const response = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/regenerate-teams`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            metricScores: updatedScores,
+            metricWeight,
+          }),
+        }
+      );
+      if (!response.ok) return;
+      const data = await response.json();
+      if (data.finalTeams) {
+        setFinalTeams(data.finalTeams);
+        setEditableFinalTeams(buildEditableTeams(data.finalTeams));
+        setUnassignedFromTeams([]);
+      }
+    } catch (error) {
+      console.error('Failed to regenerate teams:', error);
+    }
   };
 
   const handleMetricsSubmit = (scores: Record<number, Record<string, number>>) => {
     if (!metricsModal) return;
-    const { lobbyIndex, matchIndex, winningTeam } = metricsModal;
+    const { lobbyIndex, matchIndex, winningTeam, round } = metricsModal;
 
     // Always store scores (defaults are 5)
-    const matchKey = `round${currentRound}_lobby${lobbyIndex}_match${matchIndex}`;
-    setMetricScores(prev => ({ ...prev, [matchKey]: scores }));
+    const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
+    const updatedScores = { ...metricScores, [matchKey]: scores };
+    setMetricScores(updatedScores);
 
-    const match = lobbies[lobbyIndex].matches[matchIndex];
+    // Determine match source based on round
+    const modalLobbies = round === currentRound
+      ? lobbies
+      : (roundSnapshotsRef.current.get(round)?.lobbies ?? lobbies);
+    const match = modalLobbies[lobbyIndex].matches[matchIndex];
     setMetricsModal(null);
 
     // Only complete the match if it isn't already completed (re-rating case)
     if (match.status !== 'completed') {
       completeMatch(lobbyIndex, matchIndex, winningTeam);
+    } else if (isShowingFinalTeams) {
+      // Re-rating from history with final teams shown — regenerate teams
+      handleRegenerateTeams(updatedScores);
     }
+  };
+
+  // Set played character for a player slot
+  const handleSetPlayedCharacter = (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB', slotId: string, character: { id: number; name: string; icon: string } | null) => {
+    setLobbies(prev => prev.map((lobby, li) => {
+      if (li !== lobbyIndex) return lobby;
+      return {
+        ...lobby,
+        matches: lobby.matches.map((match, mi) => {
+          if (mi !== matchIndex) return match;
+          const team = match[teamId];
+          return {
+            ...match,
+            [teamId]: {
+              ...team,
+              slots: team.slots.map(slot =>
+                slot.slotId === slotId ? { ...slot, playedCharacter: character } : slot
+              )
+            }
+          };
+        })
+      };
+    }));
+  };
+
+  // Live rating panel: immediate score update per-click
+  const handleLiveScoreChange = (matchKey: string, playerId: number, metricId: string, value: number) => {
+    setMetricScores(prev => ({
+      ...prev,
+      [matchKey]: {
+        ...(prev[matchKey] || {}),
+        [playerId]: {
+          ...((prev[matchKey] || {})[playerId] || {}),
+          [metricId]: value,
+        },
+      },
+    }));
+  };
+
+  // CSV Export
+  const handleExportCSV = () => {
+    // Build per-player aggregated stats from all lobbies
+    const playerStats = new Map<number, {
+      name: string;
+      ign: string;
+      discord: string;
+      rank: string;
+      roles: string;
+      rating: string;
+      matches: number;
+      wins: number;
+      losses: number;
+      characters: Set<string>;
+      notes: string;
+    }>();
+
+    const getOrCreate = (player: Player) => {
+      if (!playerStats.has(player.id)) {
+        const avgMu = player.roleRatings
+          ? (() => {
+              const played = Object.values(player.roleRatings).filter(rr => rr.matchesInRole > 0);
+              return played.length > 0 ? (played.reduce((s, rr) => s + rr.mu, 0) / played.length).toFixed(1) : (player.trialRating != null ? String(player.trialRating) : '');
+            })()
+          : (player.trialRating != null ? String(player.trialRating) : '');
+
+        playerStats.set(player.id, {
+          name: player.name,
+          ign: player.mains?.[0]?.name || '',
+          discord: player.discordId || '',
+          rank: player.rank || '',
+          roles: player.roles?.join('; ') || '',
+          rating: avgMu,
+          matches: 0,
+          wins: 0,
+          losses: 0,
+          characters: new Set(),
+          notes: playerNotes[player.id] || '',
+        });
+      }
+      return playerStats.get(player.id)!;
+    };
+
+    // Iterate all lobbies/matches to aggregate stats
+    for (const lobby of lobbies) {
+      for (const match of lobby.matches) {
+        if (match.status !== 'completed') continue;
+        for (const teamKey of ['teamA', 'teamB'] as const) {
+          const team = match[teamKey];
+          for (const slot of team.slots) {
+            if (!slot.player) continue;
+            const stats = getOrCreate(slot.player);
+            stats.matches++;
+            if (match.winner === teamKey) stats.wins++;
+            else if (match.winner) stats.losses++;
+            if (slot.playedCharacter?.name) stats.characters.add(slot.playedCharacter.name);
+          }
+        }
+      }
+    }
+
+    // Also ensure unassigned players are included
+    for (const player of allUnassignedPlayers) {
+      getOrCreate(player);
+    }
+
+    // Build CSV
+    const headers = ['Player Name', 'Rank', 'Roles', 'Rating', 'Matches Played', 'Wins', 'Losses', 'Characters Played', 'Notes'];
+    const escapeCSV = (val: string) => {
+      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+        return `"${val.replace(/"/g, '""')}"`;
+      }
+      return val;
+    };
+
+    const rows = Array.from(playerStats.values()).map(s => [
+      s.name, s.rank, s.roles, s.rating,
+      String(s.matches), String(s.wins), String(s.losses),
+      Array.from(s.characters).join('; '),
+      s.notes,
+    ].map(escapeCSV).join(','));
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const date = new Date().toISOString().slice(0, 10);
+    a.download = `${currentGame}-trial-${date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleManualAdjust = async (lobbyIndex: number, matchIndex: number): Promise<void> => {
@@ -868,7 +1051,7 @@ const TrialsPage: React.FC = () => {
     if (isConnected && lobby) {
       const result = await requestLobbyLock(lobby.id);
       if (!result.granted) {
-        alert(result.reason || 'This lobby is being edited by another user');
+        await dialog.alert({ message: result.reason || 'This lobby is being edited by another user', variant: 'warning' });
         return;
       }
     }
@@ -1187,22 +1370,39 @@ const TrialsPage: React.FC = () => {
     lobby.matches.every(match => match.status !== 'pending')
   );
 
-  // Check if all matches are completed
-  const allMatchesCompleted = lobbies.every(lobby =>
-    lobby.matches.every(match => match.status === 'completed')
-  );
+  // Check if all matches are completed (require at least one lobby with matches)
+  const totalMatches = lobbies.reduce((sum, lobby) => sum + lobby.matches.length, 0);
+  const completedMatches = lobbies.reduce((sum, lobby) =>
+    sum + lobby.matches.filter(match => match.status === 'completed').length, 0);
+  const allMatchesCompleted = totalMatches > 0 && completedMatches === totalMatches;
 
   // Determine if this is the final round
   const isFinalRound = maxRounds != null && currentRound >= maxRounds;
 
+  // Max rank order across all players (for rank normalization in score breakdown)
+  const maxRankOrder = React.useMemo(() => {
+    let max = 0;
+    for (const p of allUnassignedPlayers) {
+      if (p.rankOrder != null && p.rankOrder > max) max = p.rankOrder;
+    }
+    for (const lobby of lobbies) {
+      for (const match of lobby.matches) {
+        for (const slot of [...match.teamA.slots, ...match.teamB.slots]) {
+          if (slot.player?.rankOrder != null && slot.player.rankOrder > max) max = slot.player.rankOrder;
+        }
+      }
+    }
+    return max || null;
+  }, [allUnassignedPlayers, lobbies]);
+
   const handleFinishTrial = async (): Promise<void> => {
     if (!allMatchesCompleted) {
-      alert('All matches must be completed before finishing the trial.');
+      await dialog.alert({ message: 'All matches must be completed before finishing the trial.', variant: 'warning' });
       return;
     }
     if (!trial_session_id || !uni_id) return;
 
-    if (!confirm('Finish the trial and generate final team recommendations?')) return;
+    if (!await dialog.confirm({ message: 'Finish the trial and generate final team recommendations?', variant: 'warning' })) return;
 
     setIsProcessingNextRound(true);
     try {
@@ -1238,7 +1438,7 @@ const TrialsPage: React.FC = () => {
       setUnassignedFromTeams([]);
       setIsShowingFinalTeams(true);
     } catch (err: any) {
-      alert(err.message || 'An unexpected error occurred');
+      await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
     } finally {
       setIsProcessingNextRound(false);
     }
@@ -1246,7 +1446,7 @@ const TrialsPage: React.FC = () => {
 
   const handleNextRound = async (): Promise<void> => {
     if (!allMatchesCompleted) {
-      alert('All matches must be completed before starting the next round.');
+      await dialog.alert({ message: 'All matches must be completed before starting the next round.', variant: 'warning' });
       return;
     }
 
@@ -1254,11 +1454,12 @@ const TrialsPage: React.FC = () => {
     if (metricsConfig.length > 0) {
       const hasUnrated = lobbies.some((lobby, li) =>
         lobby.matches.some((match, mi) =>
-          match.status === 'completed' && !isMatchRated(li, mi)
+          match.status === 'completed' && !isMatchRated(currentRound, li, mi)
         )
       );
-      if (hasUnrated && !confirm('Some matches have not been rated. Continue anyway?')) {
-        return;
+      if (hasUnrated) {
+        const ok = await dialog.confirm({ message: 'Some matches have not been rated. Continue anyway?', variant: 'warning' });
+        if (!ok) return;
       }
     }
 
@@ -1359,7 +1560,7 @@ const TrialsPage: React.FC = () => {
       if (isConnected) emitRoundUpdate(newRound, data.recommendedLobbies);
       setShowRecommendedBanner(true);
     } catch (err: any) {
-      alert(err.message || 'An unexpected error occurred');
+      await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
     } finally {
       setIsProcessingNextRound(false);
     }
@@ -1439,15 +1640,22 @@ const TrialsPage: React.FC = () => {
               {trial_session_id && (
                 <button
                   onClick={() => setShowSettings(prev => !prev)}
-                  className={`p-2 rounded-xl border transition-all ${showSettings
-                    ? 'bg-purple-500/20 border-purple-500/40 text-purple-300'
-                    : `${theme.bgTertiary} ${theme.border} ${theme.textMuted} hover:text-purple-300`
-                  }`}
-                  title="Trial settings"
+                  className={`p-2 rounded-xl border transition-all ${theme.bgTertiary} ${theme.border} ${theme.textMuted} hover:text-purple-300`}
+                  title={showSettings ? 'Hide settings' : 'Show settings'}
+                >
+                  <svg className={`w-5 h-5 transition-transform ${showSettings ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              )}
+              {isShowingFinalTeams && (
+                <button
+                  onClick={handleExportCSV}
+                  className={`p-2 rounded-xl border transition-all ${theme.bgTertiary} ${theme.border} ${theme.textMuted} hover:text-emerald-300`}
+                  title="Export trial data as CSV"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
                   </svg>
                 </button>
               )}
@@ -1605,29 +1813,34 @@ const TrialsPage: React.FC = () => {
                   </>
                 ) : (
                   <>
+                    {!allMatchesCompleted && totalMatches > 0 && (
+                      <span className="text-xs text-slate-400 mr-1">
+                        {completedMatches}/{totalMatches} matches
+                      </span>
+                    )}
                     <button
                       onClick={isFinalRound ? handleFinishTrial : handleNextRound}
                       disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter}
-                      className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
-                        isFinalRound
+                      className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
+                        isFinalRound || (allMatchesCompleted && !isProcessingNextRound)
                           ? 'bg-gradient-to-r from-green-600/80 to-emerald-600/80 hover:from-green-500/80 hover:to-emerald-500/80 border-green-400/30'
                           : 'bg-white/15 hover:bg-white/25 border-white/20'
                       }`}
-                      title={!isTrialStarter ? 'Only the operator who started this trial can advance rounds' : !allMatchesCompleted ? 'Complete all matches to proceed' : isFinalRound ? 'Finish trial and generate team recommendations' : ''}
+                      title={!isTrialStarter ? `Only ${trialStarterName || 'the operator who started this trial'} can advance rounds` : !allMatchesCompleted ? `Complete all matches to proceed (${completedMatches}/${totalMatches} done)` : isFinalRound ? 'Finish trial and generate team recommendations' : 'Advance to next round'}
                     >
                       {isProcessingNextRound && (
                         <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                       )}
                       {isProcessingNextRound ? 'Processing...' : isFinalRound ? 'Finish Trial' : 'Next Round'}
                     </button>
-                    {!isFinalRound && maxRounds != null && (
+                    {!isFinalRound && (
                       <button
                         onClick={handleFinishTrial}
                         disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter}
                         className="px-3 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-green-600/50 to-emerald-600/50 hover:from-green-500/60 hover:to-emerald-500/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-green-400/20 font-medium text-xs sm:text-sm text-white/80 flex items-center gap-1.5"
-                        title="End the trial early and generate team recommendations"
+                        title="End the trial and generate team recommendations"
                       >
-                        Finish Early
+                        Finish Trial
                       </button>
                     )}
                   </>
@@ -1684,8 +1897,8 @@ const TrialsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Final Teams View — Editable */}
-      {isShowingFinalTeams && editableFinalTeams && (
+      {/* Final Teams View — Editable (hidden when viewing history) */}
+      {isShowingFinalTeams && !isViewingHistory && editableFinalTeams && (
         <div className="max-w-7xl mx-auto mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary}`}>Final Team Recommendations</h2>
@@ -1772,7 +1985,8 @@ const TrialsPage: React.FC = () => {
                           return (
                             <DraggableFinalPlayer key={player.id} player={player} sourceId={`final-team-${teamIdx}`}>
                               <div
-                                className={`flex items-center gap-2 px-3 py-2.5 rounded-lg ${theme.surfaceActive} transition-colors hover:ring-1 hover:ring-purple-500/30 ${playerIsSub ? 'opacity-60' : ''}`}
+                                className={`flex items-center gap-2 px-3 py-2.5 rounded-lg ${theme.surfaceActive} transition-colors hover:ring-1 hover:ring-purple-500/30 cursor-pointer ${playerIsSub ? 'opacity-60' : ''}`}
+                                onClick={() => setPlayerDetail({ isOpen: true, player })}
                               >
                                 {/* Drag handle indicator */}
                                 <svg className={`w-3.5 h-3.5 flex-shrink-0 ${theme.textMuted}`} fill="currentColor" viewBox="0 0 20 20">
@@ -1864,7 +2078,10 @@ const TrialsPage: React.FC = () => {
                   <div className="p-3 space-y-1.5 min-h-[60px]">
                     {unassignedFromTeams.map((player) => (
                       <DraggableFinalPlayer key={player.id} player={player} sourceId="unassigned">
-                        <div className={`flex items-center gap-3 px-3 py-2 rounded-lg ${theme.surfaceActive}`}>
+                        <div
+                          className={`flex items-center gap-3 px-3 py-2 rounded-lg ${theme.surfaceActive} cursor-pointer hover:ring-1 hover:ring-purple-500/30`}
+                          onClick={() => setPlayerDetail({ isOpen: true, player })}
+                        >
                           <svg className={`w-3.5 h-3.5 flex-shrink-0 ${theme.textMuted}`} fill="currentColor" viewBox="0 0 20 20">
                             <path d="M7 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" />
                           </svg>
@@ -1898,7 +2115,7 @@ const TrialsPage: React.FC = () => {
         </div>
       )}
 
-      <div className={`max-w-[1920px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-6 items-start ${isShowingFinalTeams ? 'hidden' : ''}`}>
+      <div className={`max-w-[1920px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-6 items-start ${isShowingFinalTeams && !isViewingHistory ? 'hidden' : ''}`}>
           {/* Lobbies Section */}
           <div>
             <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Active Lobbies</h2>
@@ -1993,16 +2210,32 @@ const TrialsPage: React.FC = () => {
                               Cancel Match
                             </button>
                           )}
-                          {metricsConfig.length > 0 && match.status === 'completed' && !isViewingHistory && (
+                          {match.status === 'in_progress' && !isViewingHistory && (
+                            <button
+                              onClick={() => setLiveRatingPanel(
+                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex
+                                  ? null
+                                  : { lobbyIndex, matchIndex }
+                              )}
+                              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
+                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex
+                                  ? 'bg-purple-500 hover:bg-purple-400 ring-1 ring-purple-400/50'
+                                  : 'bg-purple-600/80 hover:bg-purple-500/80'
+                              }`}
+                            >
+                              Manage
+                            </button>
+                          )}
+                          {metricsConfig.length > 0 && match.status === 'completed' && (
                             <button
                               onClick={() => handleRateMatch(lobbyIndex, matchIndex)}
                               className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
-                                isMatchRated(lobbyIndex, matchIndex)
+                                isMatchRated(viewingRound, lobbyIndex, matchIndex)
                                   ? 'bg-slate-600/80 hover:bg-slate-500/80'
                                   : 'bg-amber-600/80 hover:bg-amber-500/80'
                               }`}
                             >
-                              {isMatchRated(lobbyIndex, matchIndex) ? 'Re-rate' : 'Rate'}
+                              {isMatchRated(viewingRound, lobbyIndex, matchIndex) ? 'Re-rate' : 'Rate'}
                             </button>
                           )}
                           {!isViewingHistory && (
@@ -2017,6 +2250,12 @@ const TrialsPage: React.FC = () => {
                       </div>
 
                       {/* Teams Container */}
+                      {(() => {
+                        const claimKey = `${lobbyIndex}_${matchIndex}`;
+                        const claims = matchClaims[claimKey];
+                        const teamAClaim = claims?.teamA;
+                        const teamBClaim = claims?.teamB;
+                        return (
                       <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-slate-600">
                         <TeamSection
                           team={match.teamA}
@@ -2040,6 +2279,14 @@ const TrialsPage: React.FC = () => {
                           matchWinner={match.winner}
                           ratingDeltas={displayedDeltas}
                           voicePresenceSet={playerVoicePresence}
+                          gameCharacters={gameCharacters}
+                          lobbyIndex={lobbyIndex}
+                          matchIndex={matchIndex}
+                          onSetPlayedCharacter={isViewingHistory ? undefined : handleSetPlayedCharacter}
+                          claimedBy={teamAClaim ? { displayName: teamAClaim.displayName, avatarUrl: teamAClaim.avatarUrl } : null}
+                          isClaimedByMe={teamAClaim?.userId === user?.user_id}
+                          onClaimTeam={() => claimTeam(lobbyIndex, matchIndex, 'teamA')}
+                          onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamA')}
                         />
                         <TeamSection
                           team={match.teamB}
@@ -2063,8 +2310,18 @@ const TrialsPage: React.FC = () => {
                           matchWinner={match.winner}
                           ratingDeltas={displayedDeltas}
                           voicePresenceSet={playerVoicePresence}
+                          gameCharacters={gameCharacters}
+                          lobbyIndex={lobbyIndex}
+                          matchIndex={matchIndex}
+                          onSetPlayedCharacter={isViewingHistory ? undefined : handleSetPlayedCharacter}
+                          claimedBy={teamBClaim ? { displayName: teamBClaim.displayName, avatarUrl: teamBClaim.avatarUrl } : null}
+                          isClaimedByMe={teamBClaim?.userId === user?.user_id}
+                          onClaimTeam={() => claimTeam(lobbyIndex, matchIndex, 'teamB')}
+                          onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamB')}
                         />
                       </div>
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -2291,6 +2548,11 @@ const TrialsPage: React.FC = () => {
         onSaveNote={handleSaveNote}
         setEditingNoteId={setEditingNoteId}
         lobbyName={lobbies[modalState.lobbyIndex].name}
+        gameCharacters={gameCharacters}
+        lobbyIndex={modalState.lobbyIndex}
+        matchIndex={modalState.matchIndex}
+        matchStatus={lobbies[modalState.lobbyIndex].matches[modalState.matchIndex].status}
+        onSetPlayedCharacter={handleSetPlayedCharacter}
       />
     )}
 
@@ -2314,8 +2576,15 @@ const TrialsPage: React.FC = () => {
         trialSessionId={trial_session_id!}
         matchHistory={matchHistory}
         playerNotes={playerNotes}
+        roundNotes={roundNotes}
+        currentRound={currentRound}
         onSaveNote={handleSaveNote}
         ratingDelta={displayedDeltas[playerDetail.player.id]}
+        metricsConfig={metricsConfig}
+        metricScores={metricScores}
+        metricWeight={metricWeight}
+        rankBias={rankBias}
+        maxRankOrder={maxRankOrder}
       />
     )}
 
@@ -2332,18 +2601,42 @@ const TrialsPage: React.FC = () => {
     )}
 
     {/* Metrics Rating Modal */}
-    {metricsModal && (
-      <MetricsRatingModal
-        isOpen={true}
-        onClose={() => setMetricsModal(null)}
-        onSubmit={handleMetricsSubmit}
-        match={lobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex]}
-        winningTeam={metricsModal.winningTeam}
+    {metricsModal && (() => {
+      const modalLobbies = metricsModal.round === currentRound
+        ? lobbies
+        : (roundSnapshotsRef.current.get(metricsModal.round)?.lobbies ?? lobbies);
+      return (
+        <MetricsRatingModal
+          isOpen={true}
+          onClose={() => setMetricsModal(null)}
+          onSubmit={handleMetricsSubmit}
+          match={modalLobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex]}
+          winningTeam={metricsModal.winningTeam}
+          metricsConfig={metricsConfig}
+          lobbyName={modalLobbies[metricsModal.lobbyIndex].name}
+          matchName={modalLobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex].name}
+          theme={theme}
+          initialScores={metricScores[`round${metricsModal.round}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`]}
+        />
+      );
+    })()}
+
+    {/* Live Rating Panel (mid-match) */}
+    {liveRatingPanel && lobbies[liveRatingPanel.lobbyIndex]?.matches[liveRatingPanel.matchIndex] && (
+      <LiveRatingPanel
+        lobbyIndex={liveRatingPanel.lobbyIndex}
+        matchIndex={liveRatingPanel.matchIndex}
+        match={lobbies[liveRatingPanel.lobbyIndex].matches[liveRatingPanel.matchIndex]}
+        lobbyName={lobbies[liveRatingPanel.lobbyIndex].name}
         metricsConfig={metricsConfig}
-        lobbyName={lobbies[metricsModal.lobbyIndex].name}
-        matchName={lobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex].name}
-        theme={theme}
-        initialScores={metricScores[`round${currentRound}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`]}
+        metricScores={metricScores}
+        matchKey={`round${currentRound}_lobby${liveRatingPanel.lobbyIndex}_match${liveRatingPanel.matchIndex}`}
+        playerNotes={playerNotes}
+        onScoreChange={handleLiveScoreChange}
+        onSaveNote={handleSaveNote}
+        onClose={() => setLiveRatingPanel(null)}
+        gameCharacters={gameCharacters}
+        onSetPlayedCharacter={handleSetPlayedCharacter}
       />
     )}
     </div>

@@ -217,14 +217,18 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
  */
 export function buildGameConfig(trial) {
   const roleConfig = trial.custom_role_config || trial.role_config || {};
+  const isFlexDefault = role => role.toLowerCase() === 'flex';
   const roleSlots = Object.keys(roleConfig).length > 0
     ? Object.entries(roleConfig)
         .map(([role, value]) => ({
           role: role,
-          count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0)
+          count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0),
+          strictness: typeof value === 'object' && value !== null
+            ? (value.strictness ?? (isFlexDefault(role) ? 0 : 0))
+            : (isFlexDefault(role) ? 0 : 0),
         }))
         .filter(slot => slot.count > 0)
-    : [{ role: 'Flex', count: trial.team_size }];
+    : [{ role: 'Flex', count: trial.team_size, strictness: 0 }];
 
   return {
     name: trial.game_name,

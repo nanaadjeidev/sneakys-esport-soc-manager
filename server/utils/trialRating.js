@@ -239,11 +239,11 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
  * @param {number} params.teamSize - Players per team
  * @returns {{ teams: Array<{ name: string, players: Array, avgRating: number }> }}
  */
-export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrder = null, metricScores = {}, metricWeight = 0 }) {
+export function generateFinalTeams({ players, teamSize, roleSlots = null, rankBias = 0, maxRankOrder = null, metricScores = {}, metricWeight = 0 }) {
   const numTeams = Math.ceil(players.length / teamSize);
   if (numTeams === 0) return { teams: [] };
 
-  // Blended score: (1 - bias) * trialRating + bias * normalisedRank
+  // Blended overall score (0-100 scale)
   const normaliseRank = (rankOrder) => {
     if (rankOrder == null || !maxRankOrder) return null;
     return (rankOrder / maxRankOrder) * 100;
@@ -252,8 +252,6 @@ export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrd
   const getScore = (player) => {
     const trial = player.trialRating != null ? player.trialRating : 50;
     const rank = normaliseRank(player.rankOrder);
-
-    // Base score: blend trial rating with rank
     let baseScore;
     if (rank != null && rankBias > 0) {
       const rBias = rankBias / 100;
@@ -261,85 +259,70 @@ export function generateFinalTeams({ players, teamSize, rankBias = 0, maxRankOrd
     } else {
       baseScore = trial;
     }
-
-    // Blend in metric scores
     const metricAvg = metricScores[player.id];
     if (metricAvg != null && metricWeight > 0) {
       const mBias = metricWeight / 100;
       return (1 - mBias) * baseScore + mBias * metricAvg;
     }
-
     return baseScore;
   };
 
-  // Sort by blended score descending
-  const sorted = [...players].sort((a, b) => getScore(b) - getScore(a));
+  // Role-weighted slot score: blend overall rating with role-specific rating.
+  // strictness 0 = pure overall, 100 = pure role-specific.
+  const getSlotScore = (player, slot) => {
+    const overall = getScore(player);
+    const strictness = slot.strictness ?? 0;
+    if (strictness === 0) return overall;
 
-  // Serpentine draft into N team buckets
-  const buckets = Array.from({ length: numTeams }, () => []);
-  let direction = 1; // 1 = forward, -1 = backward
-  let teamIdx = 0;
+    const rr = (player.roleRatings || {})[slot.role];
+    const comfort = (player.roleComfort || {})[slot.role] ?? 5;
+    // Normalise role mu to 0-100 (mu ~25 default → ~50 on 0-100 scale)
+    const roleScore = rr != null
+      ? Math.min(100, Math.max(0, rr.mu * 2))
+      : (comfort - 1) * (100 / 9);
 
-  for (const player of sorted) {
-    buckets[teamIdx].push(player);
-    const nextIdx = teamIdx + direction;
-    if (nextIdx >= numTeams || nextIdx < 0) {
-      direction *= -1;
-    } else {
-      teamIdx = nextIdx;
-    }
-  }
-
-  // Swap-balance phase: reduce avg score diff between teams
-  const avgScore = (team) => {
-    if (team.length === 0) return 0;
-    return team.reduce((sum, p) => sum + getScore(p), 0) / team.length;
+    const s = strictness / 100;
+    return overall * (1 - s) + roleScore * s;
   };
 
-  for (let iter = 0; iter < 30; iter++) {
-    let improved = false;
-    for (let i = 0; i < numTeams && !improved; i++) {
-      for (let j = i + 1; j < numTeams && !improved; j++) {
-        const avgI = avgScore(buckets[i]);
-        const avgJ = avgScore(buckets[j]);
-        const currentDiff = Math.abs(avgI - avgJ);
+  // Expand role slots into a per-team slot list (e.g. [Tank, DPS, DPS, Support, Support])
+  const effectiveSlots = (roleSlots && roleSlots.length > 0)
+    ? roleSlots.flatMap(({ role, count, strictness = 0 }) =>
+        Array.from({ length: count }, () => ({ role, strictness }))
+      )
+    : Array.from({ length: teamSize }, () => ({ role: 'Flex', strictness: 0 }));
 
-        for (let pi = 0; pi < buckets[i].length && !improved; pi++) {
-          for (let pj = 0; pj < buckets[j].length; pj++) {
-            // Simulate swap
-            const sI = getScore(buckets[i][pi]);
-            const sJ = getScore(buckets[j][pj]);
-            const newSumI = buckets[i].reduce((s, p, idx) => s + (idx === pi ? sJ : getScore(p)), 0);
-            const newSumJ = buckets[j].reduce((s, p, idx) => s + (idx === pj ? sI : getScore(p)), 0);
-            const newDiff = Math.abs(newSumI / buckets[i].length - newSumJ / buckets[j].length);
+  // Ranked sequential assignment: fill Team A completely, then B, then C...
+  // Within each team, fill slots greedily by slot score.
+  // This ensures A Team always contains the highest-rated players.
+  const available = [...players];
+  const buckets = [];
 
-            if (newDiff < currentDiff - 0.5) {
-              const tmp = buckets[i][pi];
-              buckets[i][pi] = buckets[j][pj];
-              buckets[j][pj] = tmp;
-              improved = true;
-              break;
-            }
-          }
-        }
+  for (let t = 0; t < numTeams; t++) {
+    const team = [];
+    for (const slot of effectiveSlots) {
+      if (available.length === 0) break;
+      let bestScore = -Infinity;
+      let bestIdx = 0;
+      for (let i = 0; i < available.length; i++) {
+        const s = getSlotScore(available[i], slot);
+        if (s > bestScore) { bestScore = s; bestIdx = i; }
       }
+      team.push(available[bestIdx]);
+      available.splice(bestIdx, 1);
     }
-    if (!improved) break;
+    buckets.push(team);
   }
 
-  // Sort teams by avgScore descending, name them A Team, B Team, ...
+  const avgScore = (team) =>
+    team.length === 0 ? 0 : team.reduce((sum, p) => sum + getScore(p), 0) / team.length;
+
   const teamLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const teams = buckets
-    .map(bucket => ({
-      name: '',
-      players: bucket,
-      avgRating: Math.round(avgScore(bucket) * 10) / 10,
-    }))
-    .sort((a, b) => b.avgRating - a.avgRating)
-    .map((team, idx) => ({
-      ...team,
-      name: `${teamLetters[idx] || idx + 1} Team`,
-    }));
+  const teams = buckets.map((bucket, idx) => ({
+    name: `${teamLetters[idx] || idx + 1} Team`,
+    players: bucket,
+    avgRating: Math.round(avgScore(bucket) * 10) / 10,
+  }));
 
   return { teams };
 }

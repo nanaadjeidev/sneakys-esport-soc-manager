@@ -242,7 +242,15 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     voiceChannels.sort(byName);
     textChannels.sort(byName);
 
-    res.json({ categories, voiceChannels, textChannels });
+    // Find category IDs already used by active trials
+    const usedResult = await req.db.query(
+      `SELECT discord_category_id FROM TrialSession
+       WHERE uni_id = $1 AND status NOT IN ('closed') AND discord_category_id IS NOT NULL`,
+      [uni_id]
+    );
+    const usedCategoryIds = usedResult.rows.map(r => r.discord_category_id);
+
+    res.json({ categories, voiceChannels, textChannels, usedCategoryIds });
   } catch (error) {
     console.error('Error fetching channels:', error);
     res.status(500).json({ error: 'Failed to fetch Discord channels' });

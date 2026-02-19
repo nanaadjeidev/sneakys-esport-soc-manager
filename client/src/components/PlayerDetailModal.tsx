@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../contexts/ThemeContext';
-import type { Player, PlayerNotes, PlayerRatingDelta, MatchHistoryEntry } from '../types';
+import type { Player, PlayerNotes, RoundNotes, PlayerRatingDelta, MatchHistoryEntry, MetricDefinition, MetricScores } from '../types';
 
 interface SignupData {
   signup_id: number;
@@ -47,8 +47,15 @@ interface PlayerDetailModalProps {
   trialSessionId: string;
   matchHistory: MatchHistoryEntry[];
   playerNotes: PlayerNotes;
+  roundNotes?: RoundNotes;
+  currentRound?: number;
   onSaveNote?: (playerId: number, note: string) => void;
   ratingDelta?: PlayerRatingDelta;
+  metricsConfig?: MetricDefinition[];
+  metricScores?: MetricScores;
+  metricWeight?: number;
+  rankBias?: number;
+  maxRankOrder?: number | null;
 }
 
 export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
@@ -59,8 +66,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   trialSessionId,
   matchHistory,
   playerNotes,
+  roundNotes,
+  currentRound = 1,
   onSaveNote,
   ratingDelta,
+  metricsConfig = [],
+  metricScores = {},
+  metricWeight = 0,
+  rankBias = 0,
+  maxRankOrder = null,
 }) => {
   const { theme } = useTheme();
   const [signup, setSignup] = useState<SignupData | null>(null);
@@ -76,6 +90,101 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     entry.teamA.players.some(p => p.id === player.id) ||
     entry.teamB.players.some(p => p.id === player.id)
   );
+
+  // Compute per-metric averages for this player across all matches
+  const playerMetricBreakdown = React.useMemo(() => {
+    if (metricsConfig.length === 0 || Object.keys(metricScores).length === 0) return null;
+
+    const metricWeightMap: Record<string, number> = {};
+    for (const m of metricsConfig) {
+      metricWeightMap[m.id] = m.weight || 1;
+    }
+
+    // Collect scores per metric: metricId -> { totalScore, count }
+    const perMetric: Record<string, { totalScore: number; count: number; weight: number; name: string }> = {};
+    // Also collect for weighted average
+    const allEntries: { score: number; weight: number }[] = [];
+
+    for (const [, matchScores] of Object.entries(metricScores)) {
+      const playerScores = matchScores[player.id];
+      if (!playerScores) continue;
+
+      for (const [metricId, score] of Object.entries(playerScores)) {
+        const w = metricWeightMap[metricId] || 1;
+        const def = metricsConfig.find(m => m.id === metricId);
+        if (!perMetric[metricId]) {
+          perMetric[metricId] = { totalScore: 0, count: 0, weight: w, name: def?.name || metricId };
+        }
+        perMetric[metricId].totalScore += score;
+        perMetric[metricId].count += 1;
+        allEntries.push({ score, weight: w });
+      }
+    }
+
+    if (allEntries.length === 0) return null;
+
+    // Weighted average across all matches, normalized to 0-100
+    const totalWeight = allEntries.reduce((sum, e) => sum + e.weight, 0);
+    const weightedSum = allEntries.reduce((sum, e) => sum + e.score * e.weight, 0);
+    const weightedAvg100 = totalWeight > 0 ? (weightedSum / totalWeight / 10) * 100 : 0;
+
+    // Per-metric simple averages (for display)
+    const metrics = Object.entries(perMetric).map(([id, data]) => ({
+      id,
+      name: data.name,
+      avg: data.totalScore / data.count,
+      weight: data.weight,
+      count: data.count,
+    }));
+
+    return { metrics, weightedAvg100 };
+  }, [metricsConfig, metricScores, player.id]);
+
+  // Compute composite score breakdown
+  const scoreBreakdown = React.useMemo(() => {
+    const trialScore = player.trialRating ?? 50;
+
+    // Rank normalization: (rankOrder / maxRankOrder) * 100
+    let rankScore: number | null = null;
+    if (rankBias > 0 && player.rankOrder != null && maxRankOrder) {
+      rankScore = (player.rankOrder / maxRankOrder) * 100;
+    }
+
+    // Base score (TrueSkill + rank blend)
+    let baseScore = trialScore;
+    if (rankBias > 0 && rankScore != null) {
+      const rBias = rankBias / 100;
+      baseScore = (1 - rBias) * trialScore + rBias * rankScore;
+    }
+
+    // Metric blend
+    const metricAvg = playerMetricBreakdown?.weightedAvg100 ?? null;
+    let finalScore = baseScore;
+    if (metricAvg != null && metricWeight > 0) {
+      const mBias = metricWeight / 100;
+      finalScore = (1 - mBias) * baseScore + mBias * metricAvg;
+    }
+
+    // Contribution percentages for the stacked bar
+    const trialPct = rankBias > 0
+      ? (100 - rankBias) * (metricWeight > 0 ? (100 - metricWeight) / 100 : 1)
+      : (metricWeight > 0 ? (100 - metricWeight) : 100);
+    const rankPct = rankBias > 0
+      ? rankBias * (metricWeight > 0 ? (100 - metricWeight) / 100 : 1)
+      : 0;
+    const metricPct = metricWeight > 0 ? metricWeight : 0;
+
+    return {
+      trialScore: Math.round(trialScore * 10) / 10,
+      rankScore: rankScore != null ? Math.round(rankScore * 10) / 10 : null,
+      metricAvg: metricAvg != null ? Math.round(metricAvg * 10) / 10 : null,
+      baseScore: Math.round(baseScore * 10) / 10,
+      finalScore: Math.round(finalScore * 10) / 10,
+      trialPct: Math.round(trialPct),
+      rankPct: Math.round(rankPct),
+      metricPct: Math.round(metricPct),
+    };
+  }, [player.trialRating, player.rankOrder, rankBias, metricWeight, playerMetricBreakdown]);
 
   // Fetch signup details
   useEffect(() => {
@@ -319,6 +428,144 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             </section>
           )}
 
+          {/* Score Breakdown */}
+          {(rankBias > 0 || (playerMetricBreakdown && metricWeight > 0)) && player.trialRating != null && (
+            <section>
+              <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide mb-3">Score Breakdown</h3>
+              <div className="bg-slate-800/60 rounded-xl border border-slate-600/30 p-4 space-y-4">
+                {/* Final composite score */}
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-slate-400">Composite Score</span>
+                  <span className={`text-2xl font-bold ${getRatingColor(scoreBreakdown.finalScore)}`}>
+                    {scoreBreakdown.finalScore}
+                  </span>
+                </div>
+
+                {/* Weight bar */}
+                <div>
+                  <div className="flex h-3 rounded-full overflow-hidden">
+                    {scoreBreakdown.trialPct > 0 && (
+                      <div
+                        className="bg-purple-500 transition-all"
+                        style={{ width: `${scoreBreakdown.trialPct}%` }}
+                        title={`TrueSkill: ${scoreBreakdown.trialPct}%`}
+                      />
+                    )}
+                    {scoreBreakdown.rankPct > 0 && (
+                      <div
+                        className="bg-cyan-500 transition-all"
+                        style={{ width: `${scoreBreakdown.rankPct}%` }}
+                        title={`Rank: ${scoreBreakdown.rankPct}%`}
+                      />
+                    )}
+                    {scoreBreakdown.metricPct > 0 && (
+                      <div
+                        className="bg-amber-500 transition-all"
+                        style={{ width: `${scoreBreakdown.metricPct}%` }}
+                        title={`Metrics: ${scoreBreakdown.metricPct}%`}
+                      />
+                    )}
+                  </div>
+                  <div className="flex items-center gap-4 mt-2 flex-wrap">
+                    {scoreBreakdown.trialPct > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-sm bg-purple-500" />
+                        <span className="text-xs text-slate-400">TrueSkill {scoreBreakdown.trialPct}%</span>
+                      </div>
+                    )}
+                    {scoreBreakdown.rankPct > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-sm bg-cyan-500" />
+                        <span className="text-xs text-slate-400">Rank {scoreBreakdown.rankPct}%</span>
+                      </div>
+                    )}
+                    {scoreBreakdown.metricPct > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-sm bg-amber-500" />
+                        <span className="text-xs text-slate-400">Metrics {scoreBreakdown.metricPct}%</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Component rows */}
+                <div className="space-y-2 pt-2 border-t border-slate-700/50">
+                  {/* TrueSkill */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-1.5 h-4 rounded-full bg-purple-500" />
+                      <span className="text-sm text-slate-300">TrueSkill</span>
+                    </div>
+                    <span className={`text-sm font-semibold ${getRatingColor(scoreBreakdown.trialScore)}`}>
+                      {scoreBreakdown.trialScore}
+                    </span>
+                  </div>
+
+                  {/* Rank */}
+                  {scoreBreakdown.rankScore != null && (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-1.5 h-4 rounded-full bg-cyan-500" />
+                        <span className="text-sm text-slate-300">In-Game Rank</span>
+                        {player.gameRank?.display_name && (
+                          <span className="text-xs text-slate-500">({player.gameRank.display_name})</span>
+                        )}
+                      </div>
+                      <span className={`text-sm font-semibold ${getRatingColor(scoreBreakdown.rankScore)}`}>
+                        {scoreBreakdown.rankScore}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Metrics */}
+                  {playerMetricBreakdown && metricWeight > 0 && (
+                    <>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <div className="w-1.5 h-4 rounded-full bg-amber-500" />
+                          <span className="text-sm text-slate-300">Metrics Average</span>
+                        </div>
+                        <span className={`text-sm font-semibold ${getRatingColor(scoreBreakdown.metricAvg)}`}>
+                          {scoreBreakdown.metricAvg}
+                        </span>
+                      </div>
+                      {/* Individual metrics */}
+                      <div className="ml-5 space-y-1.5 pt-1">
+                        {playerMetricBreakdown.metrics.map((m) => (
+                          <div key={m.id} className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs text-slate-400 truncate">{m.name}</span>
+                              {m.weight > 1 && (
+                                <span className="text-[10px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-400 flex-shrink-0">
+                                  {m.weight}x
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 flex-shrink-0">
+                              {/* Mini bar */}
+                              <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-amber-400"
+                                  style={{ width: `${(m.avg / 10) * 100}%` }}
+                                />
+                              </div>
+                              <span className="text-xs font-medium text-slate-300 w-8 text-right">
+                                {m.avg.toFixed(1)}
+                              </span>
+                              <span className="text-[10px] text-slate-600">
+                                /{m.count} game{m.count !== 1 ? 's' : ''}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Signup Info (from API) */}
           {!loading && signup && (
             <section>
@@ -453,6 +700,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                       <th className="text-left px-3 py-2 font-medium">Round</th>
                       <th className="text-left px-3 py-2 font-medium">Lobby</th>
                       <th className="text-left px-3 py-2 font-medium">Role</th>
+                      <th className="text-center px-3 py-2 font-medium">Char</th>
                       <th className="text-center px-3 py-2 font-medium">Result</th>
                       <th className="text-right px-3 py-2 font-medium">Rating</th>
                     </tr>
@@ -470,6 +718,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                           <td className="px-3 py-2 text-slate-300">{entry.round}</td>
                           <td className="px-3 py-2 text-slate-300">{entry.lobbyName}</td>
                           <td className="px-3 py-2 text-slate-300">{playerData?.role || '-'}</td>
+                          <td className="px-3 py-2 text-center">
+                            {playerData?.playedCharacter ? (
+                              <img
+                                src={playerData.playedCharacter.icon}
+                                alt={playerData.playedCharacter.name}
+                                className="w-5 h-5 rounded inline-block"
+                                title={playerData.playedCharacter.name}
+                              />
+                            ) : <span className="text-slate-600">-</span>}
+                          </td>
                           <td className="px-3 py-2 text-center">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                               won
@@ -499,54 +757,70 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             </section>
           )}
 
-          {/* Trial Note (local) */}
+          {/* Trial Notes (per-round) */}
           <section>
-            <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide mb-3">Trial Note</h3>
-            <div className="bg-slate-800/60 rounded-xl border border-slate-600/30 p-4">
-              {editingNote ? (
-                <div>
-                  <textarea
-                    autoFocus
-                    value={localNote}
-                    onChange={(e) => setLocalNote(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && e.ctrlKey) handleSaveNote();
-                      if (e.key === 'Escape') setEditingNote(false);
-                    }}
-                    className="w-full bg-slate-700 border border-slate-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
-                    rows={3}
-                    placeholder="Add trial notes (Ctrl+Enter to save, Esc to cancel)"
-                  />
-                  <div className="flex gap-2 mt-2">
-                    <button
-                      onClick={handleSaveNote}
-                      className="px-3 py-1 bg-purple-600 hover:bg-purple-500 rounded-lg text-xs font-medium text-white transition-colors"
-                    >
-                      Save
-                    </button>
-                    <button
-                      onClick={() => {
-                        setLocalNote(playerNotes[player.id] || '');
-                        setEditingNote(false);
-                      }}
-                      className="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-medium text-slate-300 transition-colors"
-                    >
-                      Cancel
-                    </button>
+            <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide mb-3">Trial Notes</h3>
+            <div className="bg-slate-800/60 rounded-xl border border-slate-600/30 p-4 space-y-3">
+              {/* Previous rounds' notes (read-only) */}
+              {roundNotes && Object.keys(roundNotes)
+                .map(Number)
+                .sort((a, b) => a - b)
+                .filter(r => r < currentRound && roundNotes[r]?.[player.id])
+                .map(r => (
+                  <div key={r} className="border-l-2 border-slate-600 pl-3">
+                    <span className="text-xs font-medium text-slate-500">Round {r}</span>
+                    <p className="text-sm text-slate-400 whitespace-pre-wrap mt-0.5">{roundNotes[r][player.id]}</p>
                   </div>
-                </div>
-              ) : (
-                <div
-                  className="cursor-pointer hover:bg-slate-700/50 rounded-lg p-2 -m-2 transition-colors"
-                  onClick={() => setEditingNote(true)}
-                >
-                  {localNote ? (
-                    <p className="text-sm text-slate-300 whitespace-pre-wrap">{localNote}</p>
-                  ) : (
-                    <p className="text-sm text-slate-500 italic">Click to add a trial note...</p>
-                  )}
-                </div>
-              )}
+                ))
+              }
+              {/* Current round note (editable) */}
+              <div className={`${roundNotes && Object.keys(roundNotes).some(r => Number(r) < currentRound && roundNotes[Number(r)]?.[player.id]) ? 'border-l-2 border-purple-500/50 pl-3' : ''}`}>
+                <span className="text-xs font-medium text-purple-400">Round {currentRound}</span>
+                {editingNote ? (
+                  <div className="mt-1">
+                    <textarea
+                      autoFocus
+                      value={localNote}
+                      onChange={(e) => setLocalNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.ctrlKey) handleSaveNote();
+                        if (e.key === 'Escape') setEditingNote(false);
+                      }}
+                      className="w-full bg-slate-700 border border-slate-500 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                      rows={2}
+                      placeholder="Add note for this round (Ctrl+Enter to save)"
+                    />
+                    <div className="flex gap-2 mt-1.5">
+                      <button
+                        onClick={handleSaveNote}
+                        className="px-3 py-1 bg-purple-600 hover:bg-purple-500 rounded-lg text-xs font-medium text-white transition-colors"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={() => {
+                          setLocalNote(playerNotes[player.id] || '');
+                          setEditingNote(false);
+                        }}
+                        className="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-medium text-slate-300 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="cursor-pointer hover:bg-slate-700/50 rounded-lg p-1.5 -m-1 mt-0.5 transition-colors"
+                    onClick={() => setEditingNote(true)}
+                  >
+                    {localNote ? (
+                      <p className="text-sm text-slate-300 whitespace-pre-wrap">{localNote}</p>
+                    ) : (
+                      <p className="text-sm text-slate-500 italic">Click to add a note...</p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </section>
 

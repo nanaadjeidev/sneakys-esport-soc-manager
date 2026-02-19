@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 
 interface ManageUsersModalProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ interface User {
 }
 
 const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
+  const dialog = useDialog();
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +65,8 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
   };
 
   const handlePromoteAdmin = async (userId: number) => {
-    if (!confirm('Are you sure you want to promote this user to platform admin?')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to promote this user to platform admin?', variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/admin/users/${userId}/promote-admin`, {
@@ -80,14 +81,13 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
 
       fetchUsers();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to promote user');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to promote user', variant: 'danger' });
     }
   };
 
   const handleDemoteAdmin = async (userId: number) => {
-    if (!confirm('Are you sure you want to remove admin status from this user?')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to remove admin status from this user?', variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/admin/users/${userId}/demote-admin`, {
@@ -102,7 +102,7 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
 
       fetchUsers();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to demote user');
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to demote user', variant: 'danger' });
     }
   };
 

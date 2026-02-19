@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 
 interface Permission {
   permission_id?: number;
@@ -38,6 +39,7 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident }: EditPermissionsModalProps) => {
+  const dialog = useDialog();
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPermission, setSelectedPermission] = useState('');
@@ -71,7 +73,7 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
 
     const permDef = AVAILABLE_PERMISSIONS.find(p => p.type === selectedPermission);
     if (permDef?.game_specific && selectedGame === null) {
-      alert('Please select a game or "All Games" for this permission');
+      await dialog.alert('Please select a game or "All Games" for this permission');
       return;
     }
 
@@ -94,20 +96,19 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
         onSuccess();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to add permission');
+        await dialog.alert({ message: data.error || 'Failed to add permission', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error adding permission:', error);
-      alert('Failed to add permission');
+      await dialog.alert({ message: 'Failed to add permission', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleRemovePermission = async (permissionId: number) => {
-    if (!confirm('Are you sure you want to remove this permission?')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to remove this permission?', variant: 'warning' });
+    if (!ok) return;
 
     setRemovingPermId(permissionId);
 
@@ -121,11 +122,11 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
         onSuccess();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to remove permission');
+        await dialog.alert({ message: data.error || 'Failed to remove permission', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error removing permission:', error);
-      alert('Failed to remove permission');
+      await dialog.alert({ message: 'Failed to remove permission', variant: 'danger' });
     } finally {
       setRemovingPermId(null);
     }

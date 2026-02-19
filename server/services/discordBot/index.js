@@ -29,6 +29,7 @@ export async function initDiscordBot({ pool, features = [] }) {
 
   try {
     await client.login(token);
+
   } catch (error) {
     console.error('[DiscordBot] Failed to login:', error.message);
     return null;

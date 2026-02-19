@@ -26,7 +26,7 @@ export function createTrialAutomationFeature() {
   return {
     name: 'trialAutomation',
     async init({ client, pool, discord, env }) {
-      const { ChannelType } = discord;
+      const { ChannelType, EmbedBuilder } = discord;
 
       const guildMap = parseJsonMap(env.DISCORD_TRIAL_GUILD_MAP);
       const categoryMap = parseJsonMap(env.DISCORD_TRIAL_CATEGORY_MAP);
@@ -61,7 +61,7 @@ export function createTrialAutomationFeature() {
         try {
           const uniResult = await pool.query(
             `SELECT discord_guild_id, discord_default_category_id,
-                    discord_staging_voice_id
+                    discord_staging_voice_id, discord_announcements_channel_id
              FROM University WHERE uni_id = $1`,
             [uniId]
           );
@@ -73,7 +73,8 @@ export function createTrialAutomationFeature() {
           let trialOverrides = {};
           if (trialSessionId) {
             const tsResult = await pool.query(
-              `SELECT discord_category_id, discord_staging_voice_id
+              `SELECT discord_category_id, discord_staging_voice_id,
+                      discord_announcements_channel_id
                FROM TrialSession WHERE trial_session_id = $1`,
               [trialSessionId]
             );
@@ -84,6 +85,7 @@ export function createTrialAutomationFeature() {
             guildId: uni?.discord_guild_id || envConfig.guildId,
             categoryId: trialOverrides.discord_category_id || uni?.discord_default_category_id || envConfig.categoryId,
             stagingVoiceId: trialOverrides.discord_staging_voice_id || uni?.discord_staging_voice_id || envConfig.stagingVoiceId,
+            announcementsChannelId: trialOverrides.discord_announcements_channel_id || uni?.discord_announcements_channel_id || null,
           };
         } catch (err) {
           console.warn('[DiscordTrialBot] DB config lookup failed, using env:', err.message);
@@ -246,6 +248,45 @@ export function createTrialAutomationFeature() {
 
         const assignments = await collectMatchAssignments(lobbyIndex, match);
         await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds });
+
+        // Send match embed to announcements channel
+        if (config.announcementsChannelId) {
+          try {
+            const announcementsChannel = guild.channels.cache.get(config.announcementsChannelId);
+            if (announcementsChannel) {
+              const lobbyNum = lobbyIndex + 1;
+              const lobbyName = lobby?.name || `Lobby ${lobbyNum}`;
+              const matchName = match.name || 'Match';
+
+              // Collect player names per team from match slot data
+              const getTeamPlayers = (teamData) => {
+                if (!teamData?.slots) return [];
+                return teamData.slots
+                  .filter(s => s.player)
+                  .map(s => s.player.name || s.player.displayName || `Player ${s.player.id}`);
+              };
+
+              const teamAPlayers = getTeamPlayers(match.teamA);
+              const teamBPlayers = getTeamPlayers(match.teamB);
+
+              const embed = new EmbedBuilder()
+                .setTitle(`${matchName} — ${lobbyName}`)
+                .setColor(0x7C3AED)
+                .setTimestamp();
+
+              if (teamAPlayers.length > 0) {
+                embed.addFields({ name: match.teamA?.name || 'Team A', value: teamAPlayers.join('\n'), inline: true });
+              }
+              if (teamBPlayers.length > 0) {
+                embed.addFields({ name: match.teamB?.name || 'Team B', value: teamBPlayers.join('\n'), inline: true });
+              }
+
+              await announcementsChannel.send({ embeds: [embed] });
+            }
+          } catch (embedErr) {
+            console.warn('[DiscordTrialBot] Failed to send match embed:', embedErr.message);
+          }
+        }
       };
 
       const requestMatchStart = ({ trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, onError }) => {

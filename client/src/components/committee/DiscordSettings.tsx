@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 
 interface Guild {
   id: string;
@@ -30,6 +31,7 @@ interface DiscordSettingsProps {
 }
 
 const DiscordSettings = ({ uniId }: DiscordSettingsProps) => {
+  const dialog = useDialog();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +149,7 @@ const DiscordSettings = ({ uniId }: DiscordSettingsProps) => {
   };
 
   const handleUnlink = async () => {
-    if (!confirm('Are you sure you want to unlink this Discord server? Channel defaults will be cleared.')) return;
+    if (!await dialog.confirm({ message: 'Are you sure you want to unlink this Discord server? Channel defaults will be cleared.', variant: 'warning' })) return;
     try {
       const res = await fetch(`/api/committee/${uniId}/discord/link`, {
         method: 'DELETE',

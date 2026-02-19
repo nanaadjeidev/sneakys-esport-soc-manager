@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 
 interface Team {
   team_id: number;
@@ -157,6 +158,7 @@ interface TeamCardProps {
 }
 
 const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
+  const dialog = useDialog();
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState(team.team_name);
   const [saving, setSaving] = useState(false);
@@ -212,11 +214,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         setIsEditing(false);
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update team name');
+        await dialog.alert({ message: data.error || 'Failed to update team name', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error updating team name:', error);
-      alert('Failed to update team name');
+      await dialog.alert({ message: 'Failed to update team name', variant: 'danger' });
     } finally {
       setSaving(false);
     }
@@ -236,18 +238,17 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         fetchPlayers();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update captain');
+        await dialog.alert({ message: data.error || 'Failed to update captain', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error updating captain:', error);
-      alert('Failed to update captain');
+      await dialog.alert({ message: 'Failed to update captain', variant: 'danger' });
     }
   };
 
   const handleRemovePlayer = async (userId: number) => {
-    if (!confirm('Are you sure you want to remove this player from the team?')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to remove this player from the team?', variant: 'warning' });
+    if (!ok) return;
 
     try {
       const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players/${userId}`, {
@@ -260,11 +261,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         onUpdate();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to remove player');
+        await dialog.alert({ message: data.error || 'Failed to remove player', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error removing player:', error);
-      alert('Failed to remove player');
+      await dialog.alert({ message: 'Failed to remove player', variant: 'danger' });
     }
   };
 
@@ -283,11 +284,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         fetchPlayers();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to update player role');
+        await dialog.alert({ message: data.error || 'Failed to update player role', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error updating player role:', error);
-      alert('Failed to update player role');
+      await dialog.alert({ message: 'Failed to update player role', variant: 'danger' });
     }
   };
 
@@ -696,6 +697,7 @@ interface AddPlayerFormProps {
 }
 
 const AddPlayerForm = ({ uniId, teamId, onSuccess, onCancel }: AddPlayerFormProps) => {
+  const dialog = useDialog();
   const [users, setUsers] = useState<any[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -768,11 +770,11 @@ const AddPlayerForm = ({ uniId, teamId, onSuccess, onCancel }: AddPlayerFormProp
         onSuccess();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to add player');
+        await dialog.alert({ message: data.error || 'Failed to add player', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error adding player:', error);
-      alert('Failed to add player');
+      await dialog.alert({ message: 'Failed to add player', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }

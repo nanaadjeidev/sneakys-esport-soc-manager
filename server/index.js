@@ -399,5 +399,4 @@ setupTrialSockets(io, pool, discordTrialBot);
 
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
-  console.log(`Trials page available at http://localhost:${PORT}/trials`);
 });

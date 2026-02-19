@@ -20,12 +20,21 @@ export interface RoleSlot {
   role: string;
   count: number;
   displayName?: string;
+  /** 0 = anyone can fill this slot (Flex default), 100 = must be this exact role */
+  strictness?: number;
+}
+
+export interface PlayedCharacter {
+  id: number;
+  name: string;
+  icon: string;
 }
 
 export interface PlayerSlot {
   slotId: string;
   role: string;
   player: Player | null;
+  playedCharacter?: PlayedCharacter | null;
 }
 
 export interface Team {
@@ -103,6 +112,10 @@ export type PlayerNotes = {
   [playerId: number]: string;
 };
 
+export type RoundNotes = {
+  [round: number]: PlayerNotes;
+};
+
 export type CollapsedLobbies = {
   [lobbyId: number]: boolean;
 };
@@ -123,6 +136,16 @@ export interface LobbyLock {
 
 export type LobbyLockMap = Record<number, LobbyLock>;
 
+export interface TeamClaim {
+  userId: number;
+  displayName: string;
+  avatarUrl: string | null;
+  socketId: string;
+}
+
+// matchKey (e.g. "0_1" for lobbyIndex_matchIndex) -> { teamA?: TeamClaim, teamB?: TeamClaim }
+export type MatchClaimMap = Record<string, { teamA?: TeamClaim; teamB?: TeamClaim }>;
+
 export interface PlayerRatingDelta {
   muDelta: number;     // change in trialRating (0-100 scale)
   sigmaDelta: number;  // change in average sigma
@@ -136,6 +159,7 @@ export interface MatchHistoryPlayer {
   ratingBefore: number | null;
   ratingAfter?: number | null;
   roleRatingAfter?: { mu: number; sigma: number } | null;
+  playedCharacter?: PlayedCharacter | null;
 }
 
 export interface FinalTeam {

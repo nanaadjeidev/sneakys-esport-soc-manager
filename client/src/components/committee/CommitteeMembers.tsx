@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import AddMemberModal from './AddMemberModal';
 
 interface Member {
@@ -22,6 +23,7 @@ interface CommitteeMembersProps {
 }
 
 const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
+  const dialog = useDialog();
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -49,9 +51,8 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   };
 
   const handleRemoveMember = async (userId: number, roleId: number) => {
-    if (!confirm('Are you sure you want to remove this member from their role?')) {
-      return;
-    }
+    const ok = await dialog.confirm({ message: 'Are you sure you want to remove this member from their role?', variant: 'warning' });
+    if (!ok) return;
 
     setRemovingMember({ userId, roleId });
 
@@ -65,11 +66,11 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
         await fetchMembers();
       } else {
         const data = await response.json();
-        alert(data.error || 'Failed to remove member');
+        await dialog.alert({ message: data.error || 'Failed to remove member', variant: 'danger' });
       }
     } catch (error) {
       console.error('Error removing member:', error);
-      alert('Failed to remove member');
+      await dialog.alert({ message: 'Failed to remove member', variant: 'danger' });
     } finally {
       setRemovingMember(null);
     }
