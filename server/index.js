@@ -29,6 +29,10 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 // PostgreSQL connection pool
 const { Pool } = pg;
 const pool = new Pool({
@@ -39,8 +43,13 @@ const pool = new Pool({
 const PgSession = connectPgSimple(session);
 
 // Middleware
+const defaultOrigins = ['http://localhost:5173', 'http://localhost:3000'];
+const allowedOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : defaultOrigins;
+
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:3000'], // Allow requests from Vite dev server and production
+  origin: allowedOrigins,
   credentials: true, // Allow cookies to be sent
 }));
 app.use(express.json());
@@ -387,7 +396,7 @@ app.get('*', (req, res) => {
 const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
   cors: {
-    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    origin: allowedOrigins,
     credentials: true
   }
 });

@@ -151,7 +151,7 @@ export function createTrialAutomationFeature() {
           }
         }
 
-        if (signupIds.size === 0) return [];
+        if (signupIds.size === 0) return { assignments: [], signupInfoMap: new Map() };
 
         const result = await pool.query(
           `SELECT ts.signup_id, u.discord_id, COALESCE(u.display_name, ts.player_name) as display_name
@@ -187,7 +187,7 @@ export function createTrialAutomationFeature() {
           }
         }
 
-        return assignments;
+        return { assignments, signupInfoMap: signupToDiscord };
       };
 
       const moveAssignedMembers = async ({ guild, config, assignments, teamVoiceChannels, managedVoiceIds }) => {
@@ -246,7 +246,7 @@ export function createTrialAutomationFeature() {
           stagingVoiceId: config.stagingVoiceId,
         });
 
-        const assignments = await collectMatchAssignments(lobbyIndex, match);
+        const { assignments, signupInfoMap } = await collectMatchAssignments(lobbyIndex, match);
         await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds });
 
         // Send match embed to announcements channel
@@ -258,30 +258,61 @@ export function createTrialAutomationFeature() {
               const lobbyName = lobby?.name || `Lobby ${lobbyNum}`;
               const matchName = match.name || 'Match';
 
-              // Collect player names per team from match slot data
-              const getTeamPlayers = (teamData) => {
+              const teamAVcChannel = teamVoiceChannels.get(`${lobbyNum}:teamA`);
+              const teamBVcChannel = teamVoiceChannels.get(`${lobbyNum}:teamB`);
+
+              // Build per-team player lines using Discord mentions where available
+              const getTeamLines = (teamData) => {
                 if (!teamData?.slots) return [];
                 return teamData.slots
                   .filter(s => s.player)
-                  .map(s => s.player.name || s.player.displayName || `Player ${s.player.id}`);
+                  .map(s => {
+                    const id = Number.parseInt(String(s.player.id), 10);
+                    const info = signupInfoMap.get(id);
+                    return info?.discordId
+                      ? `<@${info.discordId}>`
+                      : (info?.displayName || s.player.name || `Player ${id}`);
+                  });
               };
 
-              const teamAPlayers = getTeamPlayers(match.teamA);
-              const teamBPlayers = getTeamPlayers(match.teamB);
+              const teamALines = getTeamLines(match.teamA);
+              const teamBLines = getTeamLines(match.teamB);
+
+              // content: ping all players + tell them which VC to join if not auto-moved
+              const allMentions = [...(match.teamA?.slots || []), ...(match.teamB?.slots || [])]
+                .filter(s => s.player)
+                .map(s => {
+                  const id = Number.parseInt(String(s.player.id), 10);
+                  const info = signupInfoMap.get(id);
+                  return info?.discordId ? `<@${info.discordId}>` : null;
+                })
+                .filter(Boolean);
+
+              const vcParts = [
+                teamAVcChannel ? `${match.teamA?.name || 'Team A'}: <#${teamAVcChannel.id}>` : null,
+                teamBVcChannel ? `${match.teamB?.name || 'Team B'}: <#${teamBVcChannel.id}>` : null,
+              ].filter(Boolean);
+
+              const contentParts = [];
+              if (allMentions.length > 0) contentParts.push(allMentions.join(' '));
+              if (vcParts.length > 0) contentParts.push(`If you weren't moved, join your team's VC: ${vcParts.join(' | ')}`);
 
               const embed = new EmbedBuilder()
                 .setTitle(`${matchName} — ${lobbyName}`)
                 .setColor(0x7C3AED)
                 .setTimestamp();
 
-              if (teamAPlayers.length > 0) {
-                embed.addFields({ name: match.teamA?.name || 'Team A', value: teamAPlayers.join('\n'), inline: true });
+              if (teamALines.length > 0) {
+                embed.addFields({ name: match.teamA?.name || 'Team A', value: teamALines.join('\n'), inline: true });
               }
-              if (teamBPlayers.length > 0) {
-                embed.addFields({ name: match.teamB?.name || 'Team B', value: teamBPlayers.join('\n'), inline: true });
+              if (teamBLines.length > 0) {
+                embed.addFields({ name: match.teamB?.name || 'Team B', value: teamBLines.join('\n'), inline: true });
               }
 
-              await announcementsChannel.send({ embeds: [embed] });
+              await announcementsChannel.send({
+                content: contentParts.length > 0 ? contentParts.join('\n') : undefined,
+                embeds: [embed],
+              });
             }
           } catch (embedErr) {
             console.warn('[DiscordTrialBot] Failed to send match embed:', embedErr.message);

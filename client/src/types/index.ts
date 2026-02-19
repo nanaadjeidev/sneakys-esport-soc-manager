@@ -179,6 +179,8 @@ export interface MatchHistoryEntry {
   lobbyId: number;
   lobbyName: string;
   matchId: number;
+  /** Key matching metricScores format, e.g. "round1_lobby0_match0" */
+  matchKey?: string;
   winner: 'teamA' | 'teamB';
   teamA: { players: MatchHistoryPlayer[] };
   teamB: { players: MatchHistoryPlayer[] };

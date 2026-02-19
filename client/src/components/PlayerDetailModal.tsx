@@ -693,66 +693,109 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide mb-3">
                 Match History ({playerMatches.length})
               </h3>
-              <div className="bg-slate-800/60 rounded-xl border border-slate-600/30 overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-700/50 text-slate-500">
-                      <th className="text-left px-3 py-2 font-medium">Round</th>
-                      <th className="text-left px-3 py-2 font-medium">Lobby</th>
-                      <th className="text-left px-3 py-2 font-medium">Role</th>
-                      <th className="text-center px-3 py-2 font-medium">Char</th>
-                      <th className="text-center px-3 py-2 font-medium">Result</th>
-                      <th className="text-right px-3 py-2 font-medium">Rating</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {playerMatches.map((entry, idx) => {
-                      const isTeamA = entry.teamA.players.some(p => p.id === player.id);
-                      const playerData = isTeamA
-                        ? entry.teamA.players.find(p => p.id === player.id)
-                        : entry.teamB.players.find(p => p.id === player.id);
-                      const won = (isTeamA && entry.winner === 'teamA') || (!isTeamA && entry.winner === 'teamB');
+              <div className="space-y-2">
+                {playerMatches.map((entry, idx) => {
+                  const isTeamA = entry.teamA.players.some(p => p.id === player.id);
+                  const playerData = isTeamA
+                    ? entry.teamA.players.find(p => p.id === player.id)
+                    : entry.teamB.players.find(p => p.id === player.id);
+                  const won = (isTeamA && entry.winner === 'teamA') || (!isTeamA && entry.winner === 'teamB');
 
-                      return (
-                        <tr key={idx} className="border-b border-slate-700/30 last:border-0">
-                          <td className="px-3 py-2 text-slate-300">{entry.round}</td>
-                          <td className="px-3 py-2 text-slate-300">{entry.lobbyName}</td>
-                          <td className="px-3 py-2 text-slate-300">{playerData?.role || '-'}</td>
-                          <td className="px-3 py-2 text-center">
-                            {playerData?.playedCharacter ? (
-                              <img
-                                src={playerData.playedCharacter.icon}
-                                alt={playerData.playedCharacter.name}
-                                className="w-5 h-5 rounded inline-block"
-                                title={playerData.playedCharacter.name}
-                              />
-                            ) : <span className="text-slate-600">-</span>}
-                          </td>
-                          <td className="px-3 py-2 text-center">
-                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                              won
-                                ? 'bg-green-500/20 text-green-400'
-                                : 'bg-red-500/20 text-red-400'
-                            }`}>
-                              {won ? 'Win' : 'Loss'}
+                  // Per-match metric scores
+                  const matchScores = entry.matchKey ? metricScores[entry.matchKey]?.[player.id] : null;
+                  let matchMetricAvg: number | null = null;
+                  let matchMetricDetails: Array<{ name: string; score: number }> = [];
+                  if (matchScores && metricsConfig.length > 0) {
+                    const entries: { score: number; weight: number }[] = [];
+                    for (const [metricId, score] of Object.entries(matchScores)) {
+                      const def = metricsConfig.find(m => m.id === metricId);
+                      const w = def?.weight || 1;
+                      entries.push({ score: score as number, weight: w });
+                      if (def) matchMetricDetails.push({ name: def.name, score: score as number });
+                    }
+                    if (entries.length > 0) {
+                      const totalW = entries.reduce((s, e) => s + e.weight, 0);
+                      matchMetricAvg = entries.reduce((s, e) => s + e.score * e.weight, 0) / totalW;
+                    }
+                  }
+
+                  const ratingDelta = playerData?.ratingBefore != null && playerData?.ratingAfter != null
+                    ? Math.round(playerData.ratingAfter) - Math.round(playerData.ratingBefore)
+                    : null;
+
+                  return (
+                    <div key={idx} className="bg-slate-800/60 rounded-xl border border-slate-600/30 p-3">
+                      {/* Top row: round/lobby + result + rating delta */}
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                            R{entry.round} · {entry.lobbyName}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            won ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'
+                          }`}>
+                            {won ? 'Win' : 'Loss'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {/* Metric score badge */}
+                          {matchMetricAvg != null && (
+                            <span
+                              className="text-[10px] font-medium text-amber-300 bg-amber-900/20 border border-amber-600/30 px-1.5 py-0.5 rounded"
+                              title={matchMetricDetails.map(d => `${d.name}: ${d.score}/10`).join('\n')}
+                            >
+                              ★ {matchMetricAvg.toFixed(1)}/10
                             </span>
-                          </td>
-                          <td className="px-3 py-2 text-right text-slate-400">
-                            {playerData?.ratingBefore != null && playerData?.ratingAfter != null ? (
-                              <span>
-                                {Math.round(playerData.ratingBefore)}
-                                <span className="text-slate-600 mx-1">&rarr;</span>
-                                <span className={getRatingColor(playerData.ratingAfter)}>
-                                  {Math.round(playerData.ratingAfter)}
-                                </span>
+                          )}
+                          {/* Rating delta */}
+                          {playerData?.ratingBefore != null && playerData?.ratingAfter != null && (
+                            <span className="text-xs text-slate-400">
+                              {Math.round(playerData.ratingBefore)}
+                              <span className="text-slate-600 mx-1">→</span>
+                              <span className={getRatingColor(playerData.ratingAfter)}>
+                                {Math.round(playerData.ratingAfter)}
                               </span>
-                            ) : '-'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              {ratingDelta != null && (
+                                <span className={`ml-1 text-[10px] font-semibold ${ratingDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                  ({ratingDelta >= 0 ? '+' : ''}{ratingDelta})
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bottom row: role + character */}
+                      <div className="flex items-center gap-3">
+                        <span className="text-[10px] text-slate-500 bg-slate-700/40 px-2 py-0.5 rounded">
+                          {playerData?.role || 'Flex'}
+                        </span>
+                        {playerData?.playedCharacter ? (
+                          <div className="flex items-center gap-1.5">
+                            <img
+                              src={playerData.playedCharacter.icon}
+                              alt={playerData.playedCharacter.name}
+                              className="w-6 h-6 rounded border border-slate-600/50"
+                            />
+                            <span className="text-xs text-slate-300">{playerData.playedCharacter.name}</span>
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-slate-600 italic">No character recorded</span>
+                        )}
+                        {/* Per-metric breakdown tooltip on hover */}
+                        {matchMetricDetails.length > 0 && (
+                          <div className="ml-auto flex items-center gap-1 flex-wrap justify-end">
+                            {matchMetricDetails.map(d => (
+                              <span key={d.name} className="text-[9px] text-slate-500 bg-slate-700/40 px-1 py-px rounded">
+                                {d.name}: <span className="text-slate-300">{d.score}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}

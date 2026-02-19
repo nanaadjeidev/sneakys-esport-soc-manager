@@ -5,6 +5,9 @@ import {
   DragOverlay,
   useDroppable,
   useDraggable,
+  PointerSensor,
+  useSensor,
+  useSensors,
   type DragStartEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
@@ -147,8 +150,13 @@ const TrialsPage: React.FC = () => {
   const [unassignedFromTeams, setUnassignedFromTeams] = useState<Player[]>([]);
   const [activeDragPlayer, setActiveDragPlayer] = useState<Player | null>(null);
 
+  // Require 8px of movement before a drag starts — allows plain clicks to fire
+  const finalTeamSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+  );
+
   // Game characters for character picker
-  const [gameCharacters, setGameCharacters] = useState<Array<{ id: number; name: string; icon: string; icon_main: string; type: string }>>([]);
+  const [gameCharacters, setGameCharacters] = useState<Array<{ id: number; name: string; icon: string; icon_main: string; type: string; roles: string[]; primaryRole: string | null }>>([]);
 
   // Settings panel state
   const [showSettings, setShowSettings] = useState(true);
@@ -953,11 +961,61 @@ const TrialsPage: React.FC = () => {
 
   // CSV Export
   const handleExportCSV = () => {
-    // Build per-player aggregated stats from all lobbies
+    const date = new Date().toISOString().slice(0, 10);
+    const escapeCSV = (val: string) => {
+      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+        return `"${val.replace(/"/g, '""')}"`;
+      }
+      return val;
+    };
+    const downloadCSV = (csv: string, filename: string) => {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // === Match History CSV ===
+    const matchHeaders = [
+      'Round', 'Lobby', 'Match Key', 'Player', 'Team', 'Role', 'Character',
+      'Result', 'Rating Before', 'Rating After',
+      ...metricDefinitions.map(m => m.name),
+    ];
+    const matchRows: string[] = [];
+    for (const entry of matchHistory) {
+      for (const [teamLabel, teamData, teamKey] of [
+        ['Team A', entry.teamA, 'teamA'],
+        ['Team B', entry.teamB, 'teamB'],
+      ] as [string, { players: import('../types').MatchHistoryPlayer[] }, string][]) {
+        const isWinner = entry.winner === teamKey;
+        for (const player of teamData.players) {
+          const playerMetrics = entry.matchKey
+            ? (metricScores[entry.matchKey]?.[player.id] || {})
+            : {};
+          matchRows.push([
+            String(entry.round),
+            entry.lobbyName,
+            entry.matchKey || '',
+            player.name,
+            teamLabel,
+            player.role || '',
+            player.playedCharacter?.name || '',
+            isWinner ? 'Win' : 'Loss',
+            player.ratingBefore != null ? String(Math.round(player.ratingBefore)) : '',
+            player.ratingAfter != null ? String(Math.round(player.ratingAfter)) : '',
+            ...metricDefinitions.map(m => String(playerMetrics[m.id] ?? '')),
+          ].map(escapeCSV).join(','));
+        }
+      }
+    }
+    downloadCSV([matchHeaders.join(','), ...matchRows].join('\n'), `${currentGame}-trial-${date}-matches.csv`);
+
+    // === Player Summary CSV ===
     const playerStats = new Map<number, {
       name: string;
-      ign: string;
-      discord: string;
       rank: string;
       roles: string;
       rating: string;
@@ -976,17 +1034,12 @@ const TrialsPage: React.FC = () => {
               return played.length > 0 ? (played.reduce((s, rr) => s + rr.mu, 0) / played.length).toFixed(1) : (player.trialRating != null ? String(player.trialRating) : '');
             })()
           : (player.trialRating != null ? String(player.trialRating) : '');
-
         playerStats.set(player.id, {
           name: player.name,
-          ign: player.mains?.[0]?.name || '',
-          discord: player.discordId || '',
           rank: player.rank || '',
           roles: player.roles?.join('; ') || '',
           rating: avgMu,
-          matches: 0,
-          wins: 0,
-          losses: 0,
+          matches: 0, wins: 0, losses: 0,
           characters: new Set(),
           notes: playerNotes[player.id] || '',
         });
@@ -994,13 +1047,11 @@ const TrialsPage: React.FC = () => {
       return playerStats.get(player.id)!;
     };
 
-    // Iterate all lobbies/matches to aggregate stats
     for (const lobby of lobbies) {
       for (const match of lobby.matches) {
         if (match.status !== 'completed') continue;
         for (const teamKey of ['teamA', 'teamB'] as const) {
-          const team = match[teamKey];
-          for (const slot of team.slots) {
+          for (const slot of match[teamKey].slots) {
             if (!slot.player) continue;
             const stats = getOrCreate(slot.player);
             stats.matches++;
@@ -1011,37 +1062,19 @@ const TrialsPage: React.FC = () => {
         }
       }
     }
+    for (const player of allUnassignedPlayers) getOrCreate(player);
 
-    // Also ensure unassigned players are included
-    for (const player of allUnassignedPlayers) {
-      getOrCreate(player);
-    }
-
-    // Build CSV
-    const headers = ['Player Name', 'Rank', 'Roles', 'Rating', 'Matches Played', 'Wins', 'Losses', 'Characters Played', 'Notes'];
-    const escapeCSV = (val: string) => {
-      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-        return `"${val.replace(/"/g, '""')}"`;
-      }
-      return val;
-    };
-
-    const rows = Array.from(playerStats.values()).map(s => [
+    const playerHeaders = ['Player Name', 'Rank', 'Roles', 'Rating', 'Matches Played', 'Wins', 'Losses', 'Characters Played', 'Notes'];
+    const playerRows = Array.from(playerStats.values()).map(s => [
       s.name, s.rank, s.roles, s.rating,
       String(s.matches), String(s.wins), String(s.losses),
       Array.from(s.characters).join('; '),
       s.notes,
     ].map(escapeCSV).join(','));
 
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const date = new Date().toISOString().slice(0, 10);
-    a.download = `${currentGame}-trial-${date}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      downloadCSV([playerHeaders.join(','), ...playerRows].join('\n'), `${currentGame}-trial-${date}-players.csv`);
+    }, 300);
   };
 
   const handleManualAdjust = async (lobbyIndex: number, matchIndex: number): Promise<void> => {
@@ -1938,7 +1971,7 @@ const TrialsPage: React.FC = () => {
             Drag players between teams to adjust. Toggle subs and enable/disable teams before saving.
           </p>
 
-          <DndContext onDragStart={handleFinalTeamDragStart} onDragEnd={handleFinalTeamDragEnd}>
+          <DndContext sensors={finalTeamSensors} onDragStart={handleFinalTeamDragStart} onDragEnd={handleFinalTeamDragEnd}>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {editableFinalTeams.map((team, teamIdx) => {
                 const teamColors = [
@@ -2003,7 +2036,7 @@ const TrialsPage: React.FC = () => {
                                       onClick={(e) => e.stopPropagation()}
                                       className={`text-xs mt-0.5 px-1 py-0.5 rounded border ${theme.border} ${theme.surface} ${theme.textMuted} outline-none`}
                                     >
-                                      <option value="">No role</option>
+                                      <option value="">Flex</option>
                                       {gameConfig.roleSlots.map(rs => (
                                         <option key={rs.role} value={rs.role}>{rs.role}</option>
                                       ))}
@@ -2210,7 +2243,7 @@ const TrialsPage: React.FC = () => {
                               Cancel Match
                             </button>
                           )}
-                          {match.status === 'in_progress' && !isViewingHistory && (
+                          {(match.status === 'in_progress' || match.status === 'completed') && !isViewingHistory && (
                             <button
                               onClick={() => setLiveRatingPanel(
                                 liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex

@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+Dockerfile
+docker-compose.yml
+docs
+images/.DS_Store
+npm-debug.log
+*.log

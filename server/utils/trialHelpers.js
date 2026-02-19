@@ -257,8 +257,10 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
   const newHistoryEntries = [];
   const playerIdsInMatches = new Set();
 
-  for (const lobby of lobbies) {
-    for (const match of lobby.matches) {
+  for (let lobbyIdx = 0; lobbyIdx < lobbies.length; lobbyIdx++) {
+    const lobby = lobbies[lobbyIdx];
+    for (let matchIdx = 0; matchIdx < lobby.matches.length; matchIdx++) {
+      const match = lobby.matches[matchIdx];
       const extractPlayers = (team) =>
         (team.slots || [])
           .filter(slot => slot.player)
@@ -271,6 +273,7 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
               ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
               roleComfort: slot.player.roleComfort || {},
               mains: slot.player.mains || [],
+              playedCharacter: slot.playedCharacter || null,
               gameRank: slot.player.gameRank
                 ? { rankName: slot.player.gameRank.rank_name, rankTier: slot.player.gameRank.rank_tier ?? null }
                 : null,
@@ -295,6 +298,7 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
         lobbyId: lobby.id,
         lobbyName: lobby.name,
         matchId: match.id,
+        matchKey: `round${currentRound}_lobby${lobbyIdx}_match${matchIdx}`,
         winner: match.winner || 'teamA',
         teamA: { players: teamAPlayers },
         teamB: { players: teamBPlayers },

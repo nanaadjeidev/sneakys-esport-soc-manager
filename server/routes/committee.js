@@ -2775,13 +2775,22 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     // Build game config using shared helper
     const gameConfig = buildGameConfig(trial);
 
-    // Load game characters for character picker
+    // Load game characters for character picker (with role mapping)
     let gameCharacters = [];
     if (trial.supports_characters) {
       const charResult = await req.db.query(
-        `SELECT character_id, character_name, icon_url, icon_main_url, character_type
-         FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE
-         ORDER BY display_order, character_name`,
+        `SELECT c.character_id, c.character_name, c.icon_url, c.icon_main_url, c.character_type,
+                COALESCE(
+                  array_agg(cr.role_name ORDER BY cr.is_primary DESC, cr.role_name)
+                    FILTER (WHERE cr.role_name IS NOT NULL),
+                  '{}'::text[]
+                ) AS roles,
+                MAX(CASE WHEN cr.is_primary THEN cr.role_name END) AS primary_role
+         FROM GameCharacter c
+         LEFT JOIN GameCharacterRole cr ON c.character_id = cr.character_id
+         WHERE c.game_id = $1 AND c.is_active = TRUE
+         GROUP BY c.character_id, c.character_name, c.icon_url, c.icon_main_url, c.character_type
+         ORDER BY c.display_order, c.character_name`,
         [trial.game_id]
       );
       gameCharacters = charResult.rows.map(row => ({
@@ -2790,6 +2799,8 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         icon: row.icon_url || '',
         icon_main: row.icon_main_url || '',
         type: row.character_type || '',
+        roles: row.roles || [],
+        primaryRole: row.primary_role || null,
       }));
     }
 
@@ -2972,8 +2983,10 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
     // Collect all player IDs to build current ratings map
     const playerIdsInMatches = new Set();
 
-    for (const lobby of lobbies) {
-      for (const match of lobby.matches) {
+    for (let lobbyIdx = 0; lobbyIdx < lobbies.length; lobbyIdx++) {
+      const lobby = lobbies[lobbyIdx];
+      for (let matchIdx = 0; matchIdx < lobby.matches.length; matchIdx++) {
+        const match = lobby.matches[matchIdx];
         const extractPlayers = (team) =>
           (team.slots || [])
             .filter(slot => slot.player)
@@ -3012,6 +3025,7 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
           lobbyId: lobby.id,
           lobbyName: lobby.name,
           matchId: match.id,
+          matchKey: `round${currentRound}_lobby${lobbyIdx}_match${matchIdx}`,
           winner: match.winner || 'teamA',
           teamA: { players: teamAPlayers },
           teamB: { players: teamBPlayers },
