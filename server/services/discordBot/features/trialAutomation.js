@@ -293,10 +293,6 @@ export function createTrialAutomationFeature() {
                 teamBVcChannel ? `${match.teamB?.name || 'Team B'}: <#${teamBVcChannel.id}>` : null,
               ].filter(Boolean);
 
-              const contentParts = [];
-              if (allMentions.length > 0) contentParts.push(allMentions.join(' '));
-              if (vcParts.length > 0) contentParts.push(`If you weren't moved, join your team's VC: ${vcParts.join(' | ')}`);
-
               const embed = new EmbedBuilder()
                 .setTitle(`${matchName} — ${lobbyName}`)
                 .setColor(0x7C3AED)
@@ -308,9 +304,12 @@ export function createTrialAutomationFeature() {
               if (teamBLines.length > 0) {
                 embed.addFields({ name: match.teamB?.name || 'Team B', value: teamBLines.join('\n'), inline: true });
               }
+              if (vcParts.length > 0) {
+                embed.addFields({ name: 'Voice Channels', value: vcParts.join('\n'), inline: false });
+              }
 
               await announcementsChannel.send({
-                content: contentParts.length > 0 ? contentParts.join('\n') : undefined,
+                content: allMentions.length > 0 ? allMentions.join(' ') : undefined,
                 embeds: [embed],
               });
             }

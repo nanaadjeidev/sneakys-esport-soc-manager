@@ -307,8 +307,15 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
 
       try {
-        // Full state save
+        // Read existing state to preserve matchHistory, metricsConfig, metricScores, etc.
+        const existing = await pool.query(
+          'SELECT lobby_state FROM TrialSession WHERE trial_session_id = $1',
+          [trialSessionId]
+        );
+        const existingState = existing.rows[0]?.lobby_state || {};
+
         const lobbyState = {
+          ...existingState,
           lobbies,
           currentRound,
           lastUpdated: new Date().toISOString(),

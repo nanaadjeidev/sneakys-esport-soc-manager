@@ -37,6 +37,7 @@ import type {
   CollapsedLobbies,
   PlayerRatingDelta,
   MatchHistoryEntry,
+  MatchHistoryPlayer,
   FinalTeam,
   EditableFinalTeam,
   MetricDefinition,
@@ -962,11 +963,12 @@ const TrialsPage: React.FC = () => {
   // CSV Export
   const handleExportCSV = () => {
     const date = new Date().toISOString().slice(0, 10);
-    const escapeCSV = (val: string) => {
-      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-        return `"${val.replace(/"/g, '""')}"`;
+    const escapeCSV = (val: unknown): string => {
+      const s = val == null ? '' : Array.isArray(val) ? val.join('; ') : String(val);
+      if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+        return `"${s.replace(/"/g, '""')}"`;
       }
-      return val;
+      return s;
     };
     const downloadCSV = (csv: string, filename: string) => {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -974,7 +976,10 @@ const TrialsPage: React.FC = () => {
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
     };
 
@@ -982,14 +987,14 @@ const TrialsPage: React.FC = () => {
     const matchHeaders = [
       'Round', 'Lobby', 'Match Key', 'Player', 'Team', 'Role', 'Character',
       'Result', 'Rating Before', 'Rating After',
-      ...metricDefinitions.map(m => m.name),
+      ...metricsConfig.map(m => m.name),
     ];
     const matchRows: string[] = [];
     for (const entry of matchHistory) {
       for (const [teamLabel, teamData, teamKey] of [
         ['Team A', entry.teamA, 'teamA'],
         ['Team B', entry.teamB, 'teamB'],
-      ] as [string, { players: import('../types').MatchHistoryPlayer[] }, string][]) {
+      ] as [string, { players: MatchHistoryPlayer[] }, string][]) {
         const isWinner = entry.winner === teamKey;
         for (const player of teamData.players) {
           const playerMetrics = entry.matchKey
@@ -1006,7 +1011,7 @@ const TrialsPage: React.FC = () => {
             isWinner ? 'Win' : 'Loss',
             player.ratingBefore != null ? String(Math.round(player.ratingBefore)) : '',
             player.ratingAfter != null ? String(Math.round(player.ratingAfter)) : '',
-            ...metricDefinitions.map(m => String(playerMetrics[m.id] ?? '')),
+            ...metricsConfig.map(m => String(playerMetrics[m.id] ?? '')),
           ].map(escapeCSV).join(','));
         }
       }
@@ -2034,7 +2039,7 @@ const TrialsPage: React.FC = () => {
                                       value={team.playerRoles[player.id] || ''}
                                       onChange={(e) => { e.stopPropagation(); updatePlayerRole(teamIdx, player.id, e.target.value); }}
                                       onClick={(e) => e.stopPropagation()}
-                                      className={`text-xs mt-0.5 px-1 py-0.5 rounded border ${theme.border} ${theme.surface} ${theme.textMuted} outline-none`}
+                                      className={`text-xs mt-0.5 px-1 py-0.5 rounded border ${theme.border} bg-slate-800 text-white outline-none cursor-pointer`}
                                     >
                                       <option value="">Flex</option>
                                       {gameConfig.roleSlots.map(rs => (
