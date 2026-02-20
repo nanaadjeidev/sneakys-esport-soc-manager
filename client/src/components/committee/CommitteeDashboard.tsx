@@ -11,6 +11,7 @@ import TemplatesManagement from './TemplatesManagement';
 import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
 import DiscordSettings from './DiscordSettings';
+import UniversityPageManager from './UniversityPageManager';
 
 const CommitteeDashboard = () => {
   const { user } = useAuth();
@@ -242,6 +243,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Trials Management'}
                   {activeTab === 'templates' && 'Trial Templates'}
                   {activeTab === 'tasks' && 'Task Management'}
+                  {activeTab === 'page' && 'Public Page'}
                   {activeTab === 'settings' && 'Settings'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
@@ -251,6 +253,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Manage player trials and sign-ups'}
                   {activeTab === 'templates' && 'Browse, create, and manage trial templates'}
                   {activeTab === 'tasks' && 'Assign and track tasks'}
+                  {activeTab === 'page' && 'Customise your public university profile page'}
                   {activeTab === 'settings' && 'Manage university integrations'}
                 </p>
               </div>
@@ -423,6 +426,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'templates' && <TemplatesManagement />}
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
+          {activeTab === 'page' && <UniversityPageManager uniId={user.uni_id} />}
           {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} />}
         </div>
       </div>

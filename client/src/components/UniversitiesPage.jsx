@@ -110,7 +110,7 @@ const UniversitiesPage = () => {
                   logoUrl={uni.logo_url}
                   teamCount={parseInt(uni.team_count)}
                   memberCount={parseInt(uni.member_count)}
-                  onClick={() => navigate(`/university/${uni.uni_id}`)}
+                  onClick={() => navigate(`/university/${uni.url_slug || uni.uni_id}`)}
                   animationDelay={index}
                 />
               ))

@@ -1,0 +1,949 @@
+import { useState, useEffect, useRef } from 'react';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import type { DragEndEvent } from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import homeTheme from '../../../config/homeTheme';
+import type { PageSection, SectionType, PageConfig, SocialLinks } from '../../../types/universityProfile';
+import ImageUpload from './ImageUpload';
+
+type Audience = 'external' | 'internal';
+type ColSpan = 'full' | 'half' | 'sidebar';
+
+interface Props { uniId: number; }
+
+interface SectionItem extends PageSection {
+  tempId: string;
+}
+
+// SVG icons for section types
+const SectionIcon = ({ type, className = 'w-4 h-4' }: { type: SectionType; className?: string }) => {
+  switch (type) {
+    case 'hero':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      );
+    case 'teams_grid':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      );
+    case 'achievement_list':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+        </svg>
+      );
+    case 'events_feed':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      );
+    case 'rich_text':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 6h16M4 12h16M4 18h7" />
+        </svg>
+      );
+    case 'custom_image':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      );
+    case 'discord_widget':
+      // Discord logo path
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03z" />
+        </svg>
+      );
+  }
+};
+
+const SECTION_PALETTE: { type: SectionType; label: string }[] = [
+  { type: 'hero',             label: 'Hero Banner'     },
+  { type: 'teams_grid',       label: 'Teams Grid'      },
+  { type: 'achievement_list', label: 'Achievements'    },
+  { type: 'events_feed',      label: 'Events Feed'     },
+  { type: 'rich_text',        label: 'Text Block'      },
+  { type: 'custom_image',     label: 'Image'           },
+  { type: 'discord_widget',   label: 'Discord Widget'  },
+];
+
+const SECTION_LABELS: Record<SectionType, string> = {
+  hero: 'Hero Banner',
+  teams_grid: 'Teams Grid',
+  achievement_list: 'Achievements',
+  events_feed: 'Events Feed',
+  rich_text: 'Text Block',
+  custom_image: 'Image',
+  discord_widget: 'Discord Widget',
+};
+
+// ---- Colour picker pair ----
+const ColorPicker = ({
+  label,
+  value,
+  defaultValue,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  defaultValue: string;
+  onChange: (v: string) => void;
+}) => (
+  <div>
+    <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>{label}</label>
+    <div className="flex gap-2">
+      <input
+        type="color"
+        className="w-10 h-10 rounded border cursor-pointer p-0.5 shrink-0"
+        style={{ borderColor: `${homeTheme.accents.primary}33` }}
+        value={value || defaultValue}
+        onChange={e => onChange(e.target.value)}
+      />
+      <input
+        className="flex-1 px-3 py-2 rounded-lg border outline-none text-sm font-mono"
+        style={{
+          backgroundColor: homeTheme.background.primary,
+          borderColor: `${homeTheme.accents.primary}33`,
+          color: homeTheme.text.primary,
+        }}
+        value={value || defaultValue}
+        onChange={e => onChange(e.target.value)}
+        maxLength={7}
+      />
+    </div>
+  </div>
+);
+
+// ---- Hero Focal Point Picker ----
+const FocalPointPicker = ({
+  imageUrl,
+  focalX,
+  focalY,
+  onChange,
+}: {
+  imageUrl: string;
+  focalX: number;
+  focalY: number;
+  onChange: (x: number, y: number) => void;
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+    onChange(
+      Math.max(0, Math.min(100, x)),
+      Math.max(0, Math.min(100, y)),
+    );
+  };
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+        Click image to set focus point — X: {focalX}%, Y: {focalY}%
+      </p>
+      <div
+        ref={containerRef}
+        onClick={handleClick}
+        className="relative w-full h-32 rounded overflow-hidden cursor-crosshair"
+        style={{ backgroundImage: `url(${imageUrl})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
+      >
+        {/* Crosshair marker */}
+        <div
+          className="absolute w-4 h-4 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
+          style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: `${homeTheme.accents.primary}99` }}
+        />
+      </div>
+    </div>
+  );
+};
+
+// ---- Team Selector (for teams_grid config) ----
+interface TeamOption { team_id: number; team_name: string; game_name: string; }
+
+const TeamsSelector = ({
+  uniId,
+  selectedIds,
+  onChange,
+}: {
+  uniId: number;
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) => {
+  const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [loadingTeams, setLoadingTeams] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/university/${uniId}/teams`)
+      .then(r => r.json())
+      .then(d => setTeams((d.teams || []) as TeamOption[]))
+      .finally(() => setLoadingTeams(false));
+  }, [uniId]);
+
+  if (loadingTeams) return <p className="text-xs py-2" style={{ color: homeTheme.text.muted }}>Loading teams…</p>;
+  if (teams.length === 0) return <p className="text-xs py-2" style={{ color: homeTheme.text.muted }}>No teams found for this university.</p>;
+
+  const grouped = teams.reduce<Record<string, TeamOption[]>>((acc, t) => {
+    if (!acc[t.game_name]) acc[t.game_name] = [];
+    acc[t.game_name].push(t);
+    return acc;
+  }, {});
+
+  const toggle = (id: number) => {
+    onChange(selectedIds.includes(id)
+      ? selectedIds.filter(x => x !== id)
+      : [...selectedIds, id]);
+  };
+
+  const allSelected = selectedIds.length === 0;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+        {allSelected ? 'Showing all teams. Tick specific teams to show a curated list.' : `${selectedIds.length} team(s) selected.`}
+      </p>
+      {allSelected ? null : (
+        <button
+          type="button"
+          className="text-xs underline"
+          style={{ color: homeTheme.text.muted }}
+          onClick={() => onChange([])}
+        >
+          Clear — show all teams
+        </button>
+      )}
+      <div className="max-h-48 overflow-y-auto space-y-3 pr-1">
+        {Object.entries(grouped).map(([game, gameTeams]) => (
+          <div key={game}>
+            <p className="text-xs font-semibold mb-1" style={{ color: homeTheme.text.secondary }}>{game}</p>
+            {gameTeams.map(t => (
+              <label key={t.team_id} className="flex items-center gap-2 py-0.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSelected || selectedIds.includes(t.team_id)}
+                  onChange={() => toggle(t.team_id)}
+                  className="rounded"
+                  style={{ accentColor: homeTheme.accents.primary }}
+                />
+                <span className="text-xs" style={{ color: homeTheme.text.primary }}>{t.team_name}</span>
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ---- Sortable Tile ----
+const SortableTile = ({
+  section,
+  uniId,
+  onToggleVisible,
+  onDelete,
+  onConfigChange,
+  onColSpanChange,
+  expanded,
+  onToggleExpand,
+}: {
+  section: SectionItem;
+  uniId: number;
+  onToggleVisible: () => void;
+  onDelete: () => void;
+  onConfigChange: (key: string, value: unknown) => void;
+  onColSpanChange: (span: ColSpan) => void;
+  expanded: boolean;
+  onToggleExpand: () => void;
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: section.tempId });
+
+  const colSpan: ColSpan = (section.config?.col_span as ColSpan) || 'full';
+  const focalX = (section.config?.focal_x as number) ?? 50;
+  const focalY = (section.config?.focal_y as number) ?? 50;
+  const bgImage = (section.config?.bg_image as string) || '';
+
+  const isHero = section.section_type === 'hero';
+  // Hero banner is always full-width
+  const effectiveColSpan: ColSpan = isHero ? 'full' : colSpan;
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    gridColumn: effectiveColSpan === 'full' ? 'span 2' : 'span 1',
+  };
+
+  const inputStyle = {
+    backgroundColor: homeTheme.background.primary,
+    borderColor: `${homeTheme.accents.primary}22`,
+    color: homeTheme.text.primary,
+  };
+
+  const renderConfig = () => {
+    switch (section.section_type) {
+      case 'hero':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Override title (blank = use page config)" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Override subtitle" value={(section.config?.subtitle as string) || ''}
+              onChange={e => onConfigChange('subtitle', e.target.value)} />
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Background Image</label>
+              <ImageUpload uniId={uniId} placeholder="Background image URL"
+                value={bgImage}
+                onChange={v => onConfigChange('bg_image', v)} />
+            </div>
+            {bgImage && (
+              <FocalPointPicker
+                imageUrl={bgImage}
+                focalX={focalX}
+                focalY={focalY}
+                onChange={(x, y) => { onConfigChange('focal_x', x); onConfigChange('focal_y', y); }}
+              />
+            )}
+          </div>
+        );
+      case 'rich_text':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section heading (optional)" value={(section.config?.heading as string) || ''}
+              onChange={e => onConfigChange('heading', e.target.value)} />
+            <textarea className="w-full px-3 py-2 rounded border outline-none text-sm resize-none" style={inputStyle}
+              rows={5} placeholder="Markdown content..."
+              value={(section.config?.content as string) || ''}
+              onChange={e => onConfigChange('content', e.target.value)} />
+          </div>
+        );
+      case 'teams_grid': {
+        const selectedIds = (section.config?.selected_team_ids as number[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input
+              className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder='Section title (e.g. "Our Best Teams")'
+              value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)}
+            />
+            <div>
+              <label className="text-xs mb-2 block font-semibold" style={{ color: homeTheme.text.secondary }}>
+                Which teams to show
+              </label>
+              <TeamsSelector
+                uniId={uniId}
+                selectedIds={selectedIds}
+                onChange={ids => onConfigChange('selected_team_ids', ids)}
+              />
+            </div>
+          </div>
+        );
+      }
+      case 'custom_image':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <ImageUpload uniId={uniId} placeholder="Image URL *"
+              value={(section.config?.image_url as string) || ''}
+              onChange={v => onConfigChange('image_url', v)} />
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Caption (optional)" value={(section.config?.caption as string) || ''}
+              onChange={e => onConfigChange('caption', e.target.value)} />
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Link URL (optional)" value={(section.config?.link_url as string) || ''}
+              onChange={e => onConfigChange('link_url', e.target.value)} />
+          </div>
+        );
+      case 'discord_widget': {
+        const widgetUrl = (section.config?.widget_url as string) || '';
+
+        // Accept either a raw URL or a full <iframe> embed — extract src either way
+        const handleWidgetInput = (raw: string) => {
+          const trimmed = raw.trim();
+          if (trimmed.startsWith('<')) {
+            const match = trimmed.match(/src=["']([^"']+)["']/);
+            onConfigChange('widget_url', match ? match[1] : trimmed);
+          } else {
+            onConfigChange('widget_url', trimmed);
+          }
+        };
+
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              In Discord (desktop or browser): <strong>Server Settings → Engagement → Server Widget</strong>,
+              enable it, then copy the <strong>HTML embed code</strong> or just the widget URL and paste it below.
+            </p>
+            <textarea
+              className="w-full px-3 py-2 rounded border outline-none text-sm resize-none font-mono" style={inputStyle}
+              rows={3}
+              placeholder={'Paste the <iframe> embed code or just the URL\ne.g. https://discord.com/widget?id=510117715608993811&theme=dark'}
+              value={widgetUrl}
+              onChange={e => handleWidgetInput(e.target.value)}
+            />
+            {widgetUrl && (
+              <iframe
+                src={widgetUrl}
+                width="350"
+                height="300"
+                allowTransparency={true}
+                frameBorder={0}
+                sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
+                title="Discord Widget Preview"
+                className="block rounded"
+                style={{ border: `1px solid ${homeTheme.accents.primary}22`, width: '350px', maxWidth: '100%' }}
+              />
+            )}
+          </div>
+        );
+      }
+      default:
+        return (
+          <div className="p-4 rounded-lg mt-3 text-sm" style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.muted }}>
+            This section has no additional configuration.
+          </div>
+        );
+    }
+  };
+
+  const btnBase = 'flex items-center gap-1 text-xs px-2 py-1 rounded transition-colors';
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        ...style,
+        backgroundColor: homeTheme.background.secondary,
+        borderColor: effectiveColSpan === 'sidebar' ? `${homeTheme.accents.primary}55` : `${homeTheme.accents.primary}22`,
+        borderStyle: effectiveColSpan === 'sidebar' ? 'dashed' : 'solid',
+      }}
+      className="rounded-xl border"
+    >
+      <div className="flex items-center gap-2 p-3 flex-wrap">
+        {/* Drag handle */}
+        <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing shrink-0" style={{ color: homeTheme.text.muted }}>
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
+          </svg>
+        </div>
+
+        {/* Section icon + label */}
+        <span className="flex items-center gap-1.5 font-semibold text-xs flex-1 min-w-0 truncate" style={{ color: homeTheme.text.primary }}>
+          <SectionIcon type={section.section_type} className="w-3.5 h-3.5 shrink-0" />
+          {SECTION_LABELS[section.section_type]}
+        </span>
+
+        {/* Width toggle — hidden for hero (always full) */}
+        {!isHero && (
+          <div className="flex gap-1">
+            <button
+              onClick={() => onColSpanChange('full')}
+              title="Full width"
+              className={btnBase}
+              style={effectiveColSpan === 'full'
+                ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}>
+              {/* Full-width icon: two horizontal bars */}
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="5" width="14" height="2.5" rx="1" />
+                <rect x="1" y="9" width="14" height="2.5" rx="1" />
+              </svg>
+              Full
+            </button>
+            <button
+              onClick={() => onColSpanChange('half')}
+              title="Half width"
+              className={btnBase}
+              style={effectiveColSpan === 'half'
+                ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}>
+              {/* Half-width icon: one shorter bar */}
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="5" width="7" height="2.5" rx="1" />
+                <rect x="9" y="5" width="6" height="2.5" rx="1" opacity="0.35" />
+                <rect x="1" y="9" width="14" height="2.5" rx="1" />
+              </svg>
+              Half
+            </button>
+            <button
+              onClick={() => onColSpanChange('sidebar')}
+              title="Place in sidebar column"
+              className={btnBase}
+              style={effectiveColSpan === 'sidebar'
+                ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}>
+              {/* Sidebar icon: tall narrow panel on the right */}
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="1" width="9" height="14" rx="1" opacity="0.35" />
+                <rect x="11" y="1" width="4" height="14" rx="1" />
+              </svg>
+              Sidebar
+            </button>
+          </div>
+        )}
+
+        {/* Sidebar side toggle — only shown when col_span is sidebar */}
+        {effectiveColSpan === 'sidebar' && (
+          <div className="flex gap-1">
+            <button
+              onClick={() => onConfigChange('sidebar_side', 'left')}
+              title="Left sidebar"
+              className={btnBase}
+              style={(section.config?.sidebar_side as string) === 'left'
+                ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}>
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="1" width="4" height="14" rx="1" />
+                <rect x="6" y="1" width="9" height="14" rx="1" opacity="0.35" />
+              </svg>
+              Left
+            </button>
+            <button
+              onClick={() => onConfigChange('sidebar_side', 'right')}
+              title="Right sidebar"
+              className={btnBase}
+              style={(section.config?.sidebar_side as string) !== 'left'
+                ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}>
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="1" width="9" height="14" rx="1" opacity="0.35" />
+                <rect x="11" y="1" width="4" height="14" rx="1" />
+              </svg>
+              Right
+            </button>
+          </div>
+        )}
+
+        {/* Visible toggle */}
+        <button onClick={onToggleVisible} className={btnBase}
+          title={section.is_visible ? 'Visible — click to hide' : 'Hidden — click to show'}
+          style={section.is_visible
+            ? { color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}11` }
+            : { color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
+          {section.is_visible ? (
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+          ) : (
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+            </svg>
+          )}
+          {section.is_visible ? 'Visible' : 'Hidden'}
+        </button>
+
+        {/* Config toggle */}
+        <button onClick={onToggleExpand} className={btnBase}
+          style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          {expanded ? 'Close' : 'Config'}
+        </button>
+
+        {/* Delete */}
+        <button onClick={onDelete} className={btnBase} title="Remove section"
+          style={{ backgroundColor: '#ef444411', color: '#ef4444' }}>
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      {expanded && renderConfig()}
+    </div>
+  );
+};
+
+// ---- Main PageBuilder ----
+const PageBuilder = ({ uniId }: Props) => {
+  const [sections, setSections] = useState<SectionItem[]>([]);
+  const [config, setConfig] = useState<Partial<PageConfig>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedSections, setSavedSections] = useState(false);
+  const [savedConfig, setSavedConfig] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [audience, setAudience] = useState<Audience>('external');
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  useEffect(() => {
+    Promise.all([
+      fetch(`/api/committee/${uniId}/page/sections`, { credentials: 'include' }).then(r => r.json()),
+      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' }).then(r => r.json()),
+    ]).then(([sec, cfg]) => {
+      const s = (sec.sections || []).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
+      setSections(s);
+      setConfig(cfg.config || {});
+    }).finally(() => setLoading(false));
+  }, [uniId]);
+
+  const handleDragStart = () => {
+    setExpandedId(null);
+  };
+
+  const handleDragEnd = (e: DragEndEvent) => {
+    const { active, over } = e;
+    if (over && active.id !== over.id) {
+      setSections(items => {
+        const filtered = items.filter(s => (s.config?.audience || 'external') === audience);
+        const oldIdx = filtered.findIndex(i => i.tempId === active.id);
+        const newIdx = filtered.findIndex(i => i.tempId === over.id);
+        if (oldIdx < 0 || newIdx < 0) return items;
+        const reordered = arrayMove(filtered, oldIdx, newIdx);
+        // Replace filtered items back into their original slots, preserving interleaved order
+        let fi = 0;
+        return items.map(s =>
+          (s.config?.audience || 'external') === audience ? reordered[fi++] : s
+        );
+      });
+    }
+  };
+
+  const addSection = (type: SectionType) => {
+    const newSection: SectionItem = {
+      section_id: 0,
+      uni_id: uniId,
+      section_type: type,
+      position: sections.length,
+      is_visible: true,
+      config: { audience, col_span: 'full' },
+      tempId: crypto.randomUUID(),
+    };
+    setSections(prev => [...prev, newSection]);
+  };
+
+  const deleteSection = (tempId: string) => {
+    setSections(prev => prev.filter(s => s.tempId !== tempId));
+    if (expandedId === tempId) setExpandedId(null);
+  };
+
+  const toggleVisible = (tempId: string) => {
+    setSections(prev => prev.map(s => s.tempId === tempId ? { ...s, is_visible: !s.is_visible } : s));
+  };
+
+  const updateSectionConfig = (tempId: string, key: string, value: unknown) => {
+    setSections(prev => prev.map(s => s.tempId === tempId ? { ...s, config: { ...s.config, [key]: value } } : s));
+  };
+
+  const updateColSpan = (tempId: string, span: ColSpan) => {
+    updateSectionConfig(tempId, 'col_span', span);
+  };
+
+  const handleSaveSections = async () => {
+    setSaving(true);
+    // Re-assign positions: sort by audience, maintain relative order
+    const positioned = sections.map((s, i) => ({
+      section_type: s.section_type,
+      position: i,
+      is_visible: s.is_visible,
+      config: s.config,
+    }));
+    await fetch(`/api/committee/${uniId}/page/sections`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ sections: positioned }),
+    });
+    setSaving(false);
+    setSavedSections(true);
+    setTimeout(() => setSavedSections(false), 2000);
+  };
+
+  const handleSaveConfig = async () => {
+    setSaving(true);
+    await fetch(`/api/committee/${uniId}/page/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(config),
+    });
+    setSaving(false);
+    setSavedConfig(true);
+    setTimeout(() => setSavedConfig(false), 2000);
+  };
+
+  const handlePreview = () => {
+    // Write unsaved state to sessionStorage so the preview page can read it
+    const previewData = {
+      config,
+      sections: sections
+        .filter(s => s.is_visible && (s.config?.audience || 'external') === 'external')
+        .map((s, i) => ({ ...s, position: i })),
+    };
+    sessionStorage.setItem(`uni_preview_${uniId}`, JSON.stringify(previewData));
+    window.open(`/university-preview/${uniId}`, '_blank');
+  };
+
+  if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
+
+  const inputStyle = {
+    backgroundColor: homeTheme.background.primary,
+    borderColor: `${homeTheme.accents.primary}33`,
+    color: homeTheme.text.primary,
+  };
+
+  const socialLinks = (config.social_links || {}) as SocialLinks;
+  const filteredSections = sections.filter(s => (s.config?.audience || 'external') === audience);
+
+  return (
+    <div className="space-y-8">
+      {/* Page Config */}
+      <div className="rounded-xl p-5 border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+        <h3 className="text-lg font-bold mb-4" style={{ color: homeTheme.text.primary }}>Page Settings</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Title</label>
+            <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
+              value={config.hero_title || ''} onChange={e => setConfig(c => ({ ...c, hero_title: e.target.value }))} />
+          </div>
+
+          <ColorPicker
+            label="Accent Color"
+            value={config.accent_color || ''}
+            defaultValue="#6366f1"
+            onChange={v => setConfig(c => ({ ...c, accent_color: v }))}
+          />
+
+          <div className="sm:col-span-2">
+            <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Subtitle</label>
+            <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
+              value={config.hero_subtitle || ''} onChange={e => setConfig(c => ({ ...c, hero_subtitle: e.target.value }))} />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Background Image</label>
+            <ImageUpload uniId={uniId} placeholder="Hero background image URL"
+              value={config.hero_image_url || ''}
+              onChange={v => setConfig(c => ({ ...c, hero_image_url: v }))} />
+          </div>
+        </div>
+
+        {/* Theme colours */}
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Page Theme</h4>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <ColorPicker
+            label="Page Background"
+            value={config.bg_color || ''}
+            defaultValue="#0f0f0f"
+            onChange={v => setConfig(c => ({ ...c, bg_color: v }))}
+          />
+          <ColorPicker
+            label="Card Background"
+            value={config.card_color || ''}
+            defaultValue="#1a1a2e"
+            onChange={v => setConfig(c => ({ ...c, card_color: v }))}
+          />
+          <ColorPicker
+            label="Text Color"
+            value={config.text_color || ''}
+            defaultValue="#e2e8f0"
+            onChange={v => setConfig(c => ({ ...c, text_color: v }))}
+          />
+        </div>
+
+        {/* Sidebar widths */}
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Sidebar Widths</h4>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {(['left', 'right'] as const).map(side => {
+            const key = `${side}_sidebar_width` as 'left_sidebar_width' | 'right_sidebar_width';
+            const val = (config[key] as number) ?? 320;
+            return (
+              <div key={side}>
+                <label className="text-sm mb-1 flex items-center justify-between" style={{ color: homeTheme.text.secondary }}>
+                  <span>{side === 'left' ? 'Left' : 'Right'} Sidebar Width</span>
+                  <span className="font-mono text-xs" style={{ color: homeTheme.text.muted }}>{val}px</span>
+                </label>
+                <input
+                  type="range" min={200} max={600} step={10}
+                  value={val}
+                  onChange={e => setConfig(c => ({ ...c, [key]: parseInt(e.target.value) }))}
+                  className="w-full"
+                />
+                <div className="flex justify-between text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                  <span>200px</span><span>600px</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Social Links</h4>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {(['discord', 'twitter', 'instagram', 'twitch', 'youtube', 'website'] as (keyof SocialLinks)[]).map(platform => (
+            <div key={platform}>
+              <label className="text-xs mb-1 block capitalize" style={{ color: homeTheme.text.muted }}>{platform}</label>
+              <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
+                placeholder={`${platform} URL`}
+                value={socialLinks[platform] || ''}
+                onChange={e => setConfig(c => ({
+                  ...c,
+                  social_links: { ...((c.social_links || {}) as SocialLinks), [platform]: e.target.value },
+                }))} />
+            </div>
+          ))}
+        </div>
+
+        <button onClick={handleSaveConfig} disabled={saving}
+          className="mt-4 px-5 py-2 rounded-lg text-sm font-semibold text-white"
+          style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
+          {savedConfig ? 'Saved ✓' : saving ? 'Saving...' : 'Save Settings'}
+        </button>
+      </div>
+
+      {/* Page Layout */}
+      <div>
+        {/* Header bar: audience tabs + preview + save */}
+        <div className="flex items-center gap-3 mb-4 flex-wrap">
+          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Page Layout</h3>
+
+          {/* Audience tabs */}
+          <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
+            {(['external', 'internal'] as Audience[]).map(tab => (
+              <button
+                key={tab}
+                onClick={() => setAudience(tab)}
+                className="px-4 py-1.5 text-sm font-medium capitalize transition-colors"
+                style={audience === tab
+                  ? { backgroundColor: homeTheme.accents.primary, color: '#fff' }
+                  : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}
+              >
+                {tab === 'external' ? 'External' : 'Internal'}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1" />
+
+          {/* Preview (unsaved) */}
+          <button
+            onClick={handlePreview}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-opacity hover:opacity-80"
+            style={{
+              borderColor: `${homeTheme.accents.primary}44`,
+              color: homeTheme.accents.primary,
+              backgroundColor: `${homeTheme.accents.primary}11`,
+            }}
+            title="Preview current unsaved state in new tab"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            Preview
+          </button>
+
+          {/* Go to live page */}
+          <a
+            href={`/university/${uniId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-opacity hover:opacity-80"
+            style={{
+              borderColor: `${homeTheme.accents.secondary}44`,
+              color: homeTheme.accents.secondary,
+              backgroundColor: `${homeTheme.accents.secondary}11`,
+            }}
+            title="Open the live public page in a new tab"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+            Go to Website
+          </a>
+
+          {/* Save layout */}
+          <button onClick={handleSaveSections} disabled={saving}
+            className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
+            {savedSections ? 'Saved ✓' : saving ? 'Saving...' : 'Save Layout'}
+          </button>
+        </div>
+
+        {/* Section palette */}
+        <div className="flex gap-2 flex-wrap mb-4">
+          {SECTION_PALETTE.map(p => (
+            <button key={p.type} onClick={() => addSection(p.type)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors border"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                borderColor: `${homeTheme.accents.primary}22`,
+                color: homeTheme.text.secondary,
+              }}>
+              <SectionIcon type={p.type} className="w-3.5 h-3.5" />
+              <span>+ {p.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Audience description */}
+        <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+          {audience === 'external'
+            ? 'External sections are visible to everyone on the public page.'
+            : 'Internal sections are only visible to logged-in members of this university.'}
+        </p>
+
+        {filteredSections.length === 0 ? (
+          <div
+            className="text-center py-12 rounded-xl border border-dashed"
+            style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.muted }}
+          >
+            <p className="text-sm">No {audience} sections yet. Add one from the palette above.</p>
+          </div>
+        ) : (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+            <SortableContext items={filteredSections.map(s => s.tempId)} strategy={verticalListSortingStrategy}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {filteredSections.map(section => (
+                  <SortableTile
+                    key={section.tempId}
+                    section={section}
+                    uniId={uniId}
+                    onToggleVisible={() => toggleVisible(section.tempId)}
+                    onDelete={() => deleteSection(section.tempId)}
+                    onConfigChange={(k, v) => updateSectionConfig(section.tempId, k, v)}
+                    onColSpanChange={span => updateColSpan(section.tempId, span)}
+                    expanded={expandedId === section.tempId}
+                    onToggleExpand={() => setExpandedId(expandedId === section.tempId ? null : section.tempId)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default PageBuilder;

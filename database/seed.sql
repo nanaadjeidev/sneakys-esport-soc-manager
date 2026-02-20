@@ -11,15 +11,15 @@
 -- ============================================================================
 -- Insert Games
 -- ============================================================================
-INSERT INTO Game (game_name) VALUES
-    ('Splatoon 3'),
-    ('Overwatch 2'),
-    ('Valorant'),
-    ('League of Legends'),
-    ('Counter-Strike 2'),
-    ('Rainbow Six Siege'),
-    ('Rocket League')
-ON CONFLICT (game_name) DO NOTHING;
+INSERT INTO Game (game_name, image_url) VALUES
+    ('Splatoon 3',        '/public/gameicons/splatoon-3.png'),
+    ('Overwatch 2',       '/public/gameicons/overwatch-2.png'),
+    ('Valorant',          '/public/gameicons/valorant.png'),
+    ('League of Legends', '/public/gameicons/league-of-legends.png'),
+    ('Counter-Strike 2',  '/public/gameicons/counter-strike-2.webp'),
+    ('Rainbow Six Siege', '/public/gameicons/rainbow-six-siege.png'),
+    ('Rocket League',     '/public/gameicons/rocket-league.png')
+ON CONFLICT (game_name) DO UPDATE SET image_url = EXCLUDED.image_url;
 
 -- ============================================================================
 -- Sample University (Development/Testing)
@@ -95,6 +95,7 @@ BEGIN
     SELECT game_id INTO league_id FROM Game WHERE game_name = 'League of Legends';
 
     IF portsmouth_id IS NOT NULL THEN
+    
         -- Splatoon teams
         IF splatoon_id IS NOT NULL THEN
             INSERT INTO Team (team_name, team_type, uni_id, game_id) VALUES

@@ -71,6 +71,20 @@ export const ACTION_TYPES = {
   DELETE_SIGNUP: 'delete_signup',
   ADD_SIGNUP_COMMENT: 'add_signup_comment',
   SAVE_TRIAL_TEAMS: 'save_trial_teams',
+
+  // Public page management
+  UPDATE_PAGE_CONFIG: 'update_page_config',
+  UPDATE_PAGE_SECTIONS: 'update_page_sections',
+  CREATE_ACHIEVEMENT: 'create_achievement',
+  UPDATE_ACHIEVEMENT: 'update_achievement',
+  DELETE_ACHIEVEMENT: 'delete_achievement',
+  CREATE_EVENT: 'create_event',
+  UPDATE_EVENT: 'update_event',
+  DELETE_EVENT: 'delete_event',
+  CREATE_ARTICLE: 'create_article',
+  UPDATE_ARTICLE: 'update_article',
+  DELETE_ARTICLE: 'delete_article',
+  PUBLISH_ARTICLE: 'publish_article',
 };
 
 /**
@@ -84,4 +98,9 @@ export const TARGET_TYPES = {
   TASK: 'task',
   TRIAL: 'trial',
   SIGNUP: 'signup',
+  PAGE_CONFIG: 'page_config',
+  PAGE_SECTION: 'page_section',
+  ACHIEVEMENT: 'achievement',
+  EVENT: 'event',
+  ARTICLE: 'article',
 };

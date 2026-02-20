@@ -553,7 +553,8 @@ CREATE TABLE public.game (
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     team_size integer DEFAULT 5,
     role_config jsonb DEFAULT '{}'::jsonb,
-    supports_characters boolean DEFAULT true
+    supports_characters boolean DEFAULT true,
+    image_url character varying(500)
 );
 
 
@@ -2944,6 +2945,107 @@ ALTER TABLE ONLY public.trialsignup
 ALTER TABLE ONLY public.university
     ADD CONSTRAINT university_discord_linked_by_fkey FOREIGN KEY (discord_linked_by) REFERENCES public."User"(user_id);
 
+
+-- ============================================================================
+-- University Public Profile Tables
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.universitypageconfig (
+  uni_id          INTEGER PRIMARY KEY REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  hero_title      VARCHAR(200),
+  hero_subtitle   VARCHAR(500),
+  hero_image_url  VARCHAR(500),
+  about_text      TEXT,
+  accent_color    VARCHAR(7),
+  bg_color        VARCHAR(7),
+  card_color      VARCHAR(7),
+  text_color      VARCHAR(7),
+  discord_widget_url VARCHAR(500),
+  left_sidebar_width  INT DEFAULT 320,
+  right_sidebar_width INT DEFAULT 320,
+  social_links    JSONB DEFAULT '{}',
+  teams_visibility JSONB DEFAULT '{}',
+  updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.universitypagesection (
+  section_id   SERIAL PRIMARY KEY,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  section_type VARCHAR(50) NOT NULL CHECK (section_type IN ('hero','teams_grid','achievement_list','events_feed','rich_text','custom_image','discord_widget')),
+  position     INTEGER NOT NULL DEFAULT 0,
+  is_visible   BOOLEAN NOT NULL DEFAULT TRUE,
+  config       JSONB DEFAULT '{}',
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_unipagesection_uni ON public.universitypagesection(uni_id, position);
+
+CREATE TABLE IF NOT EXISTS public.universityachievement (
+  achievement_id SERIAL PRIMARY KEY,
+  uni_id         INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  competition    VARCHAR(100) NOT NULL,
+  game_id        INTEGER REFERENCES public.game(game_id) ON DELETE SET NULL,
+  season         VARCHAR(50),
+  placement      VARCHAR(50) NOT NULL,
+  team_name      VARCHAR(100),
+  team_id        INTEGER REFERENCES public.team(team_id) ON DELETE SET NULL,
+  link_url       VARCHAR(500),
+  display_order  INTEGER NOT NULL DEFAULT 0,
+  is_visible     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.universityevent (
+  event_id    SERIAL PRIMARY KEY,
+  uni_id      INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  title       VARCHAR(200) NOT NULL,
+  description TEXT,
+  event_date  TIMESTAMP NOT NULL,
+  end_date    TIMESTAMP,
+  location    VARCHAR(200),
+  game_id     INTEGER REFERENCES public.game(game_id) ON DELETE SET NULL,
+  event_type  VARCHAR(20) NOT NULL DEFAULT 'event' CHECK (event_type IN ('event','tournament','social','tryout')),
+  link_url    VARCHAR(500),
+  is_visible  BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by  INTEGER REFERENCES public."User"(user_id) ON DELETE SET NULL,
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.universityarticle (
+  article_id      SERIAL PRIMARY KEY,
+  uni_id          INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  title           VARCHAR(300) NOT NULL,
+  slug            VARCHAR(300) NOT NULL,
+  content         TEXT,
+  cover_image_url VARCHAR(500),
+  author_id       INTEGER REFERENCES public."User"(user_id) ON DELETE SET NULL,
+  is_published    BOOLEAN NOT NULL DEFAULT FALSE,
+  published_at    TIMESTAMP,
+  created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  CONSTRAINT uq_article_slug_per_uni UNIQUE (uni_id, slug)
+);
+
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = NOW(); RETURN NEW; END; $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_unievent_updated_at') THEN
+    CREATE TRIGGER trg_unievent_updated_at BEFORE UPDATE ON public.universityevent FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_uniarticle_updated_at') THEN
+    CREATE TRIGGER trg_uniarticle_updated_at BEFORE UPDATE ON public.universityarticle FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_unipageconfig_updated_at') THEN
+    CREATE TRIGGER trg_unipageconfig_updated_at BEFORE UPDATE ON public.universitypageconfig FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
 
 --
 -- PostgreSQL database dump complete

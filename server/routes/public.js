@@ -1,0 +1,357 @@
+/**
+ * Public University Profile Routes
+ * Unauthenticated endpoints for public-facing university pages
+ */
+
+import express from 'express';
+
+const router = express.Router();
+
+/**
+ * Resolve a university by url_slug or numeric uni_id
+ */
+async function resolveUni(db, slug) {
+  const r = await db.query(
+    `SELECT * FROM university WHERE url_slug = $1 OR uni_id::text = $1 LIMIT 1`,
+    [slug]
+  );
+  return r.rows[0] || null;
+}
+
+/**
+ * GET /api/university/:slug
+ * Get university profile: uni info + page config + visible sections
+ */
+router.get('/:slug', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const [configRes, sectionsRes] = await Promise.all([
+      req.db.query(
+        `SELECT * FROM universitypageconfig WHERE uni_id = $1`,
+        [uni.uni_id]
+      ),
+      req.db.query(
+        `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
+          AND (config->>'audience' IS NULL OR config->>'audience' = 'external')
+         ORDER BY position ASC`,
+        [uni.uni_id]
+      ),
+    ]);
+
+    res.json({
+      uni_id: uni.uni_id,
+      uni_name: uni.uni_name,
+      society_name: uni.society_name,
+      email_domain: uni.email_domain,
+      logo_url: uni.logo_url,
+      url_slug: uni.url_slug,
+      config: configRes.rows[0] || null,
+      sections: sectionsRes.rows,
+    });
+  } catch (error) {
+    console.error('Error fetching university profile:', error);
+    res.status(500).json({ error: 'Failed to fetch university profile' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/teams
+ * Get public team list, respecting visibility settings
+ */
+router.get('/:slug/teams', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const configRes = await req.db.query(
+      `SELECT teams_visibility FROM universitypageconfig WHERE uni_id = $1`,
+      [uni.uni_id]
+    );
+    const teamsVisibility = configRes.rows[0]?.teams_visibility || {};
+    const hiddenIds = teamsVisibility.hidden_team_ids || [];
+    const anonymousIds = teamsVisibility.anonymous_team_ids || [];
+    const hiddenMemberIds = teamsVisibility.hidden_member_ids || {};
+
+    const result = await req.db.query(
+      `SELECT
+        t.team_id,
+        t.team_name,
+        t.team_type,
+        t.captain_id,
+        g.game_id,
+        g.game_name,
+        g.image_url AS game_image_url,
+        u.display_name AS captain_name,
+        u.avatar_url AS captain_avatar,
+        (SELECT COUNT(*) FROM teamuser tu2 WHERE tu2.team_id = t.team_id AND tu2.is_active = TRUE) AS member_count,
+        COALESCE(
+          JSON_AGG(
+            JSON_BUILD_OBJECT(
+              'user_id', tu.user_id,
+              'display_name', mu.display_name,
+              'avatar_url', mu.avatar_url,
+              'player_role', tu.player_role,
+              'is_captain', (tu.user_id = t.captain_id)
+            ) ORDER BY
+              CASE WHEN tu.user_id = t.captain_id THEN 0 ELSE 1 END,
+              tu.joined_at ASC
+          ) FILTER (WHERE tu.user_id IS NOT NULL),
+          '[]'
+        ) AS members
+      FROM team t
+      JOIN game g ON t.game_id = g.game_id
+      LEFT JOIN "User" u ON t.captain_id = u.user_id
+      LEFT JOIN teamuser tu ON t.team_id = tu.team_id AND tu.is_active = TRUE
+      LEFT JOIN "User" mu ON tu.user_id = mu.user_id
+      WHERE t.uni_id = $1
+      GROUP BY t.team_id, t.team_name, t.team_type, t.captain_id,
+               g.game_id, g.game_name, g.image_url, u.display_name, u.avatar_url
+      ORDER BY g.game_name, t.team_name`,
+      [uni.uni_id]
+    );
+
+    const teams = result.rows
+      .filter((t) => !hiddenIds.includes(t.team_id))
+      .map((t) => {
+        const hiddenForTeam = hiddenMemberIds[String(t.team_id)] || [];
+        const filteredMembers = (t.members || []).filter((m) => !hiddenForTeam.includes(m.user_id));
+        if (anonymousIds.includes(t.team_id)) {
+          return {
+            ...t,
+            captain_name: null,
+            captain_avatar: null,
+            members: filteredMembers.map((m) => ({ ...m, display_name: 'Anonymous', avatar_url: null })),
+          };
+        }
+        return { ...t, members: filteredMembers };
+      });
+
+    res.json({ teams });
+  } catch (error) {
+    console.error('Error fetching public teams:', error);
+    res.status(500).json({ error: 'Failed to fetch teams' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/events
+ * Get merged events (manual + open trial sessions), upcoming first
+ */
+router.get('/:slug/events', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const [eventsRes, trialsRes] = await Promise.all([
+      req.db.query(
+        `SELECT
+          e.event_id,
+          e.uni_id,
+          e.title,
+          e.description,
+          e.event_date,
+          e.end_date,
+          e.location,
+          e.game_id,
+          g.game_name,
+          e.event_type,
+          e.link_url,
+          FALSE AS is_trial,
+          NULL AS game_slug
+        FROM universityevent e
+        LEFT JOIN game g ON e.game_id = g.game_id
+        WHERE e.uni_id = $1 AND e.is_visible = TRUE AND e.event_date >= NOW() - INTERVAL '1 day'
+        ORDER BY e.event_date ASC`,
+        [uni.uni_id]
+      ),
+      req.db.query(
+        `SELECT
+          ts.trial_session_id AS event_id,
+          ts.uni_id,
+          COALESCE(g.game_name, 'Unknown') || ' Tryouts' AS title,
+          NULL AS description,
+          ts.created_at AS event_date,
+          NULL AS end_date,
+          NULL AS location,
+          ts.game_id,
+          g.game_name,
+          'trial' AS event_type,
+          NULL AS link_url,
+          TRUE AS is_trial,
+          LOWER(REPLACE(g.game_name, ' ', '-')) AS game_slug
+        FROM trialsession ts
+        LEFT JOIN game g ON ts.game_id = g.game_id
+        WHERE ts.uni_id = $1 AND ts.status = 'open'
+        ORDER BY ts.created_at DESC`,
+        [uni.uni_id]
+      ),
+    ]);
+
+    const allEvents = [...eventsRes.rows, ...trialsRes.rows].sort(
+      (a, b) => new Date(a.event_date).getTime() - new Date(b.event_date).getTime()
+    );
+
+    res.json({ events: allEvents });
+  } catch (error) {
+    console.error('Error fetching public events:', error);
+    res.status(500).json({ error: 'Failed to fetch events' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/achievements
+ * Get visible achievements ordered by display_order
+ */
+router.get('/:slug/achievements', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.achievement_id,
+        a.uni_id,
+        a.competition,
+        a.game_id,
+        g.game_name,
+        g.image_url AS game_image_url,
+        a.season,
+        a.placement,
+        a.team_name,
+        a.team_id,
+        a.link_url,
+        a.display_order
+      FROM universityachievement a
+      LEFT JOIN game g ON a.game_id = g.game_id
+      WHERE a.uni_id = $1 AND a.is_visible = TRUE
+      ORDER BY a.display_order ASC, a.achievement_id DESC`,
+      [uni.uni_id]
+    );
+
+    res.json({ achievements: result.rows });
+  } catch (error) {
+    console.error('Error fetching achievements:', error);
+    res.status(500).json({ error: 'Failed to fetch achievements' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/articles
+ * Get published articles (summary only, no content)
+ */
+router.get('/:slug/articles', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.article_id,
+        a.uni_id,
+        a.title,
+        a.slug,
+        a.cover_image_url,
+        a.author_id,
+        u.display_name AS author_name,
+        a.is_published,
+        a.published_at,
+        a.created_at
+      FROM universityarticle a
+      LEFT JOIN "User" u ON a.author_id = u.user_id
+      WHERE a.uni_id = $1 AND a.is_published = TRUE
+      ORDER BY a.published_at DESC`,
+      [uni.uni_id]
+    );
+
+    res.json({ articles: result.rows });
+  } catch (error) {
+    console.error('Error fetching articles:', error);
+    res.status(500).json({ error: 'Failed to fetch articles' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/articles/:article_slug
+ * Get full article with content
+ */
+router.get('/:slug/articles/:article_slug', async (req, res) => {
+  const { slug, article_slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.article_id,
+        a.uni_id,
+        a.title,
+        a.slug,
+        a.content,
+        a.cover_image_url,
+        a.author_id,
+        u.display_name AS author_name,
+        a.is_published,
+        a.published_at,
+        a.created_at,
+        a.updated_at
+      FROM universityarticle a
+      LEFT JOIN "User" u ON a.author_id = u.user_id
+      WHERE a.uni_id = $1 AND a.slug = $2 AND a.is_published = TRUE`,
+      [uni.uni_id, article_slug]
+    );
+
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching article:', error);
+    res.status(500).json({ error: 'Failed to fetch article' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/internal-sections
+ * Returns internal (members-only) sections for authenticated uni members
+ */
+router.get('/:slug/internal-sections', async (req, res) => {
+  const { slug } = req.params;
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Check that the requesting user belongs to this university
+    const userRes = await req.db.query(
+      `SELECT uni_id FROM "User" WHERE user_id = $1`,
+      [req.session.userId]
+    );
+    const userUniId = userRes.rows[0]?.uni_id;
+    if (!userUniId || userUniId !== uni.uni_id) {
+      return res.status(403).json({ error: 'Not a member of this university' });
+    }
+
+    const result = await req.db.query(
+      `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
+        AND config->>'audience' = 'internal'
+       ORDER BY position ASC`,
+      [uni.uni_id]
+    );
+    res.json({ sections: result.rows });
+  } catch (error) {
+    console.error('Error fetching internal sections:', error);
+    res.status(500).json({ error: 'Failed to fetch internal sections' });
+  }
+});
+
+export default router;

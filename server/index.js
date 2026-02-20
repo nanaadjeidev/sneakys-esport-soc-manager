@@ -15,6 +15,7 @@ import adminRoutes from './routes/admin.js';
 import committeeRoutes from './routes/committee.js';
 import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
+import publicRoutes from './routes/public.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 import { setupTrialSockets } from './sockets/trialSocket.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
@@ -242,6 +243,21 @@ app.use('/api/templates', templatesRoutes);
 // Discord integration routes
 app.use('/api/committee/:uni_id/discord', discordRoutes);
 
+// Public university profile routes (unauthenticated)
+app.use('/api/university', publicRoutes);
+
+// Games list endpoint (used by committee page manager)
+app.get('/api/games', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT game_id, game_name, image_url FROM game ORDER BY game_name`
+    );
+    res.json({ games: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
 // Universities endpoint
 app.get('/api/universities', async (req, res) => {
   try {
@@ -252,6 +268,7 @@ app.get('/api/universities', async (req, res) => {
         society_name,
         email_domain,
         logo_url,
+        url_slug,
         created_at,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         0 as team_count

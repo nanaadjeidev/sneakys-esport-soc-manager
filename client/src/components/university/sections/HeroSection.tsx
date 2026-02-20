@@ -1,0 +1,58 @@
+import { PageSection, PageConfig } from '../../../types/universityProfile';
+
+interface HeroSectionProps {
+  section: PageSection;
+  config: PageConfig | null;
+  uniName: string;
+  logoUrl?: string | null;
+}
+
+const HeroSection = ({ section, config, uniName, logoUrl }: HeroSectionProps) => {
+  const title = (section.config?.title as string) || config?.hero_title || uniName;
+  const subtitle = (section.config?.subtitle as string) || config?.hero_subtitle || '';
+  const bgImage = (section.config?.bg_image as string) || config?.hero_image_url || '';
+  const accentColor = config?.accent_color || '#6366f1';
+  const focalX = (section.config?.focal_x as number) ?? 50;
+  const focalY = (section.config?.focal_y as number) ?? 50;
+
+  return (
+    <div
+      className="relative w-full min-h-[340px] flex items-center justify-center overflow-hidden"
+      style={bgImage ? {
+        backgroundImage: `linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.55)), url(${bgImage})`,
+        backgroundSize: 'cover',
+        backgroundPosition: `${focalX}% ${focalY}%`,
+        backgroundRepeat: 'no-repeat',
+      } : {
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+      }}
+    >
+      <div className="relative z-10 text-center px-6 py-16 max-w-3xl mx-auto">
+        {logoUrl && (
+          <img
+            src={logoUrl}
+            alt={uniName}
+            className="w-24 h-24 object-contain rounded-xl mx-auto mb-6 shadow-2xl"
+          />
+        )}
+        <h1
+          className="text-4xl md:text-6xl font-extrabold mb-4 tracking-tight"
+          style={{ color: '#ffffff' }}
+        >
+          {title}
+        </h1>
+        {subtitle && (
+          <p className="text-lg md:text-xl font-light" style={{ color: 'rgba(255,255,255,0.8)' }}>
+            {subtitle}
+          </p>
+        )}
+        <div
+          className="mt-6 mx-auto w-20 h-1 rounded-full"
+          style={{ backgroundColor: accentColor }}
+        />
+      </div>
+    </div>
+  );
+};
+
+export default HeroSection;

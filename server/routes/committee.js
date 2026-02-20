@@ -5,12 +5,39 @@
  */
 
 import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const router = express.Router();
+
+// ---- Image upload (for page builder) ----
+const imageStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `img-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  },
+});
+const imageUpload = multer({
+  storage: imageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/jpeg|jpg|png|gif|webp|svg/.test(path.extname(file.originalname).toLowerCase()) &&
+        /image/.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  },
+});
 
 // ============================================================================
 // COMMITTEE MEMBERS
@@ -869,7 +896,6 @@ router.get('/:uni_id/teams', async (req, res) => {
         t.game_id,
         g.game_name,
         t.captain_id,
-        t.is_casual,
         captain.display_name as captain_name,
         captain.username as captain_username,
         -- Count players
@@ -877,7 +903,7 @@ router.get('/:uni_id/teams', async (req, res) => {
       FROM team t
       JOIN game g ON t.game_id = g.game_id
       LEFT JOIN "User" captain ON t.captain_id = captain.user_id
-      WHERE t.uni_id = $1 AND t.is_active = TRUE
+      WHERE t.uni_id = $1
     `;
 
     const params = [uni_id];
@@ -4273,6 +4299,468 @@ router.delete('/:uni_id/trials/signups/:signup_id', async (req, res) => {
     console.error('Error deleting signup:', error);
     res.status(500).json({ error: 'Failed to delete signup' });
   }
+});
+
+// ============================================================================
+// PUBLIC PAGE MANAGEMENT
+// ============================================================================
+
+/**
+ * Slugify a string for use as article slug
+ */
+function slugify(text, max = 100) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, max);
+}
+
+/**
+ * GET /api/committee/:uni_id/page/config
+ */
+router.get('/:uni_id/page/config', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const result = await req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]);
+    res.json({ config: result.rows[0] || null });
+  } catch (error) {
+    console.error('Error fetching page config:', error);
+    res.status(500).json({ error: 'Failed to fetch page config' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/page/config
+ */
+router.put('/:uni_id/page/config', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility } = req.body;
+    const result = await req.db.query(
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (uni_id) DO UPDATE SET
+         hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
+         hero_image_url = EXCLUDED.hero_image_url, about_text = EXCLUDED.about_text,
+         accent_color = EXCLUDED.accent_color, bg_color = EXCLUDED.bg_color,
+         card_color = EXCLUDED.card_color, text_color = EXCLUDED.text_color,
+         discord_widget_url = EXCLUDED.discord_widget_url,
+         left_sidebar_width = EXCLUDED.left_sidebar_width,
+         right_sidebar_width = EXCLUDED.right_sidebar_width,
+         social_links = EXCLUDED.social_links, teams_visibility = EXCLUDED.teams_visibility
+       RETURNING *`,
+      [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, about_text || null,
+       accent_color || null, bg_color || null, card_color || null, text_color || null,
+       discord_widget_url || null,
+       left_sidebar_width ? parseInt(left_sidebar_width) : 320,
+       right_sidebar_width ? parseInt(right_sidebar_width) : 320,
+       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {})]
+    );
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
+    res.json({ config: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating page config:', error);
+    res.status(500).json({ error: 'Failed to update page config' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/page/sections
+ */
+router.get('/:uni_id/page/sections', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const result = await req.db.query(
+      `SELECT * FROM universitypagesection WHERE uni_id = $1 ORDER BY position ASC`, [uni_id]
+    );
+    res.json({ sections: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch sections' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/page/sections — Replace all sections in a transaction
+ */
+router.put('/:uni_id/page/sections', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { sections } = req.body;
+  if (!Array.isArray(sections)) return res.status(400).json({ error: 'sections must be an array' });
+  const client = await req.db.connect();
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    await client.query('BEGIN');
+    await client.query(`DELETE FROM universitypagesection WHERE uni_id = $1`, [uni_id]);
+    const inserted = [];
+    for (let i = 0; i < sections.length; i++) {
+      const s = sections[i];
+      const r = await client.query(
+        `INSERT INTO universitypagesection (uni_id, section_type, position, is_visible, config)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [uni_id, s.section_type, i, s.is_visible !== false, JSON.stringify(s.config || {})]
+      );
+      inserted.push(r.rows[0]);
+    }
+    await client.query('COMMIT');
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.UPDATE_PAGE_SECTIONS, TARGET_TYPES.PAGE_SECTION, parseInt(uni_id), { count: inserted.length });
+    res.json({ sections: inserted });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error updating sections:', error);
+    res.status(500).json({ error: 'Failed to update sections' });
+  } finally {
+    client.release();
+  }
+});
+
+// ---- Achievements ----
+
+router.get('/:uni_id/page/achievements', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const result = await req.db.query(
+      `SELECT a.*, g.game_name, g.image_url AS game_image_url FROM universityachievement a
+       LEFT JOIN game g ON a.game_id = g.game_id
+       WHERE a.uni_id = $1 ORDER BY a.display_order ASC, a.achievement_id DESC`, [uni_id]
+    );
+    res.json({ achievements: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch achievements' });
+  }
+});
+
+router.post('/:uni_id/page/achievements', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = req.body;
+    if (!competition || !placement) return res.status(400).json({ error: 'competition and placement are required' });
+    const result = await req.db.query(
+      `INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [uni_id, competition, game_id || null, season || null, placement, team_name || null,
+       team_id || null, link_url || null, display_order || 0, is_visible !== false]
+    );
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.CREATE_ACHIEVEMENT, TARGET_TYPES.ACHIEVEMENT, result.rows[0].achievement_id, { competition, placement });
+    res.status(201).json({ achievement: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating achievement:', error);
+    res.status(500).json({ error: 'Failed to create achievement' });
+  }
+});
+
+router.put('/:uni_id/page/achievements/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = req.body;
+    const result = await req.db.query(
+      `UPDATE universityachievement SET competition=$1, game_id=$2, season=$3, placement=$4, team_name=$5,
+       team_id=$6, link_url=$7, display_order=$8, is_visible=$9
+       WHERE achievement_id=$10 AND uni_id=$11 RETURNING *`,
+      [competition, game_id || null, season || null, placement, team_name || null,
+       team_id || null, link_url || null, display_order ?? 0, is_visible !== false, id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Achievement not found' });
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.UPDATE_ACHIEVEMENT, TARGET_TYPES.ACHIEVEMENT, parseInt(id), {});
+    res.json({ achievement: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update achievement' });
+  }
+});
+
+router.delete('/:uni_id/page/achievements/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    await req.db.query(`DELETE FROM universityachievement WHERE achievement_id=$1 AND uni_id=$2`, [id, uni_id]);
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.DELETE_ACHIEVEMENT, TARGET_TYPES.ACHIEVEMENT, parseInt(id), {});
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete achievement' });
+  }
+});
+
+// ---- Events ----
+
+router.get('/:uni_id/page/events', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const [eventsRes, trialsRes] = await Promise.all([
+      req.db.query(
+        `SELECT e.*, g.game_name, FALSE AS is_trial FROM universityevent e
+         LEFT JOIN game g ON e.game_id = g.game_id
+         WHERE e.uni_id = $1 ORDER BY e.event_date DESC`, [uni_id]
+      ),
+      req.db.query(
+        `SELECT ts.trial_session_id AS event_id, ts.uni_id,
+         COALESCE(g.game_name, 'Unknown') || ' Tryouts' AS title,
+         ts.status, ts.created_at AS event_date, g.game_name, TRUE AS is_trial, ts.game_id
+         FROM trialsession ts LEFT JOIN game g ON ts.game_id = g.game_id
+         WHERE ts.uni_id = $1 AND ts.status = 'open' ORDER BY ts.created_at DESC`, [uni_id]
+      ),
+    ]);
+    res.json({ events: eventsRes.rows, trial_events: trialsRes.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch events' });
+  }
+});
+
+router.post('/:uni_id/page/events', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible } = req.body;
+    if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
+    const result = await req.db.query(
+      `INSERT INTO universityevent (uni_id, title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+      [uni_id, title, description || null, event_date, end_date || null, location || null,
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false, req.session.userId]
+    );
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.CREATE_EVENT, TARGET_TYPES.EVENT, result.rows[0].event_id, { title });
+    res.status(201).json({ event: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating event:', error);
+    res.status(500).json({ error: 'Failed to create event' });
+  }
+});
+
+router.put('/:uni_id/page/events/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible } = req.body;
+    const result = await req.db.query(
+      `UPDATE universityevent SET title=$1, description=$2, event_date=$3, end_date=$4, location=$5,
+       game_id=$6, event_type=$7, link_url=$8, is_visible=$9
+       WHERE event_id=$10 AND uni_id=$11 RETURNING *`,
+      [title, description || null, event_date, end_date || null, location || null,
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false, id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.UPDATE_EVENT, TARGET_TYPES.EVENT, parseInt(id), {});
+    res.json({ event: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update event' });
+  }
+});
+
+router.delete('/:uni_id/page/events/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    await req.db.query(`DELETE FROM universityevent WHERE event_id=$1 AND uni_id=$2`, [id, uni_id]);
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.DELETE_EVENT, TARGET_TYPES.EVENT, parseInt(id), {});
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete event' });
+  }
+});
+
+// ---- Articles ----
+
+router.get('/:uni_id/page/articles', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const result = await req.db.query(
+      `SELECT a.article_id, a.uni_id, a.title, a.slug, a.cover_image_url, a.author_id,
+       u.display_name AS author_name, a.is_published, a.published_at, a.created_at, a.updated_at
+       FROM universityarticle a LEFT JOIN "User" u ON a.author_id = u.user_id
+       WHERE a.uni_id = $1 ORDER BY a.created_at DESC`, [uni_id]
+    );
+    res.json({ articles: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch articles' });
+  }
+});
+
+router.get('/:uni_id/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const result = await req.db.query(
+      `SELECT a.*, u.display_name AS author_name FROM universityarticle a
+       LEFT JOIN "User" u ON a.author_id = u.user_id
+       WHERE a.article_id = $1 AND a.uni_id = $2`, [id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Article not found' });
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch article' });
+  }
+});
+
+router.post('/:uni_id/page/articles', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { title, content, cover_image_url, is_published } = req.body;
+    if (!title) return res.status(400).json({ error: 'title is required' });
+    let baseSlug = slugify(title);
+    let slug = baseSlug;
+    let suffix = 2;
+    while (true) {
+      const existing = await req.db.query(
+        `SELECT 1 FROM universityarticle WHERE uni_id=$1 AND slug=$2`, [uni_id, slug]
+      );
+      if (!existing.rows.length) break;
+      slug = `${baseSlug}-${suffix++}`;
+    }
+    const published_at = is_published ? new Date().toISOString() : null;
+    const result = await req.db.query(
+      `INSERT INTO universityarticle (uni_id, title, slug, content, cover_image_url, author_id, is_published, published_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [uni_id, title, slug, content || null, cover_image_url || null,
+       req.session.userId, is_published || false, published_at]
+    );
+    const actionType = is_published ? ACTION_TYPES.PUBLISH_ARTICLE : ACTION_TYPES.CREATE_ARTICLE;
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      actionType, TARGET_TYPES.ARTICLE, result.rows[0].article_id, { title, slug });
+    res.status(201).json({ article: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating article:', error);
+    res.status(500).json({ error: 'Failed to create article' });
+  }
+});
+
+router.put('/:uni_id/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { title, content, cover_image_url, is_published } = req.body;
+    const current = await req.db.query(
+      `SELECT is_published, published_at FROM universityarticle WHERE article_id=$1 AND uni_id=$2`, [id, uni_id]
+    );
+    if (!current.rows[0]) return res.status(404).json({ error: 'Article not found' });
+    const wasPublished = current.rows[0].is_published;
+    const isNowPublished = is_published !== undefined ? is_published : wasPublished;
+    const published_at = (isNowPublished && !wasPublished) ? new Date().toISOString() : current.rows[0].published_at;
+    const result = await req.db.query(
+      `UPDATE universityarticle SET title=$1, content=$2, cover_image_url=$3, is_published=$4, published_at=$5
+       WHERE article_id=$6 AND uni_id=$7 RETURNING *`,
+      [title, content || null, cover_image_url || null, isNowPublished, published_at, id, uni_id]
+    );
+    const actionType = (isNowPublished && !wasPublished) ? ACTION_TYPES.PUBLISH_ARTICLE : ACTION_TYPES.UPDATE_ARTICLE;
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      actionType, TARGET_TYPES.ARTICLE, parseInt(id), {});
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating article:', error);
+    res.status(500).json({ error: 'Failed to update article' });
+  }
+});
+
+router.patch('/:uni_id/page/articles/:id/publish', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    const { is_published } = req.body;
+    const current = await req.db.query(
+      `SELECT is_published, published_at FROM universityarticle WHERE article_id=$1 AND uni_id=$2`, [id, uni_id]
+    );
+    if (!current.rows[0]) return res.status(404).json({ error: 'Article not found' });
+    const wasPublished = current.rows[0].is_published;
+    const published_at = (is_published && !wasPublished) ? new Date().toISOString() : current.rows[0].published_at;
+    const result = await req.db.query(
+      `UPDATE universityarticle SET is_published=$1, published_at=$2 WHERE article_id=$3 AND uni_id=$4 RETURNING *`,
+      [is_published, published_at, id, uni_id]
+    );
+    const actionType = (is_published && !wasPublished) ? ACTION_TYPES.PUBLISH_ARTICLE : ACTION_TYPES.UPDATE_ARTICLE;
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      actionType, TARGET_TYPES.ARTICLE, parseInt(id), {});
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update publish status' });
+  }
+});
+
+router.delete('/:uni_id/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    await req.db.query(`DELETE FROM universityarticle WHERE article_id=$1 AND uni_id=$2`, [id, uni_id]);
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.DELETE_ARTICLE, TARGET_TYPES.ARTICLE, parseInt(id), {});
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete article' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/upload-image
+ * Upload an image for use on the university page.
+ * Returns { url: '/public/uploads/filename.ext' }
+ */
+router.post('/:uni_id/page/upload-image', (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+
+  imageUpload.single('image')(req, res, async (err) => {
+    if (err) return res.status(400).json({ error: err.message });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    try {
+      const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+      if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+      res.json({ url: `/public/uploads/${req.file.filename}` });
+    } catch (error) {
+      res.status(500).json({ error: 'Upload failed' });
+    }
+  });
 });
 
 export default router;

@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import homeTheme from '../../config/homeTheme';
+import PageBuilder from './page/PageBuilder';
+import TeamVisibilityManager from './page/TeamVisibilityManager';
+import EventsManager from './page/EventsManager';
+import ArticlesManager from './page/ArticlesManager';
+import AchievementsManager from './page/AchievementsManager';
+
+interface Props {
+  uniId: number;
+}
+
+type SubTab = 'builder' | 'teams' | 'events' | 'articles' | 'achievements';
+
+const SUB_TABS: { id: SubTab; label: string; icon: JSX.Element }[] = [
+  {
+    id: 'builder',
+    label: 'Page Builder',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'achievements',
+    label: 'Achievements',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'events',
+    label: 'Events',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'articles',
+    label: 'Articles',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'teams',
+    label: 'Team Visibility',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+      </svg>
+    ),
+  },
+];
+
+const UniversityPageManager = ({ uniId }: Props) => {
+  const [activeTab, setActiveTab] = useState<SubTab>('builder');
+
+  return (
+    <div>
+      {/* Sub-tab navigation */}
+      <div className="flex gap-1 flex-wrap mb-6 p-1 rounded-xl" style={{ backgroundColor: homeTheme.background.primary }}>
+        {SUB_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200"
+            style={activeTab === tab.id
+              ? { backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }
+              : { color: homeTheme.text.secondary }
+            }
+          >
+            <span>{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Sub-tab content */}
+      <div>
+        {activeTab === 'builder' && <PageBuilder uniId={uniId} />}
+        {activeTab === 'achievements' && <AchievementsManager uniId={uniId} />}
+        {activeTab === 'events' && <EventsManager uniId={uniId} />}
+        {activeTab === 'articles' && <ArticlesManager uniId={uniId} />}
+        {activeTab === 'teams' && <TeamVisibilityManager uniId={uniId} />}
+      </div>
+    </div>
+  );
+};
+
+export default UniversityPageManager;

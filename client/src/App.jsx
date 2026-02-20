@@ -11,6 +11,8 @@ import AdminDashboard from './components/admin/AdminDashboard';
 import CommitteeDashboard from './components/committee/CommitteeDashboard';
 import PreTrialPage from './components/committee/PreTrialPage';
 import { TemplateBoardPage } from './components/templates';
+import UniversityProfilePage from './pages/UniversityProfilePage';
+import UniversityPreviewPage from './pages/UniversityPreviewPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -25,8 +27,14 @@ function App() {
             <Route path="/" element={<Homepage />} />
             <Route path="/universities" element={<UniversitiesPage />} />
             <Route path="/trials" element={<TrialsPage />} />
-            <Route path="/university" element={<TrialsPage />} /> {/* Placeholder for user's university page */}
+            <Route path="/university/:slug/articles/:article_slug" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/articles" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/events" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/teams" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/members" element={<UniversityProfilePage />} />
+            <Route path="/university-preview/:uni_id" element={<UniversityPreviewPage />} />
             <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
+            <Route path="/university/:slug" element={<UniversityProfilePage />} />
             <Route path="/templates" element={<TemplateBoardPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />

@@ -1,0 +1,707 @@
+import { useState, useEffect } from 'react';
+import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import {
+  UniversityProfile,
+  PageSection,
+  PublicTeam,
+  PublicEvent,
+  PublicAchievement,
+  ArticleSummary,
+  ArticleFull,
+} from '../types/universityProfile';
+import { useAuth } from '../contexts/AuthContext';
+import HeroSection from '../components/university/sections/HeroSection';
+import TeamsGridSection from '../components/university/sections/TeamsGridSection';
+import AchievementListSection from '../components/university/sections/AchievementListSection';
+import EventsFeedSection from '../components/university/sections/EventsFeedSection';
+import RichTextSection from '../components/university/sections/RichTextSection';
+import CustomImageSection from '../components/university/sections/CustomImageSection';
+import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
+
+// ---- Tab detection ----
+function detectTab(path: string): string {
+  if (path.includes('/articles/')) return 'article';
+  if (path.endsWith('/teams')) return 'teams';
+  if (path.endsWith('/events')) return 'events';
+  if (path.endsWith('/articles')) return 'articles';
+  if (path.endsWith('/members')) return 'members';
+  return 'home';
+}
+
+// ---- Social icon helpers ----
+const SocialIcon = ({ platform, href }: { platform: string; href: string }) => {
+  const icons: Record<string, string> = {
+    discord: 'M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z',
+    twitter: 'M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z',
+    instagram: 'M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z',
+    twitch: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z',
+    youtube: 'M23.495 6.205a3.007 3.007 0 0 0-2.088-2.088c-1.87-.501-9.396-.501-9.396-.501s-7.507-.01-9.396.501A3.007 3.007 0 0 0 .527 6.205a31.247 31.247 0 0 0-.522 5.805 31.247 31.247 0 0 0 .522 5.783 3.007 3.007 0 0 0 2.088 2.088c1.868.502 9.396.502 9.396.502s7.506 0 9.396-.502a3.007 3.007 0 0 0 2.088-2.088 31.247 31.247 0 0 0 .5-5.783 31.247 31.247 0 0 0-.5-5.805zM9.609 15.601V8.408l6.264 3.602z',
+    website: 'M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z',
+  };
+  const path = icons[platform] || icons.website;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="w-9 h-9 rounded-lg flex items-center justify-center transition-opacity hover:opacity-70"
+      style={{ backgroundColor: '#1e293b' }}
+      title={platform}
+    >
+      <svg className="w-4 h-4 fill-current text-gray-300" viewBox="0 0 24 24">
+        <path d={path} />
+      </svg>
+    </a>
+  );
+};
+
+// ---- Format helpers ----
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const eventTypeBadge = (type: string) => {
+  switch (type) {
+    case 'tournament': return { label: 'Tournament', color: '#f59e0b', bg: '#f59e0b22' };
+    case 'social': return { label: 'Social', color: '#10b981', bg: '#10b98122' };
+    case 'tryout':
+    case 'trial': return { label: 'Tryout', color: '#8b5cf6', bg: '#8b5cf622' };
+    default: return { label: 'Event', color: '#6366f1', bg: '#6366f122' };
+  }
+};
+
+// ============================================================================
+// Main Page Component
+// ============================================================================
+const UniversityProfilePage = () => {
+  const { slug } = useParams<{ slug: string; article_slug?: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const tab = detectTab(location.pathname);
+  const { user } = useAuth();
+
+  const [profile, setProfile] = useState<UniversityProfile | null>(null);
+  const [teams, setTeams] = useState<PublicTeam[]>([]);
+  const [events, setEvents] = useState<PublicEvent[]>([]);
+  const [achievements, setAchievements] = useState<PublicAchievement[]>([]);
+  const [articles, setArticles] = useState<ArticleSummary[]>([]);
+  const [article, setArticle] = useState<ArticleFull | null>(null);
+  const [internalSections, setInternalSections] = useState<PageSection[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const accentColor = profile?.config?.accent_color || '#6366f1';
+  const bgColor = profile?.config?.bg_color || '#0f172a';
+  const cardColor = profile?.config?.card_color || '#1e293b';
+  const textColor = profile?.config?.text_color || '#e2e8f0';
+  const uniSlug = profile?.url_slug || slug || '';
+
+  // Is the logged-in user a member of this university?
+  const isMember = !!(user?.uni_id && profile && user.uni_id === profile.uni_id);
+
+  // Fetch profile on mount
+  useEffect(() => {
+    if (!slug) return;
+    setLoading(true);
+    fetch(`/api/university/${slug}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.error) throw new Error(data.error);
+        setProfile(data);
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [slug]);
+
+  // Fetch tab-specific data
+  useEffect(() => {
+    if (!slug || !profile) return;
+    if (tab === 'teams') {
+      fetch(`/api/university/${slug}/teams`)
+        .then((r) => r.json())
+        .then((d) => setTeams(d.teams || []));
+    } else if (tab === 'events') {
+      fetch(`/api/university/${slug}/events`)
+        .then((r) => r.json())
+        .then((d) => setEvents(d.events || []));
+    } else if (tab === 'articles') {
+      fetch(`/api/university/${slug}/articles`)
+        .then((r) => r.json())
+        .then((d) => setArticles(d.articles || []));
+    } else if (tab === 'article') {
+      const parts = location.pathname.split('/articles/');
+      const articleSlug = parts[1];
+      if (articleSlug) {
+        fetch(`/api/university/${slug}/articles/${articleSlug}`)
+          .then((r) => r.json())
+          .then((d) => setArticle(d.article || null));
+      }
+    } else if (tab === 'members' && isMember) {
+      fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' })
+        .then((r) => r.json())
+        .then((d) => setInternalSections(d.sections || []));
+    } else if (tab === 'home') {
+      // Fetch all data for home sections
+      Promise.all([
+        fetch(`/api/university/${slug}/teams`).then((r) => r.json()),
+        fetch(`/api/university/${slug}/events`).then((r) => r.json()),
+        fetch(`/api/university/${slug}/achievements`).then((r) => r.json()),
+      ]).then(([t, e, a]) => {
+        setTeams(t.teams || []);
+        setEvents(e.events || []);
+        setAchievements(a.achievements || []);
+      });
+    }
+  }, [slug, tab, profile, location.pathname, isMember]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2" style={{ borderColor: '#6366f1' }} />
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+        <div className="text-center">
+          <p className="text-2xl font-bold text-white mb-2">University Not Found</p>
+          <p className="text-gray-400 mb-6">{error || 'This university page does not exist.'}</p>
+          <button
+            onClick={() => navigate('/universities')}
+            className="px-6 py-3 rounded-lg font-semibold text-white"
+            style={{ backgroundColor: '#6366f1' }}
+          >
+            Browse Universities
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const socialLinks = profile.config?.social_links || {};
+  const hasSocials = Object.values(socialLinks).some(Boolean);
+
+  const LockIcon = () => (
+    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+    </svg>
+  );
+  const tabItems = [
+    { id: 'home', label: 'Home', icon: null, path: `/university/${uniSlug}` },
+    { id: 'teams', label: 'Teams', icon: null, path: `/university/${uniSlug}/teams` },
+    { id: 'events', label: 'Events', icon: null, path: `/university/${uniSlug}/events` },
+    { id: 'articles', label: 'Articles', icon: null, path: `/university/${uniSlug}/articles` },
+    ...(isMember ? [{ id: 'members', label: 'Members', icon: <LockIcon />, path: `/university/${uniSlug}/members` }] : []),
+  ];
+
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: bgColor, color: textColor }}>
+      {/* Top Nav */}
+      <nav
+        className="sticky top-0 z-50 border-b"
+        style={{ backgroundColor: bgColor, borderColor: `${accentColor}22` }}
+      >
+        <div className="max-w-7xl mx-auto px-4 flex items-center gap-4 h-16">
+          {profile.logo_url && (
+            <img src={profile.logo_url} alt={profile.uni_name} className="w-8 h-8 object-contain rounded" />
+          )}
+          <span className="font-bold truncate" style={{ color: textColor }}>{profile.uni_name}</span>
+          <div className="flex-1" />
+          <div className="flex items-center gap-1">
+            {tabItems.map((t) => (
+              <Link
+                key={t.id}
+                to={t.path}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  tab === t.id || (tab === 'article' && t.id === 'articles') ? 'text-white' : 'text-gray-400 hover:text-white'
+                }`}
+                style={
+                  tab === t.id || (tab === 'article' && t.id === 'articles')
+                    ? { backgroundColor: `${accentColor}22`, color: accentColor }
+                    : {}
+                }
+              >
+                {t.icon ? (
+                  <span className="inline-flex items-center gap-1">{t.icon}{t.label}</span>
+                ) : t.label}
+              </Link>
+            ))}
+          </div>
+          {hasSocials && (
+            <div className="hidden sm:flex items-center gap-2 ml-2">
+              {Object.entries(socialLinks)
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <SocialIcon key={k} platform={k} href={v as string} />
+                ))}
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* Content */}
+      <main>
+        {tab === 'home' && <HomeTab profile={profile} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'teams' && <TeamsTab teams={teams} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'members' && isMember && <MembersTab profile={profile} sections={internalSections} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'members' && !isMember && (
+          <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
+            <p className="text-lg">You must be a member of this university to view this page.</p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};
+
+// ============================================================================
+// Home Tab — renders page sections
+// ============================================================================
+const HomeTab = ({
+  profile,
+  teams,
+  events,
+  achievements,
+  accentColor,
+  cardColor,
+  textColor,
+  bgColor,
+  uniSlug,
+}: {
+  profile: UniversityProfile;
+  teams: PublicTeam[];
+  events: PublicEvent[];
+  achievements: PublicAchievement[];
+  accentColor: string;
+  cardColor: string;
+  textColor: string;
+  bgColor: string;
+  uniSlug: string;
+}) => {
+  const sections = profile.sections;
+
+  if (sections.length === 0) {
+    // Default layout if no sections configured
+    return (
+      <div>
+        <HeroSection
+          section={{ section_id: 0, uni_id: profile.uni_id, section_type: 'hero', position: 0, is_visible: true, config: {} }}
+          config={profile.config}
+          uniName={profile.uni_name}
+          logoUrl={profile.logo_url}
+        />
+        <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.6 }}>
+          <p className="text-lg">This page hasn't been set up yet.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}
+    </div>
+  );
+};
+
+// ---- Helper: render a list of sections with optional sidebar layout ----
+function renderSectionList(
+  sections: PageSection[],
+  profile: UniversityProfile,
+  teams: PublicTeam[],
+  events: PublicEvent[],
+  achievements: PublicAchievement[],
+  accentColor: string,
+  cardColor: string,
+  textColor: string,
+  bgColor: string,
+  uniSlug: string,
+) {
+  // Hero sections are always full-width and rendered first
+  const heroSections = sections.filter(s => s.section_type === 'hero');
+  const rest = sections.filter(s => s.section_type !== 'hero');
+
+  const isSidebar = (s: PageSection) => (s.config?.col_span as string) === 'sidebar';
+  const isLeftSidebar = (s: PageSection) => isSidebar(s) && (s.config?.sidebar_side as string) === 'left';
+  const isRightSidebar = (s: PageSection) => isSidebar(s) && (s.config?.sidebar_side as string) !== 'left';
+
+  const mainSections = rest.filter(s => !isSidebar(s));
+  const leftSections = rest.filter(isLeftSidebar);
+  const rightSections = rest.filter(isRightSidebar);
+
+  const one = (s: PageSection) => renderSection(s, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug);
+
+  const hasSidebar = leftSections.length > 0 || rightSections.length > 0;
+
+  const leftW = profile.config?.left_sidebar_width ?? 320;
+  const rightW = profile.config?.right_sidebar_width ?? 320;
+
+  const sidebarAside = (items: PageSection[], side: 'left' | 'right') => (
+    <aside
+      className={`uni-sidebar-${side} w-full shrink-0 lg:sticky lg:top-20 self-start py-6 space-y-4 px-4`}
+      style={{ [side === 'left' ? 'borderRight' : 'borderLeft']: `1px solid ${accentColor}22` }}
+    >
+      {items.map(one)}
+    </aside>
+  );
+
+  // Main content grid: applies col_span to each section
+  const mainGrid = (
+    <div className="flex-1 min-w-0">
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+        {mainSections.map(s => (
+          <div
+            key={s.section_id}
+            style={{ gridColumn: (s.config?.col_span as string) === 'half' ? 'span 1' : 'span 2' }}
+          >
+            {one(s)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {heroSections.map(one)}
+      {hasSidebar ? (
+        <>
+          <style>{`@media (min-width: 1024px) { .uni-sidebar-left { width: ${leftW}px; } .uni-sidebar-right { width: ${rightW}px; } }`}</style>
+          <div className="flex flex-col lg:flex-row items-start">
+            {leftSections.length > 0 && sidebarAside(leftSections, 'left')}
+            {mainGrid}
+            {rightSections.length > 0 && sidebarAside(rightSections, 'right')}
+          </div>
+        </>
+      ) : (
+        mainGrid
+      )}
+    </>
+  );
+}
+
+// ---- Helper: render a single section ----
+function renderSection(
+  section: PageSection,
+  profile: UniversityProfile,
+  teams: PublicTeam[],
+  events: PublicEvent[],
+  achievements: PublicAchievement[],
+  accentColor: string,
+  cardColor: string,
+  textColor: string,
+  bgColor: string,
+  uniSlug: string,
+) {
+  switch (section.section_type) {
+    case 'hero':
+      return (
+        <HeroSection
+          key={section.section_id}
+          section={section}
+          config={profile.config}
+          uniName={profile.uni_name}
+          logoUrl={profile.logo_url}
+        />
+      );
+    case 'teams_grid':
+      return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={cardColor} sectionConfig={section.config} />;
+    case 'achievement_list':
+      return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} />;
+    case 'events_feed':
+      return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} />;
+    case 'rich_text':
+      return <RichTextSection key={section.section_id} section={section} accentColor={accentColor} />;
+    case 'custom_image':
+      return <CustomImageSection key={section.section_id} section={section} accentColor={accentColor} />;
+    case 'discord_widget':
+      return <DiscordWidgetSection key={section.section_id} section={section} accentColor={accentColor} bgColor={bgColor} />;
+    default:
+      return null;
+  }
+}
+
+// ============================================================================
+// Members Tab — internal sections (visible only to uni members)
+// ============================================================================
+const MembersTab = ({
+  profile,
+  sections,
+  teams,
+  events,
+  achievements,
+  accentColor,
+  cardColor,
+  textColor,
+  bgColor,
+  uniSlug,
+}: {
+  profile: UniversityProfile;
+  sections: PageSection[];
+  teams: PublicTeam[];
+  events: PublicEvent[];
+  achievements: PublicAchievement[];
+  accentColor: string;
+  cardColor: string;
+  textColor: string;
+  bgColor: string;
+  uniSlug: string;
+}) => (
+  <div>
+    <div className="max-w-7xl mx-auto px-4 pt-8 pb-2 flex items-center gap-2">
+      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: accentColor }}>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+      </svg>
+      <span className="text-sm font-semibold" style={{ color: accentColor }}>Members Only</span>
+      <span className="text-xs px-2 py-0.5 rounded-full ml-1" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+        Only you can see this
+      </span>
+    </div>
+    {sections.length === 0 ? (
+      <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.5 }}>
+        <p>No internal sections have been added yet.</p>
+      </div>
+    ) : (
+      <div>
+        {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}
+      </div>
+    )}
+  </div>
+);
+
+// ============================================================================
+// Teams Tab
+// ============================================================================
+const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicTeam[]; accentColor: string; cardColor: string; textColor: string }) => {
+  const [filter, setFilter] = useState<'all' | 'student' | 'alumni'>('all');
+  const filtered = teams.filter((t) =>
+    filter === 'all' ? true : t.team_type === filter
+  );
+  const grouped = filtered.reduce<Record<string, PublicTeam[]>>((acc, t) => {
+    if (!acc[t.game_name]) acc[t.game_name] = [];
+    acc[t.game_name].push(t);
+    return acc;
+  }, {});
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-12">
+      <div className="flex items-center justify-between mb-8">
+        <h1 className="text-3xl font-bold" style={{ color: textColor }}>Teams</h1>
+        <div className="flex gap-2">
+          {(['all', 'student', 'alumni'] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors capitalize"
+              style={filter === f ? { backgroundColor: `${accentColor}22`, color: accentColor } : { color: textColor, opacity: 0.6 }}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+      {filtered.length === 0 ? (
+        <p className="text-center py-12" style={{ color: textColor, opacity: 0.6 }}>No teams found.</p>
+      ) : (
+        Object.entries(grouped).map(([gameName, gameTeams]) => (
+          <div key={gameName} className="mb-10">
+            <h3 className="text-xl font-semibold mb-4 flex items-center gap-2" style={{ color: accentColor }}>
+              {gameTeams[0]?.game_image_url && (
+                <img src={gameTeams[0].game_image_url} alt={gameName} className="w-6 h-6 object-contain" />
+              )}
+              {gameName}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {gameTeams.map((team) => (
+                <div
+                  key={team.team_id}
+                  className="rounded-xl p-5 border"
+                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}33` }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-bold text-lg" style={{ color: textColor }}>{team.team_name}</h4>
+                    {team.team_type === 'alumni' && (
+                      <span className="text-xs px-2 py-1 rounded-full" style={{ backgroundColor: '#64748b22', color: textColor, opacity: 0.7 }}>
+                        Alumni
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm mb-3" style={{ color: textColor, opacity: 0.6 }}>
+                    {team.member_count} {Number(team.member_count) === 1 ? 'member' : 'members'}
+                  </p>
+                  {team.captain_name && (
+                    <div className="flex items-center gap-2">
+                      {team.captain_avatar && (
+                        <img src={team.captain_avatar} alt={team.captain_name} className="w-6 h-6 rounded-full" />
+                      )}
+                      <span className="text-xs" style={{ color: textColor, opacity: 0.6 }}>
+                        Captain: <span style={{ opacity: 1 }}>{team.captain_name}</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
+// Events Tab
+// ============================================================================
+const EventsTab = ({ events, uniSlug, accentColor, cardColor, textColor }: { events: PublicEvent[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string }) => (
+  <div className="max-w-7xl mx-auto px-4 py-12">
+    <h1 className="text-3xl font-bold mb-8" style={{ color: textColor }}>Events</h1>
+    {events.length === 0 ? (
+      <p className="text-center py-12" style={{ color: textColor, opacity: 0.6 }}>No upcoming events.</p>
+    ) : (
+      <div className="flex flex-col gap-4">
+        {events.map((event) => {
+          const badge = eventTypeBadge(event.event_type);
+          const trialLink = event.is_trial && event.game_slug
+            ? `/university/${uniSlug}/${event.game_slug}/trials`
+            : event.link_url || null;
+          return (
+            <div
+              key={`${event.is_trial ? 'trial' : 'ev'}-${event.event_id}`}
+              className="rounded-xl p-5 border flex flex-col sm:flex-row sm:items-center gap-4"
+              style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+            >
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: badge.bg, color: badge.color }}>
+                    {badge.label}
+                  </span>
+                  {event.game_name && <span className="text-xs" style={{ color: textColor, opacity: 0.6 }}>{event.game_name}</span>}
+                </div>
+                <h4 className="font-semibold text-lg" style={{ color: textColor }}>{event.title}</h4>
+                {event.description && <p className="text-sm mt-1" style={{ color: textColor, opacity: 0.6 }}>{event.description}</p>}
+                <div className="flex flex-wrap gap-3 mt-2 text-xs" style={{ color: textColor, opacity: 0.6 }}>
+                  <span>📅 {formatDate(event.event_date)}</span>
+                  {event.location && <span>📍 {event.location}</span>}
+                </div>
+              </div>
+              {trialLink && (
+                <a href={trialLink} className="shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-80 transition-opacity" style={{ backgroundColor: accentColor }}>
+                  {event.is_trial ? 'Sign Up' : 'Details'}
+                </a>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+);
+
+// ============================================================================
+// Articles Tab
+// ============================================================================
+const ArticlesTab = ({ articles, uniSlug, accentColor, cardColor, textColor }: { articles: ArticleSummary[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string }) => (
+  <div className="max-w-7xl mx-auto px-4 py-12">
+    <h1 className="text-3xl font-bold mb-8" style={{ color: textColor }}>Articles</h1>
+    {articles.length === 0 ? (
+      <p className="text-center py-12" style={{ color: textColor, opacity: 0.6 }}>No articles published yet.</p>
+    ) : (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {articles.map((a) => (
+          <Link
+            key={a.article_id}
+            to={`/university/${uniSlug}/articles/${a.slug}`}
+            className="group rounded-xl overflow-hidden border transition-all hover:scale-[1.02]"
+            style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+          >
+            {a.cover_image_url && (
+              <img src={a.cover_image_url} alt={a.title} className="w-full h-40 object-cover" />
+            )}
+            <div className="p-5">
+              <h3 className="font-bold text-lg mb-2 line-clamp-2" style={{ color: textColor }}>{a.title}</h3>
+              <div className="flex items-center justify-between text-xs" style={{ color: textColor, opacity: 0.6 }}>
+                {a.author_name && <span>By {a.author_name}</span>}
+                {a.published_at && <span>{formatDate(a.published_at)}</span>}
+              </div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    )}
+  </div>
+);
+
+// ============================================================================
+// Article Detail Tab
+// ============================================================================
+const ArticleDetailTab = ({ article, uniSlug, accentColor, textColor }: { article: ArticleFull | null; uniSlug: string; accentColor: string; cardColor?: string; textColor: string }) => {
+  const navigate = useNavigate();
+  if (!article) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.6 }}>
+        <p>Article not found.</p>
+        <button onClick={() => navigate(`/university/${uniSlug}/articles`)} className="mt-4 text-sm hover:underline" style={{ color: accentColor }}>
+          ← Back to Articles
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-12">
+      <button
+        onClick={() => navigate(`/university/${uniSlug}/articles`)}
+        className="text-sm mb-6 flex items-center gap-1 hover:underline"
+        style={{ color: accentColor }}
+      >
+        ← Back to Articles
+      </button>
+      {article.cover_image_url && (
+        <img src={article.cover_image_url} alt={article.title} className="w-full rounded-xl mb-8 object-cover max-h-96" />
+      )}
+      <h1 className="text-4xl font-extrabold mb-4" style={{ color: textColor }}>{article.title}</h1>
+      <div className="flex items-center gap-4 text-sm mb-8 pb-6 border-b" style={{ color: textColor, opacity: 0.6, borderColor: `${textColor}22` }}>
+        {article.author_name && <span>By {article.author_name}</span>}
+        {article.published_at && <span>{formatDate(article.published_at)}</span>}
+      </div>
+      {article.content && (
+        <div
+          className="prose prose-lg max-w-none
+            prose-headings:font-bold
+            prose-a:underline
+            prose-code:rounded prose-code:px-1 prose-code:py-0.5
+            prose-pre:rounded-xl prose-pre:overflow-x-auto"
+          style={{
+            '--tw-prose-body': textColor,
+            '--tw-prose-headings': textColor,
+            '--tw-prose-lead': textColor,
+            '--tw-prose-links': accentColor,
+            '--tw-prose-bold': textColor,
+            '--tw-prose-counters': textColor,
+            '--tw-prose-bullets': textColor,
+            '--tw-prose-hr': `${textColor}33`,
+            '--tw-prose-quotes': textColor,
+            '--tw-prose-quote-borders': accentColor,
+            '--tw-prose-captions': `${textColor}99`,
+            '--tw-prose-code': textColor,
+            '--tw-prose-pre-code': textColor,
+            '--tw-prose-pre-bg': 'rgba(0,0,0,0.4)',
+            '--tw-prose-th-borders': `${textColor}44`,
+            '--tw-prose-td-borders': `${textColor}22`,
+          } as React.CSSProperties}
+        >
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{article.content}</ReactMarkdown>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default UniversityProfilePage;

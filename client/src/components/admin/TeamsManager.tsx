@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
+import { GameSelect, type GameOption } from '../shared/GameBadge';
 
 interface Team {
   team_id: number;
@@ -452,23 +453,19 @@ const TeamsManager = () => {
           </select>
 
           {/* Game Filter */}
-          <select
-            value={gameFilter || ''}
-            onChange={(e) => setGameFilter(e.target.value ? parseInt(e.target.value) : null)}
-            className="px-4 py-3 rounded-lg border outline-none transition-colors"
+          <GameSelect
+            games={games as GameOption[]}
+            value={gameFilter ?? ''}
+            onChange={id => setGameFilter(id ? parseInt(id) : null)}
+            placeholder="All Games"
+            className="w-48"
             style={{
-              backgroundColor: homeTheme.background.secondary,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-          >
-            <option value="">All Games</option>
-            {games.map((game) => (
-              <option key={game.game_id} value={game.game_id}>
-                {game.game_name}
-              </option>
-            ))}
-          </select>
+              '--gs-bg': homeTheme.background.secondary,
+              '--gs-border': `${homeTheme.accents.primary}33`,
+              '--gs-text': homeTheme.text.primary,
+              '--gs-muted': homeTheme.text.muted,
+            } as React.CSSProperties}
+          />
 
           {/* Type Filter */}
           <select
@@ -872,24 +869,19 @@ const TeamForm = ({
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
           Game *
         </label>
-        <select
-          value={formData.game_id || ''}
-          onChange={(e) => handleChange('game_id', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors"
-          style={{
-            backgroundColor: homeTheme.background.primary,
-            borderColor: formErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
-            color: homeTheme.text.primary,
-          }}
+        <GameSelect
+          games={games as GameOption[]}
+          value={formData.game_id ?? ''}
+          onChange={id => handleChange('game_id', id ? parseInt(id) : null)}
+          placeholder="-- Select Game --"
           disabled={isSubmitting || isEditing}
-        >
-          <option value="">-- Select Game --</option>
-          {games.map((game) => (
-            <option key={game.game_id} value={game.game_id}>
-              {game.game_name}
-            </option>
-          ))}
-        </select>
+          style={{
+            '--gs-bg': homeTheme.background.primary,
+            '--gs-border': formErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
+            '--gs-text': homeTheme.text.primary,
+            '--gs-muted': homeTheme.text.muted,
+          } as React.CSSProperties}
+        />
         {formErrors.game_id && (
           <p className="text-xs mt-1" style={{ color: '#ef4444' }}>
             {formErrors.game_id}

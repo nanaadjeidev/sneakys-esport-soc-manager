@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
+import { GameSelect } from '../shared/GameBadge';
 
 interface CharacterRoleMappings {
   [roleName: string]: number[];
@@ -16,6 +17,7 @@ interface CreateTrialModalProps {
 interface Game {
   game_id: number;
   game_name: string;
+  image_url?: string | null;
   team_size?: number;
   role_config?: Record<string, number>;
 }
@@ -800,26 +802,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Game <span style={{ color: '#ef4444' }}>*</span>
               </label>
-              <select
+              <GameSelect
+                games={games}
                 value={formData.game_id}
-                onChange={(e) => {
-                  setFormData({ ...formData, game_id: e.target.value });
+                onChange={(id) => {
+                  setFormData({ ...formData, game_id: id });
                   setValidationErrors({ ...validationErrors, game_id: '' });
                 }}
-                className="w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2"
+                placeholder="Select a game…"
                 style={{
-                  backgroundColor: homeTheme.background.primary,
-                  borderColor: validationErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
-                  color: homeTheme.text.primary,
-                }}
-              >
-                <option value="">Select a game...</option>
-                {games.map((game) => (
-                  <option key={game.game_id} value={game.game_id}>
-                    {game.game_name}
-                  </option>
-                ))}
-              </select>
+                  '--gs-bg': homeTheme.background.primary,
+                  '--gs-border': validationErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                  '--gs-text': homeTheme.text.primary,
+                  '--gs-muted': homeTheme.text.muted,
+                } as React.CSSProperties}
+              />
               {validationErrors.game_id && (
                 <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>{validationErrors.game_id}</p>
               )}

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
 
 interface Team {
   team_id: number;
@@ -27,7 +28,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
-  const [games, setGames] = useState<any[]>([]);
+  const [games, setGames] = useState<GameOption[]>([]);
 
   useEffect(() => {
     fetchGamesAndTeams();
@@ -94,25 +95,21 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
         {/* Game Filter */}
         <div className="flex items-center gap-3">
           <label className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
-            Filter by Game:
+            Filter:
           </label>
-          <select
-            value={selectedGame || ''}
-            onChange={(e) => setSelectedGame(e.target.value ? parseInt(e.target.value) : null)}
-            className="px-4 py-2 rounded-lg border outline-none"
+          <GameSelect
+            games={games}
+            value={selectedGame ?? ''}
+            onChange={id => setSelectedGame(id ? parseInt(id) : null)}
+            placeholder="All Games"
+            className="w-48"
             style={{
-              backgroundColor: homeTheme.background.secondary,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-          >
-            <option value="">All Games</option>
-            {games.map((game) => (
-              <option key={game.game_id} value={game.game_id}>
-                {game.game_name}
-              </option>
-            ))}
-          </select>
+              '--gs-bg': homeTheme.background.secondary,
+              '--gs-border': `${homeTheme.accents.primary}33`,
+              '--gs-text': homeTheme.text.primary,
+              '--gs-muted': homeTheme.text.muted,
+            } as React.CSSProperties}
+          />
         </div>
       </div>
 
@@ -123,10 +120,15 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
         </div>
       ) : (
         <div className="space-y-6">
-          {Object.entries(teamsByGame).map(([gameName, gameTeams]) => (
+          {Object.entries(teamsByGame).map(([gameName, gameTeams]) => {
+            const gameObj = games.find(g => g.game_name === gameName);
+            return (
             <div key={gameName}>
-              <h3 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
-                {gameName} ({gameTeams.length})
+              <h3 className="text-lg font-bold mb-3 flex items-center gap-2" style={{ color: homeTheme.text.primary }}>
+                {gameObj
+                  ? <GameBadge game={gameObj} size="md" />
+                  : gameName}
+                <span className="text-sm font-normal opacity-60">({gameTeams.length})</span>
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {gameTeams.map((team) => (
@@ -134,7 +136,8 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
                 ))}
               </div>
             </div>
-          ))}
+          );
+          })}
         </div>
       )}
     </div>
