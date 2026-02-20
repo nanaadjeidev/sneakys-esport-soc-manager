@@ -133,9 +133,11 @@ const CommitteeManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/committee-roles/${selectedRole.role_id}/end`, {
+      const response = await fetch(`/api/admin/committee-roles/end`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
+        body: JSON.stringify({ user_id: selectedRole.user_id, role_id: selectedRole.role_id }),
       });
 
       if (!response.ok) {

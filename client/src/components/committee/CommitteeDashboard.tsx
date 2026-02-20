@@ -59,8 +59,8 @@ const CommitteeDashboard = () => {
         // which is called in the useEffect that depends on roles
         setPermissions(data.permissions);
 
-        // Check if user has any committee roles
-        setIsCommitteeMember(data.permissions.length > 0);
+        // isCommitteeMember is set later from the roles response (which doesn't
+        // require permissions to be configured, unlike the permissions JOIN)
 
         // Check if user is president (set both states initially)
         const hasPresidentRole = data.permissions.some(
@@ -79,6 +79,7 @@ const CommitteeDashboard = () => {
       if (rolesRes.ok) {
         const data = await rolesRes.json();
         setRoles(data.roles);
+        setIsCommitteeMember(data.roles.length > 0);
         setIsActualPresident(data.isPresident); // Set the actual president status from API
 
         // Set default role view for all users with roles
