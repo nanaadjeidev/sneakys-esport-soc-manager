@@ -9,7 +9,8 @@ export type SectionType =
   | 'events_feed'
   | 'rich_text'
   | 'custom_image'
-  | 'discord_widget';
+  | 'discord_widget'
+  | 'discord_announcements';
 
 export interface SocialLinks {
   discord?: string;
@@ -186,6 +187,8 @@ export interface EventPayload {
   event_type: 'event' | 'tournament' | 'social' | 'tryout';
   link_url?: string | null;
   is_visible?: boolean;
+  create_discord_event?: boolean;
+  discord_event_sync?: boolean;
 }
 
 export interface ArticlePayload {

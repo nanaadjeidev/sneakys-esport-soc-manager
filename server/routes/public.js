@@ -354,4 +354,46 @@ router.get('/:slug/internal-sections', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/university/:slug/announcements
+ * Returns recent Discord messages from configured announcement channels,
+ * filtered by hidden list.
+ */
+router.get('/:slug/announcements', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const channelIds = uni.discord_announcement_channel_ids || [];
+    if (channelIds.length === 0) return res.json({ channels: [] });
+
+    const announcementFeed = req.app.locals.discordBot?.getFeature?.('announcementFeed');
+    if (!announcementFeed) return res.json({ channels: [] });
+
+    const botClient = req.app.locals.discordBot?.client;
+
+    // Fetch hidden message IDs for this uni
+    const hiddenRes = await req.db.query(
+      'SELECT message_id FROM discord_hidden_message WHERE uni_id = $1',
+      [uni.uni_id]
+    );
+    const hiddenIds = new Set(hiddenRes.rows.map((r) => r.message_id));
+
+    const channels = [];
+    for (const channelId of channelIds) {
+      const messages = await announcementFeed.getMessages(channelId, 10);
+      const visible = messages.filter((m) => !hiddenIds.has(m.id)).slice(0, 5);
+      const channel = await botClient?.channels?.fetch(channelId).catch(() => null);
+      const channelName = channel?.name || channelId;
+      channels.push({ channel_id: channelId, channel_name: channelName, messages: visible });
+    }
+
+    res.json({ channels });
+  } catch (error) {
+    console.error('Error fetching announcements:', error);
+    res.json({ channels: [] });
+  }
+});
+
 export default router;

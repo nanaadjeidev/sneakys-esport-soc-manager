@@ -1,11 +1,18 @@
 import { initDiscordBot } from './discordBot/index.js';
 import { createTrialAutomationFeature } from './discordBot/features/trialAutomation.js';
 import { createVoicePresenceFeature } from './discordBot/features/voicePresence.js';
+import { createMemberSyncFeature } from './discordBot/features/memberSync.js';
+import { createAnnouncementFeedFeature } from './discordBot/features/announcementFeed.js';
 
 export async function initDiscordTrialBot(pool) {
   const bot = await initDiscordBot({
     pool,
-    features: [createTrialAutomationFeature(), createVoicePresenceFeature()],
+    features: [
+      createTrialAutomationFeature(),
+      createVoicePresenceFeature(),
+      createMemberSyncFeature(),
+      createAnnouncementFeedFeature(),
+    ],
   });
 
   if (!bot) return null;

@@ -70,6 +70,7 @@ const SectionIcon = ({ type, className = 'w-4 h-4' }: { type: SectionType; class
         </svg>
       );
     case 'discord_widget':
+    case 'discord_announcements':
       // Discord logo path
       return (
         <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -79,14 +80,15 @@ const SectionIcon = ({ type, className = 'w-4 h-4' }: { type: SectionType; class
   }
 };
 
-const SECTION_PALETTE: { type: SectionType; label: string }[] = [
-  { type: 'hero',             label: 'Hero Banner'     },
-  { type: 'teams_grid',       label: 'Teams Grid'      },
-  { type: 'achievement_list', label: 'Achievements'    },
-  { type: 'events_feed',      label: 'Events Feed'     },
-  { type: 'rich_text',        label: 'Text Block'      },
-  { type: 'custom_image',     label: 'Image'           },
-  { type: 'discord_widget',   label: 'Discord Widget'  },
+const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boolean }[] = [
+  { type: 'hero',                   label: 'Hero Banner'          },
+  { type: 'teams_grid',             label: 'Teams Grid'           },
+  { type: 'achievement_list',       label: 'Achievements'         },
+  { type: 'events_feed',            label: 'Events Feed'          },
+  { type: 'rich_text',              label: 'Text Block'           },
+  { type: 'custom_image',           label: 'Image'                },
+  { type: 'discord_widget',         label: 'Discord Widget'       },
+  { type: 'discord_announcements',  label: 'Discord Announcements', requiresDiscord: true },
 ];
 
 const SECTION_LABELS: Record<SectionType, string> = {
@@ -97,6 +99,7 @@ const SECTION_LABELS: Record<SectionType, string> = {
   rich_text: 'Text Block',
   custom_image: 'Image',
   discord_widget: 'Discord Widget',
+  discord_announcements: 'Discord Announcements',
 };
 
 // ---- Colour picker pair ----
@@ -422,6 +425,26 @@ const SortableTile = ({
           </div>
         );
       }
+      case 'discord_announcements':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Displays recent messages from your configured announcement channels.
+              Set up announcement channels in <strong>Discord Settings → Announcement Channels</strong>.
+            </p>
+            <div>
+              <label className="text-xs font-medium mb-1 block" style={{ color: homeTheme.text.secondary }}>
+                Section Title
+              </label>
+              <input
+                className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                placeholder="Discord News"
+                value={(section.config?.title as string) || ''}
+                onChange={e => onConfigChange('title', e.target.value)}
+              />
+            </div>
+          </div>
+        );
       default:
         return (
           <div className="p-4 rounded-lg mt-3 text-sm" style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.muted }}>

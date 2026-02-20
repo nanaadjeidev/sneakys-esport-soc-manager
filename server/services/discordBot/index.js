@@ -20,6 +20,9 @@ export async function initDiscordBot({ pool, features = [] }) {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildScheduledEvents,
+      GatewayIntentBits.MessageContent,
+      GatewayIntentBits.GuildMessages,
     ],
   });
 

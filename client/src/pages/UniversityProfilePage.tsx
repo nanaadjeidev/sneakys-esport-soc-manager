@@ -19,6 +19,7 @@ import EventsFeedSection from '../components/university/sections/EventsFeedSecti
 import RichTextSection from '../components/university/sections/RichTextSection';
 import CustomImageSection from '../components/university/sections/CustomImageSection';
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
+import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
 
 // ---- Tab detection ----
 function detectTab(path: string): string {
@@ -423,6 +424,8 @@ function renderSection(
       return <CustomImageSection key={section.section_id} section={section} accentColor={accentColor} />;
     case 'discord_widget':
       return <DiscordWidgetSection key={section.section_id} section={section} accentColor={accentColor} bgColor={bgColor} />;
+    case 'discord_announcements':
+      return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug} />;
     default:
       return null;
   }

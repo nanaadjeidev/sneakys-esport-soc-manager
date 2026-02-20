@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { EventPayload } from '../../../types/universityProfile';
 
@@ -7,6 +7,7 @@ interface Props {
   games: any[];
   onSave: (data: EventPayload) => void;
   onClose: () => void;
+  discordSlot?: ReactNode;
 }
 
 const EVENT_TYPES = [
@@ -25,7 +26,7 @@ const toLocalInput = (iso?: string | null): string => {
   } catch { return ''; }
 };
 
-const EventModal = ({ initial, games, onSave, onClose }: Props) => {
+const EventModal = ({ initial, games, onSave, onClose, discordSlot }: Props) => {
   const [form, setForm] = useState<EventPayload>({
     title: initial?.title || '',
     description: initial?.description || '',
@@ -119,6 +120,8 @@ const EventModal = ({ initial, games, onSave, onClose }: Props) => {
           <input type="checkbox" checked={form.is_visible} onChange={e => set('is_visible', e.target.checked)} />
           <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Visible on public page</span>
         </label>
+
+        {discordSlot && discordSlot}
 
         <div className="flex gap-3 pt-2">
           <button onClick={onClose} className="flex-1 px-4 py-2 rounded-lg border text-sm"

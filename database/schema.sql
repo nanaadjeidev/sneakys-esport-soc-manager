@@ -453,7 +453,8 @@ CREATE TABLE public.committeerole (
     role_order integer DEFAULT 999 NOT NULL,
     role_description text,
     uni_id integer NOT NULL,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    discord_role_id character varying(30)
 );
 
 
@@ -1365,6 +1366,8 @@ CREATE TABLE public.university (
     discord_announcements_channel_id character varying(30),
     discord_linked_at timestamp without time zone,
     discord_linked_by integer,
+    discord_verified_role_id character varying(30),
+    discord_announcement_channel_ids jsonb DEFAULT '[]'::jsonb,
     CONSTRAINT chk_email_domain_academic CHECK (((email_domain)::text ~ '\.(edu|ac\.uk|edu\.au|ac\.nz|ac\.za|edu\.sg|ac\.jp|edu\.cn|ac\.in|edu\.my|ac\.th|edu\.hk|ac\.kr|edu\.tw|ac\.at|edu\.br|ac\.il|edu\.tr|ac\.id|edu\.ph|ac\.ae|edu\.sa|edu\.eg|ac\.ir|edu\.pk|ac\.lk|edu\.bd|ac\.np|edu\.vn|ac\.mw|edu\.ng|ac\.ug|edu\.gh|ac\.ke|edu\.et|ac\.tz|edu\.zm|ac\.zw|edu\.bw|ac\.mz|ac\.ma|edu\.dz|ac\.tn|edu\.jo|ac\.lb|edu\.sy|ac\.iq|edu\.ye|ac\.om|edu\.kw|ac\.qa|edu\.bh|ac\.cy|edu\.mt|ac\.is|edu\.ee|ac\.lv|edu\.lt|ac\.by|edu\.ua|ac\.md|edu\.ge|ac\.am|edu\.az|ac\.kz|edu\.uz|ac\.tm|edu\.kg|ac\.tj|edu\.mn|ac\.fj|edu\.pg|ac\.ws|edu\.to|ac\.vu|edu\.sb|ac\.ki|edu\.tv|ac\.pw|edu\.mh|ac\.fm|edu\.gu|ac\.mp|edu\.as|ac\.vi|edu\.pr|ac\.do|edu\.jm|ac\.tt|edu\.bb|ac\.gd|edu\.lc|ac\.vc|edu\.ag|ac\.kn|edu\.dm|ac\.ms|edu\.vg|ac\.ky|edu\.bz|ac\.gt|edu\.hn|ac\.sv|edu\.ni|ac\.cr|edu\.pa|ac\.co|edu\.ve|ac\.gy|edu\.sr|ac\.gf|edu\.ec|ac\.pe|edu\.bo|ac\.py|edu\.uy|ac\.ar|edu\.cl|ac\.fk|edu\.gs|ac\.sh|edu\.tc|ac\.bm|edu\.gl|ac\.fo|edu\.ax|edu\.fi|ac\.se|edu\.no|ac\.dk|edu\.de|ac\.pl|edu\.cz|ac\.sk|edu\.hu|ac\.ro|edu\.bg|ac\.gr|edu\.mk|edu\.al|ac\.rs|edu\.hr|ac\.si|edu\.ba|edu\.me|ac\.xk)$'::text)),
     CONSTRAINT chk_url_slug_format CHECK ((((url_slug)::text ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'::text) AND (length((url_slug)::text) >= 3) AND (length((url_slug)::text) <= 100)))
 );
@@ -3008,7 +3011,9 @@ CREATE TABLE IF NOT EXISTS public.universityevent (
   is_visible  BOOLEAN NOT NULL DEFAULT TRUE,
   created_by  INTEGER REFERENCES public."User"(user_id) ON DELETE SET NULL,
   created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-  updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+  updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  discord_event_id   VARCHAR(30),
+  discord_event_sync BOOLEAN DEFAULT FALSE
 );
 
 CREATE TABLE IF NOT EXISTS public.universityarticle (
@@ -3046,6 +3051,30 @@ DO $$ BEGIN
     CREATE TRIGGER trg_unipageconfig_updated_at BEFORE UPDATE ON public.universitypageconfig FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
   END IF;
 END $$;
+
+-- ============================================================================
+-- Discord Advanced Features
+-- ============================================================================
+
+ALTER TABLE public.university
+  ADD COLUMN IF NOT EXISTS discord_verified_role_id   VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS discord_announcement_channel_ids JSONB DEFAULT '[]';
+
+ALTER TABLE public.committeerole
+  ADD COLUMN IF NOT EXISTS discord_role_id VARCHAR(30);
+
+ALTER TABLE public.universityevent
+  ADD COLUMN IF NOT EXISTS discord_event_id   VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS discord_event_sync BOOLEAN DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS public.discord_hidden_message (
+  id           SERIAL PRIMARY KEY,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  channel_id   VARCHAR(30) NOT NULL,
+  message_id   VARCHAR(30) NOT NULL,
+  hidden_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(uni_id, message_id)
+);
 
 --
 -- PostgreSQL database dump complete

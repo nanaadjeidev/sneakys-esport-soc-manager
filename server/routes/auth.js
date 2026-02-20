@@ -118,6 +118,26 @@ router.get('/callback', async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
+    // Fire-and-forget: assign Discord verified role if user's uni has a guild linked
+    if (user.discord_id && user.uni_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync) return;
+          const uniRes = await req.db.query(
+            'SELECT discord_guild_id FROM university WHERE uni_id = $1',
+            [user.uni_id]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (guildId) {
+            await memberSync.assignVerifiedRole(guildId, user.discord_id);
+          }
+        } catch (err) {
+          console.warn('[auth] Failed to assign verified role:', err.message);
+        }
+      })();
+    }
+
     // Redirect to email verification if user hasn't verified, otherwise success page
     // Extract base URL from redirect URI (remove /api/auth/callback)
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');

@@ -175,6 +175,10 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
       [user_id, role_id]
     );
 
+    // Fire-and-forget Discord role sync
+    req.app.locals.discordBot?.getFeature?.('memberSync')
+      ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'add');
+
     // Log the action
     await logCommitteeAction(
       req.db,
@@ -234,6 +238,10 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Active role assignment not found' });
     }
+
+    // Fire-and-forget Discord role removal sync
+    req.app.locals.discordBot?.getFeature?.('memberSync')
+      ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'remove');
 
     // Log the action
     await logCommitteeAction(
@@ -477,6 +485,34 @@ router.delete('/:uni_id/roles/:role_id', requirePresident(), async (req, res) =>
   } catch (error) {
     console.error('Error deleting role:', error);
     res.status(500).json({ error: 'Failed to delete role' });
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/roles/discord-mappings
+ * Bulk-update discord_role_id for committee roles (President only)
+ * Body: { mappings: [{ role_id, discord_role_id }] }
+ */
+router.patch('/:uni_id/roles/discord-mappings', requirePresident(), async (req, res) => {
+  const { uni_id } = req.params;
+  const { mappings } = req.body;
+
+  if (!Array.isArray(mappings)) {
+    return res.status(400).json({ error: 'mappings must be an array' });
+  }
+
+  try {
+    for (const { role_id, discord_role_id } of mappings) {
+      if (!role_id) continue;
+      await req.db.query(
+        `UPDATE committeerole SET discord_role_id = $1 WHERE role_id = $2 AND uni_id = $3`,
+        [discord_role_id || null, role_id, uni_id]
+      );
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating discord role mappings:', error);
+    res.status(500).json({ error: 'Failed to update mappings' });
   }
 });
 
@@ -4543,13 +4579,40 @@ router.post('/:uni_id/page/events', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible } = req.body;
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event } = req.body;
     if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
+
+    // Optionally create Discord scheduled event
+    let discordEventId = null;
+    if (create_discord_event) {
+      try {
+        const uniRow = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+        const guildId = uniRow.rows[0]?.discord_guild_id;
+        if (guildId) {
+          const guild = req.app.locals.discordBot?.client?.guilds?.cache?.get(guildId);
+          if (guild) {
+            const created = await guild.scheduledEvents.create({
+              name: title,
+              description: description || undefined,
+              scheduledStartTime: new Date(event_date),
+              scheduledEndTime: end_date ? new Date(end_date) : undefined,
+              entityType: 3, // EXTERNAL
+              entityMetadata: { location: location || 'TBA' },
+              privacyLevel: 2, // GUILD_ONLY
+            });
+            discordEventId = created.id;
+          }
+        }
+      } catch (discordErr) {
+        console.warn('[committee] Failed to create Discord event:', discordErr.message);
+      }
+    }
+
     const result = await req.db.query(
-      `INSERT INTO universityevent (uni_id, title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+      `INSERT INTO universityevent (uni_id, title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, created_by, discord_event_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
       [uni_id, title, description || null, event_date, end_date || null, location || null,
-       game_id || null, event_type || 'event', link_url || null, is_visible !== false, req.session.userId]
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false, req.session.userId, discordEventId]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
       ACTION_TYPES.CREATE_EVENT, TARGET_TYPES.EVENT, result.rows[0].event_id, { title });
@@ -4566,13 +4629,44 @@ router.put('/:uni_id/page/events/:id', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible } = req.body;
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, discord_event_sync } = req.body;
+
+    // Optionally sync to Discord scheduled event
+    if (discord_event_sync) {
+      try {
+        const evRow = await req.db.query(
+          'SELECT discord_event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2',
+          [id, uni_id]
+        );
+        const discordEventId = evRow.rows[0]?.discord_event_id;
+        if (discordEventId) {
+          const uniRow = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+          const guildId = uniRow.rows[0]?.discord_guild_id;
+          if (guildId) {
+            const guild = req.app.locals.discordBot?.client?.guilds?.cache?.get(guildId);
+            if (guild) {
+              await guild.scheduledEvents.edit(discordEventId, {
+                name: title,
+                description: description || undefined,
+                scheduledStartTime: new Date(event_date),
+                scheduledEndTime: end_date ? new Date(end_date) : undefined,
+                entityMetadata: { location: location || 'TBA' },
+              }).catch(err => console.warn('[committee] Discord event edit failed:', err.message));
+            }
+          }
+        }
+      } catch (discordErr) {
+        console.warn('[committee] Failed to sync Discord event:', discordErr.message);
+      }
+    }
+
     const result = await req.db.query(
       `UPDATE universityevent SET title=$1, description=$2, event_date=$3, end_date=$4, location=$5,
-       game_id=$6, event_type=$7, link_url=$8, is_visible=$9
-       WHERE event_id=$10 AND uni_id=$11 RETURNING *`,
+       game_id=$6, event_type=$7, link_url=$8, is_visible=$9, discord_event_sync=$10
+       WHERE event_id=$11 AND uni_id=$12 RETURNING *`,
       [title, description || null, event_date, end_date || null, location || null,
-       game_id || null, event_type || 'event', link_url || null, is_visible !== false, id, uni_id]
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false,
+       discord_event_sync === true, id, uni_id]
     );
     if (!result.rows[0]) return res.status(404).json({ error: 'Event not found' });
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,

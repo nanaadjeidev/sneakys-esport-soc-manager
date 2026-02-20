@@ -5,8 +5,25 @@ import { EventPayload } from '../../../types/universityProfile';
 
 interface Props { uniId: number; }
 
+interface DiscordScheduledEvent {
+  id: string;
+  name: string;
+  description: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  status: number;
+  location: string | null;
+  user_count: number;
+}
+
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const DiscordIcon = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2', flexShrink: 0 }}>
+    <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
+  </svg>
+);
 
 const EventsManager = ({ uniId }: Props) => {
   const [events, setEvents] = useState<any[]>([]);
@@ -17,14 +34,28 @@ const EventsManager = ({ uniId }: Props) => {
   const [editing, setEditing] = useState<any | null>(null);
   const [error, setError] = useState('');
 
+  // Discord features
+  const [guildLinked, setGuildLinked] = useState(false);
+  const [createDiscordEvent, setCreateDiscordEvent] = useState(false);
+  const [discordEventSync, setDiscordEventSync] = useState(false);
+
+  // Import from Discord
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [discordEvents, setDiscordEvents] = useState<DiscordScheduledEvent[]>([]);
+  const [loadingDiscordEvents, setLoadingDiscordEvents] = useState(false);
+  const [importingId, setImportingId] = useState<string | null>(null);
+  const [importError, setImportError] = useState('');
+
   useEffect(() => {
     Promise.all([
       fetch(`/api/committee/${uniId}/page/events`, { credentials: 'include' }).then(r => r.json()),
       fetch('/api/games').then(r => r.json()).catch(() => ({ games: [] })),
-    ]).then(([ev, gm]) => {
+      fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' }).then(r => r.ok ? r.json() : { linked: false }).catch(() => ({ linked: false })),
+    ]).then(([ev, gm, ds]) => {
       setEvents(ev.events || []);
       setTrialEvents(ev.trial_events || []);
       setGames(gm.games || []);
+      setGuildLinked(!!ds.linked);
     }).finally(() => setLoading(false));
   }, [uniId]);
 
@@ -32,11 +63,15 @@ const EventsManager = ({ uniId }: Props) => {
     const url = editing
       ? `/api/committee/${uniId}/page/events/${editing.event_id}`
       : `/api/committee/${uniId}/page/events`;
+    const payload = {
+      ...data,
+      ...(editing ? { discord_event_sync: discordEventSync } : { create_discord_event: createDiscordEvent }),
+    };
     const res = await fetch(url, {
       method: editing ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     const json = await res.json();
     if (!res.ok) { setError(json.error || 'Failed to save'); return; }
@@ -47,6 +82,8 @@ const EventsManager = ({ uniId }: Props) => {
     }
     setShowModal(false);
     setEditing(null);
+    setCreateDiscordEvent(false);
+    setDiscordEventSync(false);
     setError('');
   };
 
@@ -56,17 +93,66 @@ const EventsManager = ({ uniId }: Props) => {
     setEvents(prev => prev.filter(e => e.event_id !== id));
   };
 
+  const handleOpenImport = async () => {
+    setShowImportModal(true);
+    setImportError('');
+    setLoadingDiscordEvents(true);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/events`, { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to fetch Discord events');
+      setDiscordEvents(data.events || []);
+    } catch (err: any) {
+      setImportError(err.message);
+    } finally {
+      setLoadingDiscordEvents(false);
+    }
+  };
+
+  const handleImportEvent = async (discordEventId: string) => {
+    setImportingId(discordEventId);
+    setImportError('');
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/events/${discordEventId}/import`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Import failed');
+      setEvents(prev => [data.event, ...prev]);
+      setDiscordEvents(prev => prev.filter(e => e.id !== discordEventId));
+    } catch (err: any) {
+      setImportError(err.message);
+    } finally {
+      setImportingId(null);
+    }
+  };
+
   if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Events</h2>
-        <button onClick={() => { setEditing(null); setShowModal(true); }}
-          className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
-          style={{ backgroundColor: homeTheme.accents.primary }}>
-          + Add Event
-        </button>
+        <div className="flex items-center gap-2">
+          {guildLinked && (
+            <button
+              onClick={handleOpenImport}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium"
+              style={{ backgroundColor: '#5865F222', color: '#5865F2' }}
+            >
+              <DiscordIcon size={14} />
+              Import from Discord
+            </button>
+          )}
+          <button
+            onClick={() => { setEditing(null); setCreateDiscordEvent(false); setShowModal(true); }}
+            className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: homeTheme.accents.primary }}
+          >
+            + Add Event
+          </button>
+        </div>
       </div>
       {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
 
@@ -76,7 +162,14 @@ const EventsManager = ({ uniId }: Props) => {
             <div key={ev.event_id} className="flex items-center gap-4 p-4 rounded-xl border"
               style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22` }}>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm truncate" style={{ color: homeTheme.text.primary }}>{ev.title}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-semibold text-sm truncate" style={{ color: homeTheme.text.primary }}>{ev.title}</p>
+                  {ev.discord_event_id && (
+                    <span title="Linked to Discord event" className="shrink-0">
+                      <DiscordIcon size={12} />
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs" style={{ color: homeTheme.text.muted }}>
                   {formatDate(ev.event_date)}{ev.location ? ` · ${ev.location}` : ''}
                 </p>
@@ -85,14 +178,18 @@ const EventsManager = ({ uniId }: Props) => {
                 <span className="text-xs px-2 py-0.5 rounded-full shrink-0" style={{ backgroundColor: '#64748b22', color: '#94a3b8' }}>Hidden</span>
               )}
               <div className="flex gap-2 shrink-0">
-                <button onClick={() => { setEditing(ev); setShowModal(true); }}
+                <button
+                  onClick={() => { setEditing(ev); setDiscordEventSync(ev.discord_event_sync || false); setShowModal(true); }}
                   className="text-xs px-3 py-1 rounded-lg"
-                  style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+                  style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                >
                   Edit
                 </button>
-                <button onClick={() => handleDelete(ev.event_id)}
+                <button
+                  onClick={() => handleDelete(ev.event_id)}
                   className="text-xs px-3 py-1 rounded-lg"
-                  style={{ backgroundColor: '#ef444422', color: '#ef4444' }}>
+                  style={{ backgroundColor: '#ef444422', color: '#ef4444' }}
+                >
                   Delete
                 </button>
               </div>
@@ -129,8 +226,91 @@ const EventsManager = ({ uniId }: Props) => {
       )}
 
       {showModal && (
-        <EventModal initial={editing} games={games}
-          onSave={handleSave} onClose={() => { setShowModal(false); setEditing(null); }} />
+        <EventModal
+          initial={editing}
+          games={games}
+          onSave={handleSave}
+          onClose={() => { setShowModal(false); setEditing(null); setCreateDiscordEvent(false); setDiscordEventSync(false); }}
+          discordSlot={guildLinked ? (
+            editing ? (
+              editing.discord_event_id ? (
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={discordEventSync}
+                    onChange={e => setDiscordEventSync(e.target.checked)}
+                  />
+                  <DiscordIcon size={14} />
+                  <span className="text-sm" style={{ color: '#5865F2' }}>Sync changes to Discord event</span>
+                </label>
+              ) : null
+            ) : (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createDiscordEvent}
+                  onChange={e => setCreateDiscordEvent(e.target.checked)}
+                />
+                <DiscordIcon size={14} />
+                <span className="text-sm" style={{ color: '#5865F2' }}>Create Discord scheduled event</span>
+              </label>
+            )
+          ) : null}
+        />
+      )}
+
+      {/* Import from Discord modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-lg rounded-xl p-6 space-y-4 max-h-[80vh] flex flex-col" style={{ backgroundColor: homeTheme.background.secondary }}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <DiscordIcon size={18} />
+                <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Import from Discord</h3>
+              </div>
+              <button onClick={() => setShowImportModal(false)} className="text-xl" style={{ color: homeTheme.text.muted }}>×</button>
+            </div>
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+              Select a Discord scheduled event to import as a website event.
+            </p>
+            {importError && (
+              <p className="text-sm p-3 rounded-lg" style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}>{importError}</p>
+            )}
+            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+              {loadingDiscordEvents ? (
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading events...</p>
+              ) : discordEvents.length === 0 ? (
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>No upcoming Discord scheduled events found.</p>
+              ) : (
+                discordEvents.map((de) => (
+                  <div key={de.id} className="flex items-center gap-3 p-3 rounded-lg border"
+                    style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22` }}>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>{de.name}</p>
+                      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                        {de.start_time ? formatDate(de.start_time) : 'No date'}
+                        {de.location ? ` · ${de.location}` : ''}
+                        {de.user_count > 0 ? ` · ${de.user_count} interested` : ''}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleImportEvent(de.id)}
+                      disabled={importingId === de.id}
+                      className="text-xs px-3 py-1 rounded-lg shrink-0 font-medium"
+                      style={{ backgroundColor: '#5865F222', color: '#5865F2' }}
+                    >
+                      {importingId === de.id ? 'Importing...' : 'Import'}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <button onClick={() => setShowImportModal(false)} className="w-full px-4 py-2 rounded-lg border text-sm"
+              style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}>
+              Close
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
