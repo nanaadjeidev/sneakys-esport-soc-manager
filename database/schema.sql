@@ -2983,7 +2983,7 @@ CREATE TABLE IF NOT EXISTS public.universitypageconfig (
 CREATE TABLE IF NOT EXISTS public.universitypagesection (
   section_id   SERIAL PRIMARY KEY,
   uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
-  section_type VARCHAR(50) NOT NULL CHECK (section_type IN ('hero','teams_grid','achievement_list','events_feed','rich_text','custom_image','discord_widget')),
+  section_type VARCHAR(50) NOT NULL CHECK (section_type IN ('hero','teams_grid','achievement_list','events_feed','rich_text','custom_image','discord_widget','discord_announcements','committee_grid')),
   position     INTEGER NOT NULL DEFAULT 0,
   is_visible   BOOLEAN NOT NULL DEFAULT TRUE,
   config       JSONB DEFAULT '{}',
