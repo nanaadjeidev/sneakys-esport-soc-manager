@@ -15,6 +15,7 @@ interface University {
   created_at: string;
   member_count?: number;
   team_count?: number;
+  open_enrollment?: boolean;
 }
 
 interface UniversityFormData {
@@ -23,6 +24,7 @@ interface UniversityFormData {
   email_domain: string;
   logo_url: string;
   logo_file?: File | null;
+  open_enrollment: boolean;
 }
 
 const UniversitiesManager = () => {
@@ -47,6 +49,7 @@ const UniversitiesManager = () => {
     society_name: '',
     email_domain: '',
     logo_url: '',
+    open_enrollment: false,
   });
   const [formErrors, setFormErrors] = useState<Partial<UniversityFormData>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -97,10 +100,12 @@ const UniversitiesManager = () => {
       errors.uni_name = 'University name is required';
     }
 
-    if (!formData.email_domain.trim()) {
-      errors.email_domain = 'Email domain is required';
-    } else if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(formData.email_domain)) {
-      errors.email_domain = 'Invalid email domain format';
+    if (!formData.open_enrollment) {
+      if (!formData.email_domain.trim()) {
+        errors.email_domain = 'Email domain is required';
+      } else if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(formData.email_domain)) {
+        errors.email_domain = 'Invalid email domain format';
+      }
     }
 
     setFormErrors(errors);
@@ -140,8 +145,9 @@ const UniversitiesManager = () => {
         body: JSON.stringify({
           uni_name: formData.uni_name,
           society_name: formData.society_name || null,
-          email_domain: formData.email_domain,
-          logo_url: logoUrl
+          email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+          logo_url: logoUrl,
+          open_enrollment: formData.open_enrollment,
         }),
       });
 
@@ -193,8 +199,9 @@ const UniversitiesManager = () => {
         body: JSON.stringify({
           uni_name: formData.uni_name,
           society_name: formData.society_name || null,
-          email_domain: formData.email_domain,
-          logo_url: logoUrl
+          email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+          logo_url: logoUrl,
+          open_enrollment: formData.open_enrollment,
         }),
       });
 
@@ -251,6 +258,7 @@ const UniversitiesManager = () => {
       society_name: university.society_name || '',
       email_domain: university.email_domain,
       logo_url: university.logo_url || '',
+      open_enrollment: university.open_enrollment ?? false,
     });
     setFormErrors({});
     setShowEditModal(true);
@@ -267,6 +275,7 @@ const UniversitiesManager = () => {
       society_name: '',
       email_domain: '',
       logo_url: '',
+      open_enrollment: false,
     });
     setFormErrors({});
   };
@@ -514,6 +523,11 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
           <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
             {university.uni_name}
           </h3>
+          {university.open_enrollment && (
+            <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: '#22c55e22', color: '#22c55e' }}>
+              Open Enrollment
+            </span>
+          )}
         </div>
       </div>
 
@@ -712,7 +726,31 @@ const UniversityForm = ({
         </p>
       </div>
 
-      {/* Email Domain */}
+      {/* Open Enrollment Toggle */}
+      <div
+        className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer"
+        style={{ borderColor: `${homeTheme.accents.primary}33`, backgroundColor: homeTheme.background.primary }}
+        onClick={() => setFormData(prev => ({ ...prev, open_enrollment: !prev.open_enrollment }))}
+      >
+        <div
+          className="mt-0.5 w-9 h-5 rounded-full relative flex-shrink-0 transition-colors duration-200"
+          style={{ backgroundColor: formData.open_enrollment ? homeTheme.accents.primary : '#4B5563' }}
+        >
+          <div
+            className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
+            style={{ transform: formData.open_enrollment ? 'translateX(17px)' : 'translateX(2px)' }}
+          />
+        </div>
+        <div>
+          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>Open Enrollment (Test Mode)</p>
+          <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+            Anyone can join with any email — no university email verification required
+          </p>
+        </div>
+      </div>
+
+      {/* Email Domain — hidden when open enrollment is on */}
+      {!formData.open_enrollment && (
       <div>
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
           Email Domain *
@@ -736,6 +774,7 @@ const UniversityForm = ({
           </p>
         )}
       </div>
+      )}
 
       {/* Logo Upload */}
       <div>

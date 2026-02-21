@@ -451,4 +451,82 @@ router.post('/verify-code', async (req, res) => {
   }
 });
 
+// Route: GET /api/auth/open-universities
+// Returns all universities with open enrollment enabled (public, no auth required)
+router.get('/open-universities', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT uni_id, uni_name, society_name, logo_url, url_slug
+       FROM University
+       WHERE open_enrollment = TRUE
+       ORDER BY uni_name`
+    );
+    res.json({ universities: result.rows });
+  } catch (error) {
+    console.error('Error fetching open universities:', error);
+    res.status(500).json({ error: 'Failed to fetch open universities' });
+  }
+});
+
+// Route: POST /api/auth/join-open-university
+// Instantly joins an open-enrollment university using a personal email (no uni email required)
+router.post('/join-open-university', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { uni_id, personal_email } = req.body;
+
+  if (!uni_id || !personal_email) {
+    return res.status(400).json({ error: 'uni_id and personal_email are required' });
+  }
+
+  const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  if (!emailRegex.test(personal_email)) {
+    return res.status(400).json({ error: 'Invalid email format' });
+  }
+
+  try {
+    // Check user isn't already in a university
+    const userResult = await req.db.query(
+      'SELECT uni_id FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    if (userResult.rows[0]?.uni_id) {
+      return res.status(400).json({ error: 'You are already part of a university' });
+    }
+
+    // Check the university has open enrollment
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE uni_id = $1 AND open_enrollment = TRUE',
+      [uni_id]
+    );
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Open-enrollment university not found' });
+    }
+
+    // Check personal email not already in use
+    const emailCheck = await req.db.query(
+      'SELECT user_id FROM "User" WHERE personal_email = $1 AND user_id != $2',
+      [personal_email, req.session.userId]
+    );
+    if (emailCheck.rows.length > 0) {
+      return res.status(400).json({ error: 'This email is already registered to another account' });
+    }
+
+    // Assign user to university immediately — no email verification needed
+    await req.db.query(
+      `UPDATE "User"
+       SET uni_id = $1, personal_email = $2, verified = TRUE
+       WHERE user_id = $3`,
+      [uni_id, personal_email, req.session.userId]
+    );
+
+    res.json({ success: true, university: uniResult.rows[0].uni_name });
+  } catch (error) {
+    console.error('Error joining open university:', error);
+    res.status(500).json({ error: 'Failed to join university' });
+  }
+});
+
 export default router;

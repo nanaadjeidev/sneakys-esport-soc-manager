@@ -152,13 +152,14 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
+  const isOpenEnrollment = open_enrollment === true || open_enrollment === 'true';
 
-  // Validation
-  if (!uni_name || !email_domain) {
+  // Validation: email_domain not required when open_enrollment is true
+  if (!uni_name || (!isOpenEnrollment && !email_domain)) {
     return res.status(400).json({
       error: 'Missing required fields',
-      required: ['uni_name', 'email_domain']
+      required: isOpenEnrollment ? ['uni_name'] : ['uni_name', 'email_domain']
     });
   }
 
@@ -183,10 +184,13 @@ router.post('/universities', async (req, res) => {
       });
     }
 
+    // For open-enrollment unis, auto-generate a unique placeholder domain
+    const finalDomain = isOpenEnrollment ? (email_domain || `open-${finalSlug}`) : email_domain;
+
     // Check if email domain already exists
     const existingDomain = await req.db.query(
       'SELECT email_domain FROM University WHERE email_domain = $1',
-      [email_domain]
+      [finalDomain]
     );
 
     if (existingDomain.rows.length > 0) {
@@ -212,10 +216,10 @@ router.post('/universities', async (req, res) => {
 
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [uni_name, email_domain, logo_url || null, society_name || null, finalSlug]
+      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment]
     );
 
     const newUniversity = result.rows[0];
@@ -242,7 +246,7 @@ router.post('/universities', async (req, res) => {
  */
 router.put('/universities/:uni_id', async (req, res) => {
   const { uni_id } = req.params;
-  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
 
   try {
     // Validate url_slug format if provided
@@ -303,6 +307,10 @@ router.put('/universities/:uni_id', async (req, res) => {
     if (url_slug !== undefined) {
       updates.push(`url_slug = $${paramCount++}`);
       values.push(url_slug);
+    }
+    if (open_enrollment !== undefined) {
+      updates.push(`open_enrollment = $${paramCount++}`);
+      values.push(open_enrollment === true || open_enrollment === 'true');
     }
 
     if (updates.length === 0) {
@@ -1161,7 +1169,6 @@ router.get('/teams', async (req, res) => {
         t.team_rating,
         t.nse_link,
         t.nuel_link,
-        t.is_casual,
         t.created_at,
         t.uni_id,
         uni.uni_name,

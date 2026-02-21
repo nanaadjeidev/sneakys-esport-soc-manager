@@ -189,6 +189,13 @@ export function requirePresident() {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
+    // Platform admins bypass the president check
+    const adminCheck = await req.db.query(
+      'SELECT is_platform_admin FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    if (adminCheck.rows[0]?.is_platform_admin) return next();
+
     const uniId = req.body.uni_id || req.params.uni_id || req.query.uni_id;
     if (!uniId) {
       return res.status(400).json({ error: 'University context required' });

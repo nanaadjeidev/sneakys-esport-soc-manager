@@ -19,6 +19,19 @@ const VerifyEmail = () => {
   const [showUniversityNotFoundModal, setShowUniversityNotFoundModal] = useState(false);
   const [universityDomain, setUniversityDomain] = useState('');
 
+  // Open enrollment / tester mode
+  const [openUniversities, setOpenUniversities] = useState([]);
+  const [isTester, setIsTester] = useState(false);
+  const [testerEmail, setTesterEmail] = useState('');
+  const [testerError, setTesterError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/auth/open-universities')
+      .then(r => r.ok ? r.json() : { universities: [] })
+      .then(data => setOpenUniversities(data.universities || []))
+      .catch(() => {});
+  }, []);
+
   const handleSendCode = async (e, isResend = false) => {
     if (e) e.preventDefault();
     setError('');
@@ -123,6 +136,36 @@ const VerifyEmail = () => {
     } catch (err) {
       console.error('Error verifying code:', err);
       setError('An error occurred. Please try again.');
+      setIsLoading(false);
+    }
+  };
+
+  const handleJoinAsTester = async (e) => {
+    e.preventDefault();
+    setTesterError('');
+    if (!testerEmail) {
+      setTesterError('Please enter your email');
+      return;
+    }
+    const uni = openUniversities[0]; // use the first open-enrollment university
+    setIsLoading(true);
+    try {
+      const response = await fetch('/api/auth/join-open-university', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ uni_id: uni.uni_id, personal_email: testerEmail }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setTesterError(data.error || 'Failed to join');
+        setIsLoading(false);
+        return;
+      }
+      await refreshUser();
+      navigate('/auth/success');
+    } catch {
+      setTesterError('An error occurred. Please try again.');
       setIsLoading(false);
     }
   };
@@ -342,6 +385,58 @@ const VerifyEmail = () => {
             By verifying your email, you agree to join your university's esports community
           </p>
         </div>
+
+        {/* Tester / open enrollment section */}
+        {openUniversities.length > 0 && step === 1 && (
+          <div className="mt-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex-1 h-px bg-white/20" />
+              <span className="text-xs text-gray-400 uppercase tracking-wider">or</span>
+              <div className="flex-1 h-px bg-white/20" />
+            </div>
+
+            <label className="flex items-center gap-3 cursor-pointer select-none group">
+              <div
+                className="w-9 h-5 rounded-full relative flex-shrink-0 transition-colors duration-200"
+                style={{ backgroundColor: isTester ? '#7c3aed' : '#374151' }}
+                onClick={() => setIsTester(v => !v)}
+              >
+                <div
+                  className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
+                  style={{ transform: isTester ? 'translateX(17px)' : 'translateX(2px)' }}
+                />
+              </div>
+              <span className="text-sm text-gray-200" onClick={() => setIsTester(v => !v)}>
+                I'm a tester — join <strong>{openUniversities[0].uni_name}</strong>
+              </span>
+            </label>
+
+            {isTester && (
+              <form onSubmit={handleJoinAsTester} className="mt-3 space-y-3">
+                <input
+                  type="email"
+                  required
+                  value={testerEmail}
+                  onChange={e => setTesterEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  className="w-full px-4 py-2 rounded-lg bg-white/20 border border-white/30 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  disabled={isLoading}
+                />
+                {testerError && (
+                  <p className="text-red-300 text-xs">{testerError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-2.5 rounded-lg font-medium text-white transition-all duration-300 disabled:opacity-50"
+                  style={{ background: 'linear-gradient(135deg, #7c3aed, #db2777)' }}
+                >
+                  {isLoading ? 'Joining...' : 'Join as Tester'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
 
       {/* University Not Found Modal */}
