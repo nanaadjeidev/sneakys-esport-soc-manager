@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { PublicTeam, PublicTeamMember } from '../../../types/universityProfile';
 
 interface TeamsGridSectionProps {
@@ -25,7 +26,13 @@ const MemberRow = ({ member, accentColor }: { member: PublicTeamMember; accentCo
   <div className="flex items-center gap-2.5 py-1.5">
     <Avatar src={member.avatar_url} name={member.display_name} size={7} />
     <div className="flex-1 min-w-0">
-      <span className="text-sm font-medium text-white truncate block">{member.display_name}</span>
+      {member.username ? (
+        <Link to={`/user/${member.username}`} className="text-sm font-medium text-white truncate block hover:underline" style={{ color: accentColor }}>
+          {member.display_name}
+        </Link>
+      ) : (
+        <span className="text-sm font-medium text-white truncate block">{member.display_name}</span>
+      )}
     </div>
     <div className="flex items-center gap-1.5 shrink-0">
       {member.is_captain && (

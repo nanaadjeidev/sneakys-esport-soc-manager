@@ -1,0 +1,938 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  siX, siInstagram, siTwitch, siYoutube, siSteam, siDiscord,
+  siRiotgames, siEpicgames, siUbisoft, siBattledotnet,
+} from 'simple-icons';
+import { useAuth } from '../contexts/AuthContext';
+
+// ─── Types ─────────────────────────────────────────────────────────────────────
+
+interface UserProfile {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string | null;
+  social_links: Record<string, string>;
+  real_name: string | null;
+  graduation_year: number | null;
+  course: string | null;
+  banner_color: string | null;
+  preferred_playstyle: string | null;
+  is_alumni: boolean;
+  created_at: string;
+  university: {
+    uni_id: number;
+    uni_name: string;
+    society_name: string | null;
+    logo_url: string | null;
+    url_slug: string | null;
+  } | null;
+}
+
+interface TeamEntry {
+  team_id: number;
+  team_name: string;
+  game_id: number;
+  game_name: string;
+  game_image_url: string | null;
+  player_role: string | null;
+  is_active: boolean;
+}
+
+interface AchievementEntry {
+  achievement_id: number;
+  competition: string;
+  placement: string;
+  season: string | null;
+  team_name: string | null;
+  link_url: string | null;
+  game_id: number | null;
+  game_name: string | null;
+  game_image_url: string | null;
+}
+
+interface GameCharacter {
+  character_id: number;
+  character_name: string;
+  icon_url: string | null;
+}
+
+interface GameProfile {
+  game_id: number;
+  game_name: string;
+  game_image_url: string | null;
+  rank_label: string | null;
+  role_label: string | null;
+  main_character_ids: number[];
+  characters: GameCharacter[]; // populated character objects for selected IDs
+}
+
+interface CommitteeRole {
+  role_id: number;
+  role_name: string;
+  role_order: number;
+}
+
+// ─── Platform config ────────────────────────────────────────────────────────────
+
+const PLATFORMS: Record<string, {
+  label: string;
+  placeholder: string;
+  svgPath?: string;
+  hex: string;
+  prefix?: string;
+}> = {
+  // Social / streaming
+  x:          { label: 'Twitter / X',        placeholder: 'username',              svgPath: siX.path,           hex: '#1DA1F2', prefix: 'https://x.com/' },
+  instagram:  { label: 'Instagram',           placeholder: 'username',              svgPath: siInstagram.path,   hex: '#E1306C', prefix: 'https://instagram.com/' },
+  twitch:     { label: 'Twitch',              placeholder: 'username',              svgPath: siTwitch.path,      hex: '#9146FF', prefix: 'https://twitch.tv/' },
+  youtube:    { label: 'YouTube',             placeholder: '@channel',              svgPath: siYoutube.path,     hex: '#FF0000', prefix: 'https://youtube.com/' },
+  // PC Gaming
+  steam:      { label: 'Steam',               placeholder: 'profile ID or URL',    svgPath: siSteam.path,       hex: '#1b2838', prefix: 'https://steamcommunity.com/id/' },
+  battlenet:  { label: 'Battle.net',          placeholder: 'Name#1234',            svgPath: siBattledotnet.path,hex: '#4381C3' },
+  riot:       { label: 'Riot ID',             placeholder: 'Name#TAG',             svgPath: siRiotgames.path,   hex: '#EB0029' },
+  epic:       { label: 'Epic Games',          placeholder: 'username',             svgPath: siEpicgames.path,   hex: '#2563EB' },
+  ubisoft:    { label: 'Ubisoft Connect',     placeholder: 'username',             svgPath: siUbisoft.path,     hex: '#0070f3' },
+  // Nintendo
+  nintendo:   { label: 'Nintendo (Friend Code)', placeholder: 'SW-XXXX-XXXX-XXXX', hex: '#E60012' },
+  splatoon:   { label: 'Splatoon (In-game Name)',placeholder: 'YourName#0000',      hex: '#19D719' },
+  // Chat
+  discord:    { label: 'Discord',             placeholder: 'username',             svgPath: siDiscord.path,     hex: '#5865F2' },
+};
+
+const PLATFORM_KEYS = Object.keys(PLATFORMS);
+
+// ─── Brand SVG Icon ─────────────────────────────────────────────────────────────
+
+const BrandIcon = ({ path, hex, size = 16 }: { path?: string; hex: string; size?: number }) => {
+  if (!path) {
+    // Nintendo "N" / Splatoon ink blob — custom mini icons
+    return null;
+  }
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill={hex} style={{ flexShrink: 0 }}>
+      <path d={path} />
+    </svg>
+  );
+};
+
+// Colored circle badge for platforms without an SVG (Nintendo, Splatoon)
+const LetterBadge = ({ letter, hex }: { letter: string; hex: string }) => (
+  <span className="inline-flex items-center justify-center rounded-full font-bold text-white text-xs"
+    style={{ width: 20, height: 20, backgroundColor: hex, flexShrink: 0 }}>
+    {letter}
+  </span>
+);
+
+const PlatformIcon = ({ key: k, size = 18 }: { key: string; size?: number }) => {
+  const p = PLATFORMS[k];
+  if (!p) return null;
+  if (p.svgPath) return <BrandIcon path={p.svgPath} hex={p.hex} size={size} />;
+  // Fallback letter badges
+  const letters: Record<string, string> = { nintendo: 'N', splatoon: 'S' };
+  return <LetterBadge letter={letters[k] || k[0].toUpperCase()} hex={p.hex} />;
+};
+
+// ─── Avatar ─────────────────────────────────────────────────────────────────────
+
+const Avatar = ({ src, name, size = 96 }: { src: string | null; name: string; size?: number }) => {
+  const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return src ? (
+    <img src={src} alt={name} className="rounded-full object-cover ring-4 ring-gray-900"
+      style={{ width: size, height: size }} />
+  ) : (
+    <div className="rounded-full flex items-center justify-center font-bold ring-4 ring-gray-900"
+      style={{ width: size, height: size, background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff', fontSize: size / 3 }}>
+      {initials || '?'}
+    </div>
+  );
+};
+
+// ─── Game icon ──────────────────────────────────────────────────────────────────
+
+const GameIcon = ({ url, name, size = 28 }: { url: string | null; name: string; size?: number }) =>
+  url ? (
+    <img src={url} alt={name} style={{ width: size, height: size }} className="rounded object-contain flex-shrink-0"
+      onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+  ) : (
+    <div className="rounded flex items-center justify-center text-xs font-bold text-indigo-300 flex-shrink-0"
+      style={{ width: size, height: size, background: 'rgba(99,102,241,0.2)' }}>
+      {name[0]}
+    </div>
+  );
+
+const placementColour = (p: string) => {
+  if (/^1(st)?$/.test(p)) return '#FFD700';
+  if (/^2(nd)?$/.test(p)) return '#C0C0C0';
+  if (/^3(rd)?$/.test(p)) return '#CD7F32';
+  return '#818cf8';
+};
+
+// ─── Section wrapper ─────────────────────────────────────────────────────────────
+
+const Section = ({ title, children, className = '' }: { title: string; children: React.ReactNode; className?: string }) => (
+  <div className={`bg-white/5 border border-white/10 rounded-2xl p-5 ${className}`}>
+    <h2 className="text-xs font-semibold text-white/40 uppercase tracking-widest mb-4">{title}</h2>
+    {children}
+  </div>
+);
+
+// ─── Edit Modal ──────────────────────────────────────────────────────────────────
+
+interface EditModalProps {
+  profile: UserProfile;
+  gameProfiles: GameProfile[];
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+const PLAYSTYLE_OPTIONS = [
+  { value: 'competitive', label: 'Competitive', emoji: '🏆' },
+  { value: 'casual',      label: 'Casual',      emoji: '🎮' },
+  { value: 'social',      label: 'Social',       emoji: '👥' },
+  { value: 'for-fun',     label: 'For Fun',      emoji: '😄' },
+];
+
+const BANNER_PRESETS = [
+  { label: 'Indigo', value: '#4f46e5' },
+  { label: 'Purple', value: '#7c3aed' },
+  { label: 'Teal',   value: '#0d9488' },
+  { label: 'Rose',   value: '#e11d48' },
+  { label: 'Amber',  value: '#d97706' },
+  { label: 'Slate',  value: '#334155' },
+];
+
+const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) => {
+  const [tab, setTab] = useState<'profile' | 'appearance' | 'games'>('profile');
+  const [displayName, setDisplayName] = useState(profile.display_name);
+  const [bio, setBio] = useState(profile.bio || '');
+  const [socials, setSocials] = useState<Record<string, string>>(profile.social_links || {});
+  const [realName, setRealName] = useState(profile.real_name || '');
+  const [showRealName, setShowRealName] = useState(false); // owners see own real_name; API returns null if hidden
+  const [graduationYear, setGraduationYear] = useState(profile.graduation_year ? String(profile.graduation_year) : '');
+  const [course, setCourse] = useState(profile.course || '');
+  const [bannerColor, setBannerColor] = useState(profile.banner_color || '#4f46e5');
+  const [playstyle, setPlaystyle] = useState(profile.preferred_playstyle || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [games, setGames] = useState<GameProfile[]>(gameProfiles);
+  const [allGames, setAllGames] = useState<{ game_id: number; game_name: string; image_url: string | null }[]>([]);
+  const [addingGame, setAddingGame] = useState<number | ''>('');
+  const [addRank, setAddRank] = useState('');
+  const [addRole, setAddRole] = useState('');
+
+  // Fetch own real_name (since public API hides it if show_real_name=false)
+  useEffect(() => {
+    fetch('/api/users/me/profile-private', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d) {
+          setRealName(d.real_name || '');
+          setShowRealName(d.show_real_name || false);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/games').then(r => r.ok ? r.json() : { games: [] }).then(d => setAllGames(d.games || []));
+  }, []);
+
+  const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
+  // select needs solid background — browsers render option elements with system colours
+  const selectCls = 'w-full px-3 py-2 rounded-lg border border-white/20 text-white focus:outline-none focus:border-indigo-400 text-sm';
+
+  const saveProfile = async () => {
+    setSaving(true); setError('');
+    try {
+      const res = await fetch('/api/users/me/profile', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({
+          display_name: displayName,
+          bio,
+          social_links: socials,
+          real_name: realName,
+          show_real_name: showRealName,
+          graduation_year: graduationYear ? Number(graduationYear) : null,
+          course: course || null,
+          banner_color: bannerColor || null,
+          preferred_playstyle: playstyle || null,
+        }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      onSaved(); onClose();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
+    finally { setSaving(false); }
+  };
+
+  const saveGame = async (game_id: number, rank: string | null, role: string | null, charIds: number[]) => {
+    await fetch('/api/users/me/game-profile', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ game_id, rank_label: rank, role_label: role, main_character_ids: charIds }),
+    });
+  };
+
+  const removeGame = async (gameId: number) => {
+    await fetch(`/api/users/me/game-profile/${gameId}`, { method: 'DELETE', credentials: 'include' });
+    setGames(prev => prev.filter(g => g.game_id !== gameId));
+  };
+
+  const handleAddGame = async () => {
+    if (!addingGame) return;
+    const g = allGames.find(x => x.game_id === Number(addingGame));
+    if (!g) return;
+    await saveGame(g.game_id, addRank || null, addRole || null, []);
+    setGames(prev => [...prev, { game_id: g.game_id, game_name: g.game_name, game_image_url: g.image_url, rank_label: addRank || null, role_label: addRole || null, main_character_ids: [], characters: [] }]);
+    setAddingGame(''); setAddRank(''); setAddRole('');
+    onSaved();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+      <div className="bg-gray-900 border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
+          <h2 className="text-lg font-bold text-white">Edit Profile</h2>
+          <button onClick={onClose} className="text-white/40 hover:text-white text-2xl leading-none">×</button>
+        </div>
+
+        <div className="flex border-b border-white/10 shrink-0 overflow-x-auto">
+          {(['profile', 'appearance', 'games'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className="px-5 py-3 text-sm font-medium whitespace-nowrap transition-colors shrink-0"
+              style={{ color: tab === t ? '#818cf8' : 'rgba(255,255,255,0.4)', borderBottom: tab === t ? '2px solid #818cf8' : '2px solid transparent' }}>
+              {t === 'profile' ? 'Profile & Links' : t === 'appearance' ? 'Appearance' : 'Game Profiles'}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {tab === 'profile' && <>
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-1">Display Name</label>
+              <input className={inputCls} value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={100} />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-1">Bio</label>
+              <textarea className={`${inputCls} resize-none`} rows={3} value={bio} onChange={e => setBio(e.target.value)} maxLength={500} placeholder="Tell people a bit about yourself..." />
+              <p className="text-right text-xs text-white/25 mt-0.5">{bio.length}/500</p>
+            </div>
+
+            {/* Personal details */}
+            <div className="border-t border-white/10 pt-4 space-y-3">
+              <p className="text-xs font-semibold text-white/30 uppercase tracking-wider">Personal Details</p>
+              <div>
+                <label className="block text-xs font-medium text-white/50 mb-1">Real Name (optional)</label>
+                <input className={inputCls} value={realName} onChange={e => setRealName(e.target.value)} maxLength={100} placeholder="Your actual name" />
+              </div>
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <div
+                  onClick={() => setShowRealName(v => !v)}
+                  className="w-9 h-5 rounded-full transition-colors relative shrink-0"
+                  style={{ backgroundColor: showRealName ? '#6366f1' : 'rgba(255,255,255,0.15)' }}
+                >
+                  <div className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
+                    style={{ left: showRealName ? '18px' : '2px' }} />
+                </div>
+                <span className="text-sm text-white/60">Show real name publicly</span>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-white/50 mb-1">Graduation Year</label>
+                  <input className={inputCls} value={graduationYear} onChange={e => setGraduationYear(e.target.value)} placeholder="e.g. 2026" type="number" min={1990} max={2100} />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-white/50 mb-1">Course / Degree</label>
+                  <input className={inputCls} value={course} onChange={e => setCourse(e.target.value)} maxLength={150} placeholder="e.g. Computer Science" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-white/50 mb-2">Preferred Playstyle</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {PLAYSTYLE_OPTIONS.map(opt => (
+                    <button key={opt.value} type="button"
+                      onClick={() => setPlaystyle(p => p === opt.value ? '' : opt.value)}
+                      className="px-3 py-2 rounded-lg border text-sm text-left transition-all"
+                      style={{
+                        borderColor: playstyle === opt.value ? '#6366f1' : 'rgba(255,255,255,0.1)',
+                        backgroundColor: playstyle === opt.value ? 'rgba(99,102,241,0.15)' : 'transparent',
+                        color: playstyle === opt.value ? '#a5b4fc' : 'rgba(255,255,255,0.5)',
+                      }}>
+                      {opt.emoji} {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 pt-4">
+              <label className="block text-xs font-medium text-white/50 mb-3">Social & Gaming Links</label>
+              <div className="space-y-2">
+                {PLATFORM_KEYS.map(key => {
+                  const p = PLATFORMS[key];
+                  return (
+                    <div key={key} className="flex items-center gap-2.5">
+                      <div className="w-5 h-5 flex items-center justify-center shrink-0">
+                        <PlatformIcon key={key} size={16} />
+                      </div>
+                      <span className="w-36 text-xs text-white/40 shrink-0 truncate">{p.label}</span>
+                      <input
+                        className={inputCls}
+                        value={socials[key] || ''}
+                        onChange={e => setSocials(prev => ({ ...prev, [key]: e.target.value }))}
+                        placeholder={p.placeholder}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {error && <p className="text-red-400 text-sm">{error}</p>}
+          </>}
+
+          {tab === 'appearance' && <>
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-2">Banner Colour</label>
+              <p className="text-xs text-white/30 mb-3">Choose a colour for your profile banner gradient.</p>
+              <div className="grid grid-cols-3 gap-2 mb-3">
+                {BANNER_PRESETS.map(preset => (
+                  <button key={preset.value} type="button"
+                    onClick={() => setBannerColor(preset.value)}
+                    className="rounded-lg h-10 flex items-center justify-center text-xs font-medium border-2 transition-all"
+                    style={{
+                      background: `linear-gradient(135deg, ${preset.value}44 0%, ${preset.value} 100%)`,
+                      borderColor: bannerColor === preset.value ? '#fff' : 'transparent',
+                      color: '#fff',
+                    }}>
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  value={bannerColor}
+                  onChange={e => setBannerColor(e.target.value)}
+                  className="w-10 h-10 rounded border border-white/20 cursor-pointer p-0.5 bg-transparent shrink-0"
+                />
+                <input
+                  className={inputCls}
+                  value={bannerColor}
+                  onChange={e => setBannerColor(e.target.value)}
+                  placeholder="#4f46e5"
+                  maxLength={50}
+                />
+              </div>
+              {/* Preview */}
+              <div className="mt-3 rounded-xl overflow-hidden" style={{ height: 72,
+                background: `linear-gradient(135deg, ${bannerColor}66 0%, ${bannerColor} 60%, ${bannerColor}88 100%)` }}>
+                <div className="h-full w-full opacity-20"
+                  style={{ backgroundImage: 'repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0,rgba(255,255,255,.05) 1px,transparent 0,transparent 50%)', backgroundSize: '8px 8px' }} />
+              </div>
+              <p className="text-xs text-white/25 mt-1 text-center">Banner preview</p>
+            </div>
+            {error && <p className="text-red-400 text-sm">{error}</p>}
+          </>}
+
+          {tab === 'games' && <>
+            {games.map(g => (
+              <GameEditRow key={g.game_id} entry={g}
+                onSave={async (rank, role, charIds) => {
+                  await saveGame(g.game_id, rank, role, charIds);
+                  setGames(prev => prev.map(x => x.game_id === g.game_id ? { ...x, rank_label: rank, role_label: role, main_character_ids: charIds } : x));
+                  onSaved();
+                }}
+                onRemove={() => removeGame(g.game_id)}
+              />
+            ))}
+
+            <div className="border border-dashed border-white/15 rounded-xl p-4 space-y-3">
+              <p className="text-xs font-medium text-white/50">Add a game</p>
+              <select className={selectCls} style={{ backgroundColor: '#1e1b3a' }} value={addingGame}
+                onChange={e => setAddingGame(e.target.value === '' ? '' : Number(e.target.value))}>
+                <option value="" style={{ backgroundColor: '#1e1b3a' }}>Select a game...</option>
+                {allGames.filter(g => !games.find(x => x.game_id === g.game_id)).map(g => (
+                  <option key={g.game_id} value={g.game_id} style={{ backgroundColor: '#1e1b3a' }}>{g.game_name}</option>
+                ))}
+              </select>
+              {addingGame !== '' && <>
+                <input className={inputCls} value={addRank} onChange={e => setAddRank(e.target.value)} placeholder="Rank (e.g. Diamond 2)" />
+                <input className={inputCls} value={addRole} onChange={e => setAddRole(e.target.value)} placeholder="Main role (e.g. Support, Mid)" />
+                <button onClick={handleAddGame}
+                  className="w-full py-2 rounded-lg text-sm font-medium text-white"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  Add Game Profile
+                </button>
+              </>}
+            </div>
+          </>}
+        </div>
+
+        {(tab === 'profile' || tab === 'appearance') && (
+          <div className="px-5 py-4 border-t border-white/10 shrink-0 flex gap-3">
+            <button onClick={onClose} className="flex-1 py-2 rounded-lg border border-white/15 text-white/60 text-sm hover:bg-white/5">Cancel</button>
+            <button onClick={saveProfile} disabled={saving}
+              className="flex-1 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface GameEditChar { character_id: number; character_name: string; icon_url: string | null; }
+
+const CharacterPicker = ({
+  gameId,
+  selectedIds,
+  onChange,
+}: {
+  gameId: number;
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) => {
+  const [chars, setChars] = useState<GameEditChar[]>([]);
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const MAX = 5;
+
+  useEffect(() => {
+    fetch(`/api/games/${gameId}/characters`)
+      .then(r => r.ok ? r.json() : { characters: [] })
+      .then(d => setChars(d.characters || []));
+  }, [gameId]);
+
+  if (chars.length === 0) return null;
+
+  const filtered = chars.filter(c => c.character_name.toLowerCase().includes(search.toLowerCase()));
+  const selected = chars.filter(c => selectedIds.includes(c.character_id));
+
+  const toggle = (id: number) => {
+    if (selectedIds.includes(id)) {
+      onChange(selectedIds.filter(x => x !== id));
+    } else if (selectedIds.length < MAX) {
+      onChange([...selectedIds, id]);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {selected.map(c => (
+          <button key={c.character_id} type="button" onClick={() => toggle(c.character_id)}
+            title={`${c.character_name} — click to remove`}
+            className="relative group flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border border-white/15 bg-white/8 hover:border-red-400/50 transition-all text-xs text-white/70">
+            {c.icon_url
+              ? <img src={c.icon_url} alt={c.character_name} className="w-5 h-5 rounded-full object-contain" />
+              : <span className="w-5 h-5 rounded-full bg-indigo-500/30 flex items-center justify-center text-[9px]">{c.character_name[0]}</span>
+            }
+            {c.character_name}
+            <span className="opacity-0 group-hover:opacity-100 text-red-400 ml-0.5">×</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => setOpen(v => !v)}
+          className="text-xs px-2.5 py-1 rounded-full border border-dashed border-white/20 text-white/40 hover:text-white/70 hover:border-white/40 transition-all">
+          {open ? 'Close' : `+ Mains (${selectedIds.length}/${MAX})`}
+        </button>
+      </div>
+      {open && (
+        <div className="rounded-xl border border-white/10 p-2 space-y-1.5" style={{ backgroundColor: '#12101e' }}>
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search characters..."
+            className="w-full px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-white text-xs placeholder-white/30 focus:outline-none focus:border-indigo-400"
+          />
+          <div className="grid grid-cols-6 gap-1 max-h-48 overflow-y-auto">
+            {filtered.map(c => {
+              const sel = selectedIds.includes(c.character_id);
+              return (
+                <button key={c.character_id} type="button" onClick={() => toggle(c.character_id)}
+                  disabled={!sel && selectedIds.length >= MAX}
+                  title={c.character_name}
+                  className="flex flex-col items-center p-1 rounded-lg transition-all disabled:opacity-30"
+                  style={{ backgroundColor: sel ? 'rgba(99,102,241,0.25)' : 'transparent',
+                    outline: sel ? '1px solid rgba(99,102,241,0.6)' : 'none' }}>
+                  {c.icon_url
+                    ? <img src={c.icon_url} alt={c.character_name} className="w-8 h-8 object-contain rounded" />
+                    : <div className="w-8 h-8 rounded bg-white/10 flex items-center justify-center text-xs text-white/50">{c.character_name[0]}</div>
+                  }
+                  <span className="text-[8px] text-white/40 truncate w-full text-center mt-0.5">{c.character_name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const GameEditRow = ({ entry, onSave, onRemove }: {
+  entry: GameProfile;
+  onSave: (rank: string | null, role: string | null, charIds: number[]) => Promise<void>;
+  onRemove: () => void;
+}) => {
+  const [rank, setRank] = useState(entry.rank_label || '');
+  const [role, setRole] = useState(entry.role_label || '');
+  const [charIds, setCharIds] = useState<number[]>(entry.main_character_ids || []);
+  const [saving, setSaving] = useState(false);
+  const inp = 'flex-1 px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400';
+  return (
+    <div className="border border-white/10 rounded-xl p-3 space-y-2.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <GameIcon url={entry.game_image_url} name={entry.game_name} size={20} />
+          <span className="text-sm font-medium text-white">{entry.game_name}</span>
+        </div>
+        <button onClick={onRemove} className="text-xs text-red-400/60 hover:text-red-400">Remove</button>
+      </div>
+      <div className="flex gap-2">
+        <input className={inp} value={rank} onChange={e => setRank(e.target.value)} placeholder="Rank" />
+        <input className={inp} value={role} onChange={e => setRole(e.target.value)} placeholder="Role" />
+        <button onClick={async () => { setSaving(true); await onSave(rank || null, role || null, charIds); setSaving(false); }}
+          disabled={saving}
+          className="px-3 py-1.5 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 shrink-0">
+          {saving ? '…' : 'Save'}
+        </button>
+      </div>
+      <div>
+        <p className="text-xs text-white/30 mb-1.5">Mains / Agents / Weapons</p>
+        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={ids => { setCharIds(ids); }} />
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Page ──────────────────────────────────────────────────────────────────
+
+const UserProfilePage = () => {
+  const { username } = useParams<{ username: string }>();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [teams, setTeams] = useState<TeamEntry[]>([]);
+  const [achievements, setAchievements] = useState<AchievementEntry[]>([]);
+  const [gameProfiles, setGameProfiles] = useState<GameProfile[]>([]);
+  const [committeeRoles, setCommitteeRoles] = useState<CommitteeRole[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const isOwn = !!user && profile?.username?.toLowerCase() === user.username?.toLowerCase();
+
+  const fetchProfile = useCallback(async () => {
+    if (!username) return;
+    try {
+      const res = await fetch(`/api/users/${username}`);
+      if (res.status === 404) { setNotFound(true); return; }
+      const data = await res.json();
+      setProfile(data.profile);
+      setTeams(data.teams || []);
+      setAchievements(data.achievements || []);
+      setGameProfiles(data.game_profiles || []);
+      setCommitteeRoles(data.committee_roles || []);
+    } catch { setNotFound(true); }
+    finally { setLoading(false); }
+  }, [username]);
+
+  useEffect(() => { fetchProfile(); }, [fetchProfile]);
+
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center" style={{ background: '#0f1117' }}>
+      <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
+    </div>
+  );
+
+  if (notFound || !profile) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: '#0f1117' }}>
+      <p className="text-white/50 text-lg">User not found</p>
+      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+    </div>
+  );
+
+  const activeTeams  = teams.filter(t => t.is_active);
+  const pastTeams    = teams.filter(t => !t.is_active);
+  const socialLinks  = Object.entries(profile.social_links || {}).filter(([, v]) => v);
+  const hasLeftCol   = !!profile.bio || socialLinks.length > 0;
+
+  return (
+    <div className="min-h-screen text-white" style={{ background: '#0f1117' }}>
+
+      {/* ── Banner + Avatar header ── */}
+      {(() => {
+        const c = profile.banner_color || '#4f46e5';
+        const AVATAR_SIZE = 112;
+        const OVERLAP = AVATAR_SIZE / 2; // 56px below banner bottom
+        return (
+          <>
+            {/* Banner (overflow visible so avatar peeks below) */}
+            <div className="relative w-full" style={{ height: 180, overflow: 'visible', zIndex: 0 }}>
+              {/* Gradient fill */}
+              <div className="absolute inset-0 overflow-hidden" style={{
+                background: `linear-gradient(135deg, ${c}44 0%, ${c}cc 50%, ${c}aa 100%)`,
+              }}>
+                <div className="absolute inset-0"
+                  style={{ backgroundImage: 'repeating-linear-gradient(45deg,rgba(255,255,255,.04) 0,rgba(255,255,255,.04) 1px,transparent 0,transparent 50%)', backgroundSize: '8px 8px' }} />
+              </div>
+
+              {/* Back button */}
+              <div className="absolute top-4 left-4 z-10">
+                <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/60 hover:text-white text-sm transition-colors">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                  Back
+                </button>
+              </div>
+
+              {/* Avatar + Edit — anchored to bottom of banner, poking below */}
+              <div className="absolute left-0 right-0 z-10" style={{ bottom: -OVERLAP }}>
+                <div className="max-w-6xl mx-auto px-4 sm:px-8 flex items-end justify-between">
+                  <Avatar src={profile.avatar_url} name={profile.display_name} size={AVATAR_SIZE} />
+                  {isOwn && (
+                    <button onClick={() => setEditOpen(true)}
+                      className="px-5 py-2 rounded-lg border border-white/20 text-white/70 text-sm font-medium hover:bg-white/10 transition-colors"
+                      style={{ marginBottom: 4 }}>
+                      Edit Profile
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Spacer so content clears the avatar */}
+            <div style={{ height: OVERLAP + 16 }} />
+          </>
+        );
+      })()}
+
+      {/* ── Profile header (name, badges, etc.) ── */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-8">
+
+        {/* Name / meta */}
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold tracking-tight">{profile.display_name}</h1>
+          {profile.real_name && (
+            <p className="text-white/60 text-base mt-0.5 font-medium">{profile.real_name}</p>
+          )}
+          <p className="text-white/40 text-sm mt-0.5">@{profile.username}</p>
+
+          {/* Course / Graduation */}
+          {(profile.course || profile.graduation_year) && (
+            <p className="text-white/50 text-sm mt-1.5">
+              {[profile.course, profile.graduation_year ? `Class of ${profile.graduation_year}` : null].filter(Boolean).join(' · ')}
+            </p>
+          )}
+
+          {/* Badges */}
+          <div className="flex flex-wrap gap-2 mt-3">
+            {profile.is_alumni && (
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">Alumni</span>
+            )}
+            {profile.preferred_playstyle && (() => {
+              const opt = PLAYSTYLE_OPTIONS.find(o => o.value === profile.preferred_playstyle);
+              return opt ? (
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/70 border border-white/15">
+                  {opt.emoji} {opt.label}
+                </span>
+              ) : null;
+            })()}
+            {committeeRoles.map(r => (
+              <span key={r.role_id} className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                {r.role_name}
+              </span>
+            ))}
+          </div>
+
+          {/* University */}
+          {profile.university && (
+            <Link
+              to={profile.university.url_slug ? `/university/${profile.university.url_slug}` : `/university/${profile.university.uni_id}`}
+              className="inline-flex items-center gap-2 mt-3 group"
+            >
+              {profile.university.logo_url && (
+                <img src={profile.university.logo_url} alt="" className="w-5 h-5 rounded object-contain" />
+              )}
+              <span className="text-sm text-white/50 group-hover:text-white/80 transition-colors underline-offset-2 group-hover:underline">
+                {profile.university.society_name || profile.university.uni_name}
+              </span>
+            </Link>
+          )}
+        </div>
+
+        {/* ── Two-column body ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-16">
+
+          {/* Left column (1/3) */}
+          {hasLeftCol && (
+            <div className="lg:col-span-1 space-y-5">
+              {profile.bio && (
+                <Section title="About">
+                  <p className="text-sm text-white/70 leading-relaxed whitespace-pre-line">{profile.bio}</p>
+                </Section>
+              )}
+
+              {socialLinks.length > 0 && (
+                <Section title="Links & Accounts">
+                  <div className="space-y-2.5">
+                    {socialLinks.map(([key, value]) => {
+                      const p = PLATFORMS[key];
+                      if (!p || !value) return null;
+                      const href = p.prefix ? `${p.prefix}${value}` : null;
+                      const inner = (
+                        <div className="flex items-center gap-2.5 group">
+                          <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: `${p.hex}22` }}>
+                            <PlatformIcon key={key} size={14} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs text-white/35">{p.label}</p>
+                            <p className="text-sm text-white truncate group-hover:text-indigo-300 transition-colors">{value}</p>
+                          </div>
+                          {href && (
+                            <svg className="w-3.5 h-3.5 text-white/20 group-hover:text-indigo-400 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                          )}
+                        </div>
+                      );
+                      return href ? (
+                        <a key={key} href={href} target="_blank" rel="noopener noreferrer">{inner}</a>
+                      ) : (
+                        <div key={key}>{inner}</div>
+                      );
+                    })}
+                  </div>
+                </Section>
+              )}
+            </div>
+          )}
+
+          {/* Right column (2/3 or full) */}
+          <div className={`${hasLeftCol ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-5`}>
+
+            {/* Teams */}
+            {activeTeams.length > 0 && (
+              <Section title="Teams">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activeTeams.map(t => <TeamCard key={t.team_id} team={t} />)}
+                </div>
+              </Section>
+            )}
+
+            {/* Game Profiles */}
+            {gameProfiles.length > 0 && (
+              <Section title="Game Profiles">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {gameProfiles.map(g => (
+                    <div key={g.game_id} className="flex flex-col gap-2 p-3.5 rounded-xl bg-white/5 border border-white/10">
+                      <div className="flex items-center gap-3">
+                        <GameIcon url={g.game_image_url} name={g.game_name} size={36} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-white">{g.game_name}</p>
+                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
+                            {g.rank_label && <span className="text-xs font-medium text-indigo-300">{g.rank_label}</span>}
+                            {g.role_label && <span className="text-xs text-white/40">{g.role_label}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      {g.characters && g.characters.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/5">
+                          {g.characters.map((c, i) => (
+                            <div key={c.character_id} title={c.character_name}
+                              className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs text-white/60"
+                              style={{ backgroundColor: i === 0 ? 'rgba(99,102,241,0.18)' : 'rgba(255,255,255,0.06)' }}>
+                              {c.icon_url
+                                ? <img src={c.icon_url} alt={c.character_name} className="w-4 h-4 object-contain rounded-full" />
+                                : <span className="w-4 h-4 rounded-full bg-white/10 text-center text-[9px] leading-4">{c.character_name[0]}</span>
+                              }
+                              <span className="truncate max-w-[72px]">{c.character_name}</span>
+                              {i === 0 && <span className="text-indigo-400 text-[9px]">★</span>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {/* Achievements */}
+            {achievements.length > 0 && (
+              <Section title="Achievements">
+                <div className="space-y-2">
+                  {achievements.map(a => (
+                    <div key={a.achievement_id} className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10">
+                      <span className="text-xl font-black w-10 text-center shrink-0"
+                        style={{ color: placementColour(a.placement) }}>{a.placement}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-white">{a.competition}</p>
+                        <div className="flex flex-wrap items-center gap-x-2 mt-0.5">
+                          {a.game_name && (
+                            <span className="flex items-center gap-1">
+                              <GameIcon url={a.game_image_url} name={a.game_name} size={14} />
+                              <span className="text-xs text-white/40">{a.game_name}</span>
+                            </span>
+                          )}
+                          {a.team_name && <span className="text-xs text-white/30">· {a.team_name}</span>}
+                          {a.season && <span className="text-xs text-white/30">· {a.season}</span>}
+                        </div>
+                      </div>
+                      {a.link_url && (
+                        <a href={a.link_url} target="_blank" rel="noopener noreferrer"
+                          className="text-xs text-indigo-400 hover:text-indigo-300 shrink-0">View →</a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {/* Past Teams */}
+            {pastTeams.length > 0 && (
+              <Section title="Past Teams">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 opacity-60">
+                  {pastTeams.map(t => <TeamCard key={`${t.team_id}-past`} team={t} />)}
+                </div>
+              </Section>
+            )}
+
+            {/* Empty state for own profile */}
+            {isOwn && activeTeams.length === 0 && gameProfiles.length === 0 && achievements.length === 0 && (
+              <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+                <p className="text-white/30 text-base">Your profile is looking a bit empty</p>
+                <button onClick={() => setEditOpen(true)}
+                  className="px-5 py-2 rounded-lg text-sm font-medium text-white"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  Set up your profile
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {editOpen && profile && (
+        <EditModal profile={profile} gameProfiles={gameProfiles} onClose={() => setEditOpen(false)} onSaved={fetchProfile} />
+      )}
+    </div>
+  );
+};
+
+const TeamCard = ({ team }: { team: TeamEntry }) => (
+  <div className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10">
+    <GameIcon url={team.game_image_url} name={team.game_name} size={32} />
+    <div className="flex-1 min-w-0">
+      <p className="text-sm font-semibold text-white truncate">{team.team_name}</p>
+      <p className="text-xs text-white/40 truncate">{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
+    </div>
+  </div>
+);
+
+export default UserProfilePage;

@@ -99,16 +99,29 @@ const Homepage = () => {
               </>
             ) : (
               <div className="flex flex-col sm:flex-row gap-3 items-center">
-                {user?.uni_id && (
+                {user?.username && (
                   <button
-                    onClick={() => navigate(`/university/${user.uni_id}`)}
+                    onClick={() => navigate(`/user/${user.username}`)}
                     className="group relative px-10 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 hover:shadow-2xl min-w-[260px]"
                     style={{
                       backgroundColor: homeTheme.buttons.primary.background,
                       color: homeTheme.buttons.primary.text,
                     }}
                   >
-                    Go to Your Uni Page →
+                    My Profile →
+                  </button>
+                )}
+                {user?.uni_id && (
+                  <button
+                    onClick={() => navigate(`/university/${user.uni_id}`)}
+                    className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
+                    style={{
+                      backgroundColor: `${homeTheme.background.secondary}99`,
+                      borderColor: homeTheme.accents.primary,
+                      color: homeTheme.text.primary,
+                    }}
+                  >
+                    Go to Uni Page →
                   </button>
                 )}
                 <button

@@ -18,6 +18,7 @@ import RichTextSection from '../components/university/sections/RichTextSection';
 import CustomImageSection from '../components/university/sections/CustomImageSection';
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
 import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
+import CommitteeMembersSection from '../components/university/sections/CommitteeMembersSection';
 
 interface PreviewData {
   config: Partial<PageConfig>;
@@ -120,6 +121,8 @@ const UniversityPreviewPage = () => {
                 return <DiscordWidgetSection key={section.section_id} section={section} accentColor={accentColor} bgColor={bgColor} />;
               case 'discord_announcements':
                 return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug || ''} />;
+              case 'committee_grid':
+                return <CommitteeMembersSection key={section.section_id} section={section} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} uniSlug={uniSlug || ''} />;
               default:
                 return null;
             }

@@ -77,12 +77,19 @@ const SectionIcon = ({ type, className = 'w-4 h-4' }: { type: SectionType; class
           <path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03z" />
         </svg>
       );
+    case 'committee_grid':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+        </svg>
+      );
   }
 };
 
 const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boolean }[] = [
   { type: 'hero',                   label: 'Hero Banner'          },
   { type: 'teams_grid',             label: 'Teams Grid'           },
+  { type: 'committee_grid',         label: 'Committee Members'    },
   { type: 'achievement_list',       label: 'Achievements'         },
   { type: 'events_feed',            label: 'Events Feed'          },
   { type: 'rich_text',              label: 'Text Block'           },
@@ -94,6 +101,7 @@ const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boo
 const SECTION_LABELS: Record<SectionType, string> = {
   hero: 'Hero Banner',
   teams_grid: 'Teams Grid',
+  committee_grid: 'Committee Members',
   achievement_list: 'Achievements',
   events_feed: 'Events Feed',
   rich_text: 'Text Block',
@@ -443,6 +451,31 @@ const SortableTile = ({
                 onChange={e => onConfigChange('title', e.target.value)}
               />
             </div>
+          </div>
+        );
+      case 'committee_grid':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input
+              className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder='Section title (e.g. "Meet the Committee")'
+              value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)}
+            />
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={section.config?.show_names !== false}
+                onChange={e => onConfigChange('show_names', e.target.checked)}
+                className="w-4 h-4 rounded"
+              />
+              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                Show member names and profile links
+              </span>
+            </label>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              When unchecked, members are shown as anonymous committee figures — useful for privacy.
+            </p>
           </div>
         );
       default:

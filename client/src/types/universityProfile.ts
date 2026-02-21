@@ -10,7 +10,18 @@ export type SectionType =
   | 'rich_text'
   | 'custom_image'
   | 'discord_widget'
-  | 'discord_announcements';
+  | 'discord_announcements'
+  | 'committee_grid';
+
+export interface PublicCommitteeMember {
+  role_id: number;
+  role_name: string;
+  role_order: number;
+  user_id: number;
+  username: string | null;
+  display_name: string;
+  avatar_url: string | null;
+}
 
 export interface SocialLinks {
   discord?: string;
@@ -69,6 +80,7 @@ export interface UniversityProfile {
 
 export interface PublicTeamMember {
   user_id: number;
+  username: string | null;
   display_name: string;
   avatar_url: string | null;
   player_role: string | null;

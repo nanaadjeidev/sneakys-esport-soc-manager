@@ -92,6 +92,7 @@ router.get('/:slug/teams', async (req, res) => {
           JSON_AGG(
             JSON_BUILD_OBJECT(
               'user_id', tu.user_id,
+              'username', mu.username,
               'display_name', mu.display_name,
               'avatar_url', mu.avatar_url,
               'player_role', tu.player_role,
@@ -393,6 +394,34 @@ router.get('/:slug/announcements', async (req, res) => {
   } catch (error) {
     console.error('Error fetching announcements:', error);
     res.json({ channels: [] });
+  }
+});
+
+/**
+ * GET /api/university/:slug/committee
+ * Public committee roster (active roles only)
+ */
+router.get('/:slug/committee', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT cr.role_id, cr.role_name, cr.role_order,
+              u.user_id, u.username, u.display_name, u.avatar_url
+       FROM committeerole cr
+       JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
+       JOIN "User" u ON u.user_id = ucr.user_id
+       WHERE cr.uni_id = $1
+       ORDER BY cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
+      [uni.uni_id]
+    );
+
+    res.json({ committee: result.rows });
+  } catch (error) {
+    console.error('Error fetching committee:', error);
+    res.status(500).json({ error: 'Failed to fetch committee' });
   }
 });
 

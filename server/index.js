@@ -16,6 +16,7 @@ import committeeRoutes from './routes/committee.js';
 import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
 import publicRoutes from './routes/public.js';
+import usersRoutes from './routes/users.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
 import { setupTrialSockets } from './sockets/trialSocket.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
@@ -246,6 +247,9 @@ app.use('/api/committee/:uni_id/discord', discordRoutes);
 // Public university profile routes (unauthenticated)
 app.use('/api/university', publicRoutes);
 
+// Public user profile routes
+app.use('/api/users', usersRoutes);
+
 // Games list endpoint (used by committee page manager)
 app.get('/api/games', async (req, res) => {
   try {
@@ -255,6 +259,21 @@ app.get('/api/games', async (req, res) => {
     res.json({ games: result.rows });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+app.get('/api/games/:game_id/characters', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT character_id, character_name, icon_url, character_type, display_order
+       FROM gamecharacter
+       WHERE game_id = $1 AND is_active = TRUE
+       ORDER BY display_order ASC, character_name ASC`,
+      [req.params.game_id]
+    );
+    res.json({ characters: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch characters' });
   }
 });
 
