@@ -2,6 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Theme CSS custom properties ─────────────────────────────────────────── */
+:root,
+[data-theme="dark"] {
+  --bg-primary:            #0f0f17;
+  --bg-secondary:          #1a1a28;
+  --bg-tertiary:           #252535;
+  --surface:               #1e293b;
+  --surface-hover:         #253347;
+  --text-primary:          #ffffff;
+  --text-secondary:        #a1a1aa;
+  --text-muted:            #4b5563;
+  --border:                rgba(99,102,241,0.18);
+  --border-strong:         rgba(99,102,241,0.35);
+  --scrollbar-thumb:       rgba(99,102,241,0.45);
+  --scrollbar-thumb-hover: rgba(99,102,241,0.75);
+  --scrollbar-track:       transparent;
+}
+
+[data-theme="light"] {
+  --bg-primary:            #f8fafc;
+  --bg-secondary:          #f1f5f9;
+  --bg-tertiary:           #e2e8f0;
+  --surface:               #ffffff;
+  --surface-hover:         #f1f5f9;
+  --text-primary:          #0f172a;
+  --text-secondary:        #475569;
+  --text-muted:            #94a3b8;
+  --border:                rgba(0,0,0,0.08);
+  --border-strong:         rgba(0,0,0,0.18);
+  --scrollbar-thumb:       rgba(99,102,241,0.35);
+  --scrollbar-thumb-hover: rgba(99,102,241,0.6);
+  --scrollbar-track:       transparent;
+}
+
+/* ── Slim custom scrollbars ───────────────────────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+::-webkit-scrollbar         { width: 5px; height: 5px; }
+::-webkit-scrollbar-track   { background: var(--scrollbar-track); }
+::-webkit-scrollbar-thumb   { background: var(--scrollbar-thumb); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+::-webkit-scrollbar-corner  { background: transparent; }
+
 /* Splatoon font */
 @font-face {
   font-family: 'Splatoon';
@@ -12,7 +57,8 @@
 
 @layer base {
   html, body {
-    @apply bg-[#0f0f17] m-0 p-0;
+    @apply m-0 p-0;
+    background-color: var(--bg-primary);
     min-height: 100vh;
   }
 

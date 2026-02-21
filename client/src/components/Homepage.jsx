@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import ParticleBackground from './ParticleBackground';
 import GridBackground from './GridBackground';
 import Navbar from './Navbar';
@@ -8,6 +9,7 @@ import homeTheme from '../config/homeTheme';
 const Homepage = () => {
   const navigate = useNavigate();
   const { isAuthenticated, login, user } = useAuth();
+  const { mode } = useTheme();
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -39,11 +41,13 @@ const Homepage = () => {
           <div className="mb-8 animate-fade-in-up">
             <h1
               className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-extrabold mb-6 tracking-tight"
-              style={{
+              style={mode === 'dark' ? {
                 background: `linear-gradient(135deg, ${homeTheme.text.primary} 0%, ${homeTheme.accents.primary} 100%)`,
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
                 backgroundClip: 'text',
+              } : {
+                color: 'var(--text-primary)',
               }}
             >
               Sneaky's Esports

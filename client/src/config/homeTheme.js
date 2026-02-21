@@ -2,11 +2,11 @@
 // Customize these colors to change the look of the homepage
 
 export const homeTheme = {
-  // Background colors
+  // Background colors — references CSS vars so dark/light toggle works everywhere
   background: {
-    primary: '#0f0f17',      // Deep dark blue-black
-    secondary: '#1a1a28',    // Slightly lighter for cards
-    tertiary: '#252535',     // Even lighter for hover states
+    primary:   'var(--bg-primary)',
+    secondary: 'var(--bg-secondary)',
+    tertiary:  'var(--bg-tertiary)',
     gradient: {
       from: '#0f0f17',
       to: '#1a1a2e',
@@ -57,12 +57,12 @@ export const homeTheme = {
     },
   },
 
-  // Text colors
+  // Text colors — references CSS vars so dark/light toggle works everywhere
   text: {
-    primary: '#ffffff',
-    secondary: '#a1a1aa',     // Neutral gray
-    accent: '#6366f1',        // Indigo accent
-    muted: '#71717a',         // Muted gray
+    primary:   'var(--text-primary)',
+    secondary: 'var(--text-secondary)',
+    accent:    '#6366f1',        // Indigo accent (same in both themes)
+    muted:     'var(--text-muted)',
   },
 
   // Accent colors

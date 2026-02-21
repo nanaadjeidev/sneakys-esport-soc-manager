@@ -19,9 +19,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = getTheme(mode);
 
-  // Save theme preference to localStorage
+  // Save theme preference to localStorage and apply to <html>
   useEffect(() => {
     localStorage.setItem('theme-mode', mode);
+    document.documentElement.setAttribute('data-theme', mode);
   }, [mode]);
 
   const toggleTheme = () => {

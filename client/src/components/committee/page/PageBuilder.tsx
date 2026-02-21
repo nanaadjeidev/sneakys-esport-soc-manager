@@ -805,8 +805,93 @@ const PageBuilder = ({ uniId }: Props) => {
           </div>
         </div>
 
-        {/* Theme colours */}
-        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Page Theme</h4>
+        {/* ── Colour Scheme ─────────────────────────────────────────────── */}
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Colour Scheme</h4>
+
+        {/* Dark / Light mode buttons */}
+        {(() => {
+          const DARK_TINTS = [
+            { label: 'Navy',    bg: '#0f172a', card: '#1e293b', text: '#ffffff' },
+            { label: 'Dark',    bg: '#0f0f17', card: '#1a1a28', text: '#ffffff' },
+            { label: 'Purple',  bg: '#1a0f2e', card: '#2d1b4e', text: '#ffffff' },
+            { label: 'Forest',  bg: '#0f1a17', card: '#1a2e26', text: '#ffffff' },
+            { label: 'Crimson', bg: '#1a0f0f', card: '#2e1b1b', text: '#ffffff' },
+            { label: 'Slate',   bg: '#111827', card: '#1f2937', text: '#ffffff' },
+          ];
+          const LIGHT_TINTS = [
+            { label: 'White',   bg: '#f8fafc', card: '#ffffff', text: '#0f172a' },
+            { label: 'Gray',    bg: '#f1f5f9', card: '#ffffff', text: '#0f172a' },
+            { label: 'Lavender',bg: '#faf7ff', card: '#ffffff', text: '#0f172a' },
+            { label: 'Mint',    bg: '#f0fdf4', card: '#ffffff', text: '#0f172a' },
+            { label: 'Rose',    bg: '#fff7f7', card: '#ffffff', text: '#0f172a' },
+            { label: 'Sky',     bg: '#f0f9ff', card: '#ffffff', text: '#0f172a' },
+          ];
+
+          // Detect current scheme from bg_color (dark if not set or if bg is dark)
+          const currentBg = config.bg_color || '#0f0f17';
+          const isDark = !LIGHT_TINTS.find(t => t.bg === currentBg);
+          const tints = isDark ? DARK_TINTS : LIGHT_TINTS;
+
+          return (
+            <div className="space-y-4">
+              {/* Dark / Light buttons */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfig(c => ({ ...c, bg_color: '#0f0f17', card_color: '#1a1a28', text_color: '#ffffff' }))}
+                  className="flex items-center justify-center gap-2 py-3 rounded-xl border-2 font-medium text-sm transition-all"
+                  style={{
+                    backgroundColor: '#0f0f17',
+                    borderColor: isDark ? '#6366f1' : 'transparent',
+                    color: '#ffffff',
+                  }}
+                >
+                  🌙 Dark Mode
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfig(c => ({ ...c, bg_color: '#f8fafc', card_color: '#ffffff', text_color: '#0f172a' }))}
+                  className="flex items-center justify-center gap-2 py-3 rounded-xl border-2 font-medium text-sm transition-all"
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    borderColor: !isDark ? '#6366f1' : 'transparent',
+                    color: '#0f172a',
+                  }}
+                >
+                  ☀️ Light Mode
+                </button>
+              </div>
+
+              {/* Background tint swatches */}
+              <div>
+                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>Background Tint</p>
+                <div className="grid grid-cols-6 gap-2">
+                  {tints.map(tint => (
+                    <button
+                      key={tint.bg}
+                      type="button"
+                      title={tint.label}
+                      onClick={() => setConfig(c => ({ ...c, bg_color: tint.bg, card_color: tint.card, text_color: tint.text }))}
+                      className="h-8 rounded-lg border-2 transition-all text-xs font-medium"
+                      style={{
+                        backgroundColor: tint.bg,
+                        borderColor: config.bg_color === tint.bg ? '#6366f1' : 'transparent',
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="grid grid-cols-6 gap-2 mt-1">
+                  {tints.map(tint => (
+                    <p key={tint.bg} className="text-center text-[10px] truncate" style={{ color: homeTheme.text.muted }}>{tint.label}</p>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Theme colours (manual fine-tuning) */}
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Fine-tune Colours</h4>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <ColorPicker
             label="Page Background"

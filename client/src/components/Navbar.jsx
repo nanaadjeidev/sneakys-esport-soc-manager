@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import homeTheme from '../config/homeTheme';
 
 const Navbar = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
+  const { mode, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -111,8 +113,29 @@ const Navbar = () => {
           </svg>
         </button>
 
-        {/* Auth Button */}
+        {/* Auth + Theme Toggle */}
         <div className="hidden md:flex items-center gap-3">
+          {/* Dark / Light toggle */}
+          <button
+            onClick={toggleTheme}
+            className="w-9 h-9 rounded-lg flex items-center justify-center transition-all duration-300"
+            style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+            onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; e.currentTarget.style.color = homeTheme.text.primary; }}
+            onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}1a`; e.currentTarget.style.color = homeTheme.text.secondary; }}
+            title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label="Toggle theme"
+          >
+            {mode === 'dark' ? (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707M17.657 17.657l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+              </svg>
+            ) : (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+              </svg>
+            )}
+          </button>
+
           {!isAuthenticated ? (
             <button
               onClick={login}
@@ -263,6 +286,28 @@ const Navbar = () => {
           }}
         >
           <div className="flex flex-col p-4 space-y-3">
+            {/* Theme toggle row */}
+            <div className="flex items-center justify-between px-4 py-2">
+              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                {mode === 'dark' ? 'Dark mode' : 'Light mode'}
+              </span>
+              <button
+                onClick={toggleTheme}
+                className="w-9 h-9 rounded-lg flex items-center justify-center transition-all"
+                style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+                aria-label="Toggle theme"
+              >
+                {mode === 'dark' ? (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707M17.657 17.657l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+                  </svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                  </svg>
+                )}
+              </button>
+            </div>
             <button
               onClick={() => {
                 navigate('/');

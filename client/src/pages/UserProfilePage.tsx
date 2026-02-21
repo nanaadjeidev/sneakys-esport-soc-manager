@@ -173,8 +173,8 @@ const placementColour = (p: string) => {
 // ─── Section wrapper ─────────────────────────────────────────────────────────────
 
 const Section = ({ title, children, className = '' }: { title: string; children: React.ReactNode; className?: string }) => (
-  <div className={`bg-white/5 border border-white/10 rounded-2xl p-5 ${className}`}>
-    <h2 className="text-xs font-semibold text-white/40 uppercase tracking-widest mb-4">{title}</h2>
+  <div className={`rounded-2xl p-5 ${className}`} style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+    <h2 className="text-xs font-semibold uppercase tracking-widest mb-4" style={{ color: 'var(--text-muted)' }}>{title}</h2>
     {children}
   </div>
 );
@@ -645,14 +645,14 @@ const UserProfilePage = () => {
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: '#0f1117' }}>
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
     </div>
   );
 
   if (notFound || !profile) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: '#0f1117' }}>
-      <p className="text-white/50 text-lg">User not found</p>
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
+      <p style={{ color: 'var(--text-secondary)' }} className="text-lg">User not found</p>
       <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
@@ -663,7 +663,7 @@ const UserProfilePage = () => {
   const hasLeftCol   = !!profile.bio || socialLinks.length > 0;
 
   return (
-    <div className="min-h-screen text-white" style={{ background: '#0f1117' }}>
+    <div className="min-h-screen" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
 
       {/* ── Banner + Avatar header ── */}
       {(() => {
@@ -716,15 +716,15 @@ const UserProfilePage = () => {
 
         {/* Name / meta */}
         <div className="mb-6">
-          <h1 className="text-3xl font-bold tracking-tight">{profile.display_name}</h1>
+          <h1 className="text-3xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>{profile.display_name}</h1>
           {profile.real_name && (
-            <p className="text-white/60 text-base mt-0.5 font-medium">{profile.real_name}</p>
+            <p className="text-base mt-0.5 font-medium" style={{ color: 'var(--text-secondary)' }}>{profile.real_name}</p>
           )}
-          <p className="text-white/40 text-sm mt-0.5">@{profile.username}</p>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>@{profile.username}</p>
 
           {/* Course / Graduation */}
           {(profile.course || profile.graduation_year) && (
-            <p className="text-white/50 text-sm mt-1.5">
+            <p className="text-sm mt-1.5" style={{ color: 'var(--text-secondary)' }}>
               {[profile.course, profile.graduation_year ? `Class of ${profile.graduation_year}` : null].filter(Boolean).join(' · ')}
             </p>
           )}
@@ -737,7 +737,8 @@ const UserProfilePage = () => {
             {profile.preferred_playstyle && (() => {
               const opt = PLAYSTYLE_OPTIONS.find(o => o.value === profile.preferred_playstyle);
               return opt ? (
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-white/70 border border-white/15">
+                <span className="px-3 py-1 rounded-full text-xs font-semibold"
+                  style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
                   {opt.emoji} {opt.label}
                 </span>
               ) : null;
@@ -758,7 +759,7 @@ const UserProfilePage = () => {
               {profile.university.logo_url && (
                 <img src={profile.university.logo_url} alt="" className="w-5 h-5 rounded object-contain" />
               )}
-              <span className="text-sm text-white/50 group-hover:text-white/80 transition-colors underline-offset-2 group-hover:underline">
+              <span className="text-sm transition-colors underline-offset-2 group-hover:underline" style={{ color: 'var(--text-secondary)' }}>
                 {profile.university.society_name || profile.university.uni_name}
               </span>
             </Link>
@@ -773,7 +774,7 @@ const UserProfilePage = () => {
             <div className="lg:col-span-1 space-y-5">
               {profile.bio && (
                 <Section title="About">
-                  <p className="text-sm text-white/70 leading-relaxed whitespace-pre-line">{profile.bio}</p>
+                  <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>{profile.bio}</p>
                 </Section>
               )}
 
@@ -791,11 +792,11 @@ const UserProfilePage = () => {
                             <PlatformIcon key={key} size={14} />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-xs text-white/35">{p.label}</p>
-                            <p className="text-sm text-white truncate group-hover:text-indigo-300 transition-colors">{value}</p>
+                            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{p.label}</p>
+                            <p className="text-sm truncate group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>{value}</p>
                           </div>
                           {href && (
-                            <svg className="w-3.5 h-3.5 text-white/20 group-hover:text-indigo-400 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-3.5 h-3.5 group-hover:text-indigo-400 ml-auto shrink-0" style={{ color: 'var(--text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                             </svg>
                           )}
@@ -830,23 +831,24 @@ const UserProfilePage = () => {
               <Section title="Game Profiles">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {gameProfiles.map(g => (
-                    <div key={g.game_id} className="flex flex-col gap-2 p-3.5 rounded-xl bg-white/5 border border-white/10">
+                    <div key={g.game_id} className="flex flex-col gap-2 p-3.5 rounded-xl"
+                      style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
                       <div className="flex items-center gap-3">
                         <GameIcon url={g.game_image_url} name={g.game_name} size={36} />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-white">{g.game_name}</p>
+                          <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{g.game_name}</p>
                           <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
-                            {g.rank_label && <span className="text-xs font-medium text-indigo-300">{g.rank_label}</span>}
-                            {g.role_label && <span className="text-xs text-white/40">{g.role_label}</span>}
+                            {g.rank_label && <span className="text-xs font-medium text-indigo-400">{g.rank_label}</span>}
+                            {g.role_label && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{g.role_label}</span>}
                           </div>
                         </div>
                       </div>
                       {g.characters && g.characters.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/5">
+                        <div className="flex items-center gap-1.5 flex-wrap pt-1" style={{ borderTop: '1px solid var(--border)' }}>
                           {g.characters.map((c, i) => (
                             <div key={c.character_id} title={c.character_name}
-                              className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs text-white/60"
-                              style={{ backgroundColor: i === 0 ? 'rgba(99,102,241,0.18)' : 'rgba(255,255,255,0.06)' }}>
+                              className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs"
+                              style={{ color: 'var(--text-secondary)', backgroundColor: i === 0 ? 'rgba(99,102,241,0.18)' : 'var(--bg-secondary)' }}>
                               {c.icon_url
                                 ? <img src={c.icon_url} alt={c.character_name} className="w-4 h-4 object-contain rounded-full" />
                                 : <span className="w-4 h-4 rounded-full bg-white/10 text-center text-[9px] leading-4">{c.character_name[0]}</span>
@@ -868,20 +870,21 @@ const UserProfilePage = () => {
               <Section title="Achievements">
                 <div className="space-y-2">
                   {achievements.map(a => (
-                    <div key={a.achievement_id} className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10">
+                    <div key={a.achievement_id} className="flex items-center gap-3 p-3.5 rounded-xl"
+                      style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
                       <span className="text-xl font-black w-10 text-center shrink-0"
                         style={{ color: placementColour(a.placement) }}>{a.placement}</span>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-white">{a.competition}</p>
+                        <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{a.competition}</p>
                         <div className="flex flex-wrap items-center gap-x-2 mt-0.5">
                           {a.game_name && (
                             <span className="flex items-center gap-1">
                               <GameIcon url={a.game_image_url} name={a.game_name} size={14} />
-                              <span className="text-xs text-white/40">{a.game_name}</span>
+                              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{a.game_name}</span>
                             </span>
                           )}
-                          {a.team_name && <span className="text-xs text-white/30">· {a.team_name}</span>}
-                          {a.season && <span className="text-xs text-white/30">· {a.season}</span>}
+                          {a.team_name && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>· {a.team_name}</span>}
+                          {a.season && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>· {a.season}</span>}
                         </div>
                       </div>
                       {a.link_url && (
@@ -906,7 +909,7 @@ const UserProfilePage = () => {
             {/* Empty state for own profile */}
             {isOwn && activeTeams.length === 0 && gameProfiles.length === 0 && achievements.length === 0 && (
               <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-                <p className="text-white/30 text-base">Your profile is looking a bit empty</p>
+                <p className="text-base" style={{ color: 'var(--text-muted)' }}>Your profile is looking a bit empty</p>
                 <button onClick={() => setEditOpen(true)}
                   className="px-5 py-2 rounded-lg text-sm font-medium text-white"
                   style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
@@ -926,11 +929,12 @@ const UserProfilePage = () => {
 };
 
 const TeamCard = ({ team }: { team: TeamEntry }) => (
-  <div className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 border border-white/10">
+  <div className="flex items-center gap-3 p-3.5 rounded-xl"
+    style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
     <GameIcon url={team.game_image_url} name={team.game_name} size={32} />
     <div className="flex-1 min-w-0">
-      <p className="text-sm font-semibold text-white truncate">{team.team_name}</p>
-      <p className="text-xs text-white/40 truncate">{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
+      <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{team.team_name}</p>
+      <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
     </div>
   </div>
 );
