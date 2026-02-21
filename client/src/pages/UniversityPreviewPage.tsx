@@ -37,8 +37,8 @@ const UniversityPreviewPage = () => {
   useEffect(() => {
     if (!uni_id) return;
 
-    // Load draft from sessionStorage
-    const raw = sessionStorage.getItem(`uni_preview_${uni_id}`);
+    // Load draft from localStorage (written by PageBuilder — shared across tabs)
+    const raw = localStorage.getItem(`uni_preview_${uni_id}`);
     if (raw) {
       try { setPreviewData(JSON.parse(raw)); } catch { /* ignore */ }
     }

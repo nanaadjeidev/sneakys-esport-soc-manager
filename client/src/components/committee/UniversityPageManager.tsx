@@ -84,13 +84,21 @@ const UniversityPageManager = ({ uniId }: Props) => {
         ))}
       </div>
 
-      {/* Sub-tab content */}
-      <div>
-        {activeTab === 'builder' && <PageBuilder uniId={uniId} />}
-        {activeTab === 'achievements' && <AchievementsManager uniId={uniId} />}
-        {activeTab === 'events' && <EventsManager uniId={uniId} />}
-        {activeTab === 'articles' && <ArticlesManager uniId={uniId} />}
-        {activeTab === 'teams' && <TeamVisibilityManager uniId={uniId} />}
+      {/* Sub-tab content — kept mounted to preserve unsaved state */}
+      <div style={{ display: activeTab === 'builder' ? undefined : 'none' }}>
+        <PageBuilder uniId={uniId} />
+      </div>
+      <div style={{ display: activeTab === 'achievements' ? undefined : 'none' }}>
+        <AchievementsManager uniId={uniId} />
+      </div>
+      <div style={{ display: activeTab === 'events' ? undefined : 'none' }}>
+        <EventsManager uniId={uniId} />
+      </div>
+      <div style={{ display: activeTab === 'articles' ? undefined : 'none' }}>
+        <ArticlesManager uniId={uniId} />
+      </div>
+      <div style={{ display: activeTab === 'teams' ? undefined : 'none' }}>
+        <TeamVisibilityManager uniId={uniId} />
       </div>
     </div>
   );

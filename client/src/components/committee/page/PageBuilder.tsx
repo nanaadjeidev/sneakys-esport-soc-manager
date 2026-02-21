@@ -725,28 +725,48 @@ const PageBuilder = ({ uniId }: Props) => {
       is_visible: s.is_visible,
       config: s.config,
     }));
-    await fetch(`/api/committee/${uniId}/page/sections`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ sections: positioned }),
-    });
-    setSaving(false);
-    setSavedSections(true);
-    setTimeout(() => setSavedSections(false), 2000);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/page/sections`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ sections: positioned }),
+      });
+      if (!res.ok) throw new Error(`Save failed (${res.status})`);
+      const data = await res.json();
+      // Sync section_ids from server so state stays in sync with DB
+      if (data.sections) {
+        setSections(prev => {
+          const saved: PageSection[] = data.sections;
+          return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
+        });
+      }
+      setSavedSections(true);
+      setTimeout(() => setSavedSections(false), 2000);
+    } catch (err) {
+      alert(`Failed to save layout: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveConfig = async () => {
     setSaving(true);
-    await fetch(`/api/committee/${uniId}/page/config`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(config),
-    });
-    setSaving(false);
-    setSavedConfig(true);
-    setTimeout(() => setSavedConfig(false), 2000);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/page/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(config),
+      });
+      if (!res.ok) throw new Error(`Save failed (${res.status})`);
+      setSavedConfig(true);
+      setTimeout(() => setSavedConfig(false), 2000);
+    } catch (err) {
+      alert(`Failed to save settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handlePreview = () => {
@@ -757,7 +777,7 @@ const PageBuilder = ({ uniId }: Props) => {
         .filter(s => s.is_visible && (s.config?.audience || 'external') === 'external')
         .map((s, i) => ({ ...s, position: i })),
     };
-    sessionStorage.setItem(`uni_preview_${uniId}`, JSON.stringify(previewData));
+    localStorage.setItem(`uni_preview_${uniId}`, JSON.stringify(previewData));
     window.open(`/university-preview/${uniId}`, '_blank');
   };
 

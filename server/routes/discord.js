@@ -229,12 +229,12 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     const textChannels = [];
 
     for (const [, channel] of guild.channels.cache) {
-      // ChannelType values: 0=text, 2=voice, 4=category
+      // ChannelType values: 0=text, 2=voice, 4=category, 5=announcement/news
       if (channel.type === 4) {
         categories.push({ id: channel.id, name: channel.name });
       } else if (channel.type === 2) {
         voiceChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
-      } else if (channel.type === 0) {
+      } else if (channel.type === 0 || channel.type === 5) {
         textChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
       }
     }

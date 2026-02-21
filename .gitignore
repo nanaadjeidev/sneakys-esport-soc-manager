@@ -29,3 +29,9 @@ dist-ssr
 *.sw?
 
 nexttime.txt
+
+# User-uploaded assets
+server/public/logos/*
+server/public/uploads/*
+server/public/icons/*
+!server/public/icons/README.md
