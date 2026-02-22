@@ -1,41 +1,41 @@
 version: '3.8'
 
 services:
-  # app:
-  #   build: .
-  #   container_name: esports-app
-  #   restart: unless-stopped
-  #   depends_on:
-  #     - postgres
-  #   environment:
-  #     NODE_ENV: production
-  #     PORT: 3000
-  #     DATABASE_URL: postgresql://${POSTGRES_USER:-esports_admin}:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/${POSTGRES_DB:-esports_manager}
-  #     SESSION_SECRET: ${SESSION_SECRET}
-  #     DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
-  #     DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
-  #     DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI}
-  #     DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
-  #     SMTP_HOST: ${SMTP_HOST}
-  #     SMTP_PORT: ${SMTP_PORT}
-  #     SMTP_SECURE: ${SMTP_SECURE}
-  #     SMTP_USER: ${SMTP_USER}
-  #     SMTP_PASS: ${SMTP_PASS}
-  #     SMTP_FROM: ${SMTP_FROM}
-  #     RESEND_API_KEY: ${RESEND_API_KEY}
-  #     RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
-  #     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
-  #   ports:
-  #     - "3000:3000"
-  #   volumes:
-  #     - app_public_logos:/app/server/public/logos
-  #   networks:
-  #     - esports-network
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000/api/health',res=>process.exit(res.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
+  app:
+    build: .
+    container_name: esports-app
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-esports_admin}:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/${POSTGRES_DB:-esports_manager}
+      SESSION_SECRET: ${SESSION_SECRET}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_SECURE: ${SMTP_SECURE}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    ports:
+      - "3000:3000"
+    volumes:
+      - app_public_logos:/app/server/public/logos
+    networks:
+      - esports-network
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000/api/health',res=>process.exit(res.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
