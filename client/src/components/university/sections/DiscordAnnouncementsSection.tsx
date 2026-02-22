@@ -19,6 +19,7 @@ interface DiscordMessage {
 interface Channel {
   channel_id: string;
   channel_name: string;
+  guild_id: string | null;
   messages: DiscordMessage[];
 }
 
@@ -62,6 +63,7 @@ const DiscordIcon = () => (
 const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) => {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   const title = (section.config?.title as string) || 'Discord News';
 
@@ -74,78 +76,112 @@ const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) =
   }, [uniSlug]);
 
   const allMessages = channels.flatMap(ch =>
-    ch.messages.map(m => ({ ...m, channel_name: ch.channel_name }))
-  ).slice(0, 10);
+    ch.messages.map(m => ({ ...m, channel_id: ch.channel_id, guild_id: ch.guild_id, channel_name: ch.channel_name }))
+  ).slice(0, 5);
+
+  const visibleMessages = expanded ? allMessages : allMessages.slice(0, 1);
+  const hasMore = allMessages.length > 1;
+
+  const renderMessage = (msg: typeof allMessages[0]) => {
+    const imageUrl = msg.attachments.find(a => a.content_type?.startsWith('image/'))?.url
+      || msg.embeds[0]?.image
+      || null;
+    const text = msg.content || msg.embeds[0]?.description || '';
+    const truncated = text.length > 500 ? text.slice(0, 500) + '…' : text;
+    const discordLink = msg.guild_id
+      ? `https://discord.com/channels/${msg.guild_id}/${msg.channel_id}/${msg.id}`
+      : `https://discord.com/channels/@me`;
+
+    return (
+      <div
+        key={msg.id}
+        className="rounded-xl border overflow-hidden flex flex-col"
+        style={{ borderColor: `${accentColor}22`, backgroundColor: `${accentColor}08` }}
+      >
+        {imageUrl && (
+          <img
+            src={imageUrl}
+            alt=""
+            className="w-full object-cover"
+            style={{ maxHeight: '180px' }}
+            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+          />
+        )}
+        <div className="p-4 flex flex-col flex-1">
+          <div className="flex items-center gap-2 mb-2">
+            {msg.author.avatar_url && (
+              <img src={msg.author.avatar_url} alt="" className="w-6 h-6 rounded-full" />
+            )}
+            <span className="text-xs font-semibold" style={{ color: accentColor }}>{msg.author.username}</span>
+            <span className="text-xs opacity-50 ml-auto">{timeAgo(msg.timestamp)}</span>
+          </div>
+          {msg.embeds[0]?.title && (
+            <p className="font-semibold text-sm mb-1">{msg.embeds[0].title}</p>
+          )}
+          {truncated && (
+            <p className="text-sm opacity-80 flex-1 whitespace-pre-line">{truncated}</p>
+          )}
+          <div className="flex items-center justify-between mt-3">
+            <span className="text-xs opacity-40">#{msg.channel_name}</span>
+            <a
+              href={discordLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs flex items-center gap-1 hover:opacity-70 transition-opacity"
+              style={{ color: '#5865F2' }}
+            >
+              <DiscordIcon />
+              Read in Discord
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div>
+    <div className="py-6 px-4 max-w-7xl mx-auto">
+      {/* Header */}
       <div className="flex items-center gap-2 mb-4">
         <DiscordIcon />
-        <h2 className="text-xl font-bold" style={{ color: accentColor }}>{title}</h2>
+        <h2 className="text-xl font-bold text-white">{title}</h2>
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[1, 2, 3].map(i => <SkeletonCard key={i} accentColor={accentColor} />)}
+        <div className="flex flex-col gap-4">
+          {[1, 2].map(i => <SkeletonCard key={i} accentColor={accentColor} />)}
         </div>
       ) : allMessages.length === 0 ? (
         <p className="text-sm opacity-60">No announcements yet.</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {allMessages.map((msg) => {
-            const imageUrl = msg.attachments.find(a => a.content_type?.startsWith('image/'))?.url
-              || msg.embeds[0]?.image
-              || null;
-            const text = msg.content || msg.embeds[0]?.description || '';
-            const truncated = text.length > 200 ? text.slice(0, 200) + '…' : text;
+        <>
+          <div className="flex flex-col gap-4">
+            {visibleMessages.map(renderMessage)}
+          </div>
 
-            return (
-              <div
-                key={msg.id}
-                className="rounded-xl border overflow-hidden flex flex-col"
-                style={{ borderColor: `${accentColor}22`, backgroundColor: `${accentColor}08` }}
+          {hasMore && (
+            <button
+              onClick={() => setExpanded(v => !v)}
+              className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all"
+              style={{
+                backgroundColor: `${accentColor}18`,
+                border: `1px solid ${accentColor}33`,
+                color: accentColor,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${accentColor}28`; }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${accentColor}18`; }}
+            >
+              <svg
+                className="w-4 h-4 transition-transform duration-200"
+                style={{ transform: expanded ? 'rotate(180deg)' : 'none' }}
+                fill="none" stroke="currentColor" viewBox="0 0 24 24"
               >
-                {imageUrl && (
-                  <img
-                    src={imageUrl}
-                    alt=""
-                    className="w-full object-cover"
-                    style={{ maxHeight: '160px' }}
-                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                  />
-                )}
-                <div className="p-4 flex flex-col flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    {msg.author.avatar_url && (
-                      <img src={msg.author.avatar_url} alt="" className="w-6 h-6 rounded-full" />
-                    )}
-                    <span className="text-xs font-semibold" style={{ color: accentColor }}>{msg.author.username}</span>
-                    <span className="text-xs opacity-50 ml-auto">{timeAgo(msg.timestamp)}</span>
-                  </div>
-                  {msg.embeds[0]?.title && (
-                    <p className="font-semibold text-sm mb-1">{msg.embeds[0].title}</p>
-                  )}
-                  {truncated && (
-                    <p className="text-sm opacity-80 flex-1">{truncated}</p>
-                  )}
-                  <div className="flex items-center justify-between mt-3">
-                    <span className="text-xs opacity-40">#{msg.channel_name}</span>
-                    <a
-                      href={`https://discord.com/channels/@me`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs flex items-center gap-1 hover:opacity-70 transition-opacity"
-                      style={{ color: '#5865F2' }}
-                    >
-                      <DiscordIcon />
-                      Read in Discord
-                    </a>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+              {expanded ? 'Show less' : `Show ${allMessages.length - 1} more post${allMessages.length - 1 !== 1 ? 's' : ''}`}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

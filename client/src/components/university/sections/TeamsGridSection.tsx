@@ -90,12 +90,20 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
                 <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b"
                   style={{ borderColor: `${accentColor}1a` }}>
                   <h4 className="font-bold text-white text-base leading-tight">{team.team_name}</h4>
-                  {team.team_type === 'alumni' && (
-                    <span className="text-xs px-2 py-0.5 rounded-full font-medium ml-2 shrink-0"
-                      style={{ backgroundColor: '#64748b22', color: '#94a3b8' }}>
-                      Alumni
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                    {team.team_rating && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+                        style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
+                        {team.team_rating} Team
+                      </span>
+                    )}
+                    {team.team_type === 'alumni' && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+                        style={{ backgroundColor: '#64748b22', color: '#94a3b8' }}>
+                        Alumni
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Roster */}

@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities';
 import homeTheme from '../../../config/homeTheme';
 import type { PageSection, SectionType, PageConfig, SocialLinks } from '../../../types/universityProfile';
 import ImageUpload from './ImageUpload';
+import Modal from '../../admin/shared/Modal';
 
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
@@ -614,15 +615,17 @@ const SortableTile = ({
           {section.is_visible ? 'Visible' : 'Hidden'}
         </button>
 
-        {/* Config toggle */}
-        <button onClick={onToggleExpand} className={btnBase}
-          style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          {expanded ? 'Close' : 'Config'}
-        </button>
+        {/* Config toggle — hidden for sections with no configurable options */}
+        {!(['achievement_list', 'events_feed'] as SectionType[]).includes(section.section_type) && (
+          <button onClick={onToggleExpand} className={btnBase}
+            style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            {expanded ? 'Close' : 'Config'}
+          </button>
+        )}
 
         {/* Delete */}
         <button onClick={onDelete} className={btnBase} title="Remove section"
@@ -645,6 +648,7 @@ const PageBuilder = ({ uniId }: Props) => {
   const [saving, setSaving] = useState(false);
   const [savedSections, setSavedSections] = useState(false);
   const [savedConfig, setSavedConfig] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
 
@@ -744,7 +748,7 @@ const PageBuilder = ({ uniId }: Props) => {
       setSavedSections(true);
       setTimeout(() => setSavedSections(false), 2000);
     } catch (err) {
-      alert(`Failed to save layout: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      setErrorMsg(`Failed to save layout: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
       setSaving(false);
     }
@@ -752,18 +756,35 @@ const PageBuilder = ({ uniId }: Props) => {
 
   const handleSaveConfig = async () => {
     setSaving(true);
+    // Normalize social link usernames to full URLs before saving
+    const SOCIAL_PREFIXES: Partial<Record<keyof SocialLinks, string>> = {
+      twitter:   'https://twitter.com/',
+      instagram: 'https://instagram.com/',
+      twitch:    'https://twitch.tv/',
+      youtube:   'https://youtube.com/',
+    };
+    const normalizedSocials = { ...((config.social_links || {}) as SocialLinks) };
+    for (const [k, prefix] of Object.entries(SOCIAL_PREFIXES)) {
+      const val = normalizedSocials[k as keyof SocialLinks];
+      if (val && !val.startsWith('http')) {
+        normalizedSocials[k as keyof SocialLinks] = `${prefix}${val}`;
+      }
+    }
+    const configToSave = { ...config, social_links: normalizedSocials };
+    // Update local state too so input shows the full URL
+    setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
       const res = await fetch(`/api/committee/${uniId}/page/config`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(config),
+        body: JSON.stringify(configToSave),
       });
       if (!res.ok) throw new Error(`Save failed (${res.status})`);
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
-      alert(`Failed to save settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      setErrorMsg(`Failed to save settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
       setSaving(false);
     }
@@ -793,6 +814,24 @@ const PageBuilder = ({ uniId }: Props) => {
   const filteredSections = sections.filter(s => (s.config?.audience || 'external') === audience);
 
   return (
+    <>
+    <Modal isOpen={!!errorMsg} onClose={() => setErrorMsg(null)} title="Save Error" maxWidth="max-w-md">
+      <div className="flex items-start gap-3">
+        <svg className="w-6 h-6 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#f87171' }}>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <p className="text-sm" style={{ color: homeTheme.text.secondary }}>{errorMsg}</p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button
+          onClick={() => setErrorMsg(null)}
+          className="px-4 py-2 rounded-lg text-sm font-semibold"
+          style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+        >
+          Dismiss
+        </button>
+      </div>
+    </Modal>
     <div className="space-y-8">
       {/* Page Config */}
       <div className="rounded-xl p-5 border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
@@ -961,18 +1000,34 @@ const PageBuilder = ({ uniId }: Props) => {
 
         <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Social Links</h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {(['discord', 'twitter', 'instagram', 'twitch', 'youtube', 'website'] as (keyof SocialLinks)[]).map(platform => (
-            <div key={platform}>
-              <label className="text-xs mb-1 block capitalize" style={{ color: homeTheme.text.muted }}>{platform}</label>
-              <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
-                placeholder={`${platform} URL`}
-                value={socialLinks[platform] || ''}
-                onChange={e => setConfig(c => ({
-                  ...c,
-                  social_links: { ...((c.social_links || {}) as SocialLinks), [platform]: e.target.value },
-                }))} />
-            </div>
-          ))}
+          {([
+            { key: 'discord',   label: 'Discord',    placeholder: 'https://discord.gg/…',    prefix: null },
+            { key: 'twitter',   label: 'Twitter / X', placeholder: 'username',              prefix: 'https://twitter.com/' },
+            { key: 'instagram', label: 'Instagram',  placeholder: 'username',               prefix: 'https://instagram.com/' },
+            { key: 'twitch',    label: 'Twitch',     placeholder: 'username',               prefix: 'https://twitch.tv/' },
+            { key: 'youtube',   label: 'YouTube',    placeholder: 'username or @handle',    prefix: 'https://youtube.com/' },
+            { key: 'website',   label: 'Website',    placeholder: 'https://your-site.com',  prefix: null },
+          ] as { key: keyof SocialLinks; label: string; placeholder: string; prefix: string | null }[]).map(({ key, label, placeholder, prefix }) => {
+            const raw = socialLinks[key] || '';
+            const isUsername = prefix && raw && !raw.startsWith('http');
+            return (
+              <div key={key}>
+                <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>{label}</label>
+                <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
+                  placeholder={placeholder}
+                  value={raw}
+                  onChange={e => setConfig(c => ({
+                    ...c,
+                    social_links: { ...((c.social_links || {}) as SocialLinks), [key]: e.target.value },
+                  }))} />
+                {isUsername && (
+                  <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.muted }}>
+                    → {prefix}{raw}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <button onClick={handleSaveConfig} disabled={saving}
@@ -1104,6 +1159,7 @@ const PageBuilder = ({ uniId }: Props) => {
         )}
       </div>
     </div>
+    </>
   );
 };
 

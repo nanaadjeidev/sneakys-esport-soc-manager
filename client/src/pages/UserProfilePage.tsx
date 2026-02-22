@@ -39,6 +39,8 @@ interface TeamEntry {
   game_image_url: string | null;
   player_role: string | null;
   is_active: boolean;
+  is_captain: boolean;
+  team_rating: string | null;
 }
 
 interface AchievementEntry {
@@ -268,10 +270,11 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
   };
 
   const saveGame = async (game_id: number, rank: string | null, role: string | null, charIds: number[]) => {
-    await fetch('/api/users/me/game-profile', {
+    const res = await fetch('/api/users/me/game-profile', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
       body: JSON.stringify({ game_id, rank_label: rank, role_label: role, main_character_ids: charIds }),
     });
+    if (!res.ok) throw new Error(`Failed to save game profile (${res.status})`);
   };
 
   const removeGame = async (gameId: number) => {
@@ -283,10 +286,14 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
     if (!addingGame) return;
     const g = allGames.find(x => x.game_id === Number(addingGame));
     if (!g) return;
-    await saveGame(g.game_id, addRank || null, addRole || null, []);
-    setGames(prev => [...prev, { game_id: g.game_id, game_name: g.game_name, game_image_url: g.image_url, rank_label: addRank || null, role_label: addRole || null, main_character_ids: [], characters: [] }]);
-    setAddingGame(''); setAddRank(''); setAddRole('');
-    onSaved();
+    try {
+      await saveGame(g.game_id, addRank || null, addRole || null, []);
+      setGames(prev => [...prev, { game_id: g.game_id, game_name: g.game_name, game_image_url: g.image_url, rank_label: addRank || null, role_label: addRole || null, main_character_ids: [], characters: [] }]);
+      setAddingGame(''); setAddRank(''); setAddRole('');
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to add game');
+    }
   };
 
   return (
@@ -439,7 +446,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
             {games.map(g => (
               <GameEditRow key={g.game_id} entry={g}
                 onSave={async (rank, role, charIds) => {
-                  await saveGame(g.game_id, rank, role, charIds);
+                  await saveGame(g.game_id, rank, role, charIds); // throws on error
                   setGames(prev => prev.map(x => x.game_id === g.game_id ? { ...x, rank_label: rank, role_label: role, main_character_ids: charIds } : x));
                   onSaved();
                 }}
@@ -498,15 +505,22 @@ const CharacterPicker = ({
   const [chars, setChars] = useState<GameEditChar[]>([]);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+  const [loadingChars, setLoadingChars] = useState(true);
   const MAX = 5;
 
   useEffect(() => {
+    setLoadingChars(true);
     fetch(`/api/games/${gameId}/characters`)
       .then(r => r.ok ? r.json() : { characters: [] })
-      .then(d => setChars(d.characters || []));
+      .then(d => setChars(d.characters || []))
+      .catch(() => setChars([]))
+      .finally(() => setLoadingChars(false));
   }, [gameId]);
 
-  if (chars.length === 0) return null;
+  if (loadingChars) return null;
+  if (chars.length === 0) return (
+    <p className="text-xs italic" style={{ color: 'rgba(255,255,255,0.2)' }}>No character options for this game</p>
+  );
 
   const filtered = chars.filter(c => c.character_name.toLowerCase().includes(search.toLowerCase()));
   const selected = chars.filter(c => selectedIds.includes(c.character_id));
@@ -582,7 +596,28 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
   const [role, setRole] = useState(entry.role_label || '');
   const [charIds, setCharIds] = useState<number[]>(entry.main_character_ids || []);
   const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState('');
+  const [savedOk, setSavedOk] = useState(false);
   const inp = 'flex-1 px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400';
+
+  const doSave = async (newCharIds?: number[]) => {
+    setSaving(true); setSaveErr(''); setSavedOk(false);
+    try {
+      await onSave(rank || null, role || null, newCharIds ?? charIds);
+      setSavedOk(true);
+      setTimeout(() => setSavedOk(false), 1500);
+    } catch (e) {
+      setSaveErr(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCharChange = (ids: number[]) => {
+    setCharIds(ids);
+    doSave(ids); // auto-save on character toggle
+  };
+
   return (
     <div className="border border-white/10 rounded-xl p-3 space-y-2.5">
       <div className="flex items-center justify-between">
@@ -595,15 +630,15 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
       <div className="flex gap-2">
         <input className={inp} value={rank} onChange={e => setRank(e.target.value)} placeholder="Rank" />
         <input className={inp} value={role} onChange={e => setRole(e.target.value)} placeholder="Role" />
-        <button onClick={async () => { setSaving(true); await onSave(rank || null, role || null, charIds); setSaving(false); }}
-          disabled={saving}
+        <button onClick={() => doSave()} disabled={saving}
           className="px-3 py-1.5 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 shrink-0">
-          {saving ? '…' : 'Save'}
+          {saving ? '…' : savedOk ? '✓' : 'Save'}
         </button>
       </div>
+      {saveErr && <p className="text-xs text-red-400">{saveErr}</p>}
       <div>
         <p className="text-xs text-white/30 mb-1.5">Mains / Agents / Weapons</p>
-        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={ids => { setCharIds(ids); }} />
+        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={handleCharChange} />
       </div>
     </div>
   );
@@ -933,8 +968,25 @@ const TeamCard = ({ team }: { team: TeamEntry }) => (
     style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
     <GameIcon url={team.game_image_url} name={team.game_name} size={32} />
     <div className="flex-1 min-w-0">
-      <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{team.team_name}</p>
-      <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{team.team_name}</p>
+        {team.is_captain && (
+          <span className="shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+            style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#eab308', border: '1px solid rgba(234,179,8,0.3)' }}
+            title="Team Captain">
+            ★ Captain
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+        <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
+        {team.team_rating && (
+          <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+            style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
+            {team.team_rating} Team
+          </span>
+        )}
+      </div>
     </div>
   </div>
 );

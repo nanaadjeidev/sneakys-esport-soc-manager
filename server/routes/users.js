@@ -30,9 +30,10 @@ router.get('/:username', async (req, res) => {
 
     // Active + past team memberships
     const teamsResult = await req.db.query(
-      `SELECT t.team_id, t.team_name, t.team_type,
+      `SELECT t.team_id, t.team_name, t.team_type, t.team_rating,
               g.game_id, g.game_name, g.image_url AS game_image_url,
-              tu.player_role, tu.joined_at, tu.is_active
+              tu.player_role, tu.joined_at, tu.is_active,
+              (t.captain_id = tu.user_id) AS is_captain
        FROM TeamUser tu
        JOIN Team t ON tu.team_id = t.team_id
        JOIN Game g ON t.game_id = g.game_id

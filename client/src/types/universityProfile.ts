@@ -94,6 +94,7 @@ export interface PublicTeam {
   game_name: string;
   game_image_url: string | null;
   team_type: 'student' | 'alumni';
+  team_rating: string | null;
   captain_name: string | null; // null when anonymous
   captain_avatar: string | null;
   member_count: number;

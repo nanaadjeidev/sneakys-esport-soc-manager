@@ -81,6 +81,7 @@ router.get('/:slug/teams', async (req, res) => {
         t.team_id,
         t.team_name,
         t.team_type,
+        t.team_rating,
         t.captain_id,
         g.game_id,
         g.game_name,
@@ -387,7 +388,7 @@ router.get('/:slug/announcements', async (req, res) => {
       const visible = messages.filter((m) => !hiddenIds.has(m.id)).slice(0, 5);
       const channel = await botClient?.channels?.fetch(channelId).catch(() => null);
       const channelName = channel?.name || channelId;
-      channels.push({ channel_id: channelId, channel_name: channelName, messages: visible });
+      channels.push({ channel_id: channelId, channel_name: channelName, guild_id: uni.discord_guild_id || null, messages: visible });
     }
 
     res.json({ channels });

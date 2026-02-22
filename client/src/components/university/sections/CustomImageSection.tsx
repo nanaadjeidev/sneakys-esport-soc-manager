@@ -36,9 +36,6 @@ const CustomImageSection = ({ section, accentColor = '#6366f1' }: CustomImageSec
           style={{ color: accentColor }}
         >
           {inner}
-          <span className="text-xs mt-1 inline-block hover:underline" style={{ color: accentColor }}>
-            {linkUrl}
-          </span>
         </a>
       ) : inner}
     </div>

@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 
 interface CommitteeSidebarProps {
@@ -9,6 +10,7 @@ interface CommitteeSidebarProps {
 }
 
 const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false, onClose }: CommitteeSidebarProps) => {
+  const navigate = useNavigate();
   const tabs = [
     {
       id: 'members',
@@ -168,6 +170,28 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
           );
         })}
       </nav>
+
+      {/* Back to Home */}
+      <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        <button
+          onClick={() => navigate('/')}
+          className="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 text-left"
+          style={{ color: homeTheme.text.muted }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
+            e.currentTarget.style.color = homeTheme.text.secondary;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = 'transparent';
+            e.currentTarget.style.color = homeTheme.text.muted;
+          }}
+        >
+          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span className="font-medium">Back to Home</span>
+        </button>
+      </div>
     </div>
     </>
   );
