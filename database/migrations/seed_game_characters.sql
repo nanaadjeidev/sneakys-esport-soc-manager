@@ -229,7 +229,12 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, ic
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wrecking Ball', 'Hero', '/images/icons/overwatch/wrecking_ball.png', NULL, 211),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wuyang', 'Hero', '/images/icons/overwatch/wuyang.png', NULL, 212),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zarya', 'Hero', '/images/icons/overwatch/zarya.png', NULL, 213),
-((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', NULL, 214);
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', NULL, 214),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Anran', 'Hero', '/images/icons/overwatch/anran.png', NULL, 457),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Domina', 'Hero', '/images/icons/overwatch/domina.png', NULL, 458),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Emre', 'Hero', '/images/icons/overwatch/emre.png', NULL, 459),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Jetpack Cat', 'Hero', '/images/icons/overwatch/jetpack_cat.png', NULL, 460),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Mizuki', 'Hero', '/images/icons/overwatch/mizuki.png', NULL, 461);
 
 -- ============================================================================
 -- Seed Data: League of Legends (172 items)
