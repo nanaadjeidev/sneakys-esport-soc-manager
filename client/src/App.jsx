@@ -14,6 +14,8 @@ import { TemplateBoardPage } from './components/templates';
 import UniversityProfilePage from './pages/UniversityProfilePage';
 import UniversityPreviewPage from './pages/UniversityPreviewPage';
 import UserProfilePage from './pages/UserProfilePage';
+import ScrimsPage from './pages/ScrimsPage';
+import TeamPage from './pages/TeamPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -38,6 +40,8 @@ function App() {
             <Route path="/university/:slug" element={<UniversityProfilePage />} />
             <Route path="/templates" element={<TemplateBoardPage />} />
             <Route path="/user/:username" element={<UserProfilePage />} />
+            <Route path="/scrims" element={<ScrimsPage />} />
+            <Route path="/team/:team_id" element={<TeamPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
             <Route path="/unauthorized" element={<Unauthorized />} />

@@ -77,6 +77,19 @@ interface CommitteeRole {
   role_order: number;
 }
 
+interface ExhibitionResult {
+  match_id: number;
+  challenger_team_id: number;
+  challenged_team_id: number;
+  challenger_name: string;
+  challenged_name: string;
+  winner_team_id: number | null;
+  score: string | null;
+  game_name: string;
+  game_image_url: string | null;
+  scheduled_at: string | null;
+}
+
 // ─── Platform config ────────────────────────────────────────────────────────────
 
 const PLATFORMS: Record<string, {
@@ -656,6 +669,7 @@ const UserProfilePage = () => {
   const [achievements, setAchievements] = useState<AchievementEntry[]>([]);
   const [gameProfiles, setGameProfiles] = useState<GameProfile[]>([]);
   const [committeeRoles, setCommitteeRoles] = useState<CommitteeRole[]>([]);
+  const [exhibitionResults, setExhibitionResults] = useState<ExhibitionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -673,6 +687,7 @@ const UserProfilePage = () => {
       setAchievements(data.achievements || []);
       setGameProfiles(data.game_profiles || []);
       setCommitteeRoles(data.committee_roles || []);
+      setExhibitionResults(data.exhibition_results || []);
     } catch { setNotFound(true); }
     finally { setLoading(false); }
   }, [username]);
@@ -856,7 +871,12 @@ const UserProfilePage = () => {
             {activeTeams.length > 0 && (
               <Section title="Teams">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {activeTeams.map(t => <TeamCard key={t.team_id} team={t} />)}
+                  {activeTeams.map(t => (
+                    <TeamCard key={t.team_id} team={t}
+                      exhibitionResults={exhibitionResults.filter(r =>
+                        r.challenger_team_id === t.team_id || r.challenged_team_id === t.team_id
+                      )} />
+                  ))}
                 </div>
               </Section>
             )}
@@ -936,7 +956,12 @@ const UserProfilePage = () => {
             {pastTeams.length > 0 && (
               <Section title="Past Teams">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 opacity-60">
-                  {pastTeams.map(t => <TeamCard key={`${t.team_id}-past`} team={t} />)}
+                  {pastTeams.map(t => (
+                    <TeamCard key={`${t.team_id}-past`} team={t}
+                      exhibitionResults={exhibitionResults.filter(r =>
+                        r.challenger_team_id === t.team_id || r.challenged_team_id === t.team_id
+                      )} />
+                  ))}
                 </div>
               </Section>
             )}
@@ -963,32 +988,58 @@ const UserProfilePage = () => {
   );
 };
 
-const TeamCard = ({ team }: { team: TeamEntry }) => (
-  <div className="flex items-center gap-3 p-3.5 rounded-xl"
-    style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
-    <GameIcon url={team.game_image_url} name={team.game_name} size={32} />
-    <div className="flex-1 min-w-0">
-      <div className="flex items-center gap-1.5 min-w-0">
-        <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{team.team_name}</p>
-        {team.is_captain && (
-          <span className="shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-            style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#eab308', border: '1px solid rgba(234,179,8,0.3)' }}
-            title="Team Captain">
-            ★ Captain
-          </span>
+const TeamCard = ({ team, exhibitionResults = [] }: { team: TeamEntry; exhibitionResults?: ExhibitionResult[] }) => {
+  const wins   = exhibitionResults.filter(r => r.winner_team_id === team.team_id).length;
+  const losses = exhibitionResults.filter(r => r.winner_team_id !== null && r.winner_team_id !== team.team_id).length;
+  const draws  = exhibitionResults.filter(r => r.winner_team_id === null).length;
+
+  return (
+    <Link to={`/team/${team.team_id}`}
+      className="flex items-center gap-3 p-3.5 rounded-xl transition-opacity hover:opacity-85 block"
+      style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+      <GameIcon url={team.game_image_url} name={team.game_name} size={32} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{team.team_name}</p>
+          {team.is_captain && (
+            <span className="shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+              style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#eab308', border: '1px solid rgba(234,179,8,0.3)' }}
+              title="Team Captain">
+              ★ Captain
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+          <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
+          {team.team_rating && (
+            <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
+              {team.team_rating} Team
+            </span>
+          )}
+        </div>
+        {exhibitionResults.length > 0 && (
+          <div className="flex items-center gap-1 mt-1">
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+              style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80' }}>
+              {wins}W
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+              style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
+              {losses}L
+            </span>
+            {draws > 0 && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94a3b8' }}>
+                {draws}D
+              </span>
+            )}
+            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>exhibition</span>
+          </div>
         )}
       </div>
-      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-        <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{team.game_name}{team.player_role ? ` · ${team.player_role}` : ''}</p>
-        {team.team_rating && (
-          <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
-            style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
-            {team.team_rating} Team
-          </span>
-        )}
-      </div>
-    </div>
-  </div>
-);
+    </Link>
+  );
+};
 
 export default UserProfilePage;

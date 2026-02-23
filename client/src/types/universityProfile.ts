@@ -96,6 +96,7 @@ export interface PublicTeam {
   team_type: 'student' | 'alumni';
   team_rating: string | null;
   captain_name: string | null; // null when anonymous
+  captain_username: string | null;
   captain_avatar: string | null;
   member_count: number;
   members: PublicTeamMember[];

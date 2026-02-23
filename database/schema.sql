@@ -3085,6 +3085,55 @@ CREATE TABLE IF NOT EXISTS public.discord_hidden_message (
   UNIQUE(uni_id, message_id)
 );
 
+-- ============================================================================
+-- Scrims and Exhibition Matches (Migration 045)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.scrim_request (
+  request_id   SERIAL PRIMARY KEY,
+  team_id      INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  game_id      INTEGER NOT NULL REFERENCES public.game(game_id),
+  match_type   VARCHAR(20) NOT NULL CHECK (match_type IN ('scrim','exhibition')),
+  message      TEXT,
+  scheduled_at TIMESTAMP,
+  status       VARCHAR(20) NOT NULL DEFAULT 'open'
+               CHECK (status IN ('open','accepted','cancelled')),
+  created_by   INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS public.scrim_match (
+  match_id            SERIAL PRIMARY KEY,
+  challenger_team_id  INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  challenged_team_id  INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  game_id             INTEGER NOT NULL REFERENCES public.game(game_id),
+  match_type          VARCHAR(20) NOT NULL CHECK (match_type IN ('scrim','exhibition')),
+  scheduled_at        TIMESTAMP,
+  status              VARCHAR(20) NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending','accepted','declined','completed','cancelled')),
+  notes               TEXT,
+  request_id          INTEGER REFERENCES public.scrim_request(request_id) ON DELETE SET NULL,
+  created_by          INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS public.scrim_result (
+  result_id      SERIAL PRIMARY KEY,
+  match_id       INTEGER NOT NULL REFERENCES public.scrim_match(match_id) ON DELETE CASCADE,
+  winner_team_id INTEGER REFERENCES public.team(team_id) ON DELETE SET NULL,
+  score          VARCHAR(50),
+  notes          TEXT,
+  recorded_by    INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_scrim_request_game    ON public.scrim_request(game_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_request_status  ON public.scrim_request(status);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenger ON public.scrim_match(challenger_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenged ON public.scrim_match(challenged_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_result_match    ON public.scrim_result(match_id);
+
 --
 -- PostgreSQL database dump complete
 --

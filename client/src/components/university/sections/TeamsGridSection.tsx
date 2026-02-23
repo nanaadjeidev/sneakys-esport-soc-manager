@@ -1,11 +1,21 @@
 import { Link } from 'react-router-dom';
 import { PublicTeam, PublicTeamMember } from '../../../types/universityProfile';
+import { UserHoverCard } from '../../shared/UserHoverCard';
+import { TeamHoverCard } from '../../shared/TeamHoverCard';
+
+interface ExhibitionRecord {
+  team_id: number;
+  wins: number;
+  losses: number;
+  draws: number;
+}
 
 interface TeamsGridSectionProps {
   teams: PublicTeam[];
   accentColor?: string;
   cardColor?: string;
   sectionConfig?: Record<string, unknown>;
+  exhibitionRecords?: ExhibitionRecord[];
 }
 
 const Avatar = ({ src, name, size = 8 }: { src: string | null; name: string; size?: number }) => {
@@ -27,9 +37,11 @@ const MemberRow = ({ member, accentColor }: { member: PublicTeamMember; accentCo
     <Avatar src={member.avatar_url} name={member.display_name} size={7} />
     <div className="flex-1 min-w-0">
       {member.username ? (
-        <Link to={`/user/${member.username}`} className="text-sm font-medium text-white truncate block hover:underline" style={{ color: accentColor }}>
-          {member.display_name}
-        </Link>
+        <UserHoverCard username={member.username}>
+          <span className="text-sm font-medium truncate block" style={{ color: accentColor }}>
+            {member.display_name}
+          </span>
+        </UserHoverCard>
       ) : (
         <span className="text-sm font-medium text-white truncate block">{member.display_name}</span>
       )}
@@ -51,7 +63,7 @@ const MemberRow = ({ member, accentColor }: { member: PublicTeamMember; accentCo
   </div>
 );
 
-const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b', sectionConfig }: TeamsGridSectionProps) => {
+const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b', sectionConfig, exhibitionRecords = [] }: TeamsGridSectionProps) => {
   const title = (sectionConfig?.title as string) || 'Our Teams';
   const selectedIds = (sectionConfig?.selected_team_ids as number[]) || [];
 
@@ -82,14 +94,38 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
             {gameName}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {gameTeams.map((team) => (
+            {gameTeams.map((team) => {
+              const record = exhibitionRecords.find(r => r.team_id === team.team_id);
+              return (
               <div key={team.team_id} className="rounded-xl border overflow-hidden flex flex-col"
                 style={{ backgroundColor: cardColor, borderColor: `${accentColor}33` }}>
 
                 {/* Team header */}
                 <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b"
                   style={{ borderColor: `${accentColor}1a` }}>
-                  <h4 className="font-bold text-white text-base leading-tight">{team.team_name}</h4>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-bold text-white text-base leading-tight">
+                      <TeamHoverCard teamId={team.team_id}>{team.team_name}</TeamHoverCard>
+                    </h4>
+                    {record && (record.wins + record.losses + record.draws) > 0 && (
+                      <div className="flex items-center gap-1 mt-1">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                          style={{ backgroundColor: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
+                          {record.wins}W
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                          style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#f87171' }}>
+                          {record.losses}L
+                        </span>
+                        {record.draws > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                            style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94a3b8' }}>
+                            {record.draws}D
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5 shrink-0 ml-2">
                     {team.team_rating && (
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium"
@@ -121,14 +157,20 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
                   )}
                 </div>
 
-                {/* Footer: member count */}
-                <div className="px-5 py-2.5 border-t" style={{ borderColor: `${accentColor}1a` }}>
+                {/* Footer: member count + team page link */}
+                <div className="px-5 py-2.5 border-t flex items-center justify-between" style={{ borderColor: `${accentColor}1a` }}>
                   <span className="text-xs" style={{ color: '#64748b' }}>
                     {Number(team.member_count)} {Number(team.member_count) === 1 ? 'member' : 'members'}
                   </span>
+                  <Link to={`/team/${team.team_id}`}
+                    className="text-xs font-medium hover:underline underline-offset-2"
+                    style={{ color: accentColor }}>
+                    View Team →
+                  </Link>
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         </div>
       ))}

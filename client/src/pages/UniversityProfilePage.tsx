@@ -21,6 +21,8 @@ import CustomImageSection from '../components/university/sections/CustomImageSec
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
 import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
 import CommitteeMembersSection from '../components/university/sections/CommitteeMembersSection';
+import { TeamHoverCard } from '../components/shared/TeamHoverCard';
+import { UserHoverCard } from '../components/shared/UserHoverCard';
 
 // ---- Tab detection ----
 function detectTab(path: string): string {
@@ -499,7 +501,7 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-12">
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
         <h1 className="text-3xl font-bold" style={{ color: textColor }}>Teams</h1>
         <div className="flex gap-2">
           {(['all', 'student', 'alumni'] as const).map((f) => (
@@ -529,30 +531,101 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
               {gameTeams.map((team) => (
                 <div
                   key={team.team_id}
-                  className="rounded-xl p-5 border"
+                  className="rounded-xl border overflow-hidden flex flex-col"
                   style={{ backgroundColor: cardColor, borderColor: `${accentColor}33` }}
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="font-bold text-lg" style={{ color: textColor }}>{team.team_name}</h4>
-                    {team.team_type === 'alumni' && (
-                      <span className="text-xs px-2 py-1 rounded-full" style={{ backgroundColor: '#64748b22', color: textColor, opacity: 0.7 }}>
-                        Alumni
-                      </span>
+                  {/* Card header */}
+                  <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b"
+                    style={{ borderColor: `${accentColor}1a` }}>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-bold text-base leading-tight" style={{ color: textColor }}>
+                        <TeamHoverCard teamId={team.team_id}>{team.team_name}</TeamHoverCard>
+                      </h4>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        {team.team_rating && (
+                          <span className="text-xs px-1.5 py-0.5 rounded-full font-medium"
+                            style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+                            {team.team_rating}
+                          </span>
+                        )}
+                        {team.team_type === 'alumni' && (
+                          <span className="text-xs px-1.5 py-0.5 rounded-full"
+                            style={{ backgroundColor: '#64748b22', color: textColor, opacity: 0.7 }}>
+                            Alumni
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Roster */}
+                  <div className="px-5 py-2 flex-1">
+                    {team.members && team.members.length > 0 ? (
+                      <div>
+                        {team.members.map((m, i) => (
+                          <div key={m.user_id}
+                            className="flex items-center gap-2.5 py-1.5"
+                            style={i > 0 ? { borderTop: '1px solid rgba(255,255,255,0.05)' } : undefined}>
+                            {m.avatar_url ? (
+                              <img src={m.avatar_url} alt={m.display_name}
+                                className="w-7 h-7 rounded-full object-cover shrink-0"
+                                style={{ border: m.is_captain ? `1.5px solid ${accentColor}` : '1.5px solid rgba(255,255,255,0.1)' }} />
+                            ) : (
+                              <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                                style={{
+                                  backgroundColor: `${accentColor}22`, color: accentColor,
+                                  border: m.is_captain ? `1.5px solid ${accentColor}` : '1.5px solid rgba(255,255,255,0.1)',
+                                }}>
+                                {m.display_name[0]?.toUpperCase()}
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              {m.username ? (
+                                <UserHoverCard username={m.username}>
+                                  <span className="text-sm font-medium truncate block" style={{ color: textColor }}>
+                                    {m.display_name}
+                                  </span>
+                                </UserHoverCard>
+                              ) : (
+                                <span className="text-sm font-medium truncate block" style={{ color: textColor }}>
+                                  {m.display_name}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {m.is_captain && (
+                                <span className="text-xs px-1.5 py-0.5 rounded font-semibold"
+                                  style={{ backgroundColor: `${accentColor}25`, color: accentColor }}>
+                                  Captain
+                                </span>
+                              )}
+                              {m.player_role && !m.is_captain && (
+                                <span className="text-xs px-1.5 py-0.5 rounded"
+                                  style={{ backgroundColor: 'rgba(255,255,255,0.06)', color: textColor, opacity: 0.6 }}>
+                                  {m.player_role}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs py-3" style={{ color: textColor, opacity: 0.4 }}>No roster listed</p>
                     )}
                   </div>
-                  <p className="text-sm mb-3" style={{ color: textColor, opacity: 0.6 }}>
-                    {team.member_count} {Number(team.member_count) === 1 ? 'member' : 'members'}
-                  </p>
-                  {team.captain_name && (
-                    <div className="flex items-center gap-2">
-                      {team.captain_avatar && (
-                        <img src={team.captain_avatar} alt={team.captain_name} className="w-6 h-6 rounded-full" />
-                      )}
-                      <span className="text-xs" style={{ color: textColor, opacity: 0.6 }}>
-                        Captain: <span style={{ opacity: 1 }}>{team.captain_name}</span>
-                      </span>
-                    </div>
-                  )}
+
+                  {/* Footer */}
+                  <div className="px-5 py-2.5 border-t flex items-center justify-between"
+                    style={{ borderColor: `${accentColor}1a` }}>
+                    <span className="text-xs" style={{ color: textColor, opacity: 0.45 }}>
+                      {Number(team.member_count)} {Number(team.member_count) === 1 ? 'member' : 'members'}
+                    </span>
+                    <Link to={`/team/${team.team_id}`}
+                      className="text-xs font-medium hover:underline underline-offset-2"
+                      style={{ color: accentColor }}>
+                      View Team →
+                    </Link>
+                  </div>
                 </div>
               ))}
             </div>

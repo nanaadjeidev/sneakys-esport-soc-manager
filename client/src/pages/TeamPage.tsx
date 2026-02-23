@@ -1,0 +1,436 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { UserHoverCard } from '../components/shared/UserHoverCard';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+interface TeamInfo {
+  team_id: number;
+  team_name: string;
+  team_type: string | null;
+  team_rating: string | null;
+  captain_id: number;
+  game_id: number;
+  game_name: string;
+  game_image_url: string | null;
+  uni_id: number;
+  uni_name: string;
+  society_name: string | null;
+  uni_slug: string | null;
+  captain_name: string;
+  captain_username: string;
+  captain_avatar: string | null;
+}
+
+interface RosterMember {
+  user_id: number;
+  username: string | null;
+  display_name: string;
+  avatar_url: string | null;
+  player_role: string | null;
+  is_active: boolean;
+  is_captain: boolean;
+}
+
+interface Achievement {
+  achievement_id: number;
+  competition: string;
+  placement: string;
+  season: string | null;
+  team_name: string | null;
+  link_url: string | null;
+  game_id: number | null;
+  game_name: string | null;
+  game_image_url: string | null;
+}
+
+interface MatchResult {
+  match_id: number;
+  match_type: 'scrim' | 'exhibition';
+  scheduled_at: string | null;
+  status?: string;
+  challenger_team_id: number;
+  challenged_team_id: number;
+  challenger_name: string;
+  challenged_name: string;
+  challenger_uni: string;
+  challenged_uni: string;
+  game_name: string;
+  game_image_url: string | null;
+  winner_team_id: number | null;
+  score: string | null;
+  result_notes: string | null;
+  result_status?: string | null;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const Spinner = () => (
+  <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mx-auto" />
+);
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="rounded-xl overflow-hidden" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+    <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
+      <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h2>
+    </div>
+    <div className="p-4">{children}</div>
+  </div>
+);
+
+const placementColour = (p: string) => {
+  if (p === '1st' || p === '1') return '#fbbf24';
+  if (p === '2nd' || p === '2') return '#94a3b8';
+  if (p === '3rd' || p === '3') return '#b45309';
+  return 'var(--text-secondary)';
+};
+
+const GameIcon = ({ url, name, size = 32 }: { url: string | null; name: string; size?: number }) =>
+  url ? (
+    <img src={url} alt={name} style={{ width: size, height: size }} className="rounded object-contain shrink-0" />
+  ) : (
+    <div style={{ width: size, height: size, backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8' }}
+      className="rounded flex items-center justify-center text-sm font-bold shrink-0">
+      {name[0]}
+    </div>
+  );
+
+const MatchRow = ({ match, teamId }: { match: MatchResult; teamId: number }) => {
+  const isChallenger = match.challenger_team_id === teamId;
+  const opponent = isChallenger ? match.challenged_name : match.challenger_name;
+  const opponentUni = isChallenger ? match.challenged_uni : match.challenger_uni;
+  const opponentId = isChallenger ? match.challenged_team_id : match.challenger_team_id;
+
+  let outcome: 'win' | 'loss' | 'draw' | null = null;
+  if (match.winner_team_id === teamId) outcome = 'win';
+  else if (match.winner_team_id !== null) outcome = 'loss';
+  else if (match.winner_team_id === null && (match.result_status === 'confirmed' || match.status === 'completed')) outcome = 'draw';
+
+  const outcomeStyle: Record<string, { bg: string; color: string; label: string }> = {
+    win:  { bg: 'rgba(34,197,94,0.12)',  color: '#4ade80', label: 'W' },
+    loss: { bg: 'rgba(239,68,68,0.12)',  color: '#f87171', label: 'L' },
+    draw: { bg: 'rgba(100,116,139,0.15)',color: '#94a3b8', label: 'D' },
+  };
+
+  const dateStr = match.scheduled_at
+    ? new Date(match.scheduled_at).toLocaleDateString(undefined, { dateStyle: 'medium' })
+    : null;
+
+  return (
+    <div className="flex items-center gap-3 py-2.5 border-b last:border-b-0" style={{ borderColor: 'var(--border)' }}>
+      {/* Outcome pill */}
+      <span className="w-6 text-center text-xs font-bold rounded shrink-0 py-0.5"
+        style={outcome ? { backgroundColor: outcomeStyle[outcome].bg, color: outcomeStyle[outcome].color } : { color: 'var(--text-muted)' }}>
+        {outcome ? outcomeStyle[outcome].label : '?'}
+      </span>
+
+      {/* Game icon */}
+      <GameIcon url={match.game_image_url} name={match.game_name} size={20} />
+
+      {/* Opponent */}
+      <div className="flex-1 min-w-0">
+        <Link to={`/team/${opponentId}`} className="text-sm font-medium hover:underline underline-offset-2 truncate block"
+          style={{ color: 'var(--text-primary)', textDecorationColor: 'rgba(99,102,241,0.5)' }}>
+          vs {opponent}
+        </Link>
+        <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{opponentUni}</p>
+      </div>
+
+      {/* Score + date */}
+      <div className="text-right shrink-0">
+        {match.score && <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>{match.score}</p>}
+        {dateStr && <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{dateStr}</p>}
+      </div>
+    </div>
+  );
+};
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+const TeamPage = () => {
+  const { team_id } = useParams<{ team_id: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  const [team, setTeam] = useState<TeamInfo | null>(null);
+  const [roster, setRoster] = useState<RosterMember[]>([]);
+  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [exhibition, setExhibition] = useState<MatchResult[]>([]);
+  const [scrims, setScrims] = useState<MatchResult[]>([]);
+  const [isMember, setIsMember] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  const teamId = parseInt(team_id || '', 10);
+
+  const fetchTeam = useCallback(async () => {
+    if (isNaN(teamId)) { setNotFound(true); setLoading(false); return; }
+    try {
+      const res = await fetch(`/api/teams/${teamId}`, { credentials: 'include' });
+      if (res.status === 404) { setNotFound(true); return; }
+      const data = await res.json();
+      setTeam(data.team);
+      setRoster(data.roster || []);
+      setAchievements(data.achievements || []);
+      setExhibition(data.exhibition_results || []);
+      setScrims(data.scrim_history || []);
+      setIsMember(data.is_member || false);
+    } catch { setNotFound(true); }
+    finally { setLoading(false); }
+  }, [teamId]);
+
+  useEffect(() => { fetchTeam(); }, [fetchTeam]);
+
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
+      <Spinner />
+    </div>
+  );
+
+  if (notFound || !team) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
+      <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Team not found</p>
+      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+    </div>
+  );
+
+  const exhibitionWins = exhibition.filter(r => r.winner_team_id === teamId).length;
+  const exhibitionLosses = exhibition.filter(r => r.winner_team_id !== null && r.winner_team_id !== teamId).length;
+  const exhibitionDraws = exhibition.filter(r => r.winner_team_id === null).length;
+
+  const scrimWins = scrims.filter(r => r.winner_team_id === teamId).length;
+  const scrimLosses = scrims.filter(r => r.winner_team_id !== null && r.winner_team_id !== teamId).length;
+  const scrimDraws = scrims.filter(r => r.winner_team_id === null).length;
+
+  const uniPath = team.uni_slug ? `/university/${team.uni_slug}` : `/university/${team.uni_id}`;
+
+  return (
+    <div className="min-h-screen" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+
+      {/* ── Header ─────────────────────────────────────────────────────────── */}
+      <div className="border-b" style={{ borderColor: 'var(--border)' }}>
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6">
+          <button onClick={() => navigate(-1)}
+            className="flex items-center gap-1 text-sm mb-5 hover:opacity-80"
+            style={{ color: 'var(--text-muted)' }}>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+            Back
+          </button>
+
+          <div className="flex items-start gap-4 flex-wrap">
+            <GameIcon url={team.game_image_url} name={team.game_name} size={56} />
+            <div className="flex-1 min-w-0">
+              <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{team.team_name}</h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{team.game_name}</span>
+                <Link to={uniPath} className="text-sm hover:underline underline-offset-2"
+                  style={{ color: 'var(--text-secondary)' }}>
+                  {team.society_name || team.uni_name}
+                </Link>
+                {team.team_type && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+                    style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+                    {team.team_type}
+                  </span>
+                )}
+                {team.team_rating && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                    style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
+                    {team.team_rating}
+                  </span>
+                )}
+              </div>
+
+              {/* Exhibition record badges */}
+              {exhibition.length > 0 && (
+                <div className="flex items-center gap-1.5 mt-2">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                    style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80' }}>
+                    {exhibitionWins}W
+                  </span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                    style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
+                    {exhibitionLosses}L
+                  </span>
+                  {exhibitionDraws > 0 && (
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                      style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94a3b8' }}>
+                      {exhibitionDraws}D
+                    </span>
+                  )}
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>exhibition record</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Body ───────────────────────────────────────────────────────────── */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        {/* Left: Roster */}
+        <div className="lg:col-span-1 space-y-5">
+          <Section title={`Roster · ${roster.length}`}>
+            <div className="space-y-2">
+              {roster.map(m => (
+                <div key={m.user_id} className="flex items-center gap-2.5">
+                  {m.avatar_url ? (
+                    <img src={m.avatar_url} alt=""
+                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                      style={{ border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)' }} />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                      style={{
+                        backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8',
+                        border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)',
+                      }}>
+                      {m.display_name[0]?.toUpperCase()}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    {m.username ? (
+                      <UserHoverCard username={m.username}>
+                        <span className="text-sm font-medium truncate block"
+                          style={{ color: 'var(--text-primary)' }}>
+                          {m.display_name}
+                        </span>
+                      </UserHoverCard>
+                    ) : (
+                      <span className="text-sm font-medium truncate block"
+                        style={{ color: 'var(--text-primary)' }}>{m.display_name}</span>
+                    )}
+                    <div className="flex items-center gap-1">
+                      {m.is_captain && (
+                        <span className="text-[9px] font-bold text-yellow-400">★ Captain</span>
+                      )}
+                      {m.player_role && !m.is_captain && (
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{m.player_role}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {roster.length === 0 && (
+                <p className="text-sm py-2" style={{ color: 'var(--text-muted)' }}>No members listed</p>
+              )}
+            </div>
+          </Section>
+
+          {/* Captain card */}
+          <div className="rounded-xl p-3.5 flex items-center gap-3"
+            style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+            {team.captain_avatar ? (
+              <img src={team.captain_avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+            ) : (
+              <div className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff' }}>
+                {team.captain_name[0]?.toUpperCase()}
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Captain</p>
+              <UserHoverCard username={team.captain_username}>
+                <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {team.captain_name}
+                </span>
+              </UserHoverCard>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Matches */}
+        <div className="lg:col-span-2 space-y-5">
+
+          {/* Exhibition results */}
+          <Section title="Exhibition Results">
+            {exhibition.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No exhibition matches yet</p>
+            ) : (
+              <div>
+                {exhibition.map(m => (
+                  <MatchRow key={m.match_id} match={m} teamId={teamId} />
+                ))}
+              </div>
+            )}
+          </Section>
+
+          {/* Achievements */}
+          {achievements.length > 0 && (
+            <Section title="Achievements">
+              <div className="space-y-2">
+                {achievements.map(a => (
+                  <div key={a.achievement_id} className="flex items-center gap-3 py-2 border-b last:border-b-0"
+                    style={{ borderColor: 'var(--border)' }}>
+                    <span className="text-lg font-black w-9 text-center shrink-0"
+                      style={{ color: placementColour(a.placement) }}>
+                      {a.placement}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{a.competition}</p>
+                      <div className="flex flex-wrap items-center gap-x-2 mt-0.5">
+                        {a.game_name && (
+                          <span className="flex items-center gap-1">
+                            <GameIcon url={a.game_image_url} name={a.game_name} size={14} />
+                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{a.game_name}</span>
+                          </span>
+                        )}
+                        {a.season && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>· {a.season}</span>}
+                      </div>
+                    </div>
+                    {a.link_url && (
+                      <a href={a.link_url} target="_blank" rel="noopener noreferrer"
+                        className="text-xs text-indigo-400 hover:text-indigo-300 shrink-0">
+                        View →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {/* Scrim history — members only */}
+          {isMember && (
+            <Section title="Scrim History (Members Only)">
+              {scrims.length === 0 ? (
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No scrim history yet</p>
+              ) : (
+                <>
+                  {/* Scrim record */}
+                  {scrims.filter(s => s.result_status === 'confirmed').length > 0 && (
+                    <div className="flex items-center gap-1.5 mb-3">
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                        style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80' }}>{scrimWins}W</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                        style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}>{scrimLosses}L</span>
+                      {scrimDraws > 0 && (
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded"
+                          style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94a3b8' }}>{scrimDraws}D</span>
+                      )}
+                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>confirmed</span>
+                    </div>
+                  )}
+                  {scrims.map(m => (
+                    <MatchRow key={m.match_id} match={m} teamId={teamId} />
+                  ))}
+                </>
+              )}
+            </Section>
+          )}
+
+          {!isMember && user && (
+            <div className="rounded-xl p-4 text-sm" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+              Scrim history is only visible to team members.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default TeamPage;

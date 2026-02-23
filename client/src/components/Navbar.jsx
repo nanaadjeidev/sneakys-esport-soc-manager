@@ -86,6 +86,7 @@ const Navbar = () => {
         <div className="hidden md:flex items-center gap-8">
           <NavLink onClick={() => navigate('/')}>Home</NavLink>
           <NavLink onClick={() => navigate('/universities')}>Universities</NavLink>
+          <NavLink onClick={() => navigate('/scrims')}>Scrims Board</NavLink>
           <NavLink onClick={() => navigate('/about')}>About</NavLink>
         </div>
 
@@ -339,6 +340,22 @@ const Navbar = () => {
               }}
             >
               Universities
+            </button>
+            <button
+              onClick={() => {
+                navigate('/scrims');
+                setShowMobileMenu(false);
+              }}
+              className="text-left px-4 py-3 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.primary }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              Scrims Board
             </button>
             <button
               onClick={() => {

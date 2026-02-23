@@ -87,6 +87,7 @@ router.get('/:slug/teams', async (req, res) => {
         g.game_name,
         g.image_url AS game_image_url,
         u.display_name AS captain_name,
+        u.username AS captain_username,
         u.avatar_url AS captain_avatar,
         (SELECT COUNT(*) FROM teamuser tu2 WHERE tu2.team_id = t.team_id AND tu2.is_active = TRUE) AS member_count,
         COALESCE(
@@ -111,7 +112,7 @@ router.get('/:slug/teams', async (req, res) => {
       LEFT JOIN "User" mu ON tu.user_id = mu.user_id
       WHERE t.uni_id = $1
       GROUP BY t.team_id, t.team_name, t.team_type, t.captain_id,
-               g.game_id, g.game_name, g.image_url, u.display_name, u.avatar_url
+               g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
       ORDER BY g.game_name, t.team_name`,
       [uni.uni_id]
     );

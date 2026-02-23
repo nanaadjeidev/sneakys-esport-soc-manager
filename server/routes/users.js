@@ -95,6 +95,33 @@ router.get('/:username', async (req, res) => {
       [user.user_id]
     );
 
+    // Exhibition match results for teams this user is/was on
+    const teamIds = teamsResult.rows.map(t => t.team_id);
+    let exhibitionResults = [];
+    if (teamIds.length > 0) {
+      const exResult = await req.db.query(
+        `SELECT sm.match_id, sm.match_type, sm.scheduled_at,
+                sm.challenger_team_id, sm.challenged_team_id,
+                sr.winner_team_id, sr.score,
+                t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+                u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+                g.game_name, g.image_url AS game_image_url
+         FROM scrim_match sm
+         JOIN scrim_result sr ON sr.match_id = sm.match_id AND sr.result_status = 'confirmed'
+         JOIN team t1 ON t1.team_id = sm.challenger_team_id
+         JOIN team t2 ON t2.team_id = sm.challenged_team_id
+         LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+         LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+         JOIN game g ON g.game_id = sm.game_id
+         WHERE sm.match_type = 'exhibition'
+           AND (sm.challenger_team_id = ANY($1) OR sm.challenged_team_id = ANY($1))
+           AND sm.status = 'completed'
+         ORDER BY sm.scheduled_at DESC`,
+        [teamIds]
+      );
+      exhibitionResults = exResult.rows;
+    }
+
     res.json({
       profile: {
         user_id: user.user_id,
@@ -122,6 +149,7 @@ router.get('/:username', async (req, res) => {
       achievements: achievementsResult.rows,
       game_profiles: gameProfilesResult.rows,
       committee_roles: committeeResult.rows,
+      exhibition_results: exhibitionResults,
     });
   } catch (error) {
     console.error('Error fetching user profile:', error);

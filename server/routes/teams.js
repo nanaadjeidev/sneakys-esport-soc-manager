@@ -1,0 +1,130 @@
+import express from 'express';
+
+const router = express.Router();
+
+/**
+ * GET /api/teams/:team_id
+ * Public: team info + roster + exhibition results.
+ * Members additionally receive scrim history.
+ */
+router.get('/:team_id', async (req, res) => {
+  const teamId = parseInt(req.params.team_id, 10);
+  if (isNaN(teamId)) return res.status(400).json({ error: 'Invalid team id' });
+
+  const userId = req.session?.userId || null;
+
+  try {
+    // ── Team core info ─────────────────────────────────────────────────────
+    const teamRes = await req.db.query(
+      `SELECT
+         t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+         g.game_id, g.game_name, g.image_url AS game_image_url,
+         u.uni_id, u.uni_name, u.society_name, u.url_slug AS uni_slug,
+         cap.display_name AS captain_name, cap.username AS captain_username, cap.avatar_url AS captain_avatar
+       FROM team t
+       JOIN game g ON g.game_id = t.game_id
+       JOIN university u ON u.uni_id = t.uni_id
+       JOIN "User" cap ON cap.user_id = t.captain_id
+       WHERE t.team_id = $1`,
+      [teamId]
+    );
+    if (!teamRes.rows[0]) return res.status(404).json({ error: 'Team not found' });
+    const team = teamRes.rows[0];
+
+    // ── Roster ─────────────────────────────────────────────────────────────
+    const rosterRes = await req.db.query(
+      `SELECT
+         tu.user_id, mu.username, mu.display_name, mu.avatar_url,
+         tu.player_role, tu.is_active,
+         (tu.user_id = t.captain_id) AS is_captain
+       FROM teamuser tu
+       JOIN "User" mu ON mu.user_id = tu.user_id
+       JOIN team t ON t.team_id = tu.team_id
+       WHERE tu.team_id = $1 AND tu.is_active = TRUE
+       ORDER BY is_captain DESC, mu.display_name ASC`,
+      [teamId]
+    );
+
+    // ── Is current user a member? ──────────────────────────────────────────
+    const isMember = userId
+      ? rosterRes.rows.some(r => r.user_id === userId)
+      : false;
+
+    // ── Exhibition results (confirmed, public) ─────────────────────────────
+    const exhibitionRes = await req.db.query(
+      `SELECT
+         sm.match_id, sm.match_type, sm.scheduled_at,
+         sm.challenger_team_id, sm.challenged_team_id,
+         t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+         u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+         g.game_name, g.image_url AS game_image_url,
+         sr.winner_team_id, sr.score, sr.notes AS result_notes
+       FROM scrim_match sm
+       JOIN scrim_result sr ON sr.match_id = sm.match_id
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       JOIN university u1 ON u1.uni_id = t1.uni_id
+       JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       WHERE sm.match_type = 'exhibition'
+         AND sr.result_status = 'confirmed'
+         AND (sm.challenger_team_id = $1 OR sm.challenged_team_id = $1)
+       ORDER BY sm.scheduled_at DESC NULLS LAST
+       LIMIT 20`,
+      [teamId]
+    );
+
+    // ── Achievements (public, linked to this team) ────────────────────────
+    const achievementsRes = await req.db.query(
+      `SELECT
+         a.achievement_id, a.competition, a.placement, a.season, a.team_name, a.link_url,
+         g.game_id, g.game_name, g.image_url AS game_image_url
+       FROM universityachievement a
+       LEFT JOIN game g ON g.game_id = a.game_id
+       WHERE a.team_id = $1 AND a.is_visible = TRUE
+       ORDER BY a.display_order ASC, a.achievement_id DESC`,
+      [teamId]
+    );
+
+    // ── Scrim history (members only) ───────────────────────────────────────
+    let scrims = [];
+    if (isMember) {
+      const scrimRes = await req.db.query(
+        `SELECT
+           sm.match_id, sm.match_type, sm.scheduled_at, sm.status,
+           sm.challenger_team_id, sm.challenged_team_id,
+           t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+           u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+           g.game_name, g.image_url AS game_image_url,
+           sr.winner_team_id, sr.score, sr.result_status
+         FROM scrim_match sm
+         JOIN team t1 ON t1.team_id = sm.challenger_team_id
+         JOIN team t2 ON t2.team_id = sm.challenged_team_id
+         JOIN university u1 ON u1.uni_id = t1.uni_id
+         JOIN university u2 ON u2.uni_id = t2.uni_id
+         JOIN game g ON g.game_id = sm.game_id
+         LEFT JOIN scrim_result sr ON sr.match_id = sm.match_id
+         WHERE sm.match_type = 'scrim'
+           AND (sm.challenger_team_id = $1 OR sm.challenged_team_id = $1)
+         ORDER BY sm.scheduled_at DESC NULLS LAST
+         LIMIT 20`,
+        [teamId]
+      );
+      scrims = scrimRes.rows;
+    }
+
+    res.json({
+      team,
+      roster: rosterRes.rows,
+      achievements: achievementsRes.rows,
+      exhibition_results: exhibitionRes.rows,
+      scrim_history: scrims,
+      is_member: isMember,
+    });
+  } catch (error) {
+    console.error('Error fetching team:', error);
+    res.status(500).json({ error: 'Failed to fetch team' });
+  }
+});
+
+export default router;
