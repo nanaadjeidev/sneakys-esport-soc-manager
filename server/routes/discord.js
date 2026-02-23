@@ -123,7 +123,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
  * POST /link
  * Link a Discord guild to the university
  */
-router.post('/link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, res) => {
   const { uni_id } = req.params;
   const { guild_id } = req.body;
 

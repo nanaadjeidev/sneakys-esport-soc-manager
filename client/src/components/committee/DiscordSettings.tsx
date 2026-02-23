@@ -420,7 +420,11 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               Link your Discord server to enable trial channel automation, voice presence tracking, and round announcements.
             </p>
 
-            {!showGuildPicker ? (
+            {!isPresident ? (
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                Only the president can link a Discord server.
+              </p>
+            ) : !showGuildPicker ? (
               <button
                 onClick={handleShowLinkFlow}
                 disabled={loadingGuilds}
@@ -465,7 +469,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               </div>
             )}
 
-            {inviteUrl && pendingGuildId && (
+            {isPresident && inviteUrl && pendingGuildId && (
               <div className="mt-3 p-4 rounded-lg text-sm space-y-3" style={{ backgroundColor: '#5865F222', border: '1px solid #5865F244' }}>
                 <p style={{ color: homeTheme.text.primary }}>Add the bot to your server, then click below to finish linking.</p>
                 <div className="flex items-center gap-3">
@@ -478,7 +482,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 </div>
               </div>
             )}
-            {linkError && !inviteUrl && (
+            {isPresident && linkError && !inviteUrl && (
               <div className="mt-3 p-3 rounded-lg text-sm" style={{ backgroundColor: '#f59e0b22', color: '#fbbf24' }}>{linkError}</div>
             )}
           </div>
