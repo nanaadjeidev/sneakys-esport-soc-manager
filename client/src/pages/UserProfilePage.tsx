@@ -507,14 +507,29 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
 
 interface GameEditChar { character_id: number; character_name: string; icon_url: string | null; }
 
+const getCharacterTerm = (gameName: string): string => {
+  const n = gameName.toLowerCase();
+  if (n.includes('valorant'))                                                      return 'Agents';
+  if (n.includes('splatoon'))                                                      return 'Weapons';
+  if (n.includes('overwatch'))                                                     return 'Heroes';
+  if (n.includes('league of legends') || n.includes(' lol'))                      return 'Champions';
+  if (n.includes('apex legends'))                                                  return 'Legends';
+  if (n.includes('street fighter') || n.includes('tekken') || n.includes('smash') || n.includes('mortal kombat')) return 'Fighters';
+  if (n.includes('rocket league'))                                                 return 'Cars';
+  if (n.includes('counter-strike') || n.includes('cs2') || n.includes('csgo'))    return 'Maps';
+  return 'Characters';
+};
+
 const CharacterPicker = ({
   gameId,
   selectedIds,
   onChange,
+  term = 'Characters',
 }: {
   gameId: number;
   selectedIds: number[];
   onChange: (ids: number[]) => void;
+  term?: string;
 }) => {
   const [chars, setChars] = useState<GameEditChar[]>([]);
   const [search, setSearch] = useState('');
@@ -537,7 +552,10 @@ const CharacterPicker = ({
   );
 
   const filtered = chars.filter(c => c.character_name.toLowerCase().includes(search.toLowerCase()));
-  const selected = chars.filter(c => selectedIds.includes(c.character_id));
+  // Preserve selection order — first selected = main
+  const selected = selectedIds
+    .map(id => chars.find(c => c.character_id === id))
+    .filter((c): c is GameEditChar => Boolean(c));
 
   const toggle = (id: number) => {
     if (selectedIds.includes(id)) {
@@ -549,26 +567,41 @@ const CharacterPicker = ({
 
   return (
     <div className="space-y-1.5">
+      {/* Hint — shown when picker is open or at least one is selected */}
+      {(open || selected.length > 0) && (
+        <p className="text-[10px] text-indigo-300/60">
+          ★ First {term.toLowerCase().replace(/s$/, '')} selected = main
+        </p>
+      )}
       <div className="flex items-center gap-1.5 flex-wrap">
-        {selected.map(c => (
+        {selected.map((c, i) => (
           <button key={c.character_id} type="button" onClick={() => toggle(c.character_id)}
-            title={`${c.character_name} — click to remove`}
-            className="relative group flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border border-white/15 bg-white/8 hover:border-red-400/50 transition-all text-xs text-white/70">
+            title={`${i === 0 ? 'Main — ' : ''}${c.character_name} · click to remove`}
+            className="relative group flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border hover:border-red-400/50 transition-all text-xs text-white/70"
+            style={{
+              borderColor: i === 0 ? 'rgba(99,102,241,0.6)' : 'rgba(255,255,255,0.15)',
+              backgroundColor: i === 0 ? 'rgba(99,102,241,0.18)' : 'rgba(255,255,255,0.05)',
+            }}>
             {c.icon_url
               ? <img src={c.icon_url} alt={c.character_name} className="w-5 h-5 rounded-full object-contain" />
               : <span className="w-5 h-5 rounded-full bg-indigo-500/30 flex items-center justify-center text-[9px]">{c.character_name[0]}</span>
             }
+            {i === 0 && <span className="text-indigo-400 text-[9px] font-bold">★</span>}
             {c.character_name}
             <span className="opacity-0 group-hover:opacity-100 text-red-400 ml-0.5">×</span>
           </button>
         ))}
         <button type="button" onClick={() => setOpen(v => !v)}
-          className="text-xs px-2.5 py-1 rounded-full border border-dashed border-white/20 text-white/40 hover:text-white/70 hover:border-white/40 transition-all">
-          {open ? 'Close' : `+ Mains (${selectedIds.length}/${MAX})`}
+          className="text-xs px-2.5 py-1 rounded-full border border-dashed transition-all"
+          style={selected.length === 0 && !open
+            ? { borderColor: 'rgba(99,102,241,0.5)', color: 'rgba(165,180,252,0.8)', backgroundColor: 'rgba(99,102,241,0.08)' }
+            : { borderColor: 'rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.4)' }}>
+          {open ? '✕ Close' : selected.length === 0 ? `+ Pick your ${term.toLowerCase()}` : `+ Edit (${selectedIds.length}/${MAX})`}
         </button>
       </div>
       {open && (
         <div className="rounded-xl border border-white/10 p-2 space-y-1.5" style={{ backgroundColor: '#12101e' }}>
+          <p className="text-[10px] text-white/30 px-0.5">Select up to {MAX} {term.toLowerCase()} — <span className="text-indigo-300/70">first pick is your main</span></p>
           <input
             type="text"
             value={search}
@@ -578,14 +611,21 @@ const CharacterPicker = ({
           />
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-1 max-h-48 overflow-y-auto">
             {filtered.map(c => {
-              const sel = selectedIds.includes(c.character_id);
+              const selIdx = selectedIds.indexOf(c.character_id);
+              const sel = selIdx !== -1;
               return (
                 <button key={c.character_id} type="button" onClick={() => toggle(c.character_id)}
                   disabled={!sel && selectedIds.length >= MAX}
-                  title={c.character_name}
-                  className="flex flex-col items-center p-1 rounded-lg transition-all disabled:opacity-30"
+                  title={sel ? (selIdx === 0 ? `Main: ${c.character_name}` : `#${selIdx + 1}: ${c.character_name}`) : c.character_name}
+                  className="relative flex flex-col items-center p-1 rounded-lg transition-all disabled:opacity-30"
                   style={{ backgroundColor: sel ? 'rgba(99,102,241,0.25)' : 'transparent',
                     outline: sel ? '1px solid rgba(99,102,241,0.6)' : 'none' }}>
+                  {sel && (
+                    <span className="absolute top-0.5 right-0.5 text-[8px] font-bold leading-none px-0.5 rounded"
+                      style={{ backgroundColor: selIdx === 0 ? '#6366f1' : 'rgba(99,102,241,0.5)', color: '#fff' }}>
+                      {selIdx === 0 ? '★' : selIdx + 1}
+                    </span>
+                  )}
                   {c.icon_url
                     ? <img src={c.icon_url} alt={c.character_name} className="w-8 h-8 object-contain rounded" />
                     : <div className="w-8 h-8 rounded bg-white/10 flex items-center justify-center text-xs text-white/50">{c.character_name[0]}</div>
@@ -612,7 +652,7 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
   const [savedOk, setSavedOk] = useState(false);
-  const inp = 'flex-1 px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400';
+  const term = getCharacterTerm(entry.game_name);
 
   const doSave = async (newCharIds?: number[]) => {
     setSaving(true); setSaveErr(''); setSavedOk(false);
@@ -651,8 +691,11 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
       </div>
       {saveErr && <p className="text-xs text-red-400">{saveErr}</p>}
       <div>
-        <p className="text-xs text-white/30 mb-1.5">Mains / Agents / Weapons</p>
-        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={handleCharChange} />
+        <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(165,180,252,0.7)' }}>
+          {term}
+          <span className="ml-1 font-normal text-white/30">— select up to 5, first = main</span>
+        </p>
+        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={handleCharChange} term={term} />
       </div>
     </div>
   );
