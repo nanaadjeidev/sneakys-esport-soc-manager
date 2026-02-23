@@ -194,7 +194,7 @@ CREATE TABLE public."User" (
     preferred_playstyle character varying(30),
     CONSTRAINT chk_personal_email_format CHECK (((personal_email IS NULL) OR ((personal_email)::text ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'::text))),
     CONSTRAINT chk_university_email_format CHECK (((university_email)::text ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'::text)),
-    CONSTRAINT chk_username_format CHECK (((username)::text ~ '^[a-zA-Z0-9_-]+$'::text))
+    CONSTRAINT chk_username_format CHECK (((username)::text ~ '^[a-zA-Z0-9._-]+$'::text))
 );
 
 

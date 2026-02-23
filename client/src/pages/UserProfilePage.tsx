@@ -5,6 +5,7 @@ import {
   siRiotgames, siEpicgames, siUbisoft, siBattledotnet,
 } from 'simple-icons';
 import { useAuth } from '../contexts/AuthContext';
+import ShareButton from '../components/shared/ShareButton';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -575,7 +576,7 @@ const CharacterPicker = ({
             placeholder="Search characters..."
             className="w-full px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-white text-xs placeholder-white/30 focus:outline-none focus:border-indigo-400"
           />
-          <div className="grid grid-cols-6 gap-1 max-h-48 overflow-y-auto">
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-1 max-h-48 overflow-y-auto">
             {filtered.map(c => {
               const sel = selectedIds.includes(c.character_id);
               return (
@@ -640,9 +641,9 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
         </div>
         <button onClick={onRemove} className="text-xs text-red-400/60 hover:text-red-400">Remove</button>
       </div>
-      <div className="flex gap-2">
-        <input className={inp} value={rank} onChange={e => setRank(e.target.value)} placeholder="Rank" />
-        <input className={inp} value={role} onChange={e => setRole(e.target.value)} placeholder="Role" />
+      <div className="flex flex-wrap gap-2">
+        <input className="flex-1 min-w-[100px] px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400" value={rank} onChange={e => setRank(e.target.value)} placeholder="Rank" />
+        <input className="flex-1 min-w-[100px] px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400" value={role} onChange={e => setRole(e.target.value)} placeholder="Role" />
         <button onClick={() => doSave()} disabled={saving}
           className="px-3 py-1.5 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 shrink-0">
           {saving ? '…' : savedOk ? '✓' : 'Save'}
@@ -744,13 +745,19 @@ const UserProfilePage = () => {
               <div className="absolute left-0 right-0 z-10" style={{ bottom: -OVERLAP }}>
                 <div className="max-w-6xl mx-auto px-4 sm:px-8 flex items-end justify-between">
                   <Avatar src={profile.avatar_url} name={profile.display_name} size={AVATAR_SIZE} />
-                  {isOwn && (
-                    <button onClick={() => setEditOpen(true)}
-                      className="px-5 py-2 rounded-lg border border-white/20 text-white/70 text-sm font-medium hover:bg-white/10 transition-colors"
-                      style={{ marginBottom: 4 }}>
-                      Edit Profile
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2" style={{ marginBottom: 4 }}>
+                    <ShareButton
+                      url={`/user/${profile.username}`}
+                      title={profile.display_name}
+                      className="text-white/70 hover:text-white"
+                    />
+                    {isOwn && (
+                      <button onClick={() => setEditOpen(true)}
+                        className="px-5 py-2 rounded-lg border border-white/20 text-white/70 text-sm font-medium hover:bg-white/10 transition-colors">
+                        Edit Profile
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -821,7 +828,7 @@ const UserProfilePage = () => {
 
           {/* Left column (1/3) */}
           {hasLeftCol && (
-            <div className="lg:col-span-1 space-y-5">
+            <div className="lg:col-span-1 space-y-5 order-2 lg:order-1">
               {profile.bio && (
                 <Section title="About">
                   <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>{profile.bio}</p>
@@ -865,7 +872,7 @@ const UserProfilePage = () => {
           )}
 
           {/* Right column (2/3 or full) */}
-          <div className={`${hasLeftCol ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-5`}>
+          <div className={`${hasLeftCol ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-5 order-1 lg:order-2`}>
 
             {/* Teams */}
             {activeTeams.length > 0 && (

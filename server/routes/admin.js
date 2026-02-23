@@ -890,12 +890,12 @@ router.get('/committee-roles/history', async (req, res) => {
         ucr.role_id,
         u.username,
         u.display_name,
-        cr.role_name,
-        cr.uni_id,
-        uni.uni_name,
-        ucr.assigned_at,
-        ucr.ended_at,
-        ucr.is_active
+        cr.role_name AS committee_role,
+        uni.uni_name AS committee_name,
+        ucr.assigned_at AS start_date,
+        ucr.ended_at AS end_date,
+        ucr.is_active,
+        EXTRACT(DAY FROM (COALESCE(ucr.ended_at, NOW()) - ucr.assigned_at))::int AS days_served
       FROM UserCommitteeRole ucr
       JOIN "User" u ON ucr.user_id = u.user_id
       JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
@@ -923,16 +923,30 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT
-        role_id,
-        role_name,
-        role_order,
-        role_description,
-        created_at,
+        cr.role_id,
+        cr.role_name,
+        cr.role_order,
+        cr.role_description,
+        cr.created_at,
         (SELECT COUNT(*) FROM UserCommitteeRole ucr
-         WHERE ucr.role_id = CommitteeRole.role_id AND ucr.is_active = TRUE) as active_members
-      FROM CommitteeRole
-      WHERE uni_id = $1
-      ORDER BY role_order, role_name`,
+         WHERE ucr.role_id = cr.role_id AND ucr.is_active = TRUE) as active_members,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'permission_id', rp.permission_id,
+              'permission_type', rp.permission_type,
+              'game_id', rp.game_id,
+              'game_name', g.game_name
+            )
+          ) FILTER (WHERE rp.permission_id IS NOT NULL),
+          '[]'
+        ) as permissions
+      FROM CommitteeRole cr
+      LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
+      LEFT JOIN game g ON g.game_id = rp.game_id
+      WHERE cr.uni_id = $1
+      GROUP BY cr.role_id, cr.role_name, cr.role_order, cr.role_description, cr.created_at
+      ORDER BY cr.role_order, cr.role_name`,
       [uni_id]
     );
 
@@ -994,6 +1008,155 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
   } catch (error) {
     console.error('Error creating role:', error);
     res.status(500).json({ error: 'Failed to create role' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/roles/:role_id/permissions
+ * Add a permission to a role
+ * Body: { permission_type, game_id }
+ */
+router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res) => {
+  const { uni_id, role_id } = req.params;
+  const { permission_type, game_id } = req.body;
+
+  if (!permission_type) {
+    return res.status(400).json({ error: 'permission_type is required' });
+  }
+
+  try {
+    // Verify role exists and belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_id, role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+
+    if (roleCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    // Check if permission already exists
+    const existingPerm = await req.db.query(
+      `SELECT permission_id FROM rolepermission
+       WHERE role_id = $1 AND permission_type = $2
+       AND (game_id = $3 OR (game_id IS NULL AND $3 IS NULL))`,
+      [role_id, permission_type, game_id || null]
+    );
+
+    if (existingPerm.rows.length > 0) {
+      return res.status(400).json({ error: 'This permission is already assigned to this role' });
+    }
+
+    // Add permission
+    const result = await req.db.query(
+      `INSERT INTO rolepermission (role_id, permission_type, game_id)
+       VALUES ($1, $2, $3)
+       RETURNING permission_id, permission_type, game_id`,
+      [role_id, permission_type, game_id || null]
+    );
+
+    // Get game name for response/audit
+    let gameName = null;
+    if (game_id) {
+      const gameInfo = await req.db.query('SELECT game_name FROM game WHERE game_id = $1', [game_id]);
+      if (gameInfo.rows.length > 0) {
+        gameName = gameInfo.rows[0].game_name;
+      }
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'add_role_permission',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        role_id: parseInt(role_id),
+        role_name: roleCheck.rows[0].role_name,
+        permission_type,
+        game_id: game_id || null,
+        game_name: gameName
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Permission added to role',
+      permission: {
+        ...result.rows[0],
+        game_name: gameName
+      }
+    });
+  } catch (error) {
+    console.error('Error adding permission:', error);
+    res.status(500).json({ error: 'Failed to add permission' });
+  }
+});
+
+/**
+ * DELETE /api/admin/universities/:uni_id/roles/:role_id/permissions/:permission_id
+ * Remove a permission from a role
+ */
+router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', async (req, res) => {
+  const { uni_id, role_id, permission_id } = req.params;
+
+  try {
+    // Verify role belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+
+    if (roleCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    // Prevent removing permissions from President role
+    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+      return res.status(400).json({ error: 'Cannot remove permissions from President role' });
+    }
+
+    // Delete permission
+    const result = await req.db.query(
+      'DELETE FROM rolepermission WHERE permission_id = $1 AND role_id = $2 RETURNING *',
+      [permission_id, role_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Permission not found' });
+    }
+
+    // Get game name for audit log
+    let gameName = null;
+    if (result.rows[0].game_id) {
+      const gameInfo = await req.db.query('SELECT game_name FROM game WHERE game_id = $1', [result.rows[0].game_id]);
+      if (gameInfo.rows.length > 0) {
+        gameName = gameInfo.rows[0].game_name;
+      }
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'remove_role_permission',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        role_id: parseInt(role_id),
+        role_name: roleCheck.rows[0].role_name,
+        permission_type: result.rows[0].permission_type,
+        game_id: result.rows[0].game_id,
+        game_name: gameName
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({
+      success: true,
+      message: 'Permission removed from role'
+    });
+  } catch (error) {
+    console.error('Error removing permission:', error);
+    res.status(500).json({ error: 'Failed to remove permission' });
   }
 });
 

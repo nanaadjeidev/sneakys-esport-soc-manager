@@ -267,6 +267,115 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
   }
 });
 
+/**
+ * POST /api/committee/:uni_id/handover
+ * Transfer presidency to another committee member (President only)
+ */
+router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
+  const { uni_id } = req.params;
+  const { target_user_id, confirm_username } = req.body;
+  const currentUserId = req.session.userId;
+
+  if (!target_user_id || !confirm_username) {
+    return res.status(400).json({ error: 'target_user_id and confirm_username are required' });
+  }
+
+  if (parseInt(target_user_id) === currentUserId) {
+    return res.status(400).json({ error: 'Cannot hand over presidency to yourself' });
+  }
+
+  try {
+    // Validate target is an active committee member of this uni
+    const targetCheck = await req.db.query(
+      `SELECT DISTINCT u.user_id, u.username, u.display_name
+       FROM users u
+       JOIN usercommitteerole ucr ON u.user_id = ucr.user_id
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE u.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [target_user_id, uni_id]
+    );
+
+    if (targetCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Target user is not an active committee member' });
+    }
+
+    const targetUser = targetCheck.rows[0];
+
+    // Validate confirm_username matches (case-insensitive)
+    if (confirm_username.toLowerCase() !== targetUser.username.toLowerCase()) {
+      return res.status(400).json({ error: 'Username confirmation does not match' });
+    }
+
+    // Get president role_id
+    const presidentRole = await req.db.query(
+      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND LOWER(role_name) = 'president'`,
+      [uni_id]
+    );
+
+    if (presidentRole.rows.length === 0) {
+      return res.status(500).json({ error: 'President role not found' });
+    }
+
+    const presidentRoleId = presidentRole.rows[0].role_id;
+
+    // Perform handover in a transaction
+    const client = await req.db.connect();
+    try {
+      await client.query('BEGIN');
+
+      // End current president's president role
+      await client.query(
+        `UPDATE usercommitteerole SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
+        [currentUserId, presidentRoleId]
+      );
+
+      // Assign president role to target
+      await client.query(
+        `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
+        [target_user_id, presidentRoleId]
+      );
+
+      await client.query('COMMIT');
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+
+    // Fire-and-forget Discord role sync for both users
+    const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+    memberSync?.syncCommitteeRoleToDiscord(parseInt(uni_id), currentUserId, presidentRoleId, 'remove');
+    memberSync?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(target_user_id), presidentRoleId, 'add');
+
+    // Log the action
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      currentUserId,
+      ACTION_TYPES.PRESIDENT_HANDOVER,
+      TARGET_TYPES.USER,
+      parseInt(target_user_id),
+      {
+        from_user_id: currentUserId,
+        to_user_id: parseInt(target_user_id),
+        to_username: targetUser.username,
+        to_display_name: targetUser.display_name,
+      }
+    );
+
+    res.json({
+      success: true,
+      message: `Presidency handed over to ${targetUser.display_name}`,
+    });
+  } catch (error) {
+    console.error('Error during president handover:', error);
+    res.status(500).json({ error: 'Failed to complete handover' });
+  }
+});
+
 // ============================================================================
 // ROLES MANAGEMENT
 // ============================================================================

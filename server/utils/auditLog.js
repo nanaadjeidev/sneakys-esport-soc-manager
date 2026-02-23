@@ -85,6 +85,9 @@ export const ACTION_TYPES = {
   UPDATE_ARTICLE: 'update_article',
   DELETE_ARTICLE: 'delete_article',
   PUBLISH_ARTICLE: 'publish_article',
+
+  // President management
+  PRESIDENT_HANDOVER: 'president_handover',
 };
 
 /**

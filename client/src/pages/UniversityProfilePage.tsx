@@ -12,6 +12,7 @@ import {
   ArticleFull,
 } from '../types/universityProfile';
 import { useAuth } from '../contexts/AuthContext';
+import ShareButton from '../components/shared/ShareButton';
 import HeroSection from '../components/university/sections/HeroSection';
 import TeamsGridSection from '../components/university/sections/TeamsGridSection';
 import AchievementListSection from '../components/university/sections/AchievementListSection';
@@ -203,7 +204,7 @@ const UniversityProfilePage = () => {
   ];
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: bgColor, color: textColor }}>
+    <div className="min-h-screen overflow-x-hidden" style={{ backgroundColor: bgColor, color: textColor }}>
       {/* Top Nav */}
       <nav
         className="sticky top-0 z-50 border-b"
@@ -244,6 +245,11 @@ const UniversityProfilePage = () => {
                 ))}
             </div>
           )}
+          <ShareButton
+            url={`/university/${uniSlug}`}
+            title={profile.uni_name}
+            className="text-gray-400 hover:text-white ml-1"
+          />
         </div>
       </nav>
 
@@ -358,7 +364,7 @@ function renderSectionList(
 
   // Main content grid: applies col_span to each section
   const mainGrid = (
-    <div className="flex-1 min-w-0">
+    <div className="flex-1 min-w-0 overflow-hidden">
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
         {mainSections.map(s => (
           <div

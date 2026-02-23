@@ -35,6 +35,8 @@ const Avatar = ({
   );
 };
 
+const INITIAL_ROLES_SHOWN = 3;
+
 const CommitteeMembersSection = ({
   section,
   accentColor = '#6366f1',
@@ -43,6 +45,7 @@ const CommitteeMembersSection = ({
 }: CommitteeMembersSectionProps) => {
   const [members, setMembers] = useState<PublicCommitteeMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAll, setShowAll] = useState(false);
 
   const title = (section.config?.title as string) || 'Meet the Committee';
   const showNames = section.config?.show_names !== false; // default true
@@ -89,11 +92,14 @@ const CommitteeMembersSection = ({
     }
   }
 
+  const visibleGroups = showAll ? grouped : grouped.slice(0, INITIAL_ROLES_SHOWN);
+  const hasMore = grouped.length > INITIAL_ROLES_SHOWN;
+
   return (
     <div className="py-10 px-4 max-w-7xl mx-auto">
       <h2 className="text-3xl font-bold text-white mb-8">{title}</h2>
 
-      {grouped.map(group => (
+      {visibleGroups.map(group => (
         <div key={group.roleId} className="mb-10">
           <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
             {group.roleName}
@@ -130,6 +136,20 @@ const CommitteeMembersSection = ({
           </div>
         </div>
       ))}
+
+      {hasMore && (
+        <div className="text-center mt-2">
+          <button
+            onClick={() => setShowAll(!showAll)}
+            className="px-5 py-2 rounded-lg text-sm font-medium transition-colors"
+            style={{ backgroundColor: `${accentColor}22`, color: accentColor }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}33`; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}22`; }}
+          >
+            {showAll ? 'Show Less' : `Show More (${grouped.length - INITIAL_ROLES_SHOWN} more)`}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

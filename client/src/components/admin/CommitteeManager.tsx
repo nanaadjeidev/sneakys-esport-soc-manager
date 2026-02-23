@@ -3,6 +3,7 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
+import EditPermissionsModal from './EditPermissionsModal';
 
 interface University {
   uni_id: number;
@@ -19,6 +20,22 @@ interface CommitteeMember {
   committee_name: string;
   start_date: string;
   days_in_role: number;
+}
+
+interface RolePermission {
+  permission_id: number;
+  permission_type: string;
+  game_id: number | null;
+  game_name: string | null;
+}
+
+interface Role {
+  role_id: number;
+  role_name: string;
+  role_order: number;
+  role_description: string | null;
+  active_members: number;
+  permissions: RolePermission[];
 }
 
 interface RoleHistory {
@@ -50,6 +67,11 @@ const CommitteeManager = () => {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Roles & Permissions states
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [showEditPermsModal, setShowEditPermsModal] = useState(false);
+  const [selectedRoleForPerms, setSelectedRoleForPerms] = useState<Role | null>(null);
+
   useEffect(() => {
     fetchUniversities();
   }, []);
@@ -57,8 +79,10 @@ const CommitteeManager = () => {
   useEffect(() => {
     if (selectedUniversity) {
       fetchCommitteeMembers(selectedUniversity);
+      fetchRoles(selectedUniversity);
     } else {
       setCommitteeMembers([]);
+      setRoles([]);
     }
   }, [selectedUniversity]);
 
@@ -107,10 +131,35 @@ const CommitteeManager = () => {
     }
   };
 
+  const fetchRoles = async (uniId: number) => {
+    try {
+      const response = await fetch(`/api/admin/universities/${uniId}/roles`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch roles');
+      }
+
+      const data = await response.json();
+      setRoles(data.roles);
+
+      // Update selected role if the modal is open so it reflects changes
+      if (selectedRoleForPerms) {
+        const updated = data.roles.find((r: Role) => r.role_id === selectedRoleForPerms.role_id);
+        if (updated) {
+          setSelectedRoleForPerms(updated);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching roles:', err);
+    }
+  };
+
   const fetchRoleHistory = async (roleId: number) => {
     setIsLoadingHistory(true);
     try {
-      const response = await fetch(`/api/admin/committee-roles/${roleId}/history`, {
+      const response = await fetch(`/api/admin/committee-roles/history?role_id=${roleId}`, {
         credentials: 'include',
       });
 
@@ -258,6 +307,124 @@ const CommitteeManager = () => {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Roles & Permissions Section */}
+      {selectedUniversity && !isLoading && !error && roles.length > 0 && (
+        <div className="mt-10">
+          <h2 className="text-2xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+            Roles & Permissions
+          </h2>
+          <p className="text-sm mb-6" style={{ color: homeTheme.text.muted }}>
+            {roles.length} role{roles.length !== 1 ? 's' : ''} configured
+          </p>
+
+          <div className="space-y-4">
+            {roles.map((role) => {
+              const isPresident = role.role_name.toLowerCase() === 'president';
+              return (
+                <div
+                  key={role.role_id}
+                  className="p-5 rounded-xl border"
+                  style={{
+                    backgroundColor: homeTheme.background.secondary,
+                    borderColor: `${homeTheme.accents.primary}22`,
+                  }}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+                          {role.role_name}
+                        </h3>
+                        {isPresident && (
+                          <span
+                            className="text-xs px-2 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.secondary}22`,
+                              color: homeTheme.accents.secondary,
+                            }}
+                          >
+                            Protected
+                          </span>
+                        )}
+                      </div>
+                      {role.role_description && (
+                        <p className="text-sm mt-1" style={{ color: homeTheme.text.secondary }}>
+                          {role.role_description}
+                        </p>
+                      )}
+                      <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                        {role.active_members} active member{Number(role.active_members) !== 1 ? 's' : ''}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setSelectedRoleForPerms(role);
+                        setShowEditPermsModal(true);
+                      }}
+                      className="px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+                      style={{
+                        backgroundColor: `${homeTheme.accents.primary}22`,
+                        color: homeTheme.accents.primary,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                      }}
+                    >
+                      Edit Permissions
+                    </button>
+                  </div>
+
+                  {/* Permission badges */}
+                  <div className="flex flex-wrap gap-2">
+                    {role.permissions.length === 0 ? (
+                      <span className="text-xs italic" style={{ color: homeTheme.text.muted }}>
+                        No permissions assigned
+                      </span>
+                    ) : (
+                      role.permissions.map((perm, idx) => (
+                        <span
+                          key={idx}
+                          className="text-xs px-2.5 py-1 rounded-full"
+                          style={{
+                            backgroundColor: `${homeTheme.accents.primary}15`,
+                            color: homeTheme.accents.primary,
+                            border: `1px solid ${homeTheme.accents.primary}33`,
+                          }}
+                        >
+                          {perm.permission_type.replace(/_/g, ' ')}
+                          {perm.game_name ? ` (${perm.game_name})` : perm.game_id === null && perm.permission_type === 'manage_teams' ? ' (All Games)' : ''}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Edit Permissions Modal */}
+      {selectedRoleForPerms && (
+        <EditPermissionsModal
+          isOpen={showEditPermsModal}
+          onClose={() => {
+            setShowEditPermsModal(false);
+            setSelectedRoleForPerms(null);
+          }}
+          uniId={selectedUniversity!}
+          role={selectedRoleForPerms}
+          onSuccess={() => {
+            if (selectedUniversity) {
+              fetchRoles(selectedUniversity);
+            }
+          }}
+        />
       )}
 
       {/* End Role Confirmation */}
