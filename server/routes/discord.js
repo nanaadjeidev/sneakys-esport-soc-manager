@@ -46,6 +46,24 @@ async function requirePresidentRole(req, res, next) {
   next();
 }
 
+async function requirePresidentOrAdmin(req, res, next) {
+  const { uni_id } = req.params;
+  const result = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+         AND (LOWER(cr.role_name) = 'president' OR rp.permission_type = 'admin')
+     ) as has_access`,
+    [req.session.userId, uni_id]
+  );
+  if (!result.rows[0].has_access) {
+    return res.status(403).json({ error: 'President or admin only' });
+  }
+  next();
+}
+
 /**
  * GET /status
  * University's Discord link status
@@ -105,7 +123,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
  * POST /link
  * Link a Discord guild to the university
  */
-router.post('/link', requireCommitteeMember, async (req, res) => {
+router.post('/link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
   const { uni_id } = req.params;
   const { guild_id } = req.body;
 
@@ -264,7 +282,7 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
  * PUT /defaults
  * Save default category/staging/announcements channel IDs + verified role + announcement channels
  */
-router.put('/defaults', requireCommitteeMember, async (req, res) => {
+router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
   const { uni_id } = req.params;
   const {
     categoryId,
@@ -494,7 +512,7 @@ router.get('/announcement-messages', requireCommitteeMember, async (req, res) =>
  * POST /hide-message
  * Hide a specific Discord message from the public page
  */
-router.post('/hide-message', requireCommitteeMember, async (req, res) => {
+router.post('/hide-message', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
   const { uni_id } = req.params;
   const { channel_id, message_id } = req.body;
   if (!channel_id || !message_id) {
@@ -517,7 +535,7 @@ router.post('/hide-message', requireCommitteeMember, async (req, res) => {
  * DELETE /hide-message/:message_id
  * Unhide a message
  */
-router.delete('/hide-message/:message_id', requireCommitteeMember, async (req, res) => {
+router.delete('/hide-message/:message_id', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
   const { uni_id, message_id } = req.params;
   try {
     await req.db.query(
@@ -535,7 +553,7 @@ router.delete('/hide-message/:message_id', requireCommitteeMember, async (req, r
  * POST /users/sync-all
  * Sync all active committee members' Discord roles for this university
  */
-router.post('/users/sync-all', requireCommitteeMember, async (req, res) => {
+router.post('/users/sync-all', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
   const { uni_id } = req.params;
   try {
     const uniResult = await req.db.query(

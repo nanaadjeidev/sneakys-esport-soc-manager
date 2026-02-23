@@ -57,9 +57,10 @@ interface DiscordStatus {
 
 interface DiscordSettingsProps {
   uniId: number;
+  isPresident: boolean;
 }
 
-const DiscordSettings = ({ uniId }: DiscordSettingsProps) => {
+const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const dialog = useDialog();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -505,9 +506,11 @@ const DiscordSettings = ({ uniId }: DiscordSettingsProps) => {
                   </p>
                 )}
               </div>
-              <button onClick={handleUnlink} className="px-3 py-1.5 rounded-lg text-sm font-medium" style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}>
-                Unlink
-              </button>
+              {isPresident && (
+                <button onClick={handleUnlink} className="px-3 py-1.5 rounded-lg text-sm font-medium" style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}>
+                  Unlink
+                </button>
+              )}
             </div>
 
             {/* Default Trial Channels */}

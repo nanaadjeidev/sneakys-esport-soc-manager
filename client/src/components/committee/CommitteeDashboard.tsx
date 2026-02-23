@@ -226,6 +226,7 @@ const CommitteeDashboard = () => {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         isPresident={isPresident}
+        isAdmin={permissions.some((p: any) => p.permission_type === 'admin')}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -428,7 +429,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
           {activeTab === 'page' && <UniversityPageManager uniId={user.uni_id} />}
-          {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} />}
+          {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} isPresident={isActualPresident} />}
         </div>
       </div>
     </div>

@@ -5,11 +5,12 @@ interface CommitteeSidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   isPresident: boolean;
+  isAdmin?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -95,12 +96,13 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       ),
-      presidentOnly: true,
+      presidentOrAdmin: true,
     },
   ];
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.presidentOnly && !isPresident) return false;
+    if (tab.presidentOrAdmin && !isPresident && !isAdmin) return false;
     return true;
   });
 
