@@ -25,8 +25,8 @@ ON CONFLICT (game_name) DO UPDATE SET image_url = EXCLUDED.image_url;
 -- Sample University (Development/Testing)
 -- ============================================================================
 -- Remove or modify this in production
-INSERT INTO University (uni_name, email_domain, logo_url, society_name) VALUES
-    ('University of Portsmouth', 'myport.ac.uk', '/logos/Portsmouth.png', 'University of Portsmouth Esports Society')
+INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug) VALUES
+    ('University of Portsmouth', 'myport.ac.uk', '/logos/Portsmouth.png', 'University of Portsmouth Esports Society', 'university-of-portsmouth')
 ON CONFLICT (email_domain) DO NOTHING;
 
 -- ============================================================================
@@ -99,25 +99,25 @@ BEGIN
         -- Splatoon teams
         IF splatoon_id IS NOT NULL THEN
             INSERT INTO Team (team_name, team_type, uni_id, game_id) VALUES
-                ('Portsmouth Krakens A', 'main', portsmouth_id, splatoon_id),
-                ('Portsmouth Krakens B', 'academy', portsmouth_id, splatoon_id),
-                ('Trial Team Alpha', 'trial', portsmouth_id, splatoon_id)
-            ON CONFLICT (uni_id, game_id, team_name) DO NOTHING;
+                ('Portsmouth Krakens A', 'student', portsmouth_id, splatoon_id),
+                ('Portsmouth Krakens B', 'student', portsmouth_id, splatoon_id),
+                ('Trial Team Alpha', 'student', portsmouth_id, splatoon_id)
+            ON CONFLICT (uni_id, game_id, team_name) WHERE is_active = true DO NOTHING;
         END IF;
 
         -- Valorant teams
         IF valorant_id IS NOT NULL THEN
             INSERT INTO Team (team_name, team_type, uni_id, game_id) VALUES
-                ('Portsmouth Defenders', 'main', portsmouth_id, valorant_id),
-                ('Trial Team Bravo', 'trial', portsmouth_id, valorant_id)
-            ON CONFLICT (uni_id, game_id, team_name) DO NOTHING;
+                ('Portsmouth Defenders', 'student', portsmouth_id, valorant_id),
+                ('Trial Team Bravo', 'student', portsmouth_id, valorant_id)
+            ON CONFLICT (uni_id, game_id, team_name) WHERE is_active = true DO NOTHING;
         END IF;
 
         -- League teams
         IF league_id IS NOT NULL THEN
             INSERT INTO Team (team_name, team_type, uni_id, game_id) VALUES
-                ('Portsmouth Legends', 'main', portsmouth_id, league_id)
-            ON CONFLICT (uni_id, game_id, team_name) DO NOTHING;
+                ('Portsmouth Legends', 'student', portsmouth_id, league_id)
+            ON CONFLICT (uni_id, game_id, team_name) WHERE is_active = true DO NOTHING;
         END IF;
     END IF;
 END $$;
