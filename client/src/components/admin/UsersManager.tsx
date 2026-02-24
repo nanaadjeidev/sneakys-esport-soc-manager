@@ -54,15 +54,32 @@ const UsersManager = () => {
   const [selectedUser, setSelectedUser] = useState<UserDetails | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(false);
 
+  // University list for switching
+  const [universities, setUniversities] = useState<{ uni_id: number; uni_name: string }[]>([]);
+
   // Action states
   const [showPromoteDialog, setShowPromoteDialog] = useState(false);
   const [showDemoteDialog, setShowDemoteDialog] = useState(false);
   const [showAlumniDialog, setShowAlumniDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showSwitchUniDialog, setShowSwitchUniDialog] = useState(false);
+  const [switchUniTarget, setSwitchUniTarget] = useState<number | ''>('');
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
   useEffect(() => {
     fetchUsers();
+    fetchUniversities();
   }, []);
+
+  const fetchUniversities = async () => {
+    try {
+      const res = await fetch('/api/admin/universities', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setUniversities(data.universities || []);
+      }
+    } catch { /* non-critical */ }
+  };
 
   useEffect(() => {
     // Filter users based on search query and filters
@@ -223,6 +240,54 @@ const UsersManager = () => {
     }
   };
 
+  const handleDeleteUser = async () => {
+    if (!selectedUser) return;
+    setIsActionSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${selectedUser.user_id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to delete user');
+      }
+      setShowUserModal(false);
+      setSelectedUser(null);
+      await fetchUsers();
+      setShowDeleteDialog(false);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete user', variant: 'danger' });
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const handleSwitchUniversity = async () => {
+    if (!selectedUser) return;
+    setIsActionSubmitting(true);
+    try {
+      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/university`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ uni_id: switchUniTarget === '' ? null : switchUniTarget }),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to switch university');
+      }
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+      setShowSwitchUniDialog(false);
+      setSwitchUniTarget('');
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to switch university', variant: 'danger' });
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
   const uniqueUniversities = Array.from(
     new Set(users.filter((u) => u.uni_id).map((u) => ({ id: u.uni_id!, name: u.university_name! })))
   ).filter((v, i, a) => a.findIndex((t) => t.id === v.id) === i);
@@ -376,9 +441,14 @@ const UsersManager = () => {
         >
           <UserDetailView
             user={selectedUser}
+            universities={universities}
+            switchUniTarget={switchUniTarget}
+            onSwitchUniTargetChange={setSwitchUniTarget}
             onPromoteAdmin={() => setShowPromoteDialog(true)}
             onDemoteAdmin={() => setShowDemoteDialog(true)}
             onToggleAlumni={() => setShowAlumniDialog(true)}
+            onDeleteUser={() => setShowDeleteDialog(true)}
+            onSwitchUniversity={() => setShowSwitchUniDialog(true)}
           />
         </Modal>
       )}
@@ -414,6 +484,30 @@ const UsersManager = () => {
         title={selectedUser?.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
         message={`Are you sure you want to mark ${selectedUser?.display_name} as ${selectedUser?.is_alumni ? 'a student' : 'an alumni'}? ${!selectedUser?.is_alumni ? 'This will automatically change any teams they are in to Alumni teams.' : ''}`}
         confirmText={selectedUser?.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
+        cancelText="Cancel"
+        isDangerous={false}
+      />
+
+      {/* Delete User Confirmation */}
+      <ConfirmDialog
+        isOpen={showDeleteDialog}
+        onClose={() => setShowDeleteDialog(false)}
+        onConfirm={handleDeleteUser}
+        title="Delete User"
+        message={`Are you sure you want to permanently delete ${selectedUser?.display_name} (@${selectedUser?.username})? This action cannot be undone and will remove all their data including team memberships, committee roles, and profile information.`}
+        confirmText="Delete Permanently"
+        cancelText="Cancel"
+        isDangerous={true}
+      />
+
+      {/* Switch University Confirmation */}
+      <ConfirmDialog
+        isOpen={showSwitchUniDialog}
+        onClose={() => { setShowSwitchUniDialog(false); setSwitchUniTarget(''); }}
+        onConfirm={handleSwitchUniversity}
+        title="Switch University"
+        message={`Switch ${selectedUser?.display_name}'s university? They will be marked as inactive on any active teams from their current university and their email verification will be reset.`}
+        confirmText="Switch University"
         cancelText="Cancel"
         isDangerous={false}
       />
@@ -525,12 +619,17 @@ const UserRow = ({ user, onClick }: UserRowProps) => {
 // User Detail View Component
 interface UserDetailViewProps {
   user: UserDetails;
+  universities: { uni_id: number; uni_name: string }[];
+  switchUniTarget: number | '';
+  onSwitchUniTargetChange: (v: number | '') => void;
   onPromoteAdmin: () => void;
   onDemoteAdmin: () => void;
   onToggleAlumni: () => void;
+  onDeleteUser: () => void;
+  onSwitchUniversity: () => void;
 }
 
-const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity }: UserDetailViewProps) => {
   return (
     <div className="space-y-6">
       {/* User Header */}
@@ -674,11 +773,13 @@ const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }:
       </div>
 
       {/* Admin Actions */}
-      <div className="pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-        <h4 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+      <div className="pt-4 border-t space-y-4" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        <h4 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
           Admin Actions
         </h4>
-        <div className="flex gap-3">
+
+        {/* Existing actions row */}
+        <div className="flex flex-wrap gap-3">
           {!user.is_platform_admin ? (
             <button
               onClick={onPromoteAdmin}
@@ -687,12 +788,8 @@ const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }:
                 backgroundColor: `${homeTheme.accents.primary}22`,
                 color: homeTheme.accents.primary,
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-              }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
             >
               Promote to Admin
             </button>
@@ -700,16 +797,9 @@ const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }:
             <button
               onClick={onDemoteAdmin}
               className="px-4 py-2 rounded-lg font-medium transition-colors"
-              style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                color: '#ef4444',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
-              }}
+              style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)'; }}
             >
               Demote Admin
             </button>
@@ -721,14 +811,56 @@ const UserDetailView = ({ user, onPromoteAdmin, onDemoteAdmin, onToggleAlumni }:
               backgroundColor: user.is_alumni ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)',
               color: user.is_alumni ? '#10b981' : '#3b82f6',
             }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)';
-            }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = user.is_alumni ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)'; }}
           >
             {user.is_alumni ? 'Mark as Student' : 'Mark as Alumni'}
+          </button>
+        </div>
+
+        {/* Switch University */}
+        <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: `${homeTheme.accents.primary}0a`, border: `1px solid ${homeTheme.accents.primary}22` }}>
+          <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Switch University</p>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            Current: {user.university_name || 'None'}. Switching will mark the user inactive on their current university's teams and reset email verification.
+          </p>
+          <div className="flex gap-2">
+            <select
+              value={switchUniTarget}
+              onChange={(e) => onSwitchUniTargetChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
+              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+            >
+              <option value="">— Remove from university —</option>
+              {universities.filter(u => u.uni_id !== user.uni_id).map(u => (
+                <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
+              ))}
+            </select>
+            <button
+              onClick={onSwitchUniversity}
+              disabled={switchUniTarget === '' && !user.uni_id}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 transition-opacity"
+              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+
+        {/* Danger zone */}
+        <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.2)' }}>
+          <p className="text-sm font-semibold text-red-400">Danger Zone</p>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            Permanently delete this user and all their associated data. This cannot be undone.
+          </p>
+          <button
+            onClick={onDeleteUser}
+            className="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+            style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)'; }}
+          >
+            Delete User
           </button>
         </div>
       </div>

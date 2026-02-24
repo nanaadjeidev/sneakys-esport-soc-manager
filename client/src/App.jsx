@@ -19,6 +19,7 @@ import TeamPage from './pages/TeamPage';
 import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
+import SettingsPage from './pages/SettingsPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -51,6 +52,7 @@ function App() {
             <Route path="/unauthorized" element={<Unauthorized />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/about" element={<AboutPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
 
             {/* Admin Routes - Protected */}
             <Route

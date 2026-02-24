@@ -23,6 +23,7 @@ import { initDiscordTrialBot } from './services/discordTrialBot.js';
 import discordRoutes from './routes/discord.js';
 import scrimsRoutes from './routes/scrims.js';
 import teamsRoutes from './routes/teams.js';
+import settingsRoutes from './routes/settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -257,6 +258,9 @@ app.use('/api/scrims', scrimsRoutes);
 
 // Team public pages
 app.use('/api/teams', teamsRoutes);
+
+// User settings (authenticated)
+app.use('/api/settings', settingsRoutes);
 
 // Games list endpoint (used by committee page manager)
 app.get('/api/games', async (req, res) => {

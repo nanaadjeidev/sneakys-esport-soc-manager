@@ -677,6 +677,121 @@ router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
 });
 
 /**
+ * DELETE /api/admin/users/:user_id
+ * Delete (unregister) a user from the platform
+ */
+router.delete('/users/:user_id', async (req, res) => {
+  const { user_id } = req.params;
+
+  // Prevent self-deletion
+  if (parseInt(user_id) === req.adminUser.userId) {
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  }
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, is_platform_admin FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const targetUser = userResult.rows[0];
+
+    // Prevent deleting other admins without elevated context
+    if (targetUser.is_platform_admin) {
+      return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
+    }
+
+    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_user',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: targetUser.username, display_name: targetUser.display_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting user:', error);
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:user_id/university
+ * Switch a user's university. Marks them inactive on active teams from the old university.
+ * Pass uni_id: null to remove from all universities.
+ */
+router.patch('/users/:user_id/university', async (req, res) => {
+  const { user_id } = req.params;
+  const { uni_id } = req.body; // null to clear, or a uni_id number
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, uni_id FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const oldUniId = userResult.rows[0].uni_id;
+
+    // If switching to the same university, no-op
+    if ((uni_id || null) === (oldUniId || null)) {
+      return res.status(400).json({ error: 'User is already in this university' });
+    }
+
+    // If user had a previous university, mark them inactive on those teams
+    if (oldUniId) {
+      await req.db.query(
+        `UPDATE TeamUser tu
+         SET is_active = FALSE
+         FROM Team t
+         WHERE tu.team_id = t.team_id
+           AND tu.user_id = $1
+           AND tu.is_active = TRUE
+           AND t.uni_id = $2`,
+        [user_id, oldUniId]
+      );
+    }
+
+    // Update user's university — clear email/verified so they need to re-verify
+    await req.db.query(
+      `UPDATE "User"
+       SET uni_id = $2,
+           university_email = NULL,
+           verified = FALSE
+       WHERE user_id = $1`,
+      [user_id, uni_id || null]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'switch_university',
+      targetUserId: parseInt(user_id),
+      actionDetails: {
+        username: userResult.rows[0].username,
+        old_uni_id: oldUniId,
+        new_uni_id: uni_id || null
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error switching university:', error);
+    res.status(500).json({ error: 'Failed to switch university' });
+  }
+});
+
+/**
  * POST /api/admin/users/:user_id/assign-manager
  * Assign user as university manager
  */

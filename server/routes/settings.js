@@ -1,0 +1,183 @@
+import express from 'express';
+
+const router = express.Router();
+
+// All routes require authentication
+const requireAuth = (req, res, next) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  next();
+};
+
+/**
+ * GET /api/settings
+ * Return the authenticated user's settings fields
+ */
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT u.user_id, u.username, u.personal_email, u.university_email,
+              u.notification_preferences,
+              u.uni_id, uni.uni_name, uni.email_domain, uni.url_slug
+       FROM "User" u
+       LEFT JOIN University uni ON u.uni_id = uni.uni_id
+       WHERE u.user_id = $1`,
+      [req.session.userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'User not found' });
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error fetching settings:', error);
+    res.status(500).json({ error: 'Failed to fetch settings' });
+  }
+});
+
+/**
+ * PUT /api/settings/personal-email
+ * Update the user's personal email
+ */
+router.put('/personal-email', requireAuth, async (req, res) => {
+  const { personal_email } = req.body;
+
+  // Basic validation — allow null/empty to clear it
+  const email = personal_email ? String(personal_email).trim().toLowerCase() : null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Invalid email address' });
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET personal_email = $1 WHERE user_id = $2',
+      [email, req.session.userId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating personal email:', error);
+    res.status(500).json({ error: 'Failed to update email' });
+  }
+});
+
+/**
+ * PUT /api/settings/notifications
+ * Update the user's notification preferences
+ */
+router.put('/notifications', requireAuth, async (req, res) => {
+  const { notification_preferences } = req.body;
+
+  if (!notification_preferences || typeof notification_preferences !== 'object') {
+    return res.status(400).json({ error: 'notification_preferences must be an object' });
+  }
+
+  // Only allow known keys
+  const allowed = ['team_invites', 'match_results', 'announcements', 'trial_updates'];
+  const sanitised = {};
+  for (const key of allowed) {
+    if (key in notification_preferences) {
+      sanitised[key] = Boolean(notification_preferences[key]);
+    }
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET notification_preferences = $1::jsonb WHERE user_id = $2',
+      [JSON.stringify(sanitised), req.session.userId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating notification preferences:', error);
+    res.status(500).json({ error: 'Failed to update notification preferences' });
+  }
+});
+
+/**
+ * PUT /api/settings/university-email
+ * Change the user's university email (and therefore their registered university).
+ * Marks the user inactive on active teams from their old university.
+ */
+router.put('/university-email', requireAuth, async (req, res) => {
+  const { university_email } = req.body;
+
+  const email = university_email ? String(university_email).trim().toLowerCase() : null;
+  if (!email) {
+    return res.status(400).json({ error: 'university_email is required' });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Invalid email address' });
+  }
+
+  try {
+    // Extract domain (support subdomains — match longest suffix)
+    const emailDomain = email.split('@')[1];
+
+    // Find a university whose email_domain matches the email
+    const uniResult = await req.db.query(
+      `SELECT uni_id, uni_name, email_domain, open_enrollment
+       FROM University
+       WHERE $1 LIKE '%@' || email_domain
+          OR $1 LIKE '%@%.' || email_domain
+       ORDER BY LENGTH(email_domain) DESC
+       LIMIT 1`,
+      [email]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(400).json({
+        error: 'No registered university found for this email domain',
+        domain: emailDomain,
+      });
+    }
+
+    const newUni = uniResult.rows[0];
+
+    // Get user's current university
+    const userResult = await req.db.query(
+      'SELECT uni_id FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    const oldUniId = userResult.rows[0]?.uni_id;
+
+    // If same university as current, just update the email (re-verify same uni)
+    if (oldUniId === newUni.uni_id) {
+      await req.db.query(
+        'UPDATE "User" SET university_email = $1, verified = FALSE WHERE user_id = $2',
+        [email, req.session.userId]
+      );
+      return res.json({ success: true, university: { uni_id: newUni.uni_id, uni_name: newUni.uni_name } });
+    }
+
+    // Different university — mark user inactive on old uni's active teams
+    if (oldUniId) {
+      await req.db.query(
+        `UPDATE TeamUser tu
+         SET is_active = FALSE
+         FROM Team t
+         WHERE tu.team_id = t.team_id
+           AND tu.user_id = $1
+           AND tu.is_active = TRUE
+           AND t.uni_id = $2`,
+        [req.session.userId, oldUniId]
+      );
+    }
+
+    // Update user record
+    await req.db.query(
+      `UPDATE "User"
+       SET university_email = $1,
+           uni_id = $2,
+           verified = FALSE
+       WHERE user_id = $3`,
+      [email, newUni.uni_id, req.session.userId]
+    );
+
+    res.json({
+      success: true,
+      university: { uni_id: newUni.uni_id, uni_name: newUni.uni_name },
+      teams_left: !!oldUniId,
+    });
+  } catch (error) {
+    console.error('Error updating university email:', error);
+    res.status(500).json({ error: 'Failed to update university email' });
+  }
+});
+
+export default router;
