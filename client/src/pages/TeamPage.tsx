@@ -21,6 +21,8 @@ interface TeamInfo {
   captain_name: string;
   captain_username: string;
   captain_avatar: string | null;
+  nse_link?: string | null;
+  nuel_link?: string | null;
 }
 
 interface RosterMember {
@@ -244,6 +246,32 @@ const TeamPage = () => {
                 )}
               </div>
 
+              {/* NSE / NUEL links */}
+              {(team.nse_link || team.nuel_link) && (
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                  {team.nse_link && (
+                    <a href={team.nse_link} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
+                      NSE
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                      </svg>
+                    </a>
+                  )}
+                  {team.nuel_link && (
+                    <a href={team.nuel_link} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(139,92,246,0.15)', color: '#c4b5fd', border: '1px solid rgba(139,92,246,0.25)' }}>
+                      NUEL
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                      </svg>
+                    </a>
+                  )}
+                </div>
+              )}
+
               {/* Exhibition record badges */}
               {exhibition.length > 0 && (
                 <div className="flex items-center gap-1.5 mt-2">
@@ -278,26 +306,45 @@ const TeamPage = () => {
             <div className="space-y-2">
               {roster.map(m => (
                 <div key={m.user_id} className="flex items-center gap-2.5">
-                  {m.avatar_url ? (
-                    <img src={m.avatar_url} alt=""
-                      className="w-8 h-8 rounded-full object-cover shrink-0"
-                      style={{ border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)' }} />
+                  {m.username ? (
+                    <Link to={`/user/${m.username}`} className="shrink-0">
+                      {m.avatar_url ? (
+                        <img src={m.avatar_url} alt=""
+                          className="w-8 h-8 rounded-full object-cover"
+                          style={{ border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)' }} />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold"
+                          style={{
+                            backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8',
+                            border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)',
+                          }}>
+                          {m.display_name[0]?.toUpperCase()}
+                        </div>
+                      )}
+                    </Link>
                   ) : (
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                      style={{
-                        backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8',
-                        border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)',
-                      }}>
-                      {m.display_name[0]?.toUpperCase()}
-                    </div>
+                    m.avatar_url ? (
+                      <img src={m.avatar_url} alt=""
+                        className="w-8 h-8 rounded-full object-cover shrink-0"
+                        style={{ border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)' }} />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8',
+                          border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)',
+                        }}>
+                        {m.display_name[0]?.toUpperCase()}
+                      </div>
+                    )
                   )}
                   <div className="flex-1 min-w-0">
                     {m.username ? (
                       <UserHoverCard username={m.username}>
-                        <span className="text-sm font-medium truncate block"
+                        <Link to={`/user/${m.username}`}
+                          className="text-sm font-medium truncate block hover:underline underline-offset-2"
                           style={{ color: 'var(--text-primary)' }}>
                           {m.display_name}
-                        </span>
+                        </Link>
                       </UserHoverCard>
                     ) : (
                       <span className="text-sm font-medium truncate block"

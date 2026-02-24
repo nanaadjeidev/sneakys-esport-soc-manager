@@ -18,6 +18,7 @@ router.get('/:team_id', async (req, res) => {
     const teamRes = await req.db.query(
       `SELECT
          t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+         t.nse_link, t.nuel_link,
          g.game_id, g.game_name, g.image_url AS game_image_url,
          u.uni_id, u.uni_name, u.society_name, u.url_slug AS uni_slug,
          cap.display_name AS captain_name, cap.username AS captain_username, cap.avatar_url AS captain_avatar

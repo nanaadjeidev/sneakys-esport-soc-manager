@@ -155,10 +155,8 @@ router.get('/callback', async (req, res) => {
     res.redirect(`${baseUrl}${redirectPath}`);
   } catch (error) {
     console.error('OAuth callback error:', error.response?.data || error.message);
-    res.status(500).json({
-      error: 'Authentication failed',
-      details: error.response?.data || error.message,
-    });
+    const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
+    res.redirect(`${baseUrl}/auth/error?message=Authentication+failed`);
   }
 });
 

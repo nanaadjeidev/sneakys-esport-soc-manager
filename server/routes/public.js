@@ -83,6 +83,8 @@ router.get('/:slug/teams', async (req, res) => {
         t.team_type,
         t.team_rating,
         t.captain_id,
+        t.nse_link,
+        t.nuel_link,
         g.game_id,
         g.game_name,
         g.image_url AS game_image_url,
@@ -111,7 +113,8 @@ router.get('/:slug/teams', async (req, res) => {
       LEFT JOIN teamuser tu ON t.team_id = tu.team_id AND tu.is_active = TRUE
       LEFT JOIN "User" mu ON tu.user_id = mu.user_id
       WHERE t.uni_id = $1
-      GROUP BY t.team_id, t.team_name, t.team_type, t.captain_id,
+      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+               t.nse_link, t.nuel_link,
                g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
       ORDER BY g.game_name, t.team_name`,
       [uni.uni_id]
@@ -424,6 +427,44 @@ router.get('/:slug/committee', async (req, res) => {
   } catch (error) {
     console.error('Error fetching committee:', error);
     res.status(500).json({ error: 'Failed to fetch committee' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/members
+ * Authenticated, uni-gated: returns all verified members of this university.
+ * Only accessible by users whose uni_id matches the requested university.
+ */
+router.get('/:slug/members', async (req, res) => {
+  const { slug } = req.params;
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Check the requesting user belongs to this university
+    const userRes = await req.db.query(
+      'SELECT uni_id FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    if (userRes.rows[0]?.uni_id !== uni.uni_id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const result = await req.db.query(
+      `SELECT username, display_name, avatar_url
+       FROM "User"
+       WHERE uni_id = $1 AND verified = TRUE
+       ORDER BY display_name ASC`,
+      [uni.uni_id]
+    );
+
+    res.json({ members: result.rows });
+  } catch (error) {
+    console.error('Error fetching university members:', error);
+    res.status(500).json({ error: 'Failed to fetch members' });
   }
 });
 

@@ -100,6 +100,8 @@ export interface PublicTeam {
   captain_avatar: string | null;
   member_count: number;
   members: PublicTeamMember[];
+  nse_link?: string | null;
+  nuel_link?: string | null;
 }
 
 export interface PublicEvent {

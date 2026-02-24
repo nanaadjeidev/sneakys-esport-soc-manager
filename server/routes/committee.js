@@ -406,6 +406,16 @@ router.get('/:uni_id/roles', async (req, res) => {
       return res.status(403).json({ error: 'Not a committee member' });
     }
 
+    // Get user's minimum role_order (their highest-ranked role)
+    const userOrderResult = await req.db.query(
+      `SELECT MIN(cr.role_order) as min_order
+       FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [req.session.userId, uni_id]
+    );
+    const userMinRoleOrder = userOrderResult.rows[0]?.min_order ?? 999;
+
     // Get all roles with their permissions
     const result = await req.db.query(
       `SELECT
@@ -437,7 +447,7 @@ router.get('/:uni_id/roles', async (req, res) => {
       [uni_id]
     );
 
-    res.json({ roles: result.rows });
+    res.json({ roles: result.rows, user_min_role_order: userMinRoleOrder });
   } catch (error) {
     console.error('Error fetching roles:', error);
     res.status(500).json({ error: 'Failed to fetch roles' });
@@ -594,6 +604,66 @@ router.delete('/:uni_id/roles/:role_id', requirePresident(), async (req, res) =>
   } catch (error) {
     console.error('Error deleting role:', error);
     res.status(500).json({ error: 'Failed to delete role' });
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/roles/:role_id/order
+ * Update role display order — only allowed for roles ranked below the requesting user
+ */
+router.patch('/:uni_id/roles/:role_id/order', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { uni_id, role_id } = req.params;
+  const { role_order } = req.body;
+
+  if (role_order === undefined || role_order === null || isNaN(Number(role_order))) {
+    return res.status(400).json({ error: 'role_order is required and must be a number' });
+  }
+
+  try {
+    // Get user's minimum role_order for this university
+    const userOrderResult = await req.db.query(
+      `SELECT MIN(cr.role_order) as min_order
+       FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [req.session.userId, uni_id]
+    );
+
+    const userMinRoleOrder = userOrderResult.rows[0]?.min_order;
+    if (userMinRoleOrder === null || userMinRoleOrder === undefined) {
+      return res.status(403).json({ error: 'Not a committee member' });
+    }
+
+    // Get target role
+    const roleResult = await req.db.query(
+      'SELECT role_id, role_name, role_order FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+
+    if (roleResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    const targetRole = roleResult.rows[0];
+
+    // Only allow reordering roles ranked strictly below the user's own level
+    if (targetRole.role_order <= userMinRoleOrder) {
+      return res.status(403).json({ error: 'You can only reorder roles ranked below your own' });
+    }
+
+    await req.db.query(
+      'UPDATE committeerole SET role_order = $1 WHERE role_id = $2',
+      [Number(role_order), role_id]
+    );
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating role order:', error);
+    res.status(500).json({ error: 'Failed to update role order' });
   }
 });
 

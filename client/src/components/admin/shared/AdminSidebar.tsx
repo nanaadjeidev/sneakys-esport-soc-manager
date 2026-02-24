@@ -111,6 +111,30 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
         </div>
       </div>
 
+      {/* Back to Site — prominent, top of nav */}
+      <div className="px-3 sm:px-4 pt-3 sm:pt-4">
+        <button
+          onClick={() => handleNavClick('/')}
+          className="w-full flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-lg font-semibold text-sm transition-all duration-200"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}22`,
+            color: homeTheme.accents.primary,
+            border: `1px solid ${homeTheme.accents.primary}44`,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Back to Site
+        </button>
+      </div>
+
       {/* Menu Items */}
       <nav className="flex-1 p-3 sm:p-4 overflow-y-auto">
         {menuItems.map((item) => (
@@ -143,26 +167,9 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
         ))}
       </nav>
 
-      {/* Footer */}
+      {/* Footer label */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-        <button
-          onClick={() => handleNavClick('/')}
-          className="w-full px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition-colors"
-          style={{
-            backgroundColor: `${homeTheme.accents.primary}11`,
-            color: homeTheme.text.secondary,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-            e.currentTarget.style.color = homeTheme.text.primary;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-            e.currentTarget.style.color = homeTheme.text.secondary;
-          }}
-        >
-          ← Back to Site
-        </button>
+        <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Admin Panel</p>
       </div>
     </div>
     </>

@@ -103,18 +103,6 @@ const Homepage = () => {
               </>
             ) : (
               <div className="flex flex-col sm:flex-row gap-3 items-center">
-                {user?.username && (
-                  <button
-                    onClick={() => navigate(`/user/${user.username}`)}
-                    className="group relative px-10 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 hover:shadow-2xl min-w-[260px]"
-                    style={{
-                      backgroundColor: homeTheme.buttons.primary.background,
-                      color: homeTheme.buttons.primary.text,
-                    }}
-                  >
-                    My Profile →
-                  </button>
-                )}
                 {user?.uni_id && (
                   <button
                     onClick={() => navigate(`/university/${user.uni_id}`)}

@@ -139,6 +139,30 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
         </p>
       </div>
 
+      {/* Back to Home — top of nav, prominent */}
+      <div className="px-4 pt-4">
+        <button
+          onClick={() => navigate('/')}
+          className="w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition-all duration-200"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}22`,
+            color: homeTheme.accents.primary,
+            border: `1px solid ${homeTheme.accents.primary}44`,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Back to Home
+        </button>
+      </div>
+
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-2">
         {visibleTabs.map((tab) => {
@@ -173,26 +197,9 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
         })}
       </nav>
 
-      {/* Back to Home */}
+      {/* Footer label */}
       <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-        <button
-          onClick={() => navigate('/')}
-          className="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 text-left"
-          style={{ color: homeTheme.text.muted }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-            e.currentTarget.style.color = homeTheme.text.secondary;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.color = homeTheme.text.muted;
-          }}
-        >
-          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          <span className="font-medium">Back to Home</span>
-        </button>
+        <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Committee Portal</p>
       </div>
     </div>
     </>

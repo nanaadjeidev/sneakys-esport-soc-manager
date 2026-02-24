@@ -253,6 +253,24 @@ const Navbar = () => {
                   >
                     <button
                       onClick={() => {
+                        navigate(`/user/${user.username}`);
+                        setShowDropdown(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm transition-colors"
+                      style={{ color: homeTheme.text.secondary }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        e.currentTarget.style.color = homeTheme.text.primary;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = homeTheme.text.secondary;
+                      }}
+                    >
+                      My Profile
+                    </button>
+                    <button
+                      onClick={() => {
                         logout();
                         setShowDropdown(false);
                       }}
@@ -435,6 +453,24 @@ const Navbar = () => {
                     Dashboard
                   </button>
                 )}
+                <button
+                  onClick={() => {
+                    navigate(`/user/${user.username}`);
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  My Profile
+                </button>
                 <button
                   onClick={() => {
                     logout();

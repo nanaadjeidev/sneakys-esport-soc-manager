@@ -34,13 +34,19 @@ const Avatar = ({ src, name, size = 8 }: { src: string | null; name: string; siz
 
 const MemberRow = ({ member, accentColor }: { member: PublicTeamMember; accentColor: string }) => (
   <div className="flex items-center gap-2.5 py-1.5">
-    <Avatar src={member.avatar_url} name={member.display_name} size={7} />
+    {member.username ? (
+      <Link to={`/user/${member.username}`} className="shrink-0">
+        <Avatar src={member.avatar_url} name={member.display_name} size={7} />
+      </Link>
+    ) : (
+      <Avatar src={member.avatar_url} name={member.display_name} size={7} />
+    )}
     <div className="flex-1 min-w-0">
       {member.username ? (
         <UserHoverCard username={member.username}>
-          <span className="text-sm font-medium truncate block" style={{ color: accentColor }}>
+          <Link to={`/user/${member.username}`} className="text-sm font-medium truncate block hover:underline underline-offset-2" style={{ color: accentColor }}>
             {member.display_name}
-          </span>
+          </Link>
         </UserHoverCard>
       ) : (
         <span className="text-sm font-medium text-white truncate block">{member.display_name}</span>
@@ -157,13 +163,27 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
                   )}
                 </div>
 
-                {/* Footer: member count + team page link */}
-                <div className="px-5 py-2.5 border-t flex items-center justify-between" style={{ borderColor: `${accentColor}1a` }}>
+                {/* Footer: member count + NSE/NUEL badges + team page link */}
+                <div className="px-5 py-2.5 border-t flex items-center gap-2 flex-wrap" style={{ borderColor: `${accentColor}1a` }}>
                   <span className="text-xs" style={{ color: '#64748b' }}>
                     {Number(team.member_count)} {Number(team.member_count) === 1 ? 'member' : 'members'}
                   </span>
+                  {team.nse_link && (
+                    <a href={team.nse_link} target="_blank" rel="noopener noreferrer"
+                      className="text-xs px-1.5 py-0.5 rounded font-semibold hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc' }}>
+                      NSE ↗
+                    </a>
+                  )}
+                  {team.nuel_link && (
+                    <a href={team.nuel_link} target="_blank" rel="noopener noreferrer"
+                      className="text-xs px-1.5 py-0.5 rounded font-semibold hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(139,92,246,0.15)', color: '#c4b5fd' }}>
+                      NUEL ↗
+                    </a>
+                  )}
                   <Link to={`/team/${team.team_id}`}
-                    className="text-xs font-medium hover:underline underline-offset-2"
+                    className="text-xs font-medium hover:underline underline-offset-2 ml-auto"
                     style={{ color: accentColor }}>
                     View Team →
                   </Link>

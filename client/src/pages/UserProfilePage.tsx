@@ -21,6 +21,7 @@ interface UserProfile {
   course: string | null;
   banner_color: string | null;
   preferred_playstyle: string | null;
+  pronouns: string | null;
   is_alumni: boolean;
   created_at: string;
   university: {
@@ -186,6 +187,25 @@ const placementColour = (p: string) => {
   return '#818cf8';
 };
 
+// ─── Profile checklist item ──────────────────────────────────────────────────────
+
+const ChecklistItem = ({ done, label, onFix }: { done: boolean; label: string; onFix: () => void }) => (
+  <div className="flex items-center gap-2">
+    <span className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold"
+      style={{ backgroundColor: done ? 'rgba(34,197,94,0.2)' : 'rgba(99,102,241,0.2)', color: done ? '#4ade80' : '#a5b4fc' }}>
+      {done ? '✓' : '○'}
+    </span>
+    <span className="text-xs flex-1" style={{ color: done ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.7)', textDecoration: done ? 'line-through' : 'none' }}>
+      {label}
+    </span>
+    {!done && (
+      <button onClick={onFix} className="text-[10px] px-2 py-0.5 rounded text-indigo-400 hover:text-indigo-300 shrink-0 border border-indigo-500/30 hover:border-indigo-400 transition-colors">
+        Fix
+      </button>
+    )}
+  </div>
+);
+
 // ─── Section wrapper ─────────────────────────────────────────────────────────────
 
 const Section = ({ title, children, className = '' }: { title: string; children: React.ReactNode; className?: string }) => (
@@ -231,6 +251,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
   const [course, setCourse] = useState(profile.course || '');
   const [bannerColor, setBannerColor] = useState(profile.banner_color || '#4f46e5');
   const [playstyle, setPlaystyle] = useState(profile.preferred_playstyle || '');
+  const [pronouns, setPronouns] = useState(profile.pronouns || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [games, setGames] = useState<GameProfile[]>(gameProfiles);
@@ -275,6 +296,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
           course: course || null,
           banner_color: bannerColor || null,
           preferred_playstyle: playstyle || null,
+          pronouns: pronouns || null,
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error || 'Failed');
@@ -384,6 +406,10 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
                     </button>
                   ))}
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-white/50 mb-1">Pronouns (optional)</label>
+                <input className={inputCls} value={pronouns} onChange={e => setPronouns(e.target.value)} maxLength={50} placeholder="e.g. they/them, she/her, he/him" />
               </div>
             </div>
 
@@ -703,6 +729,8 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
 
 // ─── Main Page ──────────────────────────────────────────────────────────────────
 
+const NUDGE_KEY = 'profile_nudge_dismissed';
+
 const UserProfilePage = () => {
   const { username } = useParams<{ username: string }>();
   const { user } = useAuth();
@@ -717,8 +745,16 @@ const UserProfilePage = () => {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = useState(() => {
+    try { return localStorage.getItem(NUDGE_KEY) === 'true'; } catch { return false; }
+  });
 
   const isOwn = !!user && profile?.username?.toLowerCase() === user.username?.toLowerCase();
+
+  const dismissNudge = () => {
+    setNudgeDismissed(true);
+    try { localStorage.setItem(NUDGE_KEY, 'true'); } catch {}
+  };
 
   const fetchProfile = useCallback(async () => {
     if (!username) return;
@@ -811,6 +847,35 @@ const UserProfilePage = () => {
         );
       })()}
 
+      {/* ── Profile setup checklist banner (own profile, sparse) ── */}
+      {isOwn && !nudgeDismissed && (() => {
+        const hasBio = !!profile.bio;
+        const hasGameProfiles = gameProfiles.length > 0;
+        const hasCharacters = gameProfiles.some(g => g.main_character_ids.length > 0);
+        const gamesWithChars = gameProfiles.filter(g => g.game_id); // all game profiles potentially needing chars
+        const needsCharCheck = gamesWithChars.length > 0 && !hasCharacters;
+        const allDone = hasBio && hasGameProfiles && (!needsCharCheck);
+        if (allDone) return null;
+        return (
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 mb-4">
+            <div className="rounded-xl p-4 flex items-start gap-3"
+              style={{ backgroundColor: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.3)' }}>
+              <div className="flex-1 space-y-2">
+                <p className="text-sm font-semibold" style={{ color: '#a5b4fc' }}>Complete your profile</p>
+                <div className="space-y-1">
+                  <ChecklistItem done={hasBio} label="Add a bio" onFix={() => setEditOpen(true)} />
+                  <ChecklistItem done={hasGameProfiles} label="Add at least one game profile" onFix={() => setEditOpen(true)} />
+                  {needsCharCheck && (
+                    <ChecklistItem done={hasCharacters} label="Add characters to your game profiles" onFix={() => setEditOpen(true)} />
+                  )}
+                </div>
+              </div>
+              <button onClick={dismissNudge} className="text-white/30 hover:text-white/60 transition-colors text-lg leading-none shrink-0" title="Dismiss">×</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── Profile header (name, badges, etc.) ── */}
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
 
@@ -820,7 +885,10 @@ const UserProfilePage = () => {
           {profile.real_name && (
             <p className="text-base mt-0.5 font-medium" style={{ color: 'var(--text-secondary)' }}>{profile.real_name}</p>
           )}
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>@{profile.username}</p>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            @{profile.username}
+            {profile.pronouns && <span> · {profile.pronouns}</span>}
+          </p>
 
           {/* Course / Graduation */}
           {(profile.course || profile.graduation_year) && (
@@ -963,6 +1031,13 @@ const UserProfilePage = () => {
                             </div>
                           ))}
                         </div>
+                      )}
+                      {/* Character reminder tip for own profile */}
+                      {isOwn && g.main_character_ids.length === 0 && (
+                        <p className="text-[11px] pt-1 border-t" style={{ borderColor: 'var(--border)', color: 'rgba(165,180,252,0.6)' }}>
+                          Tip: Add your main characters so teammates know your playstyle!{' '}
+                          <button onClick={() => setEditOpen(true)} className="underline hover:text-indigo-400 transition-colors">Add now</button>
+                        </p>
                       )}
                     </div>
                   ))}

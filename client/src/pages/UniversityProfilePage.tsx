@@ -93,6 +93,7 @@ const UniversityProfilePage = () => {
   const [articles, setArticles] = useState<ArticleSummary[]>([]);
   const [article, setArticle] = useState<ArticleFull | null>(null);
   const [internalSections, setInternalSections] = useState<PageSection[]>([]);
+  const [uniMembers, setUniMembers] = useState<{ username: string; display_name: string; avatar_url: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -143,9 +144,13 @@ const UniversityProfilePage = () => {
           .then((d) => setArticle(d.article || null));
       }
     } else if (tab === 'members' && isMember) {
-      fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' })
-        .then((r) => r.json())
-        .then((d) => setInternalSections(d.sections || []));
+      Promise.all([
+        fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' }).then((r) => r.json()),
+        fetch(`/api/university/${slug}/members`, { credentials: 'include' }).then((r) => r.json()),
+      ]).then(([sectionsData, membersData]) => {
+        setInternalSections(sectionsData.sections || []);
+        setUniMembers(membersData.members || []);
+      });
     } else if (tab === 'home') {
       // Fetch all data for home sections
       Promise.all([
@@ -260,7 +265,7 @@ const UniversityProfilePage = () => {
         {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'members' && isMember && <MembersTab profile={profile} sections={internalSections} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'members' && isMember && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
         {tab === 'members' && !isMember && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
             <p className="text-lg">You must be a member of this university to view this page.</p>
@@ -443,11 +448,12 @@ function renderSection(
 }
 
 // ============================================================================
-// Members Tab — internal sections (visible only to uni members)
+// Members Tab — internal sections + members directory (visible only to uni members)
 // ============================================================================
 const MembersTab = ({
   profile,
   sections,
+  members,
   teams,
   events,
   achievements,
@@ -459,6 +465,7 @@ const MembersTab = ({
 }: {
   profile: UniversityProfile;
   sections: PageSection[];
+  members: { username: string; display_name: string; avatar_url: string | null }[];
   teams: PublicTeam[];
   events: PublicEvent[];
   achievements: PublicAchievement[];
@@ -479,10 +486,45 @@ const MembersTab = ({
         Only you can see this
       </span>
     </div>
-    {sections.length === 0 ? (
-      <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.5 }}>
-        <p>No internal sections have been added yet.</p>
+
+    {/* Members directory */}
+    {members.length > 0 && (
+      <div className="max-w-7xl mx-auto px-4 py-6">
+        <h3 className="text-lg font-semibold mb-4" style={{ color: textColor }}>
+          Society Members ({members.length})
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          {members.map((m) => (
+            <Link
+              key={m.username}
+              to={`/user/${m.username}`}
+              className="flex flex-col items-center gap-2 p-3 rounded-xl transition-opacity hover:opacity-80 text-center"
+              style={{ backgroundColor: cardColor, border: `1px solid ${accentColor}22` }}
+            >
+              {m.avatar_url ? (
+                <img src={m.avatar_url} alt={m.display_name}
+                  className="w-12 h-12 rounded-full object-cover" />
+              ) : (
+                <div className="w-12 h-12 rounded-full flex items-center justify-center text-base font-bold"
+                  style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+                  {m.display_name[0]?.toUpperCase()}
+                </div>
+              )}
+              <p className="text-xs font-medium truncate w-full" style={{ color: textColor }}>
+                {m.display_name}
+              </p>
+            </Link>
+          ))}
+        </div>
       </div>
+    )}
+
+    {sections.length === 0 ? (
+      members.length === 0 && (
+        <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.5 }}>
+          <p>No content has been added yet.</p>
+        </div>
+      )
     ) : (
       <div>
         {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}

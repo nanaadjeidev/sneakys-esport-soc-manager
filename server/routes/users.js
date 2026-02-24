@@ -14,7 +14,7 @@ router.get('/:username', async (req, res) => {
       `SELECT u.user_id, u.username, u.display_name, u.avatar_url, u.bio,
               u.social_links, u.uni_id, u.is_alumni, u.verified, u.created_at,
               u.real_name, u.show_real_name, u.graduation_year, u.course,
-              u.banner_color, u.preferred_playstyle,
+              u.banner_color, u.preferred_playstyle, u.pronouns,
               uni.uni_name, uni.society_name, uni.logo_url AS uni_logo, uni.url_slug AS uni_slug
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
@@ -188,7 +188,7 @@ router.put('/me/profile', async (req, res) => {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { display_name, bio, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle } = req.body;
+  const { display_name, bio, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle, pronouns } = req.body;
 
   try {
     const updates = [];
@@ -232,6 +232,10 @@ router.put('/me/profile', async (req, res) => {
       const valid = ['competitive', 'casual', 'social', 'for-fun'];
       updates.push(`preferred_playstyle = $${p++}`);
       values.push(valid.includes(preferred_playstyle) ? preferred_playstyle : null);
+    }
+    if (pronouns !== undefined) {
+      updates.push(`pronouns = $${p++}`);
+      values.push(pronouns ? String(pronouns).trim().slice(0, 50) : null);
     }
 
     if (updates.length === 0) {

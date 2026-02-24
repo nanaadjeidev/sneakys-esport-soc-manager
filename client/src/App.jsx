@@ -16,6 +16,9 @@ import UniversityPreviewPage from './pages/UniversityPreviewPage';
 import UserProfilePage from './pages/UserProfilePage';
 import ScrimsPage from './pages/ScrimsPage';
 import TeamPage from './pages/TeamPage';
+import DashboardPage from './pages/DashboardPage';
+import AboutPage from './pages/AboutPage';
+import AuthError from './components/AuthError';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -44,7 +47,10 @@ function App() {
             <Route path="/team/:team_id" element={<TeamPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
+            <Route path="/auth/error" element={<AuthError />} />
             <Route path="/unauthorized" element={<Unauthorized />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/about" element={<AboutPage />} />
 
             {/* Admin Routes - Protected */}
             <Route
