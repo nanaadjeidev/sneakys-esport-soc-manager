@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
 
 const UniversitiesPage = () => {
-  const navigate = useNavigate();
   const [universities, setUniversities] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -110,7 +108,7 @@ const UniversitiesPage = () => {
                   logoUrl={uni.logo_url}
                   teamCount={parseInt(uni.team_count)}
                   memberCount={parseInt(uni.member_count)}
-                  onClick={() => navigate(`/university/${uni.url_slug || uni.uni_id}`)}
+                  href={`/university/${uni.url_slug || uni.uni_id}`}
                   animationDelay={index}
                 />
               ))
@@ -150,11 +148,13 @@ const UniversitiesPage = () => {
   );
 };
 
-const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, memberCount, onClick, animationDelay = 0 }) => {
+const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, memberCount, href, animationDelay = 0 }) => {
   return (
-    <div
-      onClick={onClick}
-      className="group p-6 rounded-xl transition-all duration-300 hover:scale-105 cursor-pointer border hover:shadow-xl animate-fade-in-up"
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group p-6 rounded-xl transition-all duration-300 hover:scale-105 cursor-pointer border hover:shadow-xl animate-fade-in-up block no-underline"
       style={{
         backgroundColor: homeTheme.background.secondary,
         borderColor: `${homeTheme.accents.primary}33`,
@@ -206,7 +206,7 @@ const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, me
           <span>{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
         </div>
       </div>
-    </div>
+    </a>
   );
 };
 
