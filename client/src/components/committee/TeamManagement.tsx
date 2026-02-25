@@ -41,7 +41,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
     try {
       const roleParam = selectedRoleId ? `?role_id=${selectedRoleId}` : '';
       const [gamesRes, teamsRes] = await Promise.all([
-        fetch('/api/admin/games', { credentials: 'include' }),
+        fetch('/api/games'),
         fetch(`/api/committee/${uniId}/teams${roleParam}`, { credentials: 'include' }),
       ]);
 

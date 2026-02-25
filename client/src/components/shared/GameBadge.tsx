@@ -135,6 +135,7 @@ export const GameSelect = ({
               className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-white/5 transition-colors"
               style={{
                 backgroundColor: String(game.game_id) === String(value) ? 'rgba(99,102,241,0.15)' : 'transparent',
+                color: 'var(--gs-text, #e2e8f0)',
               }}
             >
               <GameBadge game={game} size="sm" />
