@@ -737,7 +737,7 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
   const dialog = useDialog();
   const [teamName, setTeamName] = useState('');
   const [gameId, setGameId] = useState<number | ''>(games.length === 1 ? games[0].game_id : '');
-  const [teamType, setTeamType] = useState('Competitive');
+  const [teamType, setTeamType] = useState('student');
   const [isCasual, setIsCasual] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -821,8 +821,8 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
             value={teamType}
             onChange={e => setTeamType(e.target.value)}
           >
-            {['Competitive', 'Casual', 'Alumni', 'Development'].map(t => (
-              <option key={t} value={t} style={{ backgroundColor: homeTheme.background.primary }}>{t}</option>
+            {[['student', 'Student'], ['alumni', 'Alumni']].map(([val, label]) => (
+              <option key={val} value={val} style={{ backgroundColor: homeTheme.background.primary }}>{label}</option>
             ))}
           </select>
         </div>

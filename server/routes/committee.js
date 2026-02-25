@@ -1162,13 +1162,16 @@ router.post('/:uni_id/teams', async (req, res) => {
   }
 
   const { uni_id } = req.params;
-  const { team_name, game_id, team_type = 'Competitive', is_casual = false } = req.body;
+  const { team_name, game_id, team_type = 'student', is_casual = false } = req.body;
 
   if (!team_name || !String(team_name).trim()) {
     return res.status(400).json({ error: 'team_name is required' });
   }
   if (!game_id) {
     return res.status(400).json({ error: 'game_id is required' });
+  }
+  if (!['student', 'alumni'].includes(team_type)) {
+    return res.status(400).json({ error: "team_type must be 'student' or 'alumni'" });
   }
 
   try {
