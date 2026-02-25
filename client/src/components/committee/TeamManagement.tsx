@@ -29,6 +29,9 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
   const [games, setGames] = useState<GameOption[]>([]);
+  const [canManageAll, setCanManageAll] = useState(false);
+  const [managedGameIds, setManagedGameIds] = useState<number[] | null>(null);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
     fetchGamesAndTeams();
@@ -50,6 +53,8 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
       if (teamsRes.ok) {
         const teamsData = await teamsRes.json();
         setTeams(teamsData.teams);
+        setCanManageAll(teamsData.canManageAll ?? false);
+        setManagedGameIds(teamsData.managed_game_ids ?? null);
       }
     } catch (error) {
       console.error('Error fetching teams:', error);
@@ -57,6 +62,11 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
       setLoading(false);
     }
   };
+
+  // Games this user can create teams for
+  const creatableGames = canManageAll
+    ? games
+    : games.filter(g => managedGameIds?.includes(g.game_id));
 
   if (loading) {
     return (
@@ -84,12 +94,26 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
 
   return (
     <div>
-      {/* Header with Filter */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
+      {/* Header with Filter + Create */}
+      <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
           <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
             {teams.length} total {teams.length === 1 ? 'team' : 'teams'}
           </p>
+          {creatableGames.length > 0 && (
+            <button
+              onClick={() => setShowCreateForm(v => !v)}
+              className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+              style={{
+                backgroundColor: showCreateForm ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`,
+                color: homeTheme.accents.primary,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = showCreateForm ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`; }}
+            >
+              {showCreateForm ? '✕ Cancel' : '+ Create Team'}
+            </button>
+          )}
         </div>
 
         {/* Game Filter */}
@@ -112,6 +136,16 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
           />
         </div>
       </div>
+
+      {/* Create Team Form */}
+      {showCreateForm && creatableGames.length > 0 && (
+        <CreateTeamForm
+          uniId={uniId}
+          games={creatableGames}
+          onSuccess={() => { setShowCreateForm(false); fetchGamesAndTeams(); }}
+          onCancel={() => setShowCreateForm(false)}
+        />
+      )}
 
       {/* Teams by Game */}
       {Object.keys(teamsByGame).length === 0 ? (
@@ -688,6 +722,144 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
           )}
         </div>
       )}
+    </div>
+  );
+};
+
+interface CreateTeamFormProps {
+  uniId: number;
+  games: GameOption[];
+  onSuccess: () => void;
+  onCancel: () => void;
+}
+
+const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormProps) => {
+  const dialog = useDialog();
+  const [teamName, setTeamName] = useState('');
+  const [gameId, setGameId] = useState<number | ''>(games.length === 1 ? games[0].game_id : '');
+  const [teamType, setTeamType] = useState('Competitive');
+  const [isCasual, setIsCasual] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!teamName.trim() || !gameId) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/teams`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          team_name: teamName.trim(),
+          game_id: gameId,
+          team_type: teamType,
+          is_casual: isCasual,
+        }),
+      });
+      if (res.ok) {
+        onSuccess();
+      } else {
+        const data = await res.json();
+        await dialog.alert({ message: data.error || 'Failed to create team', variant: 'danger' });
+      }
+    } catch {
+      await dialog.alert({ message: 'Failed to create team', variant: 'danger' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputCls = 'w-full px-3 py-2 rounded-lg border outline-none text-sm';
+  const inputStyle = {
+    backgroundColor: homeTheme.background.secondary,
+    borderColor: `${homeTheme.accents.primary}33`,
+    color: homeTheme.text.primary,
+  };
+
+  return (
+    <div className="mb-6 rounded-xl border p-5 space-y-4"
+      style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}>
+      <h4 className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>New Team</h4>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Team Name */}
+        <div>
+          <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Team Name *</label>
+          <input
+            className={inputCls}
+            style={inputStyle}
+            value={teamName}
+            onChange={e => setTeamName(e.target.value)}
+            placeholder="e.g. Portsmouth Valorant A"
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+          />
+        </div>
+
+        {/* Game */}
+        <div>
+          <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Game *</label>
+          <GameSelect
+            games={games}
+            value={gameId}
+            onChange={id => setGameId(id ? parseInt(id) : '')}
+            placeholder="Select game..."
+            style={{
+              '--gs-bg': homeTheme.background.primary,
+              '--gs-border': `${homeTheme.accents.primary}33`,
+              '--gs-text': homeTheme.text.primary,
+              '--gs-muted': homeTheme.text.muted,
+            } as React.CSSProperties}
+          />
+        </div>
+
+        {/* Team Type */}
+        <div>
+          <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Team Type</label>
+          <select
+            className={inputCls}
+            style={{ ...inputStyle, backgroundColor: homeTheme.background.primary }}
+            value={teamType}
+            onChange={e => setTeamType(e.target.value)}
+          >
+            {['Competitive', 'Casual', 'Alumni', 'Development'].map(t => (
+              <option key={t} value={t} style={{ backgroundColor: homeTheme.background.primary }}>{t}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Casual toggle */}
+        <div className="flex items-center gap-3 pt-5">
+          <label
+            className="flex items-center gap-2.5 cursor-pointer select-none"
+            onClick={() => setIsCasual(v => !v)}
+          >
+            <div className="w-9 h-5 rounded-full transition-colors relative shrink-0"
+              style={{ backgroundColor: isCasual ? homeTheme.accents.primary : 'rgba(255,255,255,0.15)' }}>
+              <div className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
+                style={{ left: isCasual ? '18px' : '2px' }} />
+            </div>
+            <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Mark as Casual</span>
+          </label>
+        </div>
+      </div>
+
+      <div className="flex gap-2 pt-1">
+        <button
+          onClick={handleSubmit}
+          disabled={submitting || !teamName.trim() || !gameId}
+          className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 transition-opacity"
+          style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+        >
+          {submitting ? 'Creating…' : 'Create Team'}
+        </button>
+        <button
+          onClick={onCancel}
+          className="px-4 py-2 rounded-lg text-sm border transition-colors"
+          style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 };

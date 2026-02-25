@@ -1140,13 +1140,63 @@ router.get('/:uni_id/teams', async (req, res) => {
 
     const result = await req.db.query(teamsQuery, params);
 
+    const specificGameIds = gameIds.filter(id => id !== null);
     res.json({
       teams: result.rows,
-      canManageAll: hasAdminPerm || hasAllGamesPermission
+      canManageAll: hasAdminPerm || hasAllGamesPermission,
+      managed_game_ids: (hasAdminPerm || hasAllGamesPermission) ? null : specificGameIds,
     });
   } catch (error) {
     console.error('Error fetching teams:', error);
     res.status(500).json({ error: 'Failed to fetch teams' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/teams
+ * Create a new team (requires manage_teams permission for the specified game)
+ */
+router.post('/:uni_id/teams', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { uni_id } = req.params;
+  const { team_name, game_id, team_type = 'Competitive', is_casual = false } = req.body;
+
+  if (!team_name || !String(team_name).trim()) {
+    return res.status(400).json({ error: 'team_name is required' });
+  }
+  if (!game_id) {
+    return res.status(400).json({ error: 'game_id is required' });
+  }
+
+  try {
+    // Verify game exists
+    const gameCheck = await req.db.query('SELECT game_id FROM game WHERE game_id = $1', [game_id]);
+    if (gameCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Game not found' });
+    }
+
+    // Check manage_teams permission for this game
+    const hasPerm = await hasPermission(
+      req.db, req.session.userId, parseInt(uni_id), 'manage_teams', parseInt(game_id)
+    );
+    if (!hasPerm) {
+      return res.status(403).json({ error: 'You do not have permission to manage teams for this game' });
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO team (uni_id, team_name, game_id, team_type, is_active, is_casual)
+       VALUES ($1, $2, $3, $4, TRUE, $5)
+       RETURNING team_id, team_name, game_id, team_type, is_casual`,
+      [uni_id, String(team_name).trim(), game_id, team_type, is_casual]
+    );
+
+    res.status(201).json({ team: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating team:', error);
+    res.status(500).json({ error: 'Failed to create team' });
   }
 });
 

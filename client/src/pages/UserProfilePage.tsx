@@ -920,8 +920,10 @@ const UserProfilePage = () => {
 
           {/* University */}
           {profile.university && (
-            <Link
-              to={profile.university.url_slug ? `/university/${profile.university.url_slug}` : `/university/${profile.university.uni_id}`}
+            <a
+              href={profile.university.url_slug ? `/university/${profile.university.url_slug}` : `/university/${profile.university.uni_id}`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 mt-3 group"
             >
               {profile.university.logo_url && (
@@ -930,7 +932,7 @@ const UserProfilePage = () => {
               <span className="text-sm transition-colors underline-offset-2 group-hover:underline" style={{ color: 'var(--text-secondary)' }}>
                 {profile.university.society_name || profile.university.uni_name}
               </span>
-            </Link>
+            </a>
           )}
         </div>
 

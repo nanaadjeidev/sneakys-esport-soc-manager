@@ -228,10 +228,11 @@ const TeamPage = () => {
               <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{team.team_name}</h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                 <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{team.game_name}</span>
-                <Link to={uniPath} className="text-sm hover:underline underline-offset-2"
+                <a href={uniPath} target="_blank" rel="noopener noreferrer"
+                  className="text-sm hover:underline underline-offset-2"
                   style={{ color: 'var(--text-secondary)' }}>
                   {team.society_name || team.uni_name}
-                </Link>
+                </a>
                 {team.team_type && (
                   <span className="text-xs px-2 py-0.5 rounded-full font-medium"
                     style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
