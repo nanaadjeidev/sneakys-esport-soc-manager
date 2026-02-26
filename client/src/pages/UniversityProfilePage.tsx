@@ -78,6 +78,120 @@ const eventTypeBadge = (type: string) => {
 };
 
 // ============================================================================
+// Uni Report Modal
+// ============================================================================
+const UNI_REPORT_REASONS = [
+  { value: 'harassment',            label: 'Harassment or bullying' },
+  { value: 'spam',                  label: 'Spam or fake content' },
+  { value: 'inappropriate_content', label: 'Inappropriate content' },
+  { value: 'impersonation',         label: 'Impersonation' },
+  { value: 'other',                 label: 'Other' },
+];
+
+const UniReportModal = ({
+  uniSlug,
+  onClose,
+  accentColor,
+}: {
+  uniSlug: string;
+  onClose: () => void;
+  accentColor: string;
+}) => {
+  const [reason, setReason] = useState('');
+  const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const submit = async () => {
+    if (!reason) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/university/${uniSlug}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason, description }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      setFeedback({ ok: true, msg: 'Report submitted. Thank you.' });
+    } catch (e) {
+      setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div className="w-full max-w-md rounded-2xl p-6 space-y-4"
+        style={{ backgroundColor: '#1e293b', border: '1px solid rgba(255,255,255,0.1)' }}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-white">Report Page</h2>
+          <button onClick={onClose} className="text-white/40 hover:text-white">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {feedback?.ok ? (
+          <p className="text-sm py-4 text-center" style={{ color: '#4ade80' }}>{feedback.msg}</p>
+        ) : (
+          <>
+            <div>
+              <label className="text-xs font-medium block mb-1.5 text-white/50">Reason</label>
+              <select
+                value={reason}
+                onChange={e => setReason(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none text-white"
+                style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+              >
+                <option value="">Select a reason...</option>
+                {UNI_REPORT_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1.5 text-white/50">
+                Additional details (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                maxLength={1000}
+                placeholder="Provide any additional context..."
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none resize-none text-white"
+                style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+              />
+            </div>
+            {feedback && !feedback.ok && (
+              <p className="text-sm" style={{ color: '#f87171' }}>{feedback.msg}</p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm border text-white/60"
+                style={{ borderColor: 'rgba(255,255,255,0.15)' }}>
+                Cancel
+              </button>
+              <button
+                onClick={submit}
+                disabled={!reason || saving}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: accentColor }}
+              >
+                {saving ? 'Submitting...' : 'Submit Report'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
 // Main Page Component
 // ============================================================================
 const UniversityProfilePage = () => {
@@ -99,6 +213,7 @@ const UniversityProfilePage = () => {
   const [memberListDisabled, setMemberListDisabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const accentColor = profile?.config?.accent_color || '#6366f1';
   const bgColor = profile?.config?.bg_color || '#0f172a';
@@ -267,8 +382,26 @@ const UniversityProfilePage = () => {
             title={profile.uni_name}
             className="text-gray-400 hover:text-white ml-1"
           />
+          {user && (
+            <button
+              onClick={() => setReportOpen(true)}
+              title="Report this page"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-white transition-colors ml-1"
+              style={{ color: `${accentColor}88` }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
+              </svg>
+            </button>
+          )}
         </div>
       </nav>
+
+      {/* Report Modal */}
+      {reportOpen && profile && (
+        <UniReportModal uniSlug={uniSlug} onClose={() => setReportOpen(false)} accentColor={accentColor} />
+      )}
 
       {/* Content */}
       <main>

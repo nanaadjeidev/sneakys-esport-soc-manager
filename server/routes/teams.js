@@ -1,6 +1,15 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
+
+const reportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many reports submitted, please try again later.' },
+});
 
 /**
  * GET /api/teams/:team_id
@@ -125,6 +134,45 @@ router.get('/:team_id', async (req, res) => {
   } catch (error) {
     console.error('Error fetching team:', error);
     res.status(500).json({ error: 'Failed to fetch team' });
+  }
+});
+
+/**
+ * POST /api/teams/:team_id/report
+ * Auth required. Submit a report for a team.
+ */
+router.post('/:team_id/report', reportLimiter, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const teamId = parseInt(req.params.team_id, 10);
+  if (isNaN(teamId)) return res.status(400).json({ error: 'Invalid team id' });
+
+  const { reason, description } = req.body;
+  const VALID_REASONS = ['harassment', 'spam', 'inappropriate_content', 'impersonation', 'other'];
+  if (!reason || !VALID_REASONS.includes(reason)) {
+    return res.status(400).json({ error: 'Invalid reason' });
+  }
+  if (description && typeof description === 'string' && description.length > 1000) {
+    return res.status(400).json({ error: 'Description must be 1000 characters or fewer' });
+  }
+
+  try {
+    const teamCheck = await req.db.query('SELECT team_id FROM team WHERE team_id = $1', [teamId]);
+    if (!teamCheck.rows.length) return res.status(404).json({ error: 'Team not found' });
+
+    await req.db.query(
+      `INSERT INTO platform_report (report_type, target_id, reported_by, reason, description)
+       VALUES ('team', $1, $2, $3, $4)`,
+      [teamId, req.session.userId, reason, description || null]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'You have already reported this team' });
+    }
+    console.error('Error submitting team report:', error);
+    res.status(500).json({ error: 'Failed to submit report' });
   }
 });
 

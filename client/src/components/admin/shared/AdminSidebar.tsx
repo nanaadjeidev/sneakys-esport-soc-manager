@@ -43,6 +43,12 @@ const AuditLogsIcon = () => (
   </svg>
 );
 
+const ReportsIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
+  </svg>
+);
+
 const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,6 +59,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
     { path: '/admin/users', label: 'Users', icon: <UsersIcon /> },
     { path: '/admin/teams', label: 'Teams', icon: <TeamsIcon /> },
     { path: '/admin/committee', label: 'Committee', icon: <CommitteeIcon /> },
+    { path: '/admin/reports', label: 'Reports', icon: <ReportsIcon /> },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: <AuditLogsIcon /> },
   ];
 

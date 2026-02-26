@@ -2132,4 +2132,91 @@ router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/admin/reports
+ * Paginated list of platform reports, filterable by status and type.
+ */
+router.get('/reports', requireAdmin, async (req, res) => {
+  const { status, type, page = '1', limit = '25' } = req.query;
+  const offset = (parseInt(page) - 1) * parseInt(limit);
+
+  const conditions = [];
+  const params = [];
+
+  if (status) {
+    params.push(status);
+    conditions.push(`pr.status = $${params.length}`);
+  }
+  if (type) {
+    params.push(type);
+    conditions.push(`pr.report_type = $${params.length}`);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  try {
+    const countRes = await req.db.query(
+      `SELECT COUNT(*) FROM platform_report pr ${where}`,
+      params
+    );
+    const total = parseInt(countRes.rows[0].count);
+
+    const paramsCopy = [...params];
+    paramsCopy.push(parseInt(limit), offset);
+
+    const result = await req.db.query(
+      `SELECT
+         pr.report_id, pr.report_type, pr.target_id, pr.reason, pr.description,
+         pr.status, pr.created_at, pr.resolved_at, pr.resolution_note,
+         reporter.user_id AS reporter_id, reporter.username AS reporter_username,
+         reporter.display_name AS reporter_display_name,
+         resolver.username AS resolver_username
+       FROM platform_report pr
+       JOIN "User" reporter ON reporter.user_id = pr.reported_by
+       LEFT JOIN "User" resolver ON resolver.user_id = pr.resolved_by
+       ${where}
+       ORDER BY pr.created_at DESC
+       LIMIT $${paramsCopy.length - 1} OFFSET $${paramsCopy.length}`,
+      paramsCopy
+    );
+    res.json({ reports: result.rows, total, page: parseInt(page), limit: parseInt(limit) });
+  } catch (error) {
+    console.error('Error fetching reports:', error);
+    res.status(500).json({ error: 'Failed to fetch reports' });
+  }
+});
+
+/**
+ * PUT /api/admin/reports/:report_id
+ * Update report status / resolution note.
+ */
+router.put('/reports/:report_id', requireAdmin, async (req, res) => {
+  const { report_id } = req.params;
+  const { status, resolution_note } = req.body;
+
+  const VALID_STATUSES = ['open', 'reviewing', 'resolved', 'dismissed'];
+  if (!status || !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
+
+  try {
+    const isClosing = status === 'resolved' || status === 'dismissed';
+    const result = await req.db.query(
+      `UPDATE platform_report
+       SET status = $1,
+           resolution_note = $2,
+           resolved_by = CASE WHEN $3 THEN $4 ELSE resolved_by END,
+           resolved_at  = CASE WHEN $3 THEN NOW() ELSE resolved_at END
+       WHERE report_id = $5
+       RETURNING *`,
+      [status, resolution_note || null, isClosing, req.session.userId, report_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Report not found' });
+    res.json({ report: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating report:', error);
+    res.status(500).json({ error: 'Failed to update report' });
+  }
+});
+
 export default router;

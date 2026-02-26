@@ -4,8 +4,17 @@
  */
 
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
+
+const reportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many reports submitted, please try again later.' },
+});
 
 /**
  * Resolve a university by url_slug or numeric uni_id
@@ -468,6 +477,44 @@ router.get('/:slug/members', async (req, res) => {
   } catch (error) {
     console.error('Error fetching university members:', error);
     res.status(500).json({ error: 'Failed to fetch members' });
+  }
+});
+
+/**
+ * POST /api/university/:slug/report
+ * Auth required. Submit a report for a university page.
+ */
+router.post('/:slug/report', reportLimiter, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { slug } = req.params;
+  const { reason, description } = req.body;
+
+  const VALID_REASONS = ['harassment', 'spam', 'inappropriate_content', 'impersonation', 'other'];
+  if (!reason || !VALID_REASONS.includes(reason)) {
+    return res.status(400).json({ error: 'Invalid reason' });
+  }
+  if (description && typeof description === 'string' && description.length > 1000) {
+    return res.status(400).json({ error: 'Description must be 1000 characters or fewer' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    await req.db.query(
+      `INSERT INTO platform_report (report_type, target_id, reported_by, reason, description)
+       VALUES ('uni_page', $1, $2, $3, $4)`,
+      [uni.uni_id, req.session.userId, reason, description || null]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'You have already reported this page' });
+    }
+    console.error('Error submitting university report:', error);
+    res.status(500).json({ error: 'Failed to submit report' });
   }
 });
 

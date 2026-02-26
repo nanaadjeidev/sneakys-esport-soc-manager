@@ -3,6 +3,111 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
 
+// ─── Report Modal ────────────────────────────────────────────────────────────
+
+const REPORT_REASONS = [
+  { value: 'harassment',            label: 'Harassment or bullying' },
+  { value: 'spam',                  label: 'Spam or fake content' },
+  { value: 'inappropriate_content', label: 'Inappropriate content' },
+  { value: 'impersonation',         label: 'Impersonation' },
+  { value: 'other',                 label: 'Other' },
+];
+
+const ReportModal = ({ teamId, onClose }: { teamId: number; onClose: () => void }) => {
+  const [reason, setReason] = useState('');
+  const [description, setDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const submit = async () => {
+    if (!reason) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/teams/${teamId}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason, description }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      setFeedback({ ok: true, msg: 'Report submitted. Thank you.' });
+    } catch (e) {
+      setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div className="w-full max-w-md rounded-2xl p-6 space-y-4"
+        style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Report Team</h2>
+          <button onClick={onClose} style={{ color: 'var(--text-muted)' }}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {feedback?.ok ? (
+          <p className="text-sm py-4 text-center" style={{ color: '#4ade80' }}>{feedback.msg}</p>
+        ) : (
+          <>
+            <div>
+              <label className="text-xs font-medium block mb-1.5" style={{ color: 'var(--text-muted)' }}>Reason</label>
+              <select
+                value={reason}
+                onChange={e => setReason(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
+                style={{ backgroundColor: 'var(--bg-primary)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              >
+                <option value="">Select a reason...</option>
+                {REPORT_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                Additional details (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                maxLength={1000}
+                placeholder="Provide any additional context..."
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none resize-none"
+                style={{ backgroundColor: 'var(--bg-primary)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              />
+            </div>
+            {feedback && !feedback.ok && (
+              <p className="text-sm" style={{ color: '#f87171' }}>{feedback.msg}</p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm border"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                Cancel
+              </button>
+              <button
+                onClick={submit}
+                disabled={!reason || saving}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+              >
+                {saving ? 'Submitting...' : 'Submit Report'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface TeamInfo {
@@ -163,6 +268,7 @@ const TeamPage = () => {
   const [isMember, setIsMember] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const teamId = parseInt(team_id || '', 10);
 
@@ -209,18 +315,36 @@ const TeamPage = () => {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+      {reportOpen && (
+        <ReportModal teamId={teamId} onClose={() => setReportOpen(false)} />
+      )}
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6">
+          <div className="flex items-center justify-between mb-5">
           <button onClick={() => navigate(-1)}
-            className="flex items-center gap-1 text-sm mb-5 hover:opacity-80"
+            className="flex items-center gap-1 text-sm hover:opacity-80"
             style={{ color: 'var(--text-muted)' }}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
             Back
           </button>
+          {user && (
+            <button
+              onClick={() => setReportOpen(true)}
+              className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg hover:opacity-80 transition-opacity"
+              style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}
+              title="Report this team"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
+              </svg>
+              Report
+            </button>
+          )}
+          </div>
 
           <div className="flex items-start gap-4 flex-wrap">
             <GameIcon url={team.game_image_url} name={team.game_name} size={56} />
