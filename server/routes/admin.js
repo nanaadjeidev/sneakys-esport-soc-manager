@@ -1410,7 +1410,7 @@ router.get('/teams', async (req, res) => {
   const { uni_id, game_id, team_type, search } = req.query;
 
   try {
-    const conditions = ['t.is_active = TRUE'];
+    const conditions = [];
     const values = [];
     let paramCount = 1;
 
@@ -1431,7 +1431,7 @@ router.get('/teams', async (req, res) => {
       values.push(`%${search}%`);
     }
 
-    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await req.db.query(
       `SELECT
