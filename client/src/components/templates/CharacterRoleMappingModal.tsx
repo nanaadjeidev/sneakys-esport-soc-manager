@@ -21,7 +21,7 @@ interface CharacterRoleMappings {
 interface CharacterRoleMappingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (mappings: CharacterRoleMappings) => void;
+  onSave: (mappings: CharacterRoleMappings) => Promise<void> | void;
   gameId: number;
   gameName: string;
   roleConfig: RoleConfig;
@@ -42,6 +42,8 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [draggedCharacter, setDraggedCharacter] = useState<Character | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Fetch characters for the game
   useEffect(() => {
@@ -174,7 +176,9 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
     }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setSaveError(null);
+    setIsSaving(true);
     // Remove _unassigned and empty arrays before saving
     const cleanMappings: CharacterRoleMappings = {};
     Object.entries(mappings).forEach(([role, ids]) => {
@@ -182,8 +186,14 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
         cleanMappings[role] = ids;
       }
     });
-    onSave(cleanMappings);
-    onClose();
+    try {
+      await onSave(cleanMappings);
+      onClose();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save mappings. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -372,24 +382,33 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-gray-700 flex items-center justify-between">
-          <p className="text-sm text-gray-400">
-            {characters.length} total characters •
-            {' '}{Object.values(mappings).filter((_, i) => Object.keys(mappings)[i] !== '_unassigned').reduce((sum, ids) => sum + ids.length, 0)} assignments across roles
-          </p>
-          <div className="flex gap-3">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Save Mappings
-            </button>
+        <div className="p-4 border-t border-gray-700 flex flex-col gap-3">
+          {saveError && (
+            <div className="px-4 py-2 bg-red-900/50 border border-red-700 rounded-lg text-red-300 text-sm">
+              {saveError}
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-gray-400">
+              {characters.length} total characters •
+              {' '}{Object.values(mappings).filter((_, i) => Object.keys(mappings)[i] !== '_unassigned').reduce((sum, ids) => sum + ids.length, 0)} assignments across roles
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={onClose}
+                disabled={isSaving}
+                className="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={isSaving}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              >
+                {isSaving ? 'Saving...' : 'Save Mappings'}
+              </button>
+            </div>
           </div>
         </div>
       </div>
