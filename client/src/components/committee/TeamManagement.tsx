@@ -198,6 +198,8 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   const dialog = useDialog();
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState(team.team_name);
+  const [newNseLink, setNewNseLink] = useState(team.nse_link || '');
+  const [newNuelLink, setNewNuelLink] = useState(team.nuel_link || '');
   const [saving, setSaving] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
@@ -232,7 +234,7 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   };
 
   const handleSaveName = async () => {
-    if (newName === team.team_name || !newName.trim()) {
+    if (!newName.trim()) {
       setIsEditing(false);
       return;
     }
@@ -243,7 +245,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ team_name: newName.trim() }),
+        body: JSON.stringify({
+          team_name: newName.trim(),
+          nse_link: newNseLink.trim() || null,
+          nuel_link: newNuelLink.trim() || null,
+        }),
       });
 
       if (response.ok) {
@@ -348,6 +354,8 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
               if (e.key === 'Enter') handleSaveName();
               if (e.key === 'Escape') {
                 setNewName(team.team_name);
+                setNewNseLink(team.nse_link || '');
+                setNewNuelLink(team.nuel_link || '');
                 setIsEditing(false);
               }
             }}
@@ -358,6 +366,32 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
               color: homeTheme.text.primary,
             }}
             autoFocus
+            disabled={saving}
+          />
+          <input
+            type="url"
+            value={newNseLink}
+            onChange={(e) => setNewNseLink(e.target.value)}
+            placeholder="NSE link (optional)"
+            className="w-full mt-2 px-3 py-2 rounded-lg border outline-none text-sm"
+            style={{
+              backgroundColor: homeTheme.background.primary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+            disabled={saving}
+          />
+          <input
+            type="url"
+            value={newNuelLink}
+            onChange={(e) => setNewNuelLink(e.target.value)}
+            placeholder="NUEL link (optional)"
+            className="w-full mt-2 px-3 py-2 rounded-lg border outline-none text-sm"
+            style={{
+              backgroundColor: homeTheme.background.primary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
             disabled={saving}
           />
           <div className="flex gap-2 mt-2">
@@ -375,6 +409,8 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
             <button
               onClick={() => {
                 setNewName(team.team_name);
+                setNewNseLink(team.nse_link || '');
+                setNewNuelLink(team.nuel_link || '');
                 setIsEditing(false);
               }}
               disabled={saving}

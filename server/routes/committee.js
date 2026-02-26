@@ -1248,11 +1248,19 @@ router.put('/:uni_id/teams/:team_id', async (req, res) => {
   }
 
   const { uni_id, team_id } = req.params;
-  const { team_name } = req.body;
+  const { team_name, nse_link, nuel_link } = req.body;
 
   if (!team_name || !team_name.trim()) {
     return res.status(400).json({ error: 'team_name is required' });
   }
+
+  // Basic URL validation for optional links
+  const urlOrNull = (val) => {
+    if (!val || !val.trim()) return null;
+    try { new URL(val.trim()); return val.trim(); } catch { return null; }
+  };
+  const cleanNse = urlOrNull(nse_link);
+  const cleanNuel = urlOrNull(nuel_link);
 
   try {
     // Get the team to check its game_id
@@ -1292,10 +1300,10 @@ router.put('/:uni_id/teams/:team_id', async (req, res) => {
       [team_id]
     );
 
-    // Update the team name
+    // Update the team
     await req.db.query(
-      'UPDATE team SET team_name = $1 WHERE team_id = $2',
-      [team_name.trim(), team_id]
+      'UPDATE team SET team_name = $1, nse_link = $2, nuel_link = $3 WHERE team_id = $4',
+      [team_name.trim(), cleanNse, cleanNuel, team_id]
     );
 
     // Log the action

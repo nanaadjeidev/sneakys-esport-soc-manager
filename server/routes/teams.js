@@ -34,7 +34,7 @@ router.get('/:team_id', async (req, res) => {
        FROM team t
        JOIN game g ON g.game_id = t.game_id
        JOIN university u ON u.uni_id = t.uni_id
-       JOIN "User" cap ON cap.user_id = t.captain_id
+       LEFT JOIN "User" cap ON cap.user_id = t.captain_id
        WHERE t.team_id = $1`,
       [teamId]
     );
