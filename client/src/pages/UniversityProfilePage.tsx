@@ -508,18 +508,34 @@ const UniversityProfilePage = () => {
         className="sticky top-0 z-50 border-b"
         style={{ backgroundColor: bgColor, borderColor: `${accentColor}22` }}
       >
-        <div className="max-w-7xl mx-auto px-4 flex items-center gap-4 h-16">
+        <div className="max-w-7xl mx-auto px-4 flex items-center gap-3 h-16">
+          {/* Back to Home */}
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium shrink-0 transition-colors"
+            style={{ backgroundColor: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.55)' }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#fff'; (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(255,255,255,0.12)'; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.55)'; (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(255,255,255,0.07)'; }}
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            <span className="hidden sm:inline">Home</span>
+          </Link>
+
           {profile.logo_url && (
-            <img src={profile.logo_url} alt={profile.uni_name} className="w-8 h-8 object-contain rounded" />
+            <img src={profile.logo_url} alt={profile.uni_name} className="w-8 h-8 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold truncate" style={{ color: textColor }}>{profile.uni_name}</span>
+          <span className="font-bold shrink-0 whitespace-nowrap" style={{ color: textColor }}>{profile.uni_name}</span>
           <div className="flex-1" />
-          <div className="flex items-center gap-1">
+
+          {/* Tab navigation */}
+          <div className="flex items-center gap-1 shrink-0">
             {tabItems.map((t) => (
               <Link
                 key={t.id}
                 to={t.path}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                   tab === t.id || (tab === 'article' && t.id === 'articles') ? 'text-white' : 'text-gray-400 hover:text-white'
                 }`}
                 style={
@@ -529,13 +545,14 @@ const UniversityProfilePage = () => {
                 }
               >
                 {t.icon ? (
-                  <span className="inline-flex items-center gap-1">{t.icon}{t.label}</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">{t.icon}{t.label}</span>
                 ) : t.label}
               </Link>
             ))}
           </div>
+
           {hasSocials && (
-            <div className="hidden sm:flex items-center gap-2 ml-2">
+            <div className="hidden sm:flex items-center gap-2 ml-1">
               {Object.entries(socialLinks)
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
@@ -543,35 +560,44 @@ const UniversityProfilePage = () => {
                 ))}
             </div>
           )}
+
           <ShareButton
             url={`/university/${uniSlug}`}
             title={profile.uni_name}
             className="text-gray-400 hover:text-white ml-1"
           />
+
+          {/* Welfare concern button — members only, amber */}
           {isMember && (
             <button
               onClick={() => setWelfareReportOpen(true)}
-              title="Report a welfare concern"
-              className="p-1.5 rounded-lg transition-colors ml-1"
-              style={{ color: `${accentColor}88` }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+              style={{ backgroundColor: 'rgba(251,191,36,0.15)', color: '#fbbf24' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(251,191,36,0.25)'; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(251,191,36,0.15)'; }}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
               </svg>
+              <span className="hidden md:inline">Welfare</span>
             </button>
           )}
+
+          {/* Report page button — any logged-in user, red-tinted */}
           {user && (
             <button
               onClick={() => setReportOpen(true)}
-              title="Report this page"
-              className="p-1.5 rounded-lg text-gray-400 hover:text-white transition-colors ml-1"
-              style={{ color: `${accentColor}88` }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+              style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(239,68,68,0.22)'; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(239,68,68,0.12)'; }}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
               </svg>
+              <span className="hidden md:inline">Report</span>
             </button>
           )}
         </div>

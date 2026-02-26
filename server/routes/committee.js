@@ -48,6 +48,40 @@ const imageUpload = multer({
  * GET /api/committee/:uni_id/members
  * Get all committee members for a university
  */
+/**
+ * GET /api/committee/:uni_id/all-members
+ * All university members (not just committee) — for team roster management.
+ */
+router.get('/:uni_id/all-members', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  const { uni_id } = req.params;
+
+  const isMember = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+     ) AS is_member`,
+    [req.session.userId, uni_id]
+  );
+  if (!isMember.rows[0].is_member) return res.status(403).json({ error: 'Not a committee member' });
+
+  try {
+    const result = await req.db.query(
+      `SELECT user_id, username, display_name, avatar_url
+       FROM "User"
+       WHERE uni_id = $1
+       ORDER BY display_name ASC`,
+      [uni_id]
+    );
+    res.json({ users: result.rows });
+  } catch (error) {
+    console.error('Error fetching all members:', error);
+    res.status(500).json({ error: 'Failed to fetch members' });
+  }
+});
+
 router.get('/:uni_id/members', async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });

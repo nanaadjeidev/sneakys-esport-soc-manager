@@ -104,9 +104,11 @@ const Homepage = () => {
             ) : (
               <div className="flex flex-col sm:flex-row gap-3 items-center">
                 {user?.uni_id && (
-                  <button
-                    onClick={() => navigate(`/university/${user.uni_id}`)}
-                    className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
+                  <a
+                    href={`/university/${user.uni_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm text-center"
                     style={{
                       backgroundColor: `${homeTheme.background.secondary}99`,
                       borderColor: homeTheme.accents.primary,
@@ -114,7 +116,7 @@ const Homepage = () => {
                     }}
                   >
                     Go to Uni Page →
-                  </button>
+                  </a>
                 )}
                 <button
                   onClick={() => navigate('/committee')}

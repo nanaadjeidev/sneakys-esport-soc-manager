@@ -553,29 +553,24 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                   Roster ({players.length})
                 </h5>
                 <button
-                  onClick={() => setShowAddPlayer(!showAddPlayer)}
+                  onClick={() => setShowAddPlayer(true)}
                   className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
                   style={{
                     backgroundColor: `${homeTheme.accents.secondary}22`,
                     color: homeTheme.accents.secondary,
                   }}
                 >
-                  {showAddPlayer ? 'Cancel' : '+ Add Player'}
+                  + Add Player
                 </button>
               </div>
 
-              {showAddPlayer && (
-                <AddPlayerForm
-                  uniId={uniId}
-                  teamId={team.team_id}
-                  onSuccess={() => {
-                    setShowAddPlayer(false);
-                    fetchPlayers();
-                    onUpdate();
-                  }}
-                  onCancel={() => setShowAddPlayer(false)}
-                />
-              )}
+              <AddPlayerModal
+                isOpen={showAddPlayer}
+                uniId={uniId}
+                teamId={team.team_id}
+                onSuccess={() => { fetchPlayers(); onUpdate(); }}
+                onClose={() => setShowAddPlayer(false)}
+              />
 
               {players.length === 0 ? (
                 <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
@@ -864,194 +859,211 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
   );
 };
 
-interface AddPlayerFormProps {
+interface AddPlayerModalProps {
+  isOpen: boolean;
   uniId: number;
   teamId: number;
   onSuccess: () => void;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
-const AddPlayerForm = ({ uniId, teamId, onSuccess, onCancel }: AddPlayerFormProps) => {
+const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayerModalProps) => {
   const dialog = useDialog();
   const [users, setUsers] = useState<any[]>([]);
-  const [filteredUsers, setFilteredUsers] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<any | null>(null);
   const [playerRole, setPlayerRole] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
 
   useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  useEffect(() => {
-    if (searchQuery) {
-      const filtered = users.filter((user) => {
-        const query = searchQuery.toLowerCase();
-        return (
-          user.display_name.toLowerCase().includes(query) ||
-          user.username.toLowerCase().includes(query)
-        );
-      });
-      setFilteredUsers(filtered.slice(0, 10)); // Limit to 10 results
-      setShowDropdown(true);
-    } else {
-      setFilteredUsers([]);
-      setShowDropdown(false);
+    if (isOpen) {
+      setSearch('');
+      setSelected(null);
+      setPlayerRole('');
+      fetchUsers();
     }
-  }, [searchQuery, users]);
+  }, [isOpen]);
 
   const fetchUsers = async () => {
+    setLoading(true);
     try {
-      const response = await fetch(`/api/admin/users?uni_id=${uniId}`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
+      const res = await fetch(`/api/committee/${uniId}/all-members`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
         setUsers(data.users);
       }
-    } catch (error) {
-      console.error('Error fetching users:', error);
+    } catch (err) {
+      console.error('Error fetching members:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSelectUser = (user: any) => {
-    setSelectedUser(user);
-    setSearchQuery(user.display_name);
-    setShowDropdown(false);
-  };
-
   const handleSubmit = async () => {
-    if (!selectedUser) return;
-
+    if (!selected) return;
     setSubmitting(true);
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, {
+      const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          user_id: selectedUser.user_id,
-          player_role: playerRole || null,
-        }),
+        body: JSON.stringify({ user_id: selected.user_id, player_role: playerRole || null }),
       });
-
-      if (response.ok) {
+      if (res.ok) {
         onSuccess();
+        onClose();
       } else {
-        const data = await response.json();
+        const data = await res.json();
         await dialog.alert({ message: data.error || 'Failed to add player', variant: 'danger' });
       }
-    } catch (error) {
-      console.error('Error adding player:', error);
+    } catch {
       await dialog.alert({ message: 'Failed to add player', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (!isOpen) return null;
+
+  const filtered = users.filter((u) => {
+    const q = search.toLowerCase();
+    return u.display_name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q);
+  });
+
+  const initials = (u: any) => (u.display_name || u.username || '?').slice(0, 2).toUpperCase();
+
   return (
-    <div className="mb-3 p-3 rounded-lg" style={{ backgroundColor: homeTheme.background.primary }}>
-      {loading ? (
-        <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading users...</p>
-      ) : (
-        <>
-          {/* Search Input */}
-          <div className="relative mb-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div
+        className="w-full max-w-lg rounded-xl shadow-2xl flex flex-col"
+        style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '80vh' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Add Player</h3>
+          <button onClick={onClose} style={{ color: homeTheme.text.muted }}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="p-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="relative">
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSelectedUser(null);
-              }}
-              onFocus={() => searchQuery && setShowDropdown(true)}
-              placeholder="Search by name or username..."
-              className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search players..."
+              autoFocus
+              className="w-full px-4 py-2 pl-10 rounded-lg border outline-none text-sm"
               style={{
-                backgroundColor: homeTheme.background.secondary,
+                backgroundColor: homeTheme.background.primary,
                 borderColor: `${homeTheme.accents.primary}33`,
                 color: homeTheme.text.primary,
               }}
             />
+            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
 
-            {/* Autocomplete Dropdown */}
-            {showDropdown && filteredUsers.length > 0 && (
-              <div
-                className="absolute z-10 w-full mt-1 rounded-lg border max-h-60 overflow-y-auto"
-                style={{
-                  backgroundColor: homeTheme.background.secondary,
-                  borderColor: `${homeTheme.accents.primary}33`,
-                }}
-              >
-                {filteredUsers.map((user) => (
-                  <div
-                    key={user.user_id}
-                    onClick={() => handleSelectUser(user)}
-                    className="px-3 py-2 cursor-pointer text-sm transition-colors"
+        {/* Grid */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="text-center py-8 text-sm" style={{ color: homeTheme.text.muted }}>
+              {search ? 'No players match your search' : 'No members in this university'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {filtered.map((u) => {
+                const isSelected = selected?.user_id === u.user_id;
+                return (
+                  <button
+                    key={u.user_id}
+                    onClick={() => setSelected(isSelected ? null : u)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors"
                     style={{
-                      color: homeTheme.text.primary,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
+                      backgroundColor: isSelected ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                      border: `1px solid ${isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`}`,
                     }}
                   >
-                    <p className="font-medium">{user.display_name}</p>
-                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>@{user.username}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Selected User Display */}
-          {selectedUser && (
-            <div
-              className="mb-2 p-2 rounded-lg text-sm"
-              style={{
-                backgroundColor: `${homeTheme.accents.primary}11`,
-                color: homeTheme.text.primary,
-              }}
-            >
-              Selected: <span className="font-medium">{selectedUser.display_name}</span> (@{selectedUser.username})
+                    {u.avatar_url ? (
+                      <img src={u.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+                    ) : (
+                      <div
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                      >
+                        {initials(u)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                        {u.display_name || u.username}
+                      </p>
+                      <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>@{u.username}</p>
+                    </div>
+                    {isSelected && (
+                      <svg className="w-4 h-4 ml-auto shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: homeTheme.accents.primary }}>
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
+        </div>
 
-          {/* Player Role Input */}
+        {/* Footer — role + confirm */}
+        <div className="p-4 border-t space-y-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          {selected && (
+            <div className="flex items-center gap-2 text-sm px-1" style={{ color: homeTheme.text.secondary }}>
+              <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: homeTheme.accents.primary }}>
+                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+              </svg>
+              <span>Selected: <strong style={{ color: homeTheme.text.primary }}>{selected.display_name || selected.username}</strong></span>
+            </div>
+          )}
           <input
             type="text"
             value={playerRole}
             onChange={(e) => setPlayerRole(e.target.value)}
-            placeholder="Role (optional, e.g., Tank, DPS, Support)"
-            className="w-full px-3 py-2 rounded-lg border outline-none text-sm mb-2"
+            placeholder="Role (optional — e.g. Tank, DPS, Support)"
+            className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
             style={{
-              backgroundColor: homeTheme.background.secondary,
+              backgroundColor: homeTheme.background.primary,
               borderColor: `${homeTheme.accents.primary}33`,
               color: homeTheme.text.primary,
             }}
           />
-
-          {/* Submit Button */}
-          <button
-            onClick={handleSubmit}
-            disabled={!selectedUser || submitting}
-            className="w-full px-3 py-2 rounded-lg text-sm font-medium text-white transition-all disabled:opacity-50"
-            style={{
-              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
-            }}
-          >
-            {submitting ? 'Adding...' : 'Add Player'}
-          </button>
-        </>
-      )}
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              className="flex-1 px-4 py-2 rounded-lg text-sm border transition-colors"
+              style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={!selected || submitting}
+              className="flex-1 px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 transition-opacity"
+              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+            >
+              {submitting ? 'Adding...' : 'Add Player'}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
