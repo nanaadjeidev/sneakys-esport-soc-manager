@@ -39,7 +39,7 @@ interface User {
   user_id: number;
   username: string;
   display_name: string;
-  email: string;
+  avatar_url: string | null;
 }
 
 interface TeamFormData {
@@ -821,6 +821,143 @@ const TeamCard = ({ team, onEdit, onDelete, onToggleActive }: TeamCardProps) => 
   );
 };
 
+// Player Picker Modal
+interface PlayerPickerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  users: User[];
+  selectedId: number | null;
+  onSelect: (user: User | null) => void;
+}
+
+const PlayerPickerModal = ({ isOpen, onClose, users, selectedId, onSelect }: PlayerPickerModalProps) => {
+  const [search, setSearch] = React.useState('');
+
+  if (!isOpen) return null;
+
+  const filtered = users.filter((u) => {
+    const q = search.toLowerCase();
+    return (
+      u.display_name.toLowerCase().includes(q) ||
+      u.username.toLowerCase().includes(q)
+    );
+  });
+
+  const initials = (u: User) =>
+    (u.display_name || u.username).slice(0, 2).toUpperCase();
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div
+        className="w-full max-w-lg rounded-xl shadow-2xl flex flex-col"
+        style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '80vh' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Select Captain</h3>
+          <button onClick={onClose} style={{ color: homeTheme.text.muted }}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="p-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search players..."
+              autoFocus
+              className="w-full px-4 py-2 pl-10 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            />
+            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
+
+        {/* None option */}
+        <div className="px-4 pt-3">
+          <button
+            onClick={() => { onSelect(null); onClose(); }}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors mb-1"
+            style={{
+              backgroundColor: selectedId === null ? `${homeTheme.accents.primary}22` : 'transparent',
+              color: selectedId === null ? homeTheme.accents.primary : homeTheme.text.secondary,
+              border: `1px solid ${selectedId === null ? homeTheme.accents.primary : 'transparent'}`,
+            }}
+          >
+            <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: `${homeTheme.accents.primary}22` }}>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+              </svg>
+            </div>
+            <span className="font-medium">No captain</span>
+          </button>
+        </div>
+
+        {/* Player grid */}
+        <div className="flex-1 overflow-y-auto px-4 pb-4 pt-1">
+          {filtered.length === 0 ? (
+            <p className="text-center py-8 text-sm" style={{ color: homeTheme.text.muted }}>
+              {search ? 'No players match your search' : 'No players in this university'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {filtered.map((u) => {
+                const isSelected = selectedId === u.user_id;
+                return (
+                  <button
+                    key={u.user_id}
+                    onClick={() => { onSelect(u); onClose(); }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors"
+                    style={{
+                      backgroundColor: isSelected ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                      border: `1px solid ${isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`}`,
+                    }}
+                  >
+                    {u.avatar_url ? (
+                      <img src={u.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+                    ) : (
+                      <div
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                      >
+                        {initials(u)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                        {u.display_name || u.username}
+                      </p>
+                      <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>
+                        @{u.username}
+                      </p>
+                    </div>
+                    {isSelected && (
+                      <svg className="w-4 h-4 ml-auto shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: homeTheme.accents.primary }}>
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Team Form Component
 interface TeamFormProps {
   formData: TeamFormData;
@@ -851,9 +988,15 @@ const TeamForm = ({
   onUniversityChange,
   isEditing,
 }: TeamFormProps) => {
+  const [pickerOpen, setPickerOpen] = React.useState(false);
+
   const handleChange = (field: keyof TeamFormData, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
+  const selectedCaptain = users.find((u) => u.user_id === formData.captain_id) ?? null;
+
+  const initials = (u: User) => (u.display_name || u.username).slice(0, 2).toUpperCase();
 
   return (
     <div className="space-y-4">
@@ -970,30 +1113,60 @@ const TeamForm = ({
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
           Team Captain (Optional)
         </label>
-        <select
-          value={formData.captain_id || ''}
-          onChange={(e) => handleChange('captain_id', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors"
+        <button
+          type="button"
+          onClick={() => formData.uni_id && setPickerOpen(true)}
+          disabled={isSubmitting || !formData.uni_id}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors"
           style={{
             backgroundColor: homeTheme.background.primary,
             borderColor: `${homeTheme.accents.primary}33`,
-            color: homeTheme.text.primary,
+            color: formData.captain_id ? homeTheme.text.primary : homeTheme.text.muted,
+            cursor: formData.uni_id ? 'pointer' : 'not-allowed',
+            opacity: formData.uni_id ? 1 : 0.5,
           }}
-          disabled={isSubmitting || !formData.uni_id}
         >
-          <option value="">-- No Captain --</option>
-          {users.map((user) => (
-            <option key={user.user_id} value={user.user_id}>
-              {user.display_name} ({user.username})
-            </option>
-          ))}
-        </select>
-        {!formData.uni_id && (
-          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-            Select a university first to choose a captain
-          </p>
-        )}
+          {selectedCaptain ? (
+            <>
+              {selectedCaptain.avatar_url ? (
+                <img src={selectedCaptain.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                  style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                >
+                  {initials(selectedCaptain)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">{selectedCaptain.display_name || selectedCaptain.username}</p>
+                <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>@{selectedCaptain.username}</p>
+              </div>
+              <svg className="w-4 h-4 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </>
+          ) : (
+            <>
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span className="text-sm">{formData.uni_id ? 'Select a captain...' : 'Select a university first'}</span>
+              <svg className="w-4 h-4 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </>
+          )}
+        </button>
       </div>
+
+      <PlayerPickerModal
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        users={users}
+        selectedId={formData.captain_id}
+        onSelect={(u) => handleChange('captain_id', u ? u.user_id : null)}
+      />
 
       {/* NSE Link */}
       <div>
