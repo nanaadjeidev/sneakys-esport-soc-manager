@@ -53,6 +53,7 @@ export interface PageConfig {
   right_sidebar_width?: number | null;
   social_links: SocialLinks;
   teams_visibility: TeamsVisibility;
+  show_public_member_list?: boolean | null;
   updated_at: string;
 }
 

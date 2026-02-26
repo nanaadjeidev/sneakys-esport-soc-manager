@@ -69,6 +69,11 @@ const SettingsPage = () => {
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState({ ok: false, msg: '' });
 
+  // Privacy
+  const [hideFromMemberList, setHideFromMemberList] = useState(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
+  const [privacyFeedback, setPrivacyFeedback] = useState({ ok: false, msg: '' });
+
   // University email
   const [uniEmail, setUniEmail] = useState('');
   const [uniSaving, setUniSaving] = useState(false);
@@ -88,6 +93,7 @@ const SettingsPage = () => {
         setSettings(d);
         setPersonalEmail(d.personal_email || '');
         setNotif({ ...DEFAULT_NOTIF, ...(d.notification_preferences || {}) });
+        setHideFromMemberList(!!d.hide_from_member_list);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -132,6 +138,27 @@ const SettingsPage = () => {
       setNotifFeedback({ ok: false, msg: e.message });
     } finally {
       setNotifSaving(false);
+    }
+  };
+
+  // ── Save privacy ──
+  const savePrivacy = async () => {
+    setPrivacySaving(true);
+    setPrivacyFeedback({ ok: false, msg: '' });
+    try {
+      const res = await fetch('/api/settings/privacy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ hide_from_member_list: hideFromMemberList }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setPrivacyFeedback({ ok: true, msg: 'Privacy settings saved.' });
+    } catch (e) {
+      setPrivacyFeedback({ ok: false, msg: e.message });
+    } finally {
+      setPrivacySaving(false);
     }
   };
 
@@ -258,6 +285,32 @@ const SettingsPage = () => {
               {notifSaving ? 'Saving…' : 'Save Preferences'}
             </button>
             <Feedback {...notifFeedback} />
+          </div>
+        </Card>
+
+        {/* ── Privacy ── */}
+        <Card title="Privacy">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>Hide me from public member lists</p>
+                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                  Your name will not appear on your university's public Members page. You will still be visible to committee members.
+                </p>
+              </div>
+              <Toggle checked={hideFromMemberList} onChange={setHideFromMemberList} />
+            </div>
+          </div>
+          <div className="pt-2">
+            <button
+              onClick={savePrivacy}
+              disabled={privacySaving}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+            >
+              {privacySaving ? 'Saving…' : 'Save Privacy Settings'}
+            </button>
+            <Feedback {...privacyFeedback} />
           </div>
         </Card>
 

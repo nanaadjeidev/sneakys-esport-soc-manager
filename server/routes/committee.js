@@ -4612,10 +4612,11 @@ router.put('/:uni_id/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility } = req.body;
+    const { hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list } = req.body;
+    const memberListEnabled = show_public_member_list === undefined ? true : Boolean(show_public_member_list);
     const result = await req.db.query(
-      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        ON CONFLICT (uni_id) DO UPDATE SET
          hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
          hero_image_url = EXCLUDED.hero_image_url, about_text = EXCLUDED.about_text,
@@ -4624,14 +4625,15 @@ router.put('/:uni_id/page/config', async (req, res) => {
          discord_widget_url = EXCLUDED.discord_widget_url,
          left_sidebar_width = EXCLUDED.left_sidebar_width,
          right_sidebar_width = EXCLUDED.right_sidebar_width,
-         social_links = EXCLUDED.social_links, teams_visibility = EXCLUDED.teams_visibility
+         social_links = EXCLUDED.social_links, teams_visibility = EXCLUDED.teams_visibility,
+         show_public_member_list = EXCLUDED.show_public_member_list
        RETURNING *`,
       [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, about_text || null,
        accent_color || null, bg_color || null, card_color || null, text_color || null,
        discord_widget_url || null,
        left_sidebar_width ? parseInt(left_sidebar_width) : 320,
        right_sidebar_width ? parseInt(right_sidebar_width) : 320,
-       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {})]
+       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), memberListEnabled]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
       ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});

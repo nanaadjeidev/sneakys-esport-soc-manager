@@ -998,6 +998,29 @@ const PageBuilder = ({ uniId }: Props) => {
           })}
         </div>
 
+        {/* Member List Toggle */}
+        <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Privacy &amp; Visibility</h4>
+        <div className="flex items-start justify-between gap-4 rounded-lg px-4 py-3"
+          style={{ backgroundColor: `${homeTheme.background.primary}88`, border: `1px solid ${homeTheme.accents.primary}22` }}>
+          <div>
+            <p className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>Show public member list</p>
+            <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+              When enabled, verified members of your university will appear on the public Members tab. Individual members can still opt out in their own settings.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfig(c => ({ ...c, show_public_member_list: !(c.show_public_member_list ?? true) }))}
+            className="w-9 h-5 rounded-full transition-colors relative shrink-0 mt-0.5"
+            style={{ backgroundColor: (config.show_public_member_list ?? true) ? homeTheme.accents.primary : 'rgba(255,255,255,0.15)' }}
+          >
+            <div
+              className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
+              style={{ left: (config.show_public_member_list ?? true) ? '18px' : '2px' }}
+            />
+          </button>
+        </div>
+
         <h4 className="text-sm font-semibold mt-6 mb-3" style={{ color: homeTheme.text.secondary }}>Social Links</h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {([

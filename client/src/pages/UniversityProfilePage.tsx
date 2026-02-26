@@ -31,6 +31,7 @@ function detectTab(path: string): string {
   if (path.endsWith('/teams')) return 'teams';
   if (path.endsWith('/events')) return 'events';
   if (path.endsWith('/articles')) return 'articles';
+  if (path.endsWith('/members-only')) return 'members-only';
   if (path.endsWith('/members')) return 'members';
   return 'home';
 }
@@ -94,6 +95,8 @@ const UniversityProfilePage = () => {
   const [article, setArticle] = useState<ArticleFull | null>(null);
   const [internalSections, setInternalSections] = useState<PageSection[]>([]);
   const [uniMembers, setUniMembers] = useState<{ username: string; display_name: string; avatar_url: string | null }[]>([]);
+  const [publicMembers, setPublicMembers] = useState<{ username: string; display_name: string; avatar_url: string | null }[]>([]);
+  const [memberListDisabled, setMemberListDisabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -143,7 +146,15 @@ const UniversityProfilePage = () => {
           .then((r) => r.json())
           .then((d) => setArticle(d.article || null));
       }
-    } else if (tab === 'members' && isMember) {
+    } else if (tab === 'members') {
+      // Public members list — no auth required
+      fetch(`/api/university/${slug}/members`)
+        .then((r) => r.json())
+        .then((d) => {
+          setPublicMembers(d.members || []);
+          setMemberListDisabled(d.disabled === true);
+        });
+    } else if (tab === 'members-only' && isMember) {
       Promise.all([
         fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' }).then((r) => r.json()),
         fetch(`/api/university/${slug}/members`, { credentials: 'include' }).then((r) => r.json()),
@@ -163,7 +174,7 @@ const UniversityProfilePage = () => {
         setAchievements(a.achievements || []);
       });
     }
-  }, [slug, tab, profile, location.pathname, isMember]);
+  }, [slug, tab, profile, location.pathname, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
     return (
@@ -205,7 +216,8 @@ const UniversityProfilePage = () => {
     { id: 'teams', label: 'Teams', icon: null, path: `/university/${uniSlug}/teams` },
     { id: 'events', label: 'Events', icon: null, path: `/university/${uniSlug}/events` },
     { id: 'articles', label: 'Articles', icon: null, path: `/university/${uniSlug}/articles` },
-    ...(isMember ? [{ id: 'members', label: 'Members', icon: <LockIcon />, path: `/university/${uniSlug}/members` }] : []),
+    { id: 'members', label: 'Members', icon: null, path: `/university/${uniSlug}/members` },
+    ...(isMember ? [{ id: 'members-only', label: 'Members Only', icon: <LockIcon />, path: `/university/${uniSlug}/members-only` }] : []),
   ];
 
   return (
@@ -265,8 +277,9 @@ const UniversityProfilePage = () => {
         {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'members' && isMember && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
-        {tab === 'members' && !isMember && (
+        {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'members-only' && isMember && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'members-only' && !isMember && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
             <p className="text-lg">You must be a member of this university to view this page.</p>
           </div>
@@ -448,6 +461,62 @@ function renderSection(
 }
 
 // ============================================================================
+// Public Members Grid Tab — visible to all users
+// ============================================================================
+const MembersGridTab = ({
+  members,
+  disabled,
+  accentColor,
+  cardColor,
+  textColor,
+}: {
+  members: { username: string; display_name: string; avatar_url: string | null }[];
+  disabled: boolean;
+  accentColor: string;
+  cardColor: string;
+  textColor: string;
+}) => (
+  <div className="max-w-7xl mx-auto px-4 py-8">
+    <h2 className="text-xl font-bold mb-1" style={{ color: textColor }}>Society Members</h2>
+    {disabled ? (
+      <p className="text-sm opacity-60 mt-4" style={{ color: textColor }}>
+        The member list is not publicly available for this university.
+      </p>
+    ) : members.length === 0 ? (
+      <p className="text-sm opacity-60 mt-4" style={{ color: textColor }}>No members to display.</p>
+    ) : (
+      <>
+        <p className="text-sm mb-6 opacity-60" style={{ color: textColor }}>{members.length} member{members.length !== 1 ? 's' : ''}</p>
+        <div className="max-h-[70vh] overflow-y-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {members.map((m) => (
+              <Link
+                key={m.username}
+                to={`/user/${m.username}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex flex-col items-center gap-2 p-3 rounded-xl transition-opacity hover:opacity-80 text-center"
+                style={{ backgroundColor: cardColor, border: `1px solid ${accentColor}22` }}
+              >
+                {m.avatar_url ? (
+                  <img src={m.avatar_url} alt={m.display_name} className="w-12 h-12 rounded-full object-cover" />
+                ) : (
+                  <div className="w-12 h-12 rounded-full flex items-center justify-center text-base font-bold"
+                    style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+                    {m.display_name[0]?.toUpperCase()}
+                  </div>
+                )}
+                <p className="text-xs font-medium truncate w-full" style={{ color: textColor }}>{m.display_name}</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </>
+    )}
+  </div>
+);
+
+// ============================================================================
 // Members Tab — internal sections + members directory (visible only to uni members)
 // ============================================================================
 const MembersTab = ({
@@ -487,44 +556,10 @@ const MembersTab = ({
       </span>
     </div>
 
-    {/* Members directory */}
-    {members.length > 0 && (
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        <h3 className="text-lg font-semibold mb-4" style={{ color: textColor }}>
-          Society Members ({members.length})
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-          {members.map((m) => (
-            <Link
-              key={m.username}
-              to={`/user/${m.username}`}
-              className="flex flex-col items-center gap-2 p-3 rounded-xl transition-opacity hover:opacity-80 text-center"
-              style={{ backgroundColor: cardColor, border: `1px solid ${accentColor}22` }}
-            >
-              {m.avatar_url ? (
-                <img src={m.avatar_url} alt={m.display_name}
-                  className="w-12 h-12 rounded-full object-cover" />
-              ) : (
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-base font-bold"
-                  style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
-                  {m.display_name[0]?.toUpperCase()}
-                </div>
-              )}
-              <p className="text-xs font-medium truncate w-full" style={{ color: textColor }}>
-                {m.display_name}
-              </p>
-            </Link>
-          ))}
-        </div>
-      </div>
-    )}
-
     {sections.length === 0 ? (
-      members.length === 0 && (
-        <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.5 }}>
-          <p>No content has been added yet.</p>
-        </div>
-      )
+      <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.5 }}>
+        <p>No members-only content has been added yet.</p>
+      </div>
     ) : (
       <div>
         {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}

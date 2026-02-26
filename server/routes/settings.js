@@ -16,7 +16,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.personal_email, u.university_email,
-              u.notification_preferences,
+              u.notification_preferences, u.hide_from_member_list,
               u.uni_id, uni.uni_name, uni.email_domain, uni.url_slug
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
@@ -177,6 +177,29 @@ router.put('/university-email', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Error updating university email:', error);
     res.status(500).json({ error: 'Failed to update university email' });
+  }
+});
+
+/**
+ * PUT /api/settings/privacy
+ * Update user privacy settings (hide_from_member_list)
+ */
+router.put('/privacy', requireAuth, async (req, res) => {
+  const { hide_from_member_list } = req.body;
+
+  if (typeof hide_from_member_list !== 'boolean') {
+    return res.status(400).json({ error: 'hide_from_member_list must be a boolean' });
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET hide_from_member_list = $1 WHERE user_id = $2',
+      [hide_from_member_list, req.session.userId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating privacy settings:', error);
+    res.status(500).json({ error: 'Failed to update privacy settings' });
   }
 });
 
