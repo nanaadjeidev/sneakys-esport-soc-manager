@@ -5091,4 +5091,176 @@ router.post('/:uni_id/page/upload-image', (req, res) => {
   });
 });
 
+// ============================================================================
+// Welfare Tickets
+// ============================================================================
+
+/**
+ * Generate a human-readable welfare ticket reference e.g. WLF-2026-001
+ */
+async function generateTicketRef(db) {
+  const year = new Date().getFullYear();
+  const seq = await db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
+  const n = String(seq.rows[0].n).padStart(3, '0');
+  return `WLF-${year}-${n}`;
+}
+
+/**
+ * GET /api/committee/:uni_id/welfare-tickets
+ */
+router.get('/:uni_id/welfare-tickets', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { status, category, page = '1', limit = '25' } = req.query;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const conditions = [`wt.uni_id = $1`];
+  const params = [uni_id];
+
+  if (status) {
+    params.push(status);
+    conditions.push(`wt.status = $${params.length}`);
+  }
+  if (category) {
+    params.push(category);
+    conditions.push(`wt.category = $${params.length}`);
+  }
+
+  const where = conditions.join(' AND ');
+  const offset = (parseInt(page) - 1) * parseInt(limit);
+
+  try {
+    const countRes = await req.db.query(`SELECT COUNT(*) FROM welfare_ticket wt WHERE ${where}`, params);
+    const total = parseInt(countRes.rows[0].count);
+
+    const paramsCopy = [...params];
+    paramsCopy.push(parseInt(limit), offset);
+
+    const result = await req.db.query(
+      `SELECT
+         wt.ticket_id, wt.ticket_ref, wt.subject, wt.description, wt.category, wt.urgency,
+         wt.status, wt.is_anonymous, wt.created_at, wt.updated_at, wt.resolved_at,
+         subj.user_id AS subject_user_id, subj.username AS subject_username, subj.display_name AS subject_display_name,
+         CASE WHEN wt.is_anonymous = FALSE THEN rep.user_id      ELSE NULL END AS reporter_id,
+         CASE WHEN wt.is_anonymous = FALSE THEN rep.username     ELSE NULL END AS reporter_username,
+         CASE WHEN wt.is_anonymous = FALSE THEN rep.display_name ELSE NULL END AS reporter_display_name,
+         asgn.user_id AS assigned_to, asgn.display_name AS assigned_display_name
+       FROM welfare_ticket wt
+       LEFT JOIN "User" subj ON subj.user_id = wt.subject_user_id
+       LEFT JOIN "User" rep  ON rep.user_id  = wt.reporter_id
+       LEFT JOIN "User" asgn ON asgn.user_id = wt.assigned_to
+       WHERE ${where}
+       ORDER BY
+         CASE wt.urgency WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END ASC,
+         wt.created_at DESC
+       LIMIT $${paramsCopy.length - 1} OFFSET $${paramsCopy.length}`,
+      paramsCopy
+    );
+
+    res.json({ tickets: result.rows, total, page: parseInt(page), limit: parseInt(limit) });
+  } catch (error) {
+    console.error('Error fetching welfare tickets:', error);
+    res.status(500).json({ error: 'Failed to fetch welfare tickets' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets
+ */
+router.post('/:uni_id/welfare-tickets', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const { subject, description, category, urgency = 'medium', subject_username } = req.body;
+
+  if (!subject || typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 200) {
+    return res.status(400).json({ error: 'subject is required and must be 200 characters or fewer' });
+  }
+  if (!description || typeof description !== 'string' || description.trim().length === 0) {
+    return res.status(400).json({ error: 'description is required' });
+  }
+  const VALID_CATS = ['mental_health', 'conflict', 'attendance', 'academic', 'other'];
+  if (!category || !VALID_CATS.includes(category)) {
+    return res.status(400).json({ error: 'Invalid category' });
+  }
+  const VALID_URGENCY = ['low', 'medium', 'high'];
+  if (!VALID_URGENCY.includes(urgency)) {
+    return res.status(400).json({ error: 'Invalid urgency' });
+  }
+
+  try {
+    let subjectUserId = null;
+    if (subject_username) {
+      const userRes = await req.db.query(
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 LIMIT 1`,
+        [subject_username.trim(), uni_id]
+      );
+      if (!userRes.rows.length) {
+        return res.status(400).json({ error: 'Member not found in this university' });
+      }
+      subjectUserId = userRes.rows[0].user_id;
+    }
+
+    const ticketRef = await generateTicketRef(req.db);
+    const result = await req.db.query(
+      `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, reporter_id, subject_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [ticketRef, uni_id, subject.trim(), description.trim(), category, urgency, req.session.userId, subjectUserId]
+    );
+    res.status(201).json({ ticket: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating welfare ticket:', error);
+    res.status(500).json({ error: 'Failed to create welfare ticket' });
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/welfare-tickets/:ticket_id
+ */
+router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const { status, urgency, assigned_to } = req.body;
+
+  const VALID_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+  if (status && !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
+  const VALID_URGENCY = ['low', 'medium', 'high'];
+  if (urgency && !VALID_URGENCY.includes(urgency)) {
+    return res.status(400).json({ error: 'Invalid urgency' });
+  }
+
+  try {
+    const isResolving = status === 'resolved' || status === 'closed';
+    const result = await req.db.query(
+      `UPDATE welfare_ticket
+       SET status      = COALESCE($1, status),
+           urgency     = COALESCE($2, urgency),
+           assigned_to = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END,
+           resolved_by  = CASE WHEN $4 THEN $5 ELSE resolved_by END,
+           resolved_at  = CASE WHEN $4 THEN NOW() ELSE resolved_at END,
+           updated_at   = NOW()
+       WHERE ticket_id = $6 AND uni_id = $7
+       RETURNING *`,
+      [status || null, urgency || null, assigned_to || null, isResolving, req.session.userId, ticket_id, uni_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Ticket not found' });
+    res.json({ ticket: result.rows[0] });
+  } catch (error) {
+    console.error('Error updating welfare ticket:', error);
+    res.status(500).json({ error: 'Failed to update welfare ticket' });
+  }
+});
+
 export default router;

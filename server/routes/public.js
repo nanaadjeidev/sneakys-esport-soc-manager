@@ -481,6 +481,89 @@ router.get('/:slug/members', async (req, res) => {
 });
 
 /**
+ * POST /api/university/:slug/report-player
+ * Auth required. Submit an anonymous or named welfare report about a member.
+ * Inserts into welfare_ticket. Identity is stored in anonymous_reporter_id
+ * when is_anonymous = TRUE so committee never see the reporter.
+ */
+router.post('/:slug/report-player', reportLimiter, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { slug } = req.params;
+  const {
+    subject_username,
+    subject,
+    description,
+    category = 'other',
+    urgency = 'medium',
+    is_anonymous = false,
+  } = req.body;
+
+  if (!subject || typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 200) {
+    return res.status(400).json({ error: 'subject is required and must be 200 characters or fewer' });
+  }
+  if (!description || typeof description !== 'string' || description.trim().length === 0 || description.length > 3000) {
+    return res.status(400).json({ error: 'description is required and must be 3000 characters or fewer' });
+  }
+  const VALID_CATS = ['mental_health', 'conflict', 'attendance', 'academic', 'other'];
+  if (!VALID_CATS.includes(category)) {
+    return res.status(400).json({ error: 'Invalid category' });
+  }
+  const VALID_URGENCY = ['low', 'medium', 'high'];
+  if (!VALID_URGENCY.includes(urgency)) {
+    return res.status(400).json({ error: 'Invalid urgency' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Verify reporter is a member of this university
+    const reporterRes = await req.db.query(
+      `SELECT uni_id FROM "User" WHERE user_id = $1`, [req.session.userId]
+    );
+    if (!reporterRes.rows[0] || reporterRes.rows[0].uni_id !== uni.uni_id) {
+      return res.status(403).json({ error: 'You must be a member of this university to submit a welfare report' });
+    }
+
+    let subjectUserId = null;
+    if (subject_username) {
+      const subjectRes = await req.db.query(
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 LIMIT 1`,
+        [subject_username.trim(), uni.uni_id]
+      );
+      subjectUserId = subjectRes.rows[0]?.user_id || null;
+    }
+
+    // Generate ticket ref
+    const year = new Date().getFullYear();
+    const seqRes = await req.db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
+    const n = String(seqRes.rows[0].n).padStart(3, '0');
+    const ticketRef = `WLF-${year}-${n}`;
+
+    const anonFlag = Boolean(is_anonymous);
+    await req.db.query(
+      `INSERT INTO welfare_ticket
+         (ticket_ref, uni_id, subject, description, category, urgency,
+          subject_user_id, reporter_id, anonymous_reporter_id, is_anonymous)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
+        subjectUserId,
+        anonFlag ? null : req.session.userId,          // reporter_id — null when anonymous
+        anonFlag ? req.session.userId : null,           // anonymous_reporter_id — stored but never exposed
+        anonFlag,
+      ]
+    );
+    res.json({ success: true, ticket_ref: ticketRef });
+  } catch (error) {
+    console.error('Error submitting player welfare report:', error);
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+/**
  * POST /api/university/:slug/report
  * Auth required. Submit a report for a university page.
  */

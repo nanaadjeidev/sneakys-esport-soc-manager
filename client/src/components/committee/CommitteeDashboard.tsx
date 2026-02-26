@@ -12,6 +12,7 @@ import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
 import DiscordSettings from './DiscordSettings';
 import UniversityPageManager from './UniversityPageManager';
+import WelfareTracking from './WelfareTracking';
 
 const CommitteeDashboard = () => {
   const { user } = useAuth();
@@ -29,6 +30,7 @@ const CommitteeDashboard = () => {
   const [isActualPresident, setIsActualPresident] = useState(false); // Track if user is actually a president (never changes)
   const [isCommitteeMember, setIsCommitteeMember] = useState(false); // Track if user has at least one role (never changes)
   const [canManageTasks, setCanManageTasks] = useState(false);
+  const [canManageWelfare, setCanManageWelfare] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -74,6 +76,10 @@ const CommitteeDashboard = () => {
           (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
         );
         setCanManageTasks(hasManageTasksPerm);
+        const hasManageWelfarePerm = data.permissions.some(
+          (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+        );
+        setCanManageWelfare(hasManageWelfarePerm);
       }
 
       if (rolesRes.ok) {
@@ -124,6 +130,9 @@ const CommitteeDashboard = () => {
           (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
         );
         setCanManageTasks(hasManageTasksPerm);
+        setCanManageWelfare(selectedRole.permissions.some(
+          (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+        ));
       }
     } else {
       // Non-presidents get combined permissions from all their roles
@@ -140,6 +149,9 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
       );
       setCanManageTasks(hasManageTasksPerm);
+      setCanManageWelfare(uniquePermissions.some(
+        (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+      ));
     }
   };
 
@@ -227,6 +239,7 @@ const CommitteeDashboard = () => {
         onTabChange={handleTabChange}
         isPresident={isPresident}
         isAdmin={permissions.some((p: any) => p.permission_type === 'admin')}
+        canManageWelfare={canManageWelfare}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -247,6 +260,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'tasks' && 'Task Management'}
                   {activeTab === 'page' && 'Public Page'}
                   {activeTab === 'settings' && 'Settings'}
+                  {activeTab === 'welfare' && 'Welfare Tracking'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
@@ -257,6 +271,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'tasks' && 'Assign and track tasks'}
                   {activeTab === 'page' && 'Customise your public university profile page'}
                   {activeTab === 'settings' && 'Manage university integrations'}
+                  {activeTab === 'welfare' && 'Track and manage member welfare concerns'}
                 </p>
               </div>
               {isPresident && (
@@ -430,6 +445,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
           {activeTab === 'page' && <UniversityPageManager uniId={user.uni_id} />}
           {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} isPresident={isActualPresident} />}
+          {activeTab === 'welfare' && <WelfareTracking uniId={user.uni_id} />}
         </div>
       </div>
     </div>

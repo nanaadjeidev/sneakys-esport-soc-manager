@@ -1,3 +1,4 @@
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 
@@ -6,11 +7,12 @@ interface CommitteeSidebarProps {
   onTabChange: (tab: string) => void;
   isPresident: boolean;
   isAdmin?: boolean;
+  canManageWelfare?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -88,6 +90,17 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
     },
     {
+      id: 'welfare',
+      label: 'Welfare',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+        </svg>
+      ),
+      welfareOnly: true,
+    },
+    {
       id: 'settings',
       label: 'Settings',
       icon: (
@@ -98,11 +111,12 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
       presidentOrAdmin: true,
     },
-  ];
+  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean }>;
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.presidentOnly && !isPresident) return false;
     if (tab.presidentOrAdmin && !isPresident && !isAdmin) return false;
+    if (tab.welfareOnly && !canManageWelfare && !isPresident && !isAdmin) return false;
     return true;
   });
 

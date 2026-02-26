@@ -78,6 +78,171 @@ const eventTypeBadge = (type: string) => {
 };
 
 // ============================================================================
+// Welfare Report Modal (member-facing "Report a Concern")
+// ============================================================================
+const WELFARE_CATEGORIES = [
+  { value: 'mental_health', label: 'Mental Health' },
+  { value: 'conflict',      label: 'Conflict / Dispute' },
+  { value: 'attendance',    label: 'Attendance Concern' },
+  { value: 'academic',      label: 'Academic Pressures' },
+  { value: 'other',         label: 'Other' },
+];
+
+const WelfareReportModal = ({
+  uniSlug,
+  onClose,
+  accentColor,
+}: {
+  uniSlug: string;
+  onClose: () => void;
+  accentColor: string;
+}) => {
+  const [form, setForm] = useState({
+    subject: '',
+    description: '',
+    category: 'other',
+    urgency: 'medium',
+    subject_username: '',
+    is_anonymous: false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const submit = async () => {
+    if (!form.subject.trim() || !form.description.trim()) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/university/${uniSlug}/report-player`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      setFeedback({ ok: true, msg: `Welfare concern submitted (ref: ${data.ticket_ref}). Thank you for letting us know.` });
+    } catch (e) {
+      setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div className="w-full max-w-md rounded-2xl p-6 space-y-4 overflow-y-auto max-h-[90vh]"
+        style={{ backgroundColor: '#1e293b', border: '1px solid rgba(255,255,255,0.1)' }}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-white">Report a Welfare Concern</h2>
+          <button onClick={onClose} className="text-white/40 hover:text-white">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <p className="text-xs text-white/50">
+          Your committee's welfare officer will review this privately. If you tick "Submit anonymously", your identity will not be shown to the committee.
+        </p>
+
+        {feedback?.ok ? (
+          <p className="text-sm py-4" style={{ color: '#4ade80' }}>{feedback.msg}</p>
+        ) : (
+          <>
+            <div>
+              <label className="text-xs font-medium block mb-1.5 text-white/50">Subject *</label>
+              <input
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none text-white"
+                style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+                value={form.subject}
+                onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
+                maxLength={200}
+                placeholder="Brief description of the concern"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1.5 text-white/50">Member username (optional)</label>
+              <input
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none text-white"
+                style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+                value={form.subject_username}
+                onChange={e => setForm(f => ({ ...f, subject_username: e.target.value }))}
+                placeholder="The member this concerns (if applicable)"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium block mb-1.5 text-white/50">Category</label>
+                <select
+                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none text-white"
+                  style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+                  value={form.category}
+                  onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
+                >
+                  {WELFARE_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1.5 text-white/50">Urgency</label>
+                <select
+                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none text-white"
+                  style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+                  value={form.urgency}
+                  onChange={e => setForm(f => ({ ...f, urgency: e.target.value }))}
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1.5 text-white/50">Details *</label>
+              <textarea
+                rows={4}
+                className="w-full px-3 py-2 rounded-lg border text-sm outline-none resize-none text-white"
+                style={{ backgroundColor: '#0f172a', borderColor: 'rgba(255,255,255,0.15)' }}
+                value={form.description}
+                onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                maxLength={3000}
+                placeholder="Please provide as much context as you're comfortable sharing..."
+              />
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.is_anonymous}
+                onChange={e => setForm(f => ({ ...f, is_anonymous: e.target.checked }))}
+                className="rounded"
+              />
+              <span className="text-sm text-white/70">Submit anonymously</span>
+            </label>
+            {feedback && !feedback.ok && (
+              <p className="text-sm" style={{ color: '#f87171' }}>{feedback.msg}</p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm border text-white/60"
+                style={{ borderColor: 'rgba(255,255,255,0.15)' }}>
+                Cancel
+              </button>
+              <button
+                onClick={submit}
+                disabled={!form.subject.trim() || !form.description.trim() || saving}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: accentColor }}
+              >
+                {saving ? 'Submitting...' : 'Submit Report'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
 // Uni Report Modal
 // ============================================================================
 const UNI_REPORT_REASONS = [
@@ -214,6 +379,7 @@ const UniversityProfilePage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [welfareReportOpen, setWelfareReportOpen] = useState(false);
 
   const accentColor = profile?.config?.accent_color || '#6366f1';
   const bgColor = profile?.config?.bg_color || '#0f172a';
@@ -382,6 +548,19 @@ const UniversityProfilePage = () => {
             title={profile.uni_name}
             className="text-gray-400 hover:text-white ml-1"
           />
+          {isMember && (
+            <button
+              onClick={() => setWelfareReportOpen(true)}
+              title="Report a welfare concern"
+              className="p-1.5 rounded-lg transition-colors ml-1"
+              style={{ color: `${accentColor}88` }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+              </svg>
+            </button>
+          )}
           {user && (
             <button
               onClick={() => setReportOpen(true)}
@@ -401,6 +580,11 @@ const UniversityProfilePage = () => {
       {/* Report Modal */}
       {reportOpen && profile && (
         <UniReportModal uniSlug={uniSlug} onClose={() => setReportOpen(false)} accentColor={accentColor} />
+      )}
+
+      {/* Welfare Report Modal */}
+      {welfareReportOpen && profile && (
+        <WelfareReportModal uniSlug={uniSlug} onClose={() => setWelfareReportOpen(false)} accentColor={accentColor} />
       )}
 
       {/* Content */}

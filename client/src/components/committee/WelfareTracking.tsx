@@ -1,0 +1,511 @@
+import { useState, useEffect, useCallback } from 'react';
+import homeTheme from '../../config/homeTheme';
+
+interface WelfareTicket {
+  ticket_id: number;
+  ticket_ref: string;
+  subject: string;
+  description: string;
+  category: string;
+  urgency: 'low' | 'medium' | 'high';
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  is_anonymous: boolean;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  subject_user_id: number | null;
+  subject_username: string | null;
+  subject_display_name: string | null;
+  reporter_id: number | null;
+  reporter_username: string | null;
+  reporter_display_name: string | null;
+  assigned_to: number | null;
+  assigned_display_name: string | null;
+}
+
+interface CommitteeMember {
+  user_id: number;
+  username: string;
+  display_name: string;
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  mental_health: 'Mental Health',
+  conflict: 'Conflict',
+  attendance: 'Attendance',
+  academic: 'Academic',
+  other: 'Other',
+};
+
+const URGENCY_STYLE: Record<string, { bg: string; text: string }> = {
+  high:   { bg: 'rgba(239,68,68,0.12)',    text: '#f87171' },
+  medium: { bg: 'rgba(234,179,8,0.12)',     text: '#fbbf24' },
+  low:    { bg: 'rgba(34,197,94,0.12)',     text: '#4ade80' },
+};
+
+const STATUS_STYLE: Record<string, { bg: string; text: string }> = {
+  open:        { bg: 'rgba(239,68,68,0.12)',    text: '#f87171' },
+  in_progress: { bg: 'rgba(234,179,8,0.12)',     text: '#fbbf24' },
+  resolved:    { bg: 'rgba(34,197,94,0.12)',     text: '#4ade80' },
+  closed:      { bg: 'rgba(100,116,139,0.12)',   text: '#94a3b8' },
+};
+
+const HeartIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+      d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+  </svg>
+);
+
+interface WelfareTrackingProps {
+  uniId: number;
+}
+
+const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
+  const [tickets, setTickets] = useState<WelfareTicket[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('open');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const LIMIT = 25;
+
+  // New ticket form
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    subject: '',
+    description: '',
+    category: 'other',
+    urgency: 'medium',
+    subject_username: '',
+  });
+  const [formSaving, setFormSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  // Detail panel
+  const [selected, setSelected] = useState<WelfareTicket | null>(null);
+  const [assignTo, setAssignTo] = useState('');
+  const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
+  const [detailSaving, setDetailSaving] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  const fetchTickets = useCallback(async () => {
+    setLoading(true);
+    const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+    if (statusFilter) params.set('status', statusFilter);
+    if (categoryFilter) params.set('category', categoryFilter);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
+      const data = await res.json();
+      setTickets(data.tickets || []);
+      setTotal(data.total || 0);
+    } catch {
+      setTickets([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [uniId, statusFilter, categoryFilter, page]);
+
+  useEffect(() => { fetchTickets(); }, [fetchTickets]);
+
+  useEffect(() => {
+    fetch(`/api/committee/${uniId}/members`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => setCommitteeMembers(d.members || []))
+      .catch(() => {});
+  }, [uniId]);
+
+  const submitNewTicket = async () => {
+    if (!form.subject.trim() || !form.description.trim()) return;
+    setFormSaving(true);
+    setFormError('');
+    try {
+      const res = await fetch(`/api/committee/${uniId}/welfare-tickets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create ticket');
+      setShowForm(false);
+      setForm({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '' });
+      fetchTickets();
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : 'An error occurred');
+    } finally {
+      setFormSaving(false);
+    }
+  };
+
+  const updateTicket = async (ticketId: number, patch: Record<string, unknown>) => {
+    setDetailSaving(true);
+    setDetailError('');
+    try {
+      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
+      setSelected(null);
+      fetchTickets();
+    } catch (e) {
+      setDetailError(e instanceof Error ? e.message : 'An error occurred');
+    } finally {
+      setDetailSaving(false);
+    }
+  };
+
+  const totalPages = Math.ceil(total / LIMIT);
+
+  const inputStyle = {
+    backgroundColor: homeTheme.background.primary,
+    borderColor: `${homeTheme.accents.primary}33`,
+    color: homeTheme.text.primary,
+  };
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="flex items-center gap-3 mb-6 flex-wrap">
+        <div className="flex items-center gap-2" style={{ color: homeTheme.accents.primary }}>
+          <HeartIcon />
+          <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Welfare Tracking</h2>
+        </div>
+        <span className="text-sm px-2.5 py-0.5 rounded-full"
+          style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+          {total} ticket{total !== 1 ? 's' : ''}
+        </span>
+        <div className="flex-1" />
+        <button
+          onClick={() => setShowForm(v => !v)}
+          className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
+          style={{ backgroundColor: homeTheme.accents.primary }}
+        >
+          {showForm ? 'Cancel' : '+ New Ticket'}
+        </button>
+      </div>
+
+      {/* New Ticket Form */}
+      {showForm && (
+        <div className="rounded-xl p-5 mb-6 border space-y-4"
+          style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <h3 className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>New Welfare Ticket</h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Subject *</label>
+              <input
+                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                style={inputStyle}
+                value={form.subject}
+                onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
+                maxLength={200}
+                placeholder="Brief description of the concern"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Member (username, optional)</label>
+              <input
+                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                style={inputStyle}
+                value={form.subject_username}
+                onChange={e => setForm(f => ({ ...f, subject_username: e.target.value }))}
+                placeholder="username"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Category</label>
+              <select
+                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                style={inputStyle}
+                value={form.category}
+                onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
+              >
+                {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Urgency</label>
+              <select
+                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                style={inputStyle}
+                value={form.urgency}
+                onChange={e => setForm(f => ({ ...f, urgency: e.target.value }))}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Description *</label>
+            <textarea
+              rows={4}
+              className="w-full px-3 py-2 rounded-lg border outline-none text-sm resize-none"
+              style={inputStyle}
+              value={form.description}
+              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+              placeholder="Full details of the welfare concern..."
+            />
+          </div>
+
+          {formError && <p className="text-sm" style={{ color: '#f87171' }}>{formError}</p>}
+
+          <button
+            onClick={submitNewTicket}
+            disabled={formSaving || !form.subject.trim() || !form.description.trim()}
+            className="px-5 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+            style={{ backgroundColor: homeTheme.accents.primary }}
+          >
+            {formSaving ? 'Creating...' : 'Create Ticket'}
+          </button>
+        </div>
+      )}
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3 mb-5">
+        <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
+          {['open', 'in_progress', 'resolved', 'closed', ''].map(s => (
+            <button
+              key={s || 'all'}
+              onClick={() => { setStatusFilter(s); setPage(1); }}
+              className="px-3 py-1.5 text-sm font-medium capitalize transition-colors"
+              style={statusFilter === s
+                ? { backgroundColor: homeTheme.accents.primary, color: '#fff' }
+                : { backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}
+            >
+              {s === 'in_progress' ? 'In Progress' : s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All'}
+            </button>
+          ))}
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={e => { setCategoryFilter(e.target.value); setPage(1); }}
+          className="px-3 py-1.5 rounded-lg border text-sm outline-none"
+          style={inputStyle}
+        >
+          <option value="">All Categories</option>
+          {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Ticket List */}
+      {loading ? (
+        <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>Loading...</div>
+      ) : tickets.length === 0 ? (
+        <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>No welfare tickets found.</div>
+      ) : (
+        <div className="space-y-3">
+          {tickets.map(t => {
+            const urgSt = URGENCY_STYLE[t.urgency];
+            const statSt = STATUS_STYLE[t.status];
+            return (
+              <div
+                key={t.ticket_id}
+                className="rounded-xl p-4 border cursor-pointer transition-colors hover:opacity-90"
+                style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}
+                onClick={() => { setSelected(t); setAssignTo(String(t.assigned_to || '')); setDetailError(''); }}
+              >
+                <div className="flex items-start gap-3 flex-wrap">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <span className="text-xs font-mono font-semibold"
+                        style={{ color: homeTheme.accents.primary }}>{t.ticket_ref}</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
+                        style={{ backgroundColor: urgSt.bg, color: urgSt.text }}>
+                        {t.urgency}
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+                        {CATEGORY_LABELS[t.category]}
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
+                        style={{ backgroundColor: statSt.bg, color: statSt.text }}>
+                        {t.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{t.subject}</p>
+                    <div className="flex items-center gap-3 mt-1 flex-wrap">
+                      {t.subject_display_name && (
+                        <span className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                          Member: {t.subject_display_name}
+                        </span>
+                      )}
+                      {t.is_anonymous ? (
+                        <span className="text-xs" style={{ color: homeTheme.text.muted }}>Anonymous Report</span>
+                      ) : t.reporter_display_name ? (
+                        <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                          by {t.reporter_display_name}
+                        </span>
+                      ) : null}
+                      {t.assigned_display_name && (
+                        <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                          Assigned: {t.assigned_display_name}
+                        </span>
+                      )}
+                      <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                        {new Date(t.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center gap-2 mt-4 justify-end">
+          <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
+            className="px-3 py-1.5 rounded-lg text-sm disabled:opacity-40"
+            style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+            Previous
+          </button>
+          <span className="text-sm" style={{ color: homeTheme.text.muted }}>
+            Page {page} of {totalPages}
+          </span>
+          <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}
+            className="px-3 py-1.5 rounded-lg text-sm disabled:opacity-40"
+            style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+            Next
+          </button>
+        </div>
+      )}
+
+      {/* Detail Panel (overlay) */}
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          <div className="w-full max-w-lg rounded-2xl p-6 space-y-4 overflow-y-auto max-h-[90vh]"
+            style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  <span className="text-xs font-mono font-semibold" style={{ color: homeTheme.accents.primary }}>
+                    {selected.ticket_ref}
+                  </span>
+                  <span className="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
+                    style={{ backgroundColor: URGENCY_STYLE[selected.urgency].bg, color: URGENCY_STYLE[selected.urgency].text }}>
+                    {selected.urgency}
+                  </span>
+                </div>
+                <h3 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>{selected.subject}</h3>
+              </div>
+              <button onClick={() => setSelected(null)} style={{ color: homeTheme.text.muted }}>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Category</p>
+                <p style={{ color: homeTheme.text.secondary }}>{CATEGORY_LABELS[selected.category]}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Status</p>
+                <p className="capitalize" style={{ color: homeTheme.text.secondary }}>{selected.status.replace('_', ' ')}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Member Concerned</p>
+                <p style={{ color: homeTheme.text.secondary }}>
+                  {selected.subject_display_name || 'Not specified'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Reported By</p>
+                <p style={{ color: homeTheme.text.secondary }}>
+                  {selected.is_anonymous ? 'Anonymous' : (selected.reporter_display_name || 'Committee')}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Description</p>
+              <p className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2"
+                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary,
+                         border: `1px solid ${homeTheme.accents.primary}22` }}>
+                {selected.description}
+              </p>
+            </div>
+
+            {/* Assign to */}
+            <div>
+              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Assign To</label>
+              <select
+                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                style={inputStyle}
+                value={assignTo}
+                onChange={e => setAssignTo(e.target.value)}
+              >
+                <option value="">Unassigned</option>
+                {committeeMembers.map(m => (
+                  <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
+                ))}
+              </select>
+            </div>
+
+            {detailError && <p className="text-sm" style={{ color: '#f87171' }}>{detailError}</p>}
+
+            <div className="flex gap-2 flex-wrap">
+              <button
+                onClick={() => updateTicket(selected.ticket_id, { assigned_to: assignTo || null })}
+                disabled={detailSaving}
+                className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+              >
+                {detailSaving ? 'Saving...' : 'Save Assignment'}
+              </button>
+              {selected.status !== 'in_progress' && (
+                <button
+                  onClick={() => updateTicket(selected.ticket_id, { status: 'in_progress' })}
+                  disabled={detailSaving}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.3)' }}
+                >
+                  Mark In Progress
+                </button>
+              )}
+              {selected.status !== 'resolved' && (
+                <button
+                  onClick={() => updateTicket(selected.ticket_id, { status: 'resolved' })}
+                  disabled={detailSaving}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' }}
+                >
+                  Mark Resolved
+                </button>
+              )}
+              {selected.status !== 'closed' && (
+                <button
+                  onClick={() => updateTicket(selected.ticket_id, { status: 'closed' })}
+                  disabled={detailSaving}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'rgba(100,116,139,0.12)', color: '#94a3b8', border: '1px solid rgba(100,116,139,0.25)' }}
+                >
+                  Close
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default WelfareTracking;
