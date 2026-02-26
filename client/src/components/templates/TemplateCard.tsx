@@ -15,27 +15,40 @@ interface Template {
   game_name: string;
   custom_role_config: RoleConfig;
   is_featured: boolean;
+  is_official?: boolean;
   upvote_count: number;
   usage_count: number;
   created_at: string;
   creator_name?: string;
   creator_id?: number;
-  has_upvoted?: boolean;
+  has_favourited?: boolean;
 }
 
 interface TemplateCardProps {
   template: Template;
   onSelect?: (template: Template) => void;
-  onUpvote?: (templateId: number) => void;
+  onFavourite?: (templateId: number) => void;
   onViewDetails?: (template: Template) => void;
   isSelectable?: boolean;
   isSelected?: boolean;
 }
 
+const StarIcon = ({ filled }: { filled?: boolean }) => (
+  <svg viewBox="0 0 24 24" width={14} height={14} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </svg>
+);
+
+const ShieldIcon = () => (
+  <svg viewBox="0 0 24 24" width={13} height={13} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </svg>
+);
+
 const TemplateCard: React.FC<TemplateCardProps> = ({
   template,
   onSelect,
-  onUpvote,
+  onFavourite,
   onViewDetails,
   isSelectable = false,
   isSelected = false,
@@ -54,10 +67,10 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
     }
   };
 
-  const handleUpvoteClick = (e: React.MouseEvent) => {
+  const handleFavouriteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (onUpvote) {
-      onUpvote(template.template_id);
+    if (onFavourite) {
+      onFavourite(template.template_id);
     }
   };
 
@@ -72,7 +85,12 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
       <div className="flex items-start justify-between mb-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            {template.is_featured && (
+            {template.is_official && (
+              <span className="text-indigo-400 flex items-center" title="Official Template">
+                <ShieldIcon />
+              </span>
+            )}
+            {template.is_featured && !template.is_official && (
               <span className="text-yellow-500 text-sm" title="Featured Template">
                 ★
               </span>
@@ -82,16 +100,17 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
           <p className="text-sm text-gray-400">{template.game_name}</p>
         </div>
 
-        {/* Upvote button */}
+        {/* Favourite button */}
         <button
-          onClick={handleUpvoteClick}
+          onClick={handleFavouriteClick}
           className={`flex items-center gap-1 px-2 py-1 rounded text-sm transition-colors ${
-            template.has_upvoted
-              ? 'bg-blue-600 text-white'
+            template.has_favourited
+              ? 'bg-yellow-600 text-white'
               : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
           }`}
+          title={template.has_favourited ? 'Remove from favourites' : 'Add to favourites'}
         >
-          <span className="text-lg leading-none">↑</span>
+          <StarIcon filled={template.has_favourited} />
           <span>{template.upvote_count}</span>
         </button>
       </div>
@@ -129,7 +148,7 @@ const TemplateCard: React.FC<TemplateCardProps> = ({
       </div>
 
       {/* Creator */}
-      {template.creator_name && (
+      {template.creator_name && !template.is_official && (
         <div className="mt-2 pt-2 border-t border-gray-700 text-xs text-gray-500">
           by {template.creator_name}
         </div>

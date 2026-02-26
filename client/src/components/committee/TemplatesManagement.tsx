@@ -42,12 +42,13 @@ interface Template {
     metrics?: MetricDefinition[];
   };
   is_featured: boolean;
+  is_official?: boolean;
   upvote_count: number;
   usage_count: number;
   created_at: string;
   creator_name?: string;
   creator_id?: number;
-  has_upvoted?: boolean;
+  has_favourited?: boolean;
 }
 
 interface Game {
@@ -118,9 +119,9 @@ const TemplatesManagement: React.FC = () => {
     }
   };
 
-  const handleUpvote = async (templateId: number) => {
+  const handleFavourite = async (templateId: number) => {
     try {
-      const response = await fetch(`/api/templates/${templateId}/upvote`, {
+      const response = await fetch(`/api/templates/${templateId}/favourite`, {
         method: 'POST',
         credentials: 'include',
       });
@@ -128,7 +129,7 @@ const TemplatesManagement: React.FC = () => {
         fetchTemplates();
       }
     } catch (err) {
-      console.error('Failed to upvote:', err);
+      console.error('Failed to toggle favourite:', err);
     }
   };
 
@@ -498,7 +499,7 @@ const TemplatesManagement: React.FC = () => {
               <div className="flex items-center gap-4 mb-4 text-sm" style={{ color: homeTheme.text.muted }}>
                 <span className="flex items-center gap-1">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
                   </svg>
                   {template.upvote_count}
                 </span>
@@ -513,19 +514,21 @@ const TemplatesManagement: React.FC = () => {
 
               {/* Actions */}
               <div className="flex gap-2">
-                <button
-                  onClick={() => handleUpvote(template.template_id)}
-                  className="flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1"
-                  style={{
-                    backgroundColor: template.has_upvoted ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`,
-                    color: template.has_upvoted ? 'white' : homeTheme.accents.primary,
-                  }}
-                >
-                  <svg className="w-4 h-4" fill={template.has_upvoted ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                  </svg>
-                  {template.has_upvoted ? 'Upvoted' : 'Upvote'}
-                </button>
+                {!template.is_official && (
+                  <button
+                    onClick={() => handleFavourite(template.template_id)}
+                    className="flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1"
+                    style={{
+                      backgroundColor: template.has_favourited ? '#b45309' : `${homeTheme.accents.primary}22`,
+                      color: template.has_favourited ? 'white' : homeTheme.accents.primary,
+                    }}
+                  >
+                    <svg className="w-4 h-4" fill={template.has_favourited ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
+                    </svg>
+                    {template.has_favourited ? 'Favourited' : 'Favourite'}
+                  </button>
+                )}
 
                 {/* Edit button - for admins or template owners */}
                 {(isPlatformAdmin || template.creator_id === user?.user_id) && (

@@ -165,7 +165,7 @@ router.get('/', async (req, res) => {
         t.created_at,
         u.username as creator_name,
         u.user_id as creator_id
-        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_upvoted` : ''}
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
       FROM TrialTemplate t
       JOIN Game g ON t.game_id = g.game_id
       LEFT JOIN "User" u ON t.created_by = u.user_id
@@ -204,7 +204,7 @@ router.get('/:id', async (req, res) => {
         g.game_name,
         u.username as creator_name,
         u.display_name as creator_display_name
-        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_upvoted` : ''}
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
       FROM TrialTemplate t
       JOIN Game g ON t.game_id = g.game_id
       LEFT JOIN "User" u ON t.created_by = u.user_id
@@ -477,10 +477,10 @@ router.delete('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
 });
 
 /**
- * POST /api/templates/:id/upvote
- * Toggle upvote on a template
+ * POST /api/templates/:id/favourite
+ * Toggle favourite on a template
  */
-router.post('/:id/upvote', requireAuth, async (req, res) => {
+router.post('/:id/favourite', requireAuth, async (req, res) => {
   const { id } = req.params;
 
   try {
@@ -494,30 +494,30 @@ router.post('/:id/upvote', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Template not found' });
     }
 
-    // Check if user already upvoted
-    const existingUpvote = await req.db.query(
+    // Check if user already favourited
+    const existingFavourite = await req.db.query(
       'SELECT upvote_id FROM TemplateUpvote WHERE template_id = $1 AND user_id = $2',
       [id, req.session.userId]
     );
 
-    if (existingUpvote.rows.length > 0) {
-      // Remove upvote
+    if (existingFavourite.rows.length > 0) {
+      // Remove favourite
       await req.db.query(
         'DELETE FROM TemplateUpvote WHERE template_id = $1 AND user_id = $2',
         [id, req.session.userId]
       );
-      res.json({ upvoted: false, message: 'Upvote removed' });
+      res.json({ favourited: false, message: 'Favourite removed' });
     } else {
-      // Add upvote
+      // Add favourite
       await req.db.query(
         'INSERT INTO TemplateUpvote (template_id, user_id) VALUES ($1, $2)',
         [id, req.session.userId]
       );
-      res.json({ upvoted: true, message: 'Template upvoted' });
+      res.json({ favourited: true, message: 'Favourite added' });
     }
   } catch (error) {
-    console.error('Error toggling upvote:', error);
-    res.status(500).json({ error: 'Failed to toggle upvote' });
+    console.error('Error toggling favourite:', error);
+    res.status(500).json({ error: 'Failed to toggle favourite' });
   }
 });
 

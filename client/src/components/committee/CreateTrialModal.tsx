@@ -53,12 +53,13 @@ interface Template {
   custom_fields?: CustomField[];
   custom_role_config: Record<string, { count: number; displayName?: string }>;
   is_featured: boolean;
+  is_official?: boolean;
   upvote_count: number;
   usage_count: number;
   created_at: string;
   creator_name?: string;
   creator_id?: number;
-  has_upvoted?: boolean;
+  has_favourited?: boolean;
 }
 
 const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated }) => {
