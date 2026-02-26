@@ -90,6 +90,52 @@ router.get('/games', async (req, res) => {
 });
 
 /**
+ * GET /api/templates/official
+ * Get all official templates, optionally filtered by game_id
+ */
+router.get('/official', async (req, res) => {
+  const { game_id } = req.query;
+
+  try {
+    let query = `
+      SELECT
+        t.template_id,
+        t.template_name,
+        t.template_description,
+        t.game_id,
+        g.game_name,
+        t.custom_fields,
+        t.custom_role_config,
+        t.character_role_mappings,
+        t.settings,
+        t.is_featured,
+        t.is_official,
+        t.upvote_count,
+        t.usage_count,
+        t.created_at
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
+      FROM TrialTemplate t
+      JOIN Game g ON t.game_id = g.game_id
+      WHERE t.is_official = TRUE AND t.is_active = TRUE
+    `;
+    const params = [];
+
+    if (game_id) {
+      query += ` AND t.game_id = $1`;
+      params.push(parseInt(game_id));
+    }
+
+    query += ' ORDER BY t.template_name ASC';
+
+    const result = await req.db.query(query, params);
+    res.json({ templates: result.rows });
+  } catch (error) {
+    console.error('Error fetching official templates:', error);
+    res.status(500).json({ error: 'Failed to fetch official templates' });
+  }
+});
+
+/**
  * GET /api/templates
  * Browse templates with filtering and pagination
  */
@@ -160,6 +206,7 @@ router.get('/', async (req, res) => {
         t.character_role_mappings,
         t.settings,
         t.is_featured,
+        t.is_official,
         t.upvote_count,
         t.usage_count,
         t.created_at,
@@ -458,17 +505,32 @@ router.put('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
 
 /**
  * DELETE /api/templates/:id
- * Delete a template (owner only)
+ * Delete a template (owner only; official templates require admin + confirm_delete_official flag)
  */
 router.delete('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
   const { id } = req.params;
+  const { confirm_delete_official } = req.body;
 
   try {
-    await req.db.query(
-      'DELETE FROM TrialTemplate WHERE template_id = $1',
+    const templateCheck = await req.db.query(
+      'SELECT is_official FROM TrialTemplate WHERE template_id = $1',
       [id]
     );
 
+    if (templateCheck.rows[0]?.is_official) {
+      const adminCheck = await req.db.query(
+        'SELECT is_platform_admin FROM "User" WHERE user_id = $1',
+        [req.session.userId]
+      );
+      if (!adminCheck.rows[0]?.is_platform_admin) {
+        return res.status(403).json({ error: 'Official templates cannot be deleted.' });
+      }
+      if (!confirm_delete_official) {
+        return res.status(403).json({ error: 'Set confirm_delete_official: true to delete an official template.' });
+      }
+    }
+
+    await req.db.query('DELETE FROM TrialTemplate WHERE template_id = $1', [id]);
     res.json({ success: true, message: 'Template deleted successfully' });
   } catch (error) {
     console.error('Error deleting template:', error);

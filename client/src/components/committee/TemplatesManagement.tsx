@@ -60,6 +60,7 @@ const TemplatesManagement: React.FC = () => {
   const { user } = useAuth();
   const dialog = useDialog();
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [officialTemplates, setOfficialTemplates] = useState<Template[]>([]);
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +83,7 @@ const TemplatesManagement: React.FC = () => {
   useEffect(() => {
     fetchGames();
     fetchTemplates();
+    fetchOfficialTemplates();
   }, [filterGame, sortBy, searchQuery]);
 
   const fetchGames = async () => {
@@ -93,6 +95,20 @@ const TemplatesManagement: React.FC = () => {
       }
     } catch (err) {
       console.error('Error fetching games:', err);
+    }
+  };
+
+  const fetchOfficialTemplates = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (filterGame !== 'all') params.append('game_id', filterGame);
+      const response = await fetch(`/api/templates/official?${params}`, { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        setOfficialTemplates(data.templates || []);
+      }
+    } catch (err) {
+      console.error('Error fetching official templates:', err);
     }
   };
 
@@ -406,6 +422,52 @@ const TemplatesManagement: React.FC = () => {
         </div>
       </div>
 
+      {/* Official Templates Section */}
+      {officialTemplates.length > 0 && (
+        <div className="mb-8">
+          <div className="flex items-center gap-2 mb-3">
+            <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="#6366f1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: '#6366f1' }}>Official Templates</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {officialTemplates.map(template => (
+              <div
+                key={template.template_id}
+                className="rounded-xl border p-5"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: '#6366f144',
+                }}
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>{template.template_name}</h3>
+                      <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: '#6366f133', color: '#6366f1' }}>Official</span>
+                    </div>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>{template.game_name}</p>
+                  </div>
+                </div>
+                {template.template_description && (
+                  <p className="text-sm mb-3 line-clamp-2" style={{ color: homeTheme.text.secondary }}>{template.template_description}</p>
+                )}
+                {template.custom_role_config && Object.keys(template.custom_role_config).length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {Object.entries(template.custom_role_config).map(([role, config]) => (
+                      <span key={role} className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary }}>
+                        {config.count}x {role}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Templates Grid */}
       {getDisplayedTemplates().length === 0 ? (
         <div className="text-center py-12 rounded-xl border" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
@@ -431,7 +493,10 @@ const TemplatesManagement: React.FC = () => {
                     <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>
                       {template.template_name}
                     </h3>
-                    {template.is_featured && (
+                    {template.is_official && (
+                      <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: '#6366f133', color: '#6366f1' }}>Official</span>
+                    )}
+                    {template.is_featured && !template.is_official && (
                       <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}>
                         Featured
                       </span>
@@ -530,8 +595,8 @@ const TemplatesManagement: React.FC = () => {
                   </button>
                 )}
 
-                {/* Edit button - for admins or template owners */}
-                {(isPlatformAdmin || template.creator_id === user?.user_id) && (
+                {/* Edit button - for admins or template owners (not official) */}
+                {!template.is_official && (isPlatformAdmin || template.creator_id === user?.user_id) && (
                   <button
                     onClick={() => openEditModal(template)}
                     className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
@@ -544,8 +609,8 @@ const TemplatesManagement: React.FC = () => {
                   </button>
                 )}
 
-                {/* Delete button - for template owners */}
-                {template.creator_id === user?.user_id && (
+                {/* Delete button - for template owners (not official) */}
+                {!template.is_official && template.creator_id === user?.user_id && (
                   <button
                     onClick={() => handleDelete(template.template_id)}
                     className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
