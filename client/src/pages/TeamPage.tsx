@@ -115,7 +115,7 @@ interface TeamInfo {
   team_name: string;
   team_type: string | null;
   team_rating: string | null;
-  captain_id: number;
+  captain_id: number | null;
   game_id: number;
   game_name: string;
   game_image_url: string | null;
@@ -123,8 +123,8 @@ interface TeamInfo {
   uni_name: string;
   society_name: string | null;
   uni_slug: string | null;
-  captain_name: string;
-  captain_username: string;
+  captain_name: string | null;
+  captain_username: string | null;
   captain_avatar: string | null;
   nse_link?: string | null;
   nuel_link?: string | null;
@@ -493,25 +493,32 @@ const TeamPage = () => {
           </Section>
 
           {/* Captain card */}
-          <div className="rounded-xl p-3.5 flex items-center gap-3"
-            style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
-            {team.captain_avatar ? (
-              <img src={team.captain_avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
-            ) : (
-              <div className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff' }}>
-                {team.captain_name[0]?.toUpperCase()}
+          {team.captain_name && team.captain_username ? (
+            <div className="rounded-xl p-3.5 flex items-center gap-3"
+              style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+              {team.captain_avatar ? (
+                <img src={team.captain_avatar} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+              ) : (
+                <div className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff' }}>
+                  {team.captain_name[0].toUpperCase()}
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Captain</p>
+                <UserHoverCard username={team.captain_username}>
+                  <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {team.captain_name}
+                  </span>
+                </UserHoverCard>
               </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Captain</p>
-              <UserHoverCard username={team.captain_username}>
-                <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {team.captain_name}
-                </span>
-              </UserHoverCard>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-xl p-3.5"
+              style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No captain assigned</p>
+            </div>
+          )}
         </div>
 
         {/* Right: Matches */}
