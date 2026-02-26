@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendEmailIfPreferred, buildScrimResultEmail } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -699,9 +700,17 @@ router.put('/match/:id/confirm-result', async (req, res) => {
 
   try {
     const mResult = await req.db.query(
-      `SELECT sm.*, sr.result_id, sr.recorded_by AS result_recorded_by, sr.result_status
+      `SELECT sm.match_id, sm.match_type, sm.challenger_team_id, sm.challenged_team_id,
+              sr.result_id, sr.recorded_by AS result_recorded_by, sr.result_status,
+              sr.winner_team_id, sr.score,
+              t1.team_name AS challenger_name, t1.captain_id AS challenger_captain_id,
+              t2.team_name AS challenged_name, t2.captain_id AS challenged_captain_id,
+              g.game_name
        FROM scrim_match sm
        JOIN scrim_result sr ON sr.match_id = sm.match_id
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN game g ON g.game_id = sm.game_id
        WHERE sm.match_id = $1 AND sm.status = 'accepted' AND sr.result_status = 'pending'`,
       [matchId]
     );
@@ -734,6 +743,27 @@ router.put('/match/:id/confirm-result', async (req, res) => {
       "UPDATE scrim_match SET status = 'completed' WHERE match_id = $1",
       [matchId]
     );
+
+    // Fire-and-forget result notification to both team captains
+    const { match_type, challenger_name, challenged_name, winner_team_id: winnerId,
+            score, challenger_captain_id, challenged_captain_id,
+            challenger_team_id, challenged_team_id } = match;
+
+    [
+      { captainId: challenger_captain_id, teamId: challenger_team_id, opponentName: challenged_name },
+      { captainId: challenged_captain_id, teamId: challenged_team_id, opponentName: challenger_name },
+    ].forEach(({ captainId, teamId, opponentName }) => {
+      if (!captainId) return;
+      const isWin = winnerId == null ? null : Number(winnerId) === Number(teamId);
+      sendEmailIfPreferred(req.db, captainId, 'scrim_result', () =>
+        buildScrimResultEmail({
+          matchType: match_type,
+          opponentName,
+          scoreSummary: score || null,
+          isWin,
+        })
+      );
+    });
 
     res.json({ success: true });
   } catch (error) {

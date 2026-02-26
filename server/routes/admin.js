@@ -10,6 +10,7 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createAuditLog } from '../middleware/adminAuth.js';
+import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -2212,6 +2213,14 @@ router.put('/reports/:report_id', requireAdmin, async (req, res) => {
       [status, resolution_note || null, isClosing, req.session.userId, report_id]
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Report not found' });
+
+    if (isClosing) {
+      const rep = result.rows[0];
+      sendEmailIfPreferred(req.db, rep.reported_by, 'report_received', () =>
+        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status })
+      );
+    }
+
     res.json({ report: result.rows[0] });
   } catch (error) {
     console.error('Error updating report:', error);

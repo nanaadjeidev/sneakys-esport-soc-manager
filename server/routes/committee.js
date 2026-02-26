@@ -12,6 +12,7 @@ import { requirePermission, requirePresident, hasPermission, getUserPermissions 
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
+import { sendEmailIfPreferred, buildWelfareAssignedEmail } from '../utils/email.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -5256,6 +5257,24 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
       [status || null, urgency || null, assigned_to || null, isResolving, req.session.userId, ticket_id, uni_id]
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Ticket not found' });
+
+    if (assigned_to) {
+      const ticketRef = result.rows[0].ticket_ref;
+      const assigneeId = parseInt(assigned_to);
+      (async () => {
+        try {
+          const u = await req.db.query(
+            'SELECT display_name, username FROM "User" WHERE user_id = $1',
+            [assigneeId]
+          );
+          const assigneeName = u.rows[0]?.display_name || u.rows[0]?.username || 'Committee Member';
+          sendEmailIfPreferred(req.db, assigneeId, 'welfare_ticket_assigned', () =>
+            buildWelfareAssignedEmail({ ticketRef, assigneeName })
+          );
+        } catch (_) { /* ignore */ }
+      })();
+    }
+
     res.json({ ticket: result.rows[0] });
   } catch (error) {
     console.error('Error updating welfare ticket:', error);

@@ -6,6 +6,7 @@
  */
 
 import express from 'express';
+import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -277,7 +278,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     const user_discord_username = user.username;
     // Look up university by url_slug
     const uniResult = await req.db.query(
-      'SELECT uni_id FROM University WHERE url_slug = $1',
+      'SELECT uni_id, uni_name FROM University WHERE url_slug = $1',
       [url_slug.toLowerCase()]
     );
 
@@ -286,6 +287,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     }
 
     const uni_id = uniResult.rows[0].uni_id;
+    const uni_name = uniResult.rows[0].uni_name;
 
     // Convert URL-formatted game name (with hyphens) back to actual game name (with spaces)
     const actualGameName = game_name.replace(/-/g, ' ');
@@ -468,6 +470,16 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     const attempts = signupRateLimit.get(ip) || [];
     attempts.push(Date.now());
     signupRateLimit.set(ip, attempts);
+
+    sendEmailIfPreferred(req.db, req.session.userId, 'trial_signup_confirmation', () =>
+      buildTrialSignupConfirmationEmail({
+        gameName: actualGameName,
+        uniName: uni_name,
+        trialDate: trial.signup_deadline
+          ? new Date(trial.signup_deadline).toLocaleDateString('en-GB')
+          : null,
+      })
+    );
 
     res.status(201).json({
       success: true,

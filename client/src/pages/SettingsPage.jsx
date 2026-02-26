@@ -4,17 +4,25 @@ import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
 
 const DEFAULT_NOTIF = {
-  team_invites: true,
-  match_results: true,
-  announcements: true,
-  trial_updates: true,
+  team_invites:                true,
+  match_results:               true,
+  announcements:               true,
+  trial_updates:               true,
+  trial_signup_confirmation:   true,
+  welfare_ticket_assigned:     true,
+  scrim_result:                true,
+  report_received:             true,
 };
 
 const NOTIF_LABELS = {
-  team_invites:   'Team invitations',
-  match_results:  'Match results',
-  announcements:  'University announcements',
-  trial_updates:  'Trial session updates',
+  team_invites:                'Team invitations',
+  match_results:               'Match results',
+  announcements:               'University announcements',
+  trial_updates:               'Trial session updates',
+  trial_signup_confirmation:   'Trial signup confirmations',
+  welfare_ticket_assigned:     'Welfare ticket assigned to you',
+  scrim_result:                'Scrim / exhibition match results',
+  report_received:             'Report submission confirmation',
 };
 
 const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
