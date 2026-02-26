@@ -1407,10 +1407,10 @@ router.post('/committee-roles/assign', async (req, res) => {
  * Query params: uni_id, game_id, team_type, search
  */
 router.get('/teams', async (req, res) => {
-  const { uni_id, game_id, team_type, search } = req.query;
+  const { uni_id, game_id, team_type, search, include_inactive } = req.query;
 
   try {
-    const conditions = [];
+    const conditions = include_inactive === 'true' ? [] : ['t.is_active = TRUE'];
     const values = [];
     let paramCount = 1;
 
@@ -1437,6 +1437,7 @@ router.get('/teams', async (req, res) => {
       `SELECT
         t.team_id,
         t.team_name,
+        t.is_active,
         CASE
           WHEN EXISTS (
             SELECT 1 FROM TeamUser tu
@@ -1641,6 +1642,39 @@ router.delete('/teams/:team_id', async (req, res) => {
   } catch (error) {
     console.error('Error deleting team:', error);
     res.status(500).json({ error: 'Failed to delete team' });
+  }
+});
+
+/**
+ * PATCH /api/admin/teams/:team_id/active
+ * Activate or deactivate a team.
+ */
+router.patch('/teams/:team_id/active', async (req, res) => {
+  const { team_id } = req.params;
+  const { is_active } = req.body;
+
+  if (typeof is_active !== 'boolean') {
+    return res.status(400).json({ error: 'is_active must be a boolean' });
+  }
+
+  try {
+    const result = await req.db.query(
+      'UPDATE team SET is_active = $1 WHERE team_id = $2 RETURNING team_id, team_name, is_active',
+      [is_active, team_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: is_active ? 'activate_team' : 'deactivate_team',
+      actionDetails: { team_id: parseInt(team_id), team_name: result.rows[0].team_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ team: result.rows[0] });
+  } catch (error) {
+    console.error('Error toggling team active state:', error);
+    res.status(500).json({ error: 'Failed to update team' });
   }
 });
 

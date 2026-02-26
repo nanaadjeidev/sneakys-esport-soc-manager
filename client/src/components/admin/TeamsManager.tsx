@@ -9,6 +9,7 @@ interface Team {
   team_id: number;
   team_name: string;
   team_type: 'student' | 'alumni';
+  is_active: boolean;
   team_rating: string | null;
   nse_link: string | null;
   nuel_link: string | null;
@@ -64,6 +65,7 @@ const TeamsManager = () => {
   const [uniFilter, setUniFilter] = useState<number | null>(null);
   const [gameFilter, setGameFilter] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>('');
+  const [showInactive, setShowInactive] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +95,7 @@ const TeamsManager = () => {
 
   useEffect(() => {
     applyFilters();
-  }, [teams, searchQuery, uniFilter, gameFilter, typeFilter]);
+  }, [teams, searchQuery, uniFilter, gameFilter, typeFilter, showInactive]);
 
   const fetchInitialData = async () => {
     try {
@@ -105,9 +107,10 @@ const TeamsManager = () => {
     }
   };
 
-  const fetchTeams = async () => {
+  const fetchTeams = async (includeInactive = showInactive) => {
     try {
-      const response = await fetch('/api/admin/teams', {
+      const url = includeInactive ? '/api/admin/teams?include_inactive=true' : '/api/admin/teams';
+      const response = await fetch(url, {
         credentials: 'include',
       });
 
@@ -177,7 +180,10 @@ const TeamsManager = () => {
   const applyFilters = () => {
     let filtered = [...teams];
 
-    // Search filter
+    if (!showInactive) {
+      filtered = filtered.filter((team) => team.is_active);
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter((team) =>
@@ -187,22 +193,34 @@ const TeamsManager = () => {
       );
     }
 
-    // University filter
     if (uniFilter !== null) {
       filtered = filtered.filter((team) => team.uni_id === uniFilter);
     }
 
-    // Game filter
     if (gameFilter !== null) {
       filtered = filtered.filter((team) => team.game_id === gameFilter);
     }
 
-    // Type filter
     if (typeFilter) {
       filtered = filtered.filter((team) => team.team_type === typeFilter);
     }
 
     setFilteredTeams(filtered);
+  };
+
+  const handleToggleActive = async (team: Team) => {
+    try {
+      const response = await fetch(`/api/admin/teams/${team.team_id}/active`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ is_active: !team.is_active }),
+      });
+      if (!response.ok) throw new Error('Failed to update team');
+      await fetchTeams(showInactive);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update team', variant: 'danger' });
+    }
   };
 
   const validateForm = (): boolean => {
@@ -361,6 +379,13 @@ const TeamsManager = () => {
     setUniFilter(null);
     setGameFilter(null);
     setTypeFilter('');
+    setShowInactive(false);
+  };
+
+  const handleShowInactiveToggle = async () => {
+    const next = !showInactive;
+    setShowInactive(next);
+    await fetchTeams(next);
   };
 
   return (
@@ -432,7 +457,7 @@ const TeamsManager = () => {
         </div>
 
         {/* Filter Dropdowns */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           {/* University Filter */}
           <select
             value={uniFilter || ''}
@@ -485,6 +510,19 @@ const TeamsManager = () => {
             <option value="casual">Casual</option>
             <option value="other">Other</option>
           </select>
+
+          {/* Show Inactive Toggle */}
+          <button
+            onClick={handleShowInactiveToggle}
+            className="px-4 py-3 rounded-lg border font-medium transition-colors"
+            style={{
+              backgroundColor: showInactive ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+              borderColor: showInactive ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+              color: showInactive ? homeTheme.accents.primary : homeTheme.text.secondary,
+            }}
+          >
+            {showInactive ? 'Hiding inactive' : 'Show inactive'}
+          </button>
 
           {/* Clear Filters */}
           <button
@@ -549,6 +587,7 @@ const TeamsManager = () => {
               team={team}
               onEdit={openEditModal}
               onDelete={openDeleteDialog}
+              onToggleActive={handleToggleActive}
             />
           ))}
         </div>
@@ -624,15 +663,16 @@ interface TeamCardProps {
   team: Team;
   onEdit: (team: Team) => void;
   onDelete: (team: Team) => void;
+  onToggleActive: (team: Team) => void;
 }
 
-const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
+const TeamCard = ({ team, onEdit, onDelete, onToggleActive }: TeamCardProps) => {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'student':
-        return '#3b82f6'; // Blue
+        return '#3b82f6';
       case 'alumni':
-        return '#10b981'; // Green
+        return '#10b981';
       default:
         return homeTheme.text.muted;
     }
@@ -643,24 +683,32 @@ const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
       className="p-6 rounded-xl border transition-all duration-200 hover:shadow-lg"
       style={{
         backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
+        borderColor: team.is_active ? `${homeTheme.accents.primary}22` : 'rgba(239,68,68,0.2)',
+        opacity: team.is_active ? 1 : 0.75,
       }}
     >
       {/* Team Header */}
       <div className="mb-4">
-        <div className="flex items-start justify-between mb-2">
+        <div className="flex items-start justify-between mb-2 gap-2">
           <h3 className="text-lg font-bold flex-1" style={{ color: homeTheme.text.primary }}>
             {team.team_name}
           </h3>
-          <span
-            className="text-xs px-2 py-1 rounded font-medium uppercase"
-            style={{
-              backgroundColor: `${getTypeColor(team.team_type)}22`,
-              color: getTypeColor(team.team_type),
-            }}
-          >
-            {team.team_type}
-          </span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <span
+              className="text-xs px-2 py-1 rounded font-medium uppercase"
+              style={{
+                backgroundColor: `${getTypeColor(team.team_type)}22`,
+                color: getTypeColor(team.team_type),
+              }}
+            >
+              {team.team_type}
+            </span>
+            {!team.is_active && (
+              <span className="text-xs px-2 py-1 rounded font-medium uppercase" style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#ef4444' }}>
+                Inactive
+              </span>
+            )}
+          </div>
         </div>
         <p className="text-sm font-medium" style={{ color: homeTheme.accents.primary }}>
           {team.game_name}
@@ -734,33 +782,37 @@ const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
       <div className="flex gap-2">
         <button
           onClick={() => onEdit(team)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
           style={{
             backgroundColor: `${homeTheme.accents.primary}22`,
             color: homeTheme.accents.primary,
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-          }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
         >
           Edit
         </button>
         <button
+          onClick={() => onToggleActive(team)}
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
+          style={{
+            backgroundColor: team.is_active ? 'rgba(234,179,8,0.15)' : 'rgba(34,197,94,0.15)',
+            color: team.is_active ? '#ca8a04' : '#16a34a',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.8'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
+        >
+          {team.is_active ? 'Deactivate' : 'Activate'}
+        </button>
+        <button
           onClick={() => onDelete(team)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
           style={{
             backgroundColor: 'rgba(239, 68, 68, 0.2)',
             color: '#ef4444',
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
-          }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)'; }}
         >
           Delete
         </button>
