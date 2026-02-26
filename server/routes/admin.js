@@ -9,7 +9,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createAuditLog } from '../middleware/adminAuth.js';
+import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
 import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
 
 const router = express.Router();
@@ -2137,7 +2137,7 @@ router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
  * GET /api/admin/reports
  * Paginated list of platform reports, filterable by status and type.
  */
-router.get('/reports', requireAdmin, async (req, res) => {
+router.get('/reports', requirePlatformAdmin, async (req, res) => {
   const { status, type, page = '1', limit = '25' } = req.query;
   const offset = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2191,7 +2191,7 @@ router.get('/reports', requireAdmin, async (req, res) => {
  * PUT /api/admin/reports/:report_id
  * Update report status / resolution note.
  */
-router.put('/reports/:report_id', requireAdmin, async (req, res) => {
+router.put('/reports/:report_id', requirePlatformAdmin, async (req, res) => {
   const { report_id } = req.params;
   const { status, resolution_note } = req.body;
 
