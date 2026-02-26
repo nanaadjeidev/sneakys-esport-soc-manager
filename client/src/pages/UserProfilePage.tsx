@@ -143,13 +143,13 @@ const LetterBadge = ({ letter, hex }: { letter: string; hex: string }) => (
   </span>
 );
 
-const PlatformIcon = ({ key: k, size = 18 }: { key: string; size?: number }) => {
-  const p = PLATFORMS[k];
+const PlatformIcon = ({ platform, size = 18 }: { platform: string; size?: number }) => {
+  const p = PLATFORMS[platform];
   if (!p) return null;
   if (p.svgPath) return <BrandIcon path={p.svgPath} hex={p.hex} size={size} />;
   // Fallback letter badges
   const letters: Record<string, string> = { nintendo: 'N', splatoon: 'S' };
-  return <LetterBadge letter={letters[k] || k[0].toUpperCase()} hex={p.hex} />;
+  return <LetterBadge letter={letters[platform] || platform[0].toUpperCase()} hex={p.hex} />;
 };
 
 // ─── Avatar ─────────────────────────────────────────────────────────────────────
@@ -421,7 +421,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
                   return (
                     <div key={key} className="flex items-center gap-2.5">
                       <div className="w-5 h-5 flex items-center justify-center shrink-0">
-                        <PlatformIcon key={key} size={16} />
+                        <PlatformIcon platform={key} size={16} />
                       </div>
                       <span className="w-36 text-xs text-white/40 shrink-0 truncate">{p.label}</span>
                       <input
@@ -959,7 +959,7 @@ const UserProfilePage = () => {
                         <div className="flex items-center gap-2.5 group">
                           <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                             style={{ backgroundColor: `${p.hex}22` }}>
-                            <PlatformIcon key={key} size={14} />
+                            <PlatformIcon platform={key} size={14} />
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{p.label}</p>
