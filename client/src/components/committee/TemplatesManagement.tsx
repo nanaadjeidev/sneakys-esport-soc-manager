@@ -69,6 +69,7 @@ const TemplatesManagement: React.FC = () => {
   const [filterView, setFilterView] = useState<'all' | 'mine'>('all');
   const [sortBy, setSortBy] = useState<string>('popular');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showOfficialTemplates, setShowOfficialTemplates] = useState(true);
 
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
   const [editRoleEntries, setEditRoleEntries] = useState<RoleEntry[]>([]);
@@ -209,9 +210,27 @@ const TemplatesManagement: React.FC = () => {
       requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
     }
 
+    // Always include game_id, roles, fields, settings for new templates
+    const isNew = !editingTemplate.template_id || editingTemplate.template_id === 0;
+    if (isNew) {
+      const roleConfig: Record<string, { count: number; strictness: number }> = {};
+      editRoleEntries.forEach(entry => {
+        if (entry.name.trim()) {
+          roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
+        }
+      });
+      requestBody.game_id = editingTemplate.game_id;
+      requestBody.custom_fields = editCustomFields;
+      requestBody.custom_role_config = roleConfig;
+      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
+      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
+    }
+
     try {
-      const response = await fetch(`/api/templates/${editingTemplate.template_id}`, {
-        method: 'PUT',
+      const url = isNew ? '/api/templates' : `/api/templates/${editingTemplate.template_id}`;
+      const method = isNew ? 'POST' : 'PUT';
+      const response = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify(requestBody),
@@ -223,10 +242,10 @@ const TemplatesManagement: React.FC = () => {
         fetchTemplates();
       } else {
         const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update template', variant: 'danger' });
+        await dialog.alert({ message: data.error || 'Failed to save template', variant: 'danger' });
       }
     } catch (err) {
-      await dialog.alert({ message: 'Failed to update template', variant: 'danger' });
+      await dialog.alert({ message: 'Failed to save template', variant: 'danger' });
     }
   };
 
@@ -425,46 +444,70 @@ const TemplatesManagement: React.FC = () => {
       {/* Official Templates Section */}
       {officialTemplates.length > 0 && (
         <div className="mb-8">
-          <div className="flex items-center gap-2 mb-3">
-            <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="#6366f1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-            <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: '#6366f1' }}>Official Templates</h3>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="#6366f1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: '#6366f1' }}>Official Templates</h3>
+            </div>
+            <button
+              onClick={() => setShowOfficialTemplates(v => !v)}
+              className="text-xs px-2 py-1 rounded transition-colors"
+              style={{ color: '#6366f1', backgroundColor: '#6366f122' }}
+            >
+              {showOfficialTemplates ? 'Hide' : 'Show'}
+            </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {officialTemplates.map(template => (
-              <div
-                key={template.template_id}
-                className="rounded-xl border p-5"
-                style={{
-                  backgroundColor: homeTheme.background.secondary,
-                  borderColor: '#6366f144',
-                }}
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>{template.template_name}</h3>
-                      <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: '#6366f133', color: '#6366f1' }}>Official</span>
+          {showOfficialTemplates && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {officialTemplates.map(template => (
+                <div
+                  key={template.template_id}
+                  className="rounded-xl border p-5"
+                  style={{
+                    backgroundColor: homeTheme.background.secondary,
+                    borderColor: '#6366f144',
+                  }}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>{template.template_name}</h3>
+                        <span className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: '#6366f133', color: '#6366f1' }}>Official</span>
+                      </div>
+                      <p className="text-sm" style={{ color: homeTheme.text.muted }}>{template.game_name}</p>
                     </div>
-                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>{template.game_name}</p>
                   </div>
+                  {template.template_description && (
+                    <p className="text-sm mb-3 line-clamp-2" style={{ color: homeTheme.text.secondary }}>{template.template_description}</p>
+                  )}
+                  {template.custom_role_config && Object.keys(template.custom_role_config).length > 0 && (
+                    <div className="flex flex-wrap gap-1 mb-3">
+                      {Object.entries(template.custom_role_config).map(([role, config]) => (
+                        <span key={role} className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary }}>
+                          {config.count}x {role}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {template.custom_fields && template.custom_fields.length > 0 && (
+                    <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>{template.custom_fields.length} sign-up questions included</p>
+                  )}
+                  {template.settings?.metrics && template.settings.metrics.length > 0 && (
+                    <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>{template.settings.metrics.length} performance metrics included</p>
+                  )}
+                  <button
+                    onClick={() => openEditModal({ ...template, template_id: 0, template_name: `${template.template_name} (Copy)`, is_official: false })}
+                    className="w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-center"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                  >
+                    Use as Base
+                  </button>
                 </div>
-                {template.template_description && (
-                  <p className="text-sm mb-3 line-clamp-2" style={{ color: homeTheme.text.secondary }}>{template.template_description}</p>
-                )}
-                {template.custom_role_config && Object.keys(template.custom_role_config).length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {Object.entries(template.custom_role_config).map(([role, config]) => (
-                      <span key={role} className="text-xs px-2 py-0.5 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary }}>
-                        {config.count}x {role}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -637,7 +680,7 @@ const TemplatesManagement: React.FC = () => {
           >
             <div className="p-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
               <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>
-                Edit Template
+                {editingTemplate.template_id === 0 ? 'Create from Official Base' : 'Edit Template'}
               </h2>
               <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
                 {editingTemplate.game_name}
@@ -1256,7 +1299,7 @@ const TemplatesManagement: React.FC = () => {
                   color: 'white',
                 }}
               >
-                Save Changes
+                {editingTemplate?.template_id === 0 ? 'Create Template' : 'Save Changes'}
               </button>
             </div>
           </div>
