@@ -438,9 +438,32 @@ router.post('/verify-code', async (req, res) => {
       [university.uni_id, req.session.userId]
     );
 
+    const verifiedUser = updateResult.rows[0];
+
+    // Fire-and-forget: assign Discord verified role now that the user is fully verified
+    // Covers the case where the user was already in the Discord server before signing up
+    if (verifiedUser.discord_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync) return;
+          const uniRes = await req.db.query(
+            'SELECT discord_guild_id FROM university WHERE uni_id = $1',
+            [verifiedUser.uni_id]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (guildId) {
+            await memberSync.assignVerifiedRole(guildId, verifiedUser.discord_id);
+          }
+        } catch (err) {
+          console.warn('[auth] Failed to assign verified role after email verification:', err.message);
+        }
+      })();
+    }
+
     res.json({
       success: true,
-      user: updateResult.rows[0],
+      user: verifiedUser,
       university: university.uni_name
     });
   } catch (error) {
