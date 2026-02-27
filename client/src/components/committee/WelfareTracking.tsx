@@ -29,6 +29,15 @@ interface CommitteeMember {
   display_name: string;
 }
 
+interface WelfareActivity {
+  activity_id: number;
+  type: 'note' | 'status_change' | 'assigned';
+  content: string | null;
+  created_at: string;
+  user_display_name: string | null;
+  user_username: string | null;
+}
+
 const CATEGORY_LABELS: Record<string, string> = {
   mental_health: 'Mental Health',
   conflict: 'Conflict',
@@ -56,6 +65,21 @@ const HeartIcon = () => (
       d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
   </svg>
 );
+
+const relativeTime = (dateStr: string) => {
+  const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return new Date(dateStr).toLocaleDateString();
+};
+
+const STATUS_ACTION_LABELS: Record<string, string> = {
+  open: 'reopened the ticket',
+  in_progress: 'marked as In Progress',
+  resolved: 'resolved the ticket',
+  closed: 'closed the ticket',
+};
 
 interface WelfareTrackingProps {
   uniId: number;
@@ -89,6 +113,13 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [detailSaving, setDetailSaving] = useState(false);
   const [detailError, setDetailError] = useState('');
 
+  // Activity / notes
+  const [activity, setActivity] = useState<WelfareActivity[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteError, setNoteError] = useState('');
+
   const fetchTickets = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
@@ -114,6 +145,30 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       .then(d => setCommitteeMembers(d.members || []))
       .catch(() => {});
   }, [uniId]);
+
+  const fetchActivity = useCallback(async (ticketId: number) => {
+    setActivityLoading(true);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/activity`, { credentials: 'include' });
+      if (!res.ok) return;
+      const data = await res.json();
+      setActivity(data.activity || []);
+    } catch {
+      // silently fail — activity is supplementary
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [uniId]);
+
+  const openTicket = (t: WelfareTicket) => {
+    setSelected(t);
+    setAssignTo(String(t.assigned_to || ''));
+    setDetailError('');
+    setNoteText('');
+    setNoteError('');
+    setActivity([]);
+    fetchActivity(t.ticket_id);
+  };
 
   const submitNewTicket = async () => {
     if (!form.subject.trim() || !form.description.trim()) return;
@@ -156,6 +211,28 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       setDetailError(e instanceof Error ? e.message : 'An error occurred');
     } finally {
       setDetailSaving(false);
+    }
+  };
+
+  const addNote = async () => {
+    if (!selected || !noteText.trim()) return;
+    setNoteSaving(true);
+    setNoteError('');
+    try {
+      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${selected.ticket_id}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ content: noteText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add note');
+      setNoteText('');
+      setActivity(prev => [...prev, data.activity]);
+    } catch (e) {
+      setNoteError(e instanceof Error ? e.message : 'Failed to add note');
+    } finally {
+      setNoteSaving(false);
     }
   };
 
@@ -315,7 +392,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                 key={t.ticket_id}
                 className="rounded-xl p-4 border cursor-pointer transition-colors hover:opacity-90"
                 style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}
-                onClick={() => { setSelected(t); setAssignTo(String(t.assigned_to || '')); setDetailError(''); }}
+                onClick={() => openTicket(t)}
               >
                 <div className="flex items-start gap-3 flex-wrap">
                   <div className="flex-1 min-w-0">
@@ -385,13 +462,15 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
         </div>
       )}
 
-      {/* Detail Panel (overlay) */}
+      {/* Detail Panel */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
-          <div className="w-full max-w-lg rounded-2xl p-6 space-y-4 overflow-y-auto max-h-[90vh]"
+          <div className="w-full max-w-xl rounded-2xl overflow-y-auto max-h-[92vh] flex flex-col"
             style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
-            <div className="flex items-start justify-between gap-3">
+
+            {/* Panel header */}
+            <div className="flex items-start justify-between gap-3 p-6 pb-4">
               <div>
                 <div className="flex items-center gap-2 flex-wrap mb-1">
                   <span className="text-xs font-mono font-semibold" style={{ color: homeTheme.accents.primary }}>
@@ -401,105 +480,194 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                     style={{ backgroundColor: URGENCY_STYLE[selected.urgency].bg, color: URGENCY_STYLE[selected.urgency].text }}>
                     {selected.urgency}
                   </span>
+                  <span className="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
+                    style={{ backgroundColor: STATUS_STYLE[selected.status].bg, color: STATUS_STYLE[selected.status].text }}>
+                    {selected.status.replace('_', ' ')}
+                  </span>
                 </div>
                 <h3 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>{selected.subject}</h3>
               </div>
-              <button onClick={() => setSelected(null)} style={{ color: homeTheme.text.muted }}>
+              <button onClick={() => setSelected(null)} style={{ color: homeTheme.text.muted }} className="shrink-0 mt-0.5">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Category</p>
-                <p style={{ color: homeTheme.text.secondary }}>{CATEGORY_LABELS[selected.category]}</p>
+            <div className="px-6 pb-6 space-y-5">
+              {/* Meta */}
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Category</p>
+                  <p style={{ color: homeTheme.text.secondary }}>{CATEGORY_LABELS[selected.category]}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Opened</p>
+                  <p style={{ color: homeTheme.text.secondary }}>{new Date(selected.created_at).toLocaleDateString()}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Member Concerned</p>
+                  <p style={{ color: homeTheme.text.secondary }}>{selected.subject_display_name || 'Not specified'}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Reported By</p>
+                  <p style={{ color: homeTheme.text.secondary }}>
+                    {selected.is_anonymous ? 'Anonymous' : (selected.reporter_display_name || 'Committee')}
+                  </p>
+                </div>
               </div>
+
+              {/* Description */}
               <div>
-                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Status</p>
-                <p className="capitalize" style={{ color: homeTheme.text.secondary }}>{selected.status.replace('_', ' ')}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Member Concerned</p>
-                <p style={{ color: homeTheme.text.secondary }}>
-                  {selected.subject_display_name || 'Not specified'}
+                <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Description</p>
+                <p className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2"
+                  style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary,
+                           border: `1px solid ${homeTheme.accents.primary}22` }}>
+                  {selected.description}
                 </p>
               </div>
+
+              {/* Activity timeline */}
               <div>
-                <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Reported By</p>
-                <p style={{ color: homeTheme.text.secondary }}>
-                  {selected.is_anonymous ? 'Anonymous' : (selected.reporter_display_name || 'Committee')}
-                </p>
+                <p className="text-xs font-medium mb-3" style={{ color: homeTheme.text.muted }}>Activity</p>
+
+                {activityLoading ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>Loading activity...</p>
+                ) : activity.length === 0 ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>No activity yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {activity.map(a => {
+                      const actor = a.user_display_name || 'Staff';
+                      if (a.type === 'note') {
+                        return (
+                          <div key={a.activity_id} className="flex gap-2.5">
+                            {/* dot */}
+                            <div className="flex flex-col items-center mt-1">
+                              <div className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: homeTheme.accents.primary }} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-baseline gap-2 mb-1">
+                                <span className="text-xs font-semibold" style={{ color: homeTheme.text.primary }}>{actor}</span>
+                                <span className="text-xs" style={{ color: homeTheme.text.muted }}>added a note · {relativeTime(a.created_at)}</span>
+                              </div>
+                              <p className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2"
+                                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary,
+                                         border: `1px solid ${homeTheme.accents.primary}22` }}>
+                                {a.content}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      }
+                      // status_change or assigned — single line event
+                      let label = '';
+                      if (a.type === 'status_change') {
+                        label = STATUS_ACTION_LABELS[a.content || ''] || `changed status to ${a.content}`;
+                      } else if (a.type === 'assigned') {
+                        label = `assigned to ${a.content}`;
+                      }
+                      return (
+                        <div key={a.activity_id} className="flex items-center gap-2.5">
+                          <div className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: `${homeTheme.accents.primary}55` }} />
+                          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                            <span style={{ color: homeTheme.text.secondary }}>{actor}</span>
+                            {' '}{label}
+                            {' '}· {relativeTime(a.created_at)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Add note */}
+                <div className="mt-4 space-y-2">
+                  <textarea
+                    rows={3}
+                    className="w-full px-3 py-2 rounded-lg border outline-none text-sm resize-none"
+                    style={inputStyle}
+                    placeholder="Add a note..."
+                    value={noteText}
+                    onChange={e => setNoteText(e.target.value)}
+                    maxLength={2000}
+                  />
+                  {noteError && <p className="text-xs" style={{ color: '#f87171' }}>{noteError}</p>}
+                  <button
+                    onClick={addNote}
+                    disabled={noteSaving || !noteText.trim()}
+                    className="px-4 py-1.5 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: homeTheme.accents.primary }}
+                  >
+                    {noteSaving ? 'Saving...' : 'Add Note'}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Description</p>
-              <p className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2"
-                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary,
-                         border: `1px solid ${homeTheme.accents.primary}22` }}>
-                {selected.description}
-              </p>
-            </div>
+              {/* Divider */}
+              <div style={{ borderTop: `1px solid ${homeTheme.accents.primary}18` }} />
 
-            {/* Assign to */}
-            <div>
-              <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Assign To</label>
-              <select
-                className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
-                style={inputStyle}
-                value={assignTo}
-                onChange={e => setAssignTo(e.target.value)}
-              >
-                <option value="">Unassigned</option>
-                {committeeMembers.map(m => (
-                  <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
-                ))}
-              </select>
-            </div>
+              {/* Assign to */}
+              <div>
+                <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Assign To</label>
+                <select
+                  className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                  style={inputStyle}
+                  value={assignTo}
+                  onChange={e => setAssignTo(e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {committeeMembers.map(m => (
+                    <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
+                  ))}
+                </select>
+              </div>
 
-            {detailError && <p className="text-sm" style={{ color: '#f87171' }}>{detailError}</p>}
+              {detailError && <p className="text-sm" style={{ color: '#f87171' }}>{detailError}</p>}
 
-            <div className="flex gap-2 flex-wrap">
-              <button
-                onClick={() => updateTicket(selected.ticket_id, { assigned_to: assignTo || null })}
-                disabled={detailSaving}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
-                style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
-              >
-                {detailSaving ? 'Saving...' : 'Save Assignment'}
-              </button>
-              {selected.status !== 'in_progress' && (
+              {/* Actions */}
+              <div className="flex gap-2 flex-wrap">
                 <button
-                  onClick={() => updateTicket(selected.ticket_id, { status: 'in_progress' })}
+                  onClick={() => updateTicket(selected.ticket_id, { assigned_to: assignTo || null })}
                   disabled={detailSaving}
                   className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
-                  style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.3)' }}
+                  style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
                 >
-                  Mark In Progress
+                  {detailSaving ? 'Saving...' : 'Save Assignment'}
                 </button>
-              )}
-              {selected.status !== 'resolved' && (
-                <button
-                  onClick={() => updateTicket(selected.ticket_id, { status: 'resolved' })}
-                  disabled={detailSaving}
-                  className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
-                  style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' }}
-                >
-                  Mark Resolved
-                </button>
-              )}
-              {selected.status !== 'closed' && (
-                <button
-                  onClick={() => updateTicket(selected.ticket_id, { status: 'closed' })}
-                  disabled={detailSaving}
-                  className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
-                  style={{ backgroundColor: 'rgba(100,116,139,0.12)', color: '#94a3b8', border: '1px solid rgba(100,116,139,0.25)' }}
-                >
-                  Close
-                </button>
-              )}
+                {selected.status !== 'in_progress' && (
+                  <button
+                    onClick={() => updateTicket(selected.ticket_id, { status: 'in_progress' })}
+                    disabled={detailSaving}
+                    className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.3)' }}
+                  >
+                    Mark In Progress
+                  </button>
+                )}
+                {selected.status !== 'resolved' && (
+                  <button
+                    onClick={() => updateTicket(selected.ticket_id, { status: 'resolved' })}
+                    disabled={detailSaving}
+                    className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' }}
+                  >
+                    Mark Resolved
+                  </button>
+                )}
+                {selected.status !== 'closed' && (
+                  <button
+                    onClick={() => updateTicket(selected.ticket_id, { status: 'closed' })}
+                    disabled={detailSaving}
+                    className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(100,116,139,0.12)', color: '#94a3b8', border: '1px solid rgba(100,116,139,0.25)' }}
+                  >
+                    Close
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

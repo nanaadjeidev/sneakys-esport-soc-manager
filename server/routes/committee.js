@@ -5300,6 +5300,29 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Ticket not found' });
 
+    // Log activity for explicit changes (fire-and-forget)
+    (async () => {
+      try {
+        if (status) {
+          await req.db.query(
+            `INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content) VALUES ($1, $2, 'status_change', $3)`,
+            [ticket_id, req.session.userId, status]
+          );
+        }
+        if (assigned_to) {
+          const u = await req.db.query(
+            'SELECT display_name, username FROM "User" WHERE user_id = $1',
+            [parseInt(assigned_to)]
+          );
+          const name = u.rows[0]?.display_name || u.rows[0]?.username || 'a member';
+          await req.db.query(
+            `INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content) VALUES ($1, $2, 'assigned', $3)`,
+            [ticket_id, req.session.userId, name]
+          );
+        }
+      } catch (_) { /* ignore */ }
+    })();
+
     if (assigned_to) {
       const ticketRef = result.rows[0].ticket_ref;
       const assigneeId = parseInt(assigned_to);
@@ -5321,6 +5344,79 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
   } catch (error) {
     console.error('Error updating welfare ticket:', error);
     res.status(500).json({ error: 'Failed to update welfare ticket' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/welfare-tickets/:ticket_id/activity
+ */
+router.get('/:uni_id/welfare-tickets/:ticket_id/activity', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  try {
+    const result = await req.db.query(
+      `SELECT a.activity_id, a.type, a.content, a.created_at,
+              u.display_name AS user_display_name, u.username AS user_username
+       FROM welfare_ticket_activity a
+       LEFT JOIN "User" u ON a.user_id = u.user_id
+       JOIN welfare_ticket t ON a.ticket_id = t.ticket_id
+       WHERE a.ticket_id = $1 AND t.uni_id = $2
+       ORDER BY a.created_at ASC`,
+      [ticket_id, uni_id]
+    );
+    res.json({ activity: result.rows });
+  } catch (error) {
+    console.error('Error fetching welfare activity:', error);
+    res.status(500).json({ error: 'Failed to fetch activity' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/notes
+ */
+router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const content = String(req.body.content || '').trim();
+  if (!content) return res.status(400).json({ error: 'Note content is required' });
+  if (content.length > 2000) return res.status(400).json({ error: 'Note too long (max 2000 characters)' });
+
+  try {
+    const ticketCheck = await req.db.query(
+      'SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2',
+      [ticket_id, uni_id]
+    );
+    if (!ticketCheck.rows.length) return res.status(404).json({ error: 'Ticket not found' });
+
+    const actResult = await req.db.query(
+      `INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content)
+       VALUES ($1, $2, 'note', $3) RETURNING *`,
+      [ticket_id, req.session.userId, content]
+    );
+    await req.db.query('UPDATE welfare_ticket SET updated_at = NOW() WHERE ticket_id = $1', [ticket_id]);
+
+    const userRes = await req.db.query(
+      'SELECT display_name, username FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    res.json({
+      activity: {
+        ...actResult.rows[0],
+        user_display_name: userRes.rows[0]?.display_name || userRes.rows[0]?.username || 'Staff',
+        user_username: userRes.rows[0]?.username || null,
+      },
+    });
+  } catch (error) {
+    console.error('Error adding welfare note:', error);
+    res.status(500).json({ error: 'Failed to add note' });
   }
 });
 
