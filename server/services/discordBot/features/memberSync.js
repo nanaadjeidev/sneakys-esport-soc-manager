@@ -57,20 +57,25 @@ export function createMemberSyncFeature() {
         const member = await guild.members.fetch(discordUserId).catch(() => null);
         if (!member) return;
 
-        // Verified role
+        // Only assign roles to users who have signed up and verified their email
+        let userId;
+        try {
+          const userRes = await pool.query(
+            `SELECT u.user_id FROM "User" u WHERE u.discord_id = $1 AND u.uni_id = $2 AND u.verified = TRUE LIMIT 1`,
+            [discordUserId, uni.uni_id]
+          );
+          if (userRes.rows.length === 0) return;
+          userId = userRes.rows[0].user_id;
+        } catch (err) {
+          console.warn('[memberSync] Error looking up user:', err.message);
+          return;
+        }
+
+        // Verified role — only reached if user is registered and email-verified
         await safeAddRole(member, uni.discord_verified_role_id);
 
         // Committee roles
         try {
-          // Find user by discord_id
-          const userRes = await pool.query(
-            `SELECT u.user_id FROM "User" u WHERE u.discord_id = $1 AND u.uni_id = $2 LIMIT 1`,
-            [discordUserId, uni.uni_id]
-          );
-          if (userRes.rows.length === 0) return;
-          const userId = userRes.rows[0].user_id;
-
-          // Get all active committee roles for this user at this uni
           const rolesRes = await pool.query(
             `SELECT cr.discord_role_id
              FROM usercommitteerole ucr

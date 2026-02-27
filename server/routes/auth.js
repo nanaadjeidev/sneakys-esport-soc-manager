@@ -118,8 +118,8 @@ router.get('/callback', async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
-    // Fire-and-forget: assign Discord verified role if user's uni has a guild linked
-    if (user.discord_id && user.uni_id) {
+    // Fire-and-forget: assign Discord verified role only for fully verified website members
+    if (user.discord_id && user.uni_id && user.verified) {
       (async () => {
         try {
           const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
