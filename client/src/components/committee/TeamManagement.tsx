@@ -535,13 +535,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
               href={team.nse_link}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs px-2 py-1 rounded transition-colors"
-              style={{
-                backgroundColor: `${homeTheme.accents.primary}11`,
-                color: homeTheme.accents.primary,
-              }}
+              className="inline-flex items-center px-2 py-1 rounded hover:opacity-80 transition-opacity"
+              style={{ backgroundColor: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)' }}
+              title="View on NSE"
             >
-              NSE
+              <img src="/public/nse_sharing.png" alt="NSE" className="h-4 w-auto" />
             </a>
           )}
           {team.nuel_link && (
@@ -549,13 +547,11 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
               href={team.nuel_link}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs px-2 py-1 rounded transition-colors"
-              style={{
-                backgroundColor: `${homeTheme.accents.primary}11`,
-                color: homeTheme.accents.primary,
-              }}
+              className="inline-flex items-center px-2 py-1 rounded hover:opacity-80 transition-opacity"
+              style={{ backgroundColor: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)' }}
+              title="View on NUEL"
             >
-              NUEL
+              <img src="/public/nuel.png" alt="NUEL" className="h-4 w-auto" />
             </a>
           )}
         </div>

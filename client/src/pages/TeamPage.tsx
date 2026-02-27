@@ -385,22 +385,18 @@ const TeamPage = () => {
                 <div className="flex items-center gap-2 mt-2 flex-wrap">
                   {team.nse_link && (
                     <a href={team.nse_link} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold hover:opacity-80 transition-opacity"
-                      style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
-                      NSE
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                      </svg>
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)' }}
+                      title="View on NSE">
+                      <img src="/public/nse_sharing.png" alt="NSE" className="h-5 w-auto" />
                     </a>
                   )}
                   {team.nuel_link && (
                     <a href={team.nuel_link} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold hover:opacity-80 transition-opacity"
-                      style={{ backgroundColor: 'rgba(139,92,246,0.15)', color: '#c4b5fd', border: '1px solid rgba(139,92,246,0.25)' }}>
-                      NUEL
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                      </svg>
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:opacity-80 transition-opacity"
+                      style={{ backgroundColor: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)' }}
+                      title="View on NUEL">
+                      <img src="/public/nuel.png" alt="NUEL" className="h-5 w-auto" />
                     </a>
                   )}
                 </div>

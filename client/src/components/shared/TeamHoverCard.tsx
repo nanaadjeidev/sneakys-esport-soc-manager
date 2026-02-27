@@ -17,6 +17,8 @@ interface TeamData {
     uni_slug: string | null;
     captain_name: string;
     captain_username: string;
+    nse_link: string | null;
+    nuel_link: string | null;
   };
   roster: Array<{
     user_id: number;
@@ -205,6 +207,28 @@ export const TeamHoverCard = ({ teamId, children }: Props) => {
                       <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                         +{data.roster.length - 6}
                       </span>
+                    )}
+                  </div>
+                )}
+
+                {/* NSE / NUEL */}
+                {(data.team.nse_link || data.team.nuel_link) && (
+                  <div className="flex items-center gap-2">
+                    {data.team.nse_link && (
+                      <a href={data.team.nse_link} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center px-2 py-1 rounded hover:opacity-80 transition-opacity"
+                        style={{ backgroundColor: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)' }}
+                        title="View on NSE">
+                        <img src="/public/nse_sharing.png" alt="NSE" className="h-4 w-auto" />
+                      </a>
+                    )}
+                    {data.team.nuel_link && (
+                      <a href={data.team.nuel_link} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center px-2 py-1 rounded hover:opacity-80 transition-opacity"
+                        style={{ backgroundColor: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)' }}
+                        title="View on NUEL">
+                        <img src="/public/nuel.png" alt="NUEL" className="h-4 w-auto" />
+                      </a>
                     )}
                   </div>
                 )}
