@@ -508,8 +508,8 @@ const UniversityProfilePage = () => {
         className="sticky top-0 z-50"
         style={{ backgroundColor: bgColor, borderBottom: `1px solid ${accentColor}22` }}
       >
-        {/* ── Row 1: branding + action buttons ── */}
-        <div className="max-w-7xl mx-auto px-4 flex items-center gap-3 h-14">
+        {/* ── Main header row ── */}
+        <div className="max-w-7xl mx-auto px-4 flex items-center gap-2 h-14">
           {/* Back to Home */}
           <Link
             to="/"
@@ -527,15 +527,37 @@ const UniversityProfilePage = () => {
           {profile.logo_url && (
             <img src={profile.logo_url} alt={profile.uni_name} className="w-7 h-7 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold shrink-0 whitespace-nowrap text-sm sm:text-base truncate max-w-[140px] sm:max-w-xs md:max-w-none" style={{ color: textColor }}>
+          <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
             {profile.uni_name}
           </span>
 
           <div className="flex-1" />
 
-          {/* Social icons — hidden on small screens */}
+          {/* Tabs — desktop only (md+) */}
+          <div className="hidden md:flex items-center gap-1 shrink-0">
+            {tabItems.map((t) => (
+              <Link
+                key={t.id}
+                to={t.path}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                  tab === t.id || (tab === 'article' && t.id === 'articles') ? '' : 'text-gray-400 hover:text-white'
+                }`}
+                style={
+                  tab === t.id || (tab === 'article' && t.id === 'articles')
+                    ? { backgroundColor: `${accentColor}22`, color: accentColor }
+                    : {}
+                }
+              >
+                {t.icon
+                  ? <span className="inline-flex items-center gap-1 whitespace-nowrap">{t.icon}{t.label}</span>
+                  : t.label}
+              </Link>
+            ))}
+          </div>
+
+          {/* Social icons — lg+ only */}
           {hasSocials && (
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden lg:flex items-center gap-2 ml-1">
               {Object.entries(socialLinks)
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
@@ -550,11 +572,11 @@ const UniversityProfilePage = () => {
             className="text-gray-400 hover:text-white"
           />
 
-          {/* Welfare — amber, icon only on mobile */}
+          {/* Welfare — desktop only; pinned in tab strip on mobile */}
           {isMember && (
             <button
               onClick={() => setWelfareReportOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
               style={{ backgroundColor: 'rgba(251,191,36,0.15)', color: '#fbbf24' }}
               onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(251,191,36,0.25)'; }}
               onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(251,191,36,0.15)'; }}
@@ -563,15 +585,15 @@ const UniversityProfilePage = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
               </svg>
-              <span className="hidden sm:inline">Welfare</span>
+              Welfare
             </button>
           )}
 
-          {/* Report — red, icon only on mobile */}
+          {/* Report — desktop only; pinned in tab strip on mobile */}
           {user && (
             <button
               onClick={() => setReportOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
               style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}
               onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(239,68,68,0.22)'; }}
               onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = 'rgba(239,68,68,0.12)'; }}
@@ -580,39 +602,77 @@ const UniversityProfilePage = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
               </svg>
-              <span className="hidden sm:inline">Report</span>
+              Report
             </button>
           )}
         </div>
 
-        {/* ── Row 2: horizontally scrollable tab strip ── */}
+        {/* ── Tab strip + pinned actions — mobile only ── */}
         <div
-          className="overflow-x-auto"
-          style={{
-            borderTop: `1px solid ${accentColor}22`,
-            scrollbarWidth: 'none',
-          } as React.CSSProperties}
+          className="md:hidden flex items-center h-10"
+          style={{ borderTop: `1px solid ${accentColor}22` }}
         >
-          <div className="flex items-center px-4 gap-1 h-10" style={{ minWidth: 'max-content' }}>
-            {tabItems.map((t) => (
-              <Link
-                key={t.id}
-                to={t.path}
-                className={`px-3 py-1 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                  tab === t.id || (tab === 'article' && t.id === 'articles') ? '' : 'text-gray-400 hover:text-white'
-                }`}
-                style={
-                  tab === t.id || (tab === 'article' && t.id === 'articles')
-                    ? { backgroundColor: `${accentColor}22`, color: accentColor }
-                    : {}
-                }
-              >
-                {t.icon
-                  ? <span className="inline-flex items-center gap-1">{t.icon}{t.label}</span>
-                  : t.label}
-              </Link>
-            ))}
+          {/* Scrollable tabs — takes all available width */}
+          <div
+            className="flex-1 overflow-x-auto"
+            style={{ scrollbarWidth: 'none' } as React.CSSProperties}
+          >
+            <div className="flex items-center px-3 gap-1 h-10" style={{ minWidth: 'max-content' }}>
+              {tabItems.map((t) => (
+                <Link
+                  key={t.id}
+                  to={t.path}
+                  className={`px-3 py-1 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                    tab === t.id || (tab === 'article' && t.id === 'articles') ? '' : 'text-gray-400 hover:text-white'
+                  }`}
+                  style={
+                    tab === t.id || (tab === 'article' && t.id === 'articles')
+                      ? { backgroundColor: `${accentColor}22`, color: accentColor }
+                      : {}
+                  }
+                >
+                  {t.icon
+                    ? <span className="inline-flex items-center gap-1">{t.icon}{t.label}</span>
+                    : t.label}
+                </Link>
+              ))}
+            </div>
           </div>
+
+          {/* Pinned welfare + report icons — always visible at right edge */}
+          {(isMember || user) && (
+            <div
+              className="flex items-center gap-1 px-2 shrink-0"
+              style={{ borderLeft: `1px solid ${accentColor}22` }}
+            >
+              {isMember && (
+                <button
+                  onClick={() => setWelfareReportOpen(true)}
+                  className="p-1.5 rounded-lg transition-colors"
+                  style={{ backgroundColor: 'rgba(251,191,36,0.15)', color: '#fbbf24' }}
+                  title="Welfare concern"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
+                </button>
+              )}
+              {user && (
+                <button
+                  onClick={() => setReportOpen(true)}
+                  className="p-1.5 rounded-lg transition-colors"
+                  style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}
+                  title="Report page"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </nav>
 
