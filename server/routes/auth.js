@@ -152,7 +152,17 @@ router.get('/callback', async (req, res) => {
     });
 
     const redirectPath = needsVerification ? '/auth/verify-email' : '/auth/success';
-    res.redirect(`${baseUrl}${redirectPath}`);
+
+    // Explicitly save session to the store before redirecting.
+    // Without this, the async write may not complete before the browser follows
+    // the redirect and calls /api/auth/user, resulting in a 401 race condition.
+    req.session.save((saveErr) => {
+      if (saveErr) {
+        console.error('Session save error:', saveErr);
+        return res.redirect(`${baseUrl}/auth/error?message=Session+error`);
+      }
+      res.redirect(`${baseUrl}${redirectPath}`);
+    });
   } catch (error) {
     console.error('OAuth callback error:', error.response?.data || error.message);
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
