@@ -130,6 +130,47 @@ All features must be implemented with security as a primary concern, not an afte
 
 ---
 
+## Database Migrations
+
+Whenever a feature requires schema changes:
+
+* Create a new migration file in `database/migrations/` numbered sequentially (e.g. `057_my_feature.sql`)
+* Use `IF NOT EXISTS` / `IF EXISTS` guards so migrations are safe to re-run
+* After writing the migration file, **always run it immediately** against the local database:
+
+  ```js
+  node --input-type=module <<'EOF'
+  import pg from './server/node_modules/pg/lib/index.js';
+  import fs from 'fs';
+  const { Client } = pg;
+  const client = new Client({ connectionString: 'postgresql://esports_admin:dev_password_123@localhost:5432/esports_manager' });
+  await client.connect();
+  await client.query(fs.readFileSync('database/migrations/0XX_name.sql', 'utf8'));
+  console.log('Migration applied');
+  await client.end();
+  EOF
+  ```
+
+* Never leave a migration file unrun — the server will fail with column/table errors until it is applied
+* Commit the migration file alongside the code that depends on it
+
+---
+
+## Mobile Friendliness
+
+All UI must work on mobile devices. Before marking any frontend feature complete:
+
+* Test layouts at narrow viewports (320px–768px)
+* Use Tailwind responsive prefixes (`sm:`, `md:`, `lg:`) — mobile-first
+* Modals and panels must be scrollable and not overflow the viewport
+* Touch targets (buttons, links) must be at least 44px tall
+* Inputs must have `font-size: 16px` minimum to prevent iOS auto-zoom
+* Flex/grid layouts must wrap or stack gracefully on small screens
+* Sidebars must collapse to a slide-in drawer on mobile (md breakpoint)
+* Never use fixed pixel widths that would cause horizontal scroll
+
+---
+
 ## Production Readiness Checklist
 
 Before marking a feature complete:
@@ -142,4 +183,6 @@ Before marking a feature complete:
 * No console logs left behind
 * No emoji in UI
 * SVG used where icons are required
+* Database migration written, run locally, and committed
+* UI tested at mobile viewport widths
 
