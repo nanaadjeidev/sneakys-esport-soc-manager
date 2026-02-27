@@ -65,14 +65,11 @@ const Navbar = () => {
           className="flex items-center gap-3 cursor-pointer group"
           onClick={() => navigate('/')}
         >
-          <div
-            className="w-10 h-10 rounded-lg flex items-center justify-center transition-transform group-hover:scale-110"
-            style={{
-              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
-            }}
-          >
-            <span className="text-white font-bold text-xl">S</span>
-          </div>
+          <img
+            src="/favicon.jpg"
+            alt="Sneaky's Esports Uni Hub"
+            className="w-10 h-10 rounded-lg object-cover transition-transform group-hover:scale-110"
+          />
           <span
             className="text-xl font-bold tracking-tight"
             style={{ color: homeTheme.text.primary }}
