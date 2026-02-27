@@ -89,6 +89,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [tickets, setTickets] = useState<WelfareTicket[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [statusFilter, setStatusFilter] = useState('open');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -127,10 +128,19 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     if (categoryFilter) params.set('category', categoryFilter);
     try {
       const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setFetchError(res.status === 403 ? 'You do not have permission to view welfare tickets.' : (err.error || 'Failed to load tickets.'));
+        setTickets([]);
+        setTotal(0);
+        return;
+      }
+      setFetchError('');
       const data = await res.json();
       setTickets(data.tickets || []);
       setTotal(data.total || 0);
     } catch {
+      setFetchError('Failed to load tickets.');
       setTickets([]);
     } finally {
       setLoading(false);
@@ -394,6 +404,8 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       {/* Ticket List */}
       {loading ? (
         <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>Loading...</div>
+      ) : fetchError ? (
+        <div className="text-center py-12" style={{ color: '#f87171' }}>{fetchError}</div>
       ) : tickets.length === 0 ? (
         <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>No welfare tickets found.</div>
       ) : (

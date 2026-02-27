@@ -127,7 +127,8 @@ const TemplateSelector: React.FC<TemplateSelectorProps> = ({
 
   const hasFavourites = templates.some(t => t.has_favourited);
   const favourites = templates.filter(t => t.has_favourited);
-  const others = templates.filter(t => !t.has_favourited);
+  const officialIds = new Set(officialTemplates.map(t => t.template_id));
+  const others = templates.filter(t => !t.has_favourited && !officialIds.has(t.template_id));
 
   return (
     <div className="space-y-4">

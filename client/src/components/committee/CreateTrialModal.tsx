@@ -262,7 +262,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       });
 
       // Fetch all games
-      const gamesRes = await fetch('/api/admin/games', {
+      const gamesRes = await fetch('/api/games', {
         credentials: 'include',
       });
 
