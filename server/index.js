@@ -110,6 +110,7 @@ app.use('/images', express.static(imagesPath));
 
 // Serve public folder (for logos and other assets)
 const publicPath = path.join(__dirname, 'public');
+fs.mkdirSync(path.join(publicPath, 'uploads'), { recursive: true });
 app.use('/public', express.static(publicPath));
 
 // Helper function to load player data from JSON file
