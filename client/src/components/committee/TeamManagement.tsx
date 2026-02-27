@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
@@ -427,8 +428,14 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
       ) : (
         <div className="flex items-start justify-between mb-3">
           <div className="flex-1">
-            <h4 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
-              {team.team_name}
+            <h4 className="text-lg font-bold">
+              <Link
+                to={`/team/${team.team_id}`}
+                className="hover:underline"
+                style={{ color: homeTheme.accents.primary }}
+              >
+                {team.team_name}
+              </Link>
             </h4>
             <div className="flex gap-2 mt-1">
               <span
