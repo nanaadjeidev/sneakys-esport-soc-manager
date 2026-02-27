@@ -744,6 +744,7 @@ const UserProfilePage = () => {
   const [exhibitionResults, setExhibitionResults] = useState<ExhibitionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [serverError, setServerError] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [nudgeDismissed, setNudgeDismissed] = useState(() => {
     try { return localStorage.getItem(NUDGE_KEY) === 'true'; } catch { return false; }
@@ -761,6 +762,7 @@ const UserProfilePage = () => {
     try {
       const res = await fetch(`/api/users/${username}`);
       if (res.status === 404) { setNotFound(true); return; }
+      if (!res.ok) { setServerError(true); return; }
       const data = await res.json();
       setProfile(data.profile);
       setTeams(data.teams || []);
@@ -768,7 +770,7 @@ const UserProfilePage = () => {
       setGameProfiles(data.game_profiles || []);
       setCommitteeRoles(data.committee_roles || []);
       setExhibitionResults(data.exhibition_results || []);
-    } catch { setNotFound(true); }
+    } catch { setServerError(true); }
     finally { setLoading(false); }
   }, [username]);
 
@@ -777,6 +779,13 @@ const UserProfilePage = () => {
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
+    </div>
+  );
+
+  if (serverError) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
+      <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load profile</p>
+      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
