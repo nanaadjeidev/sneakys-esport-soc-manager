@@ -140,7 +140,8 @@ const ReportsManager = () => {
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-5">
         {/* Status tabs */}
-        <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
+        <div className="overflow-x-auto">
+        <div className="flex rounded-lg overflow-hidden border min-w-max" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
           {['open', 'reviewing', 'resolved', 'dismissed', ''].map(s => (
             <button
               key={s || 'all'}
@@ -153,6 +154,7 @@ const ReportsManager = () => {
               {s || 'All'}
             </button>
           ))}
+        </div>
         </div>
 
         {/* Type filter */}
@@ -175,8 +177,8 @@ const ReportsManager = () => {
       ) : reports.length === 0 ? (
         <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>No reports found.</div>
       ) : (
-        <div className="rounded-xl overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-          <table className="w-full text-sm">
+        <div className="rounded-xl overflow-x-auto border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <table className="w-full text-sm min-w-[580px]">
             <thead>
               <tr style={{ backgroundColor: homeTheme.background.secondary }}>
                 {['Type', 'Target', 'Reason', 'Reporter', 'Date', 'Status', 'Actions'].map(h => (
@@ -274,7 +276,7 @@ const ReportsManager = () => {
           maxWidth="max-w-lg"
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
                 <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Type</p>
                 <p style={{ color: homeTheme.text.secondary }}>{TYPE_LABELS[selectedReport.report_type]}</p>

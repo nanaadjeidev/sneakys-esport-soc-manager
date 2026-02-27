@@ -186,35 +186,37 @@ const ScrimsPage = () => {
 
       {/* ── Header ── */}
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center gap-3">
-          <button onClick={() => navigate(-1)}
-            className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
-            style={{ color: 'var(--text-muted)' }}>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            Back
-          </button>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>Scrims Board</h1>
-            <p className="text-sm mt-0.5 hidden sm:block" style={{ color: 'var(--text-muted)' }}>
-              Find opponents · arrange matches · track results
-            </p>
-          </div>
-          {isCaptain && (
-            <div className="flex gap-2 shrink-0">
-              <button onClick={() => setPostMode('board')}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
-                style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-                Post Request
-              </button>
-              <button onClick={() => setPostMode('invite')}
-                className="px-4 py-2 rounded-lg text-sm font-medium border"
-                style={{ color: 'var(--text-secondary)', borderColor: 'var(--border)' }}>
-                Challenge Team
-              </button>
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={() => navigate(-1)}
+              className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
+              style={{ color: 'var(--text-muted)' }}>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back
+            </button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>Scrims Board</h1>
+              <p className="text-sm mt-0.5 hidden sm:block" style={{ color: 'var(--text-muted)' }}>
+                Find opponents · arrange matches · track results
+              </p>
             </div>
-          )}
+            {isCaptain && (
+              <div className="flex gap-2 w-full sm:w-auto">
+                <button onClick={() => setPostMode('board')}
+                  className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-semibold text-white min-h-[44px]"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  Post Request
+                </button>
+                <button onClick={() => setPostMode('invite')}
+                  className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium border min-h-[44px]"
+                  style={{ color: 'var(--text-secondary)', borderColor: 'var(--border)' }}>
+                  Challenge Team
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -225,7 +227,7 @@ const ScrimsPage = () => {
           <div className="flex md:hidden rounded-xl overflow-hidden border mb-4" style={{ borderColor: 'var(--border)' }}>
             {(['board', 'mine'] as Panel[]).map(p => (
               <button key={p} onClick={() => setActivePanel(p)}
-                className="flex-1 py-2.5 text-sm font-medium transition-colors"
+                className="flex-1 py-3 text-sm font-medium transition-colors min-h-[44px]"
                 style={{
                   backgroundColor: activePanel === p ? 'var(--surface)' : 'transparent',
                   color: activePanel === p ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -246,9 +248,9 @@ const ScrimsPage = () => {
           <div className={`md:col-span-2 ${isCaptain && activePanel === 'mine' ? 'hidden md:block' : ''}`}>
 
             {/* Filter bar */}
-            <div className="flex flex-wrap gap-2 mb-4">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4">
               <select
-                className="px-3 py-1.5 rounded-lg text-sm border focus:outline-none"
+                className="px-3 py-2 sm:py-1.5 rounded-lg text-sm border focus:outline-none min-h-[44px] sm:min-h-0"
                 style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                 value={filterGame}
                 onChange={e => setFilterGame(e.target.value === '' ? '' : Number(e.target.value))}>
@@ -256,7 +258,7 @@ const ScrimsPage = () => {
                 {games.map(g => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
               </select>
               <select
-                className="px-3 py-1.5 rounded-lg text-sm border focus:outline-none"
+                className="px-3 py-2 sm:py-1.5 rounded-lg text-sm border focus:outline-none min-h-[44px] sm:min-h-0"
                 style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                 value={filterType}
                 onChange={e => setFilterType(e.target.value as '' | 'scrim' | 'exhibition')}>
@@ -303,7 +305,7 @@ const ScrimsPage = () => {
                   )}
                 </div>
 
-                <div className="p-3 space-y-3 max-h-[75vh] overflow-y-auto">
+                <div className="p-3 space-y-3 md:max-h-[75vh] md:overflow-y-auto">
                   {loadingMyMatches ? (
                     <div className="py-6"><Spinner /></div>
                   ) : (

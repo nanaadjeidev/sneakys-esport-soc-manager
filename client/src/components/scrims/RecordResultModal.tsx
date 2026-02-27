@@ -88,7 +88,7 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
                     backgroundColor: winner === opt.value ? 'rgba(99,102,241,0.15)' : 'transparent',
                     color: winner === opt.value ? '#a5b4fc' : 'rgba(255,255,255,0.5)',
                   }}>
-                  {opt.value === 'draw' ? '🤝 ' : winner === opt.value ? '✓ ' : ''}{opt.label}
+                  {winner === opt.value ? '✓ ' : ''}{opt.label}
                 </button>
               ))}
             </div>

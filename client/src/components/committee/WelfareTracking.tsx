@@ -361,7 +361,8 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-5">
-        <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
+        <div className="overflow-x-auto">
+        <div className="flex rounded-lg overflow-hidden border min-w-max" style={{ borderColor: `${homeTheme.accents.primary}33` }}>
           {['open', 'in_progress', 'resolved', 'closed', ''].map(s => (
             <button
               key={s || 'all'}
@@ -374,6 +375,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
               {s === 'in_progress' ? 'In Progress' : s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All'}
             </button>
           ))}
+        </div>
         </div>
 
         <select
@@ -508,7 +510,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
 
             <div className="px-6 pb-6 space-y-5">
               {/* Meta */}
-              <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
                   <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>Category</p>
                   <p style={{ color: homeTheme.text.secondary }}>{CATEGORY_LABELS[selected.category]}</p>
