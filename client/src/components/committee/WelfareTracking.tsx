@@ -205,8 +205,20 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
-      setSelected(null);
+      // Keep panel open — optimistically reflect changes and refresh activity
+      if (patch.status) {
+        setSelected(prev => prev ? { ...prev, status: patch.status as WelfareTicket['status'] } : prev);
+      }
+      if (patch.assigned_to !== undefined) {
+        const member = committeeMembers.find(m => String(m.user_id) === String(patch.assigned_to));
+        setSelected(prev => prev ? {
+          ...prev,
+          assigned_to: patch.assigned_to ? Number(patch.assigned_to) : null,
+          assigned_display_name: member?.display_name ?? null,
+        } : prev);
+      }
       fetchTickets();
+      fetchActivity(ticketId);
     } catch (e) {
       setDetailError(e instanceof Error ? e.message : 'An error occurred');
     } finally {
