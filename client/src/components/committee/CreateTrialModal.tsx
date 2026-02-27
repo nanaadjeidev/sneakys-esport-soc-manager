@@ -250,14 +250,19 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       const permissionsData = await permissionsRes.json();
       const permissions = permissionsData.permissions;
 
-      // Get unique game IDs where user has manage_teams permission
+      // Get unique game IDs where user has manage_teams permission.
+      // -1 is a sentinel meaning "all games" (admin or global manage_teams with no game_id restriction).
       const managedGameIds = new Set<number>();
       permissions.forEach((perm: any) => {
-        if (perm.permission_type === 'manage_teams' && perm.game_id) {
-          managedGameIds.add(perm.game_id);
-        } else if (perm.permission_type === 'admin') {
-          // Admin has access to all games - fetch all games
-          managedGameIds.add(-1); // Use -1 as a flag for admin
+        if (perm.permission_type === 'admin') {
+          managedGameIds.add(-1);
+        } else if (perm.permission_type === 'manage_teams') {
+          if (perm.game_id) {
+            managedGameIds.add(perm.game_id);
+          } else {
+            // Global manage_teams (no game restriction) — treat same as admin
+            managedGameIds.add(-1);
+          }
         }
       });
 
