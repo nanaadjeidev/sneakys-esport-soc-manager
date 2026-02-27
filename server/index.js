@@ -64,19 +64,35 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Rate limiting
+// Extract the real client IP regardless of how many proxy hops sit in front.
+// Prefer CF-Connecting-IP (Cloudflare), then the last untrusted entry in
+// X-Forwarded-For, then fall back to the socket remote address.
+const getRealIp = (req) => {
+  if (req.headers['cf-connecting-ip']) return req.headers['cf-connecting-ip'];
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) {
+    // X-Forwarded-For can be "client, proxy1, proxy2" — leftmost is real client
+    const ips = forwarded.split(',').map(s => s.trim());
+    if (ips[0]) return ips[0];
+  }
+  return req.socket?.remoteAddress || 'unknown';
+};
+
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: 600,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: getRealIp,
   message: { error: 'Too many requests, please try again later.' },
 });
 
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: 20,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: getRealIp,
   message: { error: 'Too many requests, please try again later.' },
 });
 
