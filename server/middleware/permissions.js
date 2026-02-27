@@ -16,23 +16,27 @@
  */
 export async function hasPermission(db, userId, uniId, permissionType, gameId = null, teamId = null) {
   try {
-    // First check if user has admin permission (grants all permissions)
-    const adminCheck = `
+    // Presidents have full access to everything in their university.
+    // Committee roles with the 'admin' permission type also have full access.
+    const elevatedCheck = `
       SELECT EXISTS (
         SELECT 1
         FROM usercommitteerole ucr
         JOIN committeerole cr ON ucr.role_id = cr.role_id
-        JOIN rolepermission rp ON cr.role_id = rp.role_id
+        LEFT JOIN rolepermission rp ON cr.role_id = rp.role_id
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
           AND ucr.is_active = TRUE
-          AND rp.permission_type = 'admin'
-      ) as is_admin
+          AND (
+            LOWER(cr.role_name) = 'president'
+            OR rp.permission_type = 'admin'
+          )
+      ) as is_elevated
     `;
 
-    const adminResult = await db.query(adminCheck, [userId, uniId]);
-    if (adminResult.rows[0].is_admin) {
-      return true; // Admin permission grants everything
+    const elevatedResult = await db.query(elevatedCheck, [userId, uniId]);
+    if (elevatedResult.rows[0].is_elevated) {
+      return true;
     }
 
     // Check specific permission (supports game-specific and team-specific)
