@@ -35,9 +35,11 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-if (process.env.NODE_ENV === 'production') {
-  app.set('trust proxy', 1);
-}
+// Always trust the first proxy hop so express-rate-limit and session cookies
+// use the real client IP from X-Forwarded-For rather than the reverse proxy's
+// address. Without this every user appears as the same IP and rate limits fire
+// immediately for everyone.
+app.set('trust proxy', 1);
 
 // PostgreSQL connection pool
 const { Pool } = pg;
