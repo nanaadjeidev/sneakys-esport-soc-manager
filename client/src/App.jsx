@@ -20,6 +20,7 @@ import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
+import ErrorPage from './pages/ErrorPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -94,6 +95,12 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* Explicit error routes (e.g. navigated to from auth context or API handlers) */}
+            <Route path="/error/:code" element={<ErrorPage />} />
+
+            {/* 404 catch-all — must be last */}
+            <Route path="*" element={<ErrorPage code={404} />} />
           </Routes>
         </Router>
         </DialogProvider>

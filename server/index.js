@@ -35,9 +35,11 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-if (process.env.NODE_ENV === 'production') {
-  app.set('trust proxy', 1);
-}
+// Always trust the first proxy hop so express-rate-limit and session cookies
+// use the real client IP from X-Forwarded-For rather than the reverse proxy's
+// address. Without this every user appears as the same IP and rate limits fire
+// immediately for everyone.
+app.set('trust proxy', 1);
 
 // PostgreSQL connection pool
 const { Pool } = pg;
@@ -81,18 +83,28 @@ export const authLimiter = rateLimit({
 app.use('/api', globalLimiter);
 
 // Session middleware
+const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+const SESSION_MAX_AGE_S  = 90 * 24 * 60 * 60;         // same in seconds (for pg store TTL)
+
 const sessionMiddleware = session({
   store: new PgSession({
     pool: pool,
     tableName: 'session',
+    // Keep the store TTL in sync with the cookie so rows aren't pruned early
+    ttl: SESSION_MAX_AGE_S,
+    // Prune expired sessions once per hour to keep the table clean
+    pruneSessionInterval: 60 * 60,
   }),
   secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
   resave: false,
   saveUninitialized: false,
+  // rolling: true resets the 90-day expiry on every request, so active users
+  // are never logged out while they're using the app
+  rolling: true,
   cookie: {
-    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+    maxAge: SESSION_MAX_AGE_MS,
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production', // Only use secure cookies in production
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
   },
 });
@@ -251,7 +263,22 @@ app.get('/api/health', (req, res) => {
 });
 
 // Auth routes
-app.use('/api/auth', authLimiter, authRoutes);
+// Apply the strict limiter only to state-changing / OAuth endpoints.
+// /api/auth/user is called on every page load and must not be rate-limited here
+// (it is still covered by the global 200/15min limiter above).
+app.use(
+  [
+    '/api/auth/discord',
+    '/api/auth/callback',
+    '/api/auth/logout',
+    '/api/auth/send-verification-code',
+    '/api/auth/verify-code',
+    '/api/auth/join-open-university',
+    '/api/auth/refresh-discord-profile',
+  ],
+  authLimiter
+);
+app.use('/api/auth', authRoutes);
 
 // Admin routes (protected by requirePlatformAdmin middleware)
 app.use('/api/admin', requirePlatformAdmin, adminRoutes);
