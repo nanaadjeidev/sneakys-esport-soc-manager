@@ -395,7 +395,11 @@ const UniversityProfilePage = () => {
     if (!slug) return;
     setLoading(true);
     fetch(`/api/university/${slug}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (r.status === 404) throw new Error('This university page does not exist.');
+        if (!r.ok) throw new Error('Failed to load university profile.');
+        return r.json();
+      })
       .then((data) => {
         if (data.error) throw new Error(data.error);
         setProfile(data);
@@ -407,53 +411,60 @@ const UniversityProfilePage = () => {
   // Fetch tab-specific data
   useEffect(() => {
     if (!slug || !profile) return;
+    const safeJson = (r: Response) => { if (!r.ok) throw new Error(); return r.json(); };
+
     if (tab === 'teams') {
       fetch(`/api/university/${slug}/teams`)
-        .then((r) => r.json())
-        .then((d) => setTeams(d.teams || []));
+        .then(safeJson)
+        .then((d) => setTeams(d.teams || []))
+        .catch(() => {});
     } else if (tab === 'events') {
       fetch(`/api/university/${slug}/events`)
-        .then((r) => r.json())
-        .then((d) => setEvents(d.events || []));
+        .then(safeJson)
+        .then((d) => setEvents(d.events || []))
+        .catch(() => {});
     } else if (tab === 'articles') {
       fetch(`/api/university/${slug}/articles`)
-        .then((r) => r.json())
-        .then((d) => setArticles(d.articles || []));
+        .then(safeJson)
+        .then((d) => setArticles(d.articles || []))
+        .catch(() => {});
     } else if (tab === 'article') {
       const parts = location.pathname.split('/articles/');
       const articleSlug = parts[1];
       if (articleSlug) {
         fetch(`/api/university/${slug}/articles/${articleSlug}`)
-          .then((r) => r.json())
-          .then((d) => setArticle(d.article || null));
+          .then(safeJson)
+          .then((d) => setArticle(d.article || null))
+          .catch(() => {});
       }
     } else if (tab === 'members') {
       // Public members list — no auth required
       fetch(`/api/university/${slug}/members`)
-        .then((r) => r.json())
+        .then(safeJson)
         .then((d) => {
           setPublicMembers(d.members || []);
           setMemberListDisabled(d.disabled === true);
-        });
+        })
+        .catch(() => {});
     } else if (tab === 'members-only' && isMember) {
       Promise.all([
-        fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' }).then((r) => r.json()),
-        fetch(`/api/university/${slug}/members`, { credentials: 'include' }).then((r) => r.json()),
+        fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' }).then(safeJson),
+        fetch(`/api/university/${slug}/members`, { credentials: 'include' }).then(safeJson),
       ]).then(([sectionsData, membersData]) => {
         setInternalSections(sectionsData.sections || []);
         setUniMembers(membersData.members || []);
-      });
+      }).catch(() => {});
     } else if (tab === 'home') {
       // Fetch all data for home sections
       Promise.all([
-        fetch(`/api/university/${slug}/teams`).then((r) => r.json()),
-        fetch(`/api/university/${slug}/events`).then((r) => r.json()),
-        fetch(`/api/university/${slug}/achievements`).then((r) => r.json()),
+        fetch(`/api/university/${slug}/teams`).then(safeJson),
+        fetch(`/api/university/${slug}/events`).then(safeJson),
+        fetch(`/api/university/${slug}/achievements`).then(safeJson),
       ]).then(([t, e, a]) => {
         setTeams(t.teams || []);
         setEvents(e.events || []);
         setAchievements(a.achievements || []);
-      });
+      }).catch(() => {});
     }
   }, [slug, tab, profile, location.pathname, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -268,6 +268,7 @@ const TeamPage = () => {
   const [isMember, setIsMember] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [serverError, setServerError] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
   const teamId = parseInt(team_id || '', 10);
@@ -277,6 +278,7 @@ const TeamPage = () => {
     try {
       const res = await fetch(`/api/teams/${teamId}`, { credentials: 'include' });
       if (res.status === 404) { setNotFound(true); return; }
+      if (!res.ok) { setServerError(true); return; }
       const data = await res.json();
       setTeam(data.team);
       setRoster(data.roster || []);
@@ -284,7 +286,7 @@ const TeamPage = () => {
       setExhibition(data.exhibition_results || []);
       setScrims(data.scrim_history || []);
       setIsMember(data.is_member || false);
-    } catch { setNotFound(true); }
+    } catch { setServerError(true); }
     finally { setLoading(false); }
   }, [teamId]);
 
@@ -293,6 +295,13 @@ const TeamPage = () => {
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <Spinner />
+    </div>
+  );
+
+  if (serverError) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
+      <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load team</p>
+      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
