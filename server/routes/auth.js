@@ -228,6 +228,9 @@ router.get('/discord-guilds', async (req, res) => {
 
     res.json({ guilds });
   } catch (error) {
+    if (error.code === 'DISCORD_TOKEN_REVOKED' || error.message === 'User has not connected Discord account') {
+      return res.status(401).json({ error: 'Discord account must be reconnected', reconnect_required: true });
+    }
     console.error('Error fetching Discord guilds:', error);
     res.status(500).json({ error: 'Failed to fetch Discord guilds' });
   }

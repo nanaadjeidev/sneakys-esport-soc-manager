@@ -90,6 +90,24 @@ export function createMemberSyncFeature() {
         } catch (err) {
           console.warn('[memberSync] Error syncing committee roles:', err.message);
         }
+
+        // Team roles (premium unis only)
+        try {
+          const teamRolesRes = await pool.query(
+            `SELECT t.discord_role_id
+             FROM teamuser tu
+             JOIN team t ON tu.team_id = t.team_id
+             JOIN university u2 ON u2.uni_id = t.uni_id
+             WHERE tu.user_id = $1 AND t.uni_id = $2 AND tu.is_active = TRUE
+               AND t.discord_role_id IS NOT NULL AND u2.is_premium = TRUE`,
+            [userId, uni.uni_id]
+          );
+          for (const row of teamRolesRes.rows) {
+            await safeAddRole(member, row.discord_role_id);
+          }
+        } catch (err) {
+          console.warn('[memberSync] Error syncing team roles:', err.message);
+        }
       };
 
       // Assign just the verified role for one user
@@ -226,10 +244,47 @@ export function createMemberSyncFeature() {
 
       console.log('[memberSync] Listening for guildMemberAdd + guildMemberUpdate');
 
+      // Sync Discord team role for all active members of a team
+      const syncTeamRoles = async (uniId, teamId) => {
+        try {
+          const uniRes = await pool.query(
+            `SELECT discord_guild_id FROM university WHERE uni_id = $1 AND is_premium = TRUE`,
+            [uniId]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (!guildId) return;
+
+          const teamRes = await pool.query(
+            'SELECT discord_role_id FROM team WHERE team_id = $1',
+            [teamId]
+          );
+          const discordRoleId = teamRes.rows[0]?.discord_role_id;
+          if (!discordRoleId) return;
+
+          const membersRes = await pool.query(
+            `SELECT u.discord_id FROM teamuser tu
+             JOIN "User" u ON u.user_id = tu.user_id
+             WHERE tu.team_id = $1 AND tu.is_active = TRUE AND u.discord_id IS NOT NULL`,
+            [teamId]
+          );
+
+          const guild = client.guilds.cache.get(guildId);
+          if (!guild) return;
+
+          for (const row of membersRes.rows) {
+            const member = await guild.members.fetch(row.discord_id).catch(() => null);
+            if (member) await safeAddRole(member, discordRoleId);
+          }
+        } catch (err) {
+          console.warn('[memberSync] syncTeamRoles error:', err.message);
+        }
+      };
+
       return {
         assignVerifiedRole,
         syncUserRoles,
         syncCommitteeRoleToDiscord,
+        syncTeamRoles,
       };
     },
   };

@@ -90,6 +90,124 @@ export const ACTION_TYPES = {
   PRESIDENT_HANDOVER: 'president_handover',
 };
 
+// ─── Discord audit log ────────────────────────────────────────────────────────
+
+const DISCORD_COLORS = {
+  welfare:  0xe879f9, // fuchsia
+  trial:    0x6366f1, // indigo
+  team:     0x10b981, // emerald
+  task:     0xf59e0b, // amber
+  discord:  0x5865f2, // blurple
+};
+
+/**
+ * Post a structured embed to the university's configured Discord audit log channel.
+ * Fire-and-forget — never throws.
+ *
+ * @param {Object} pool      pg Pool
+ * @param {Object} botClient discord.js Client (may be null)
+ * @param {number} uniId
+ * @param {Object} embed     Discord embed fields (color, title, description, fields)
+ */
+export async function sendDiscordAuditLog(pool, botClient, uniId, embed) {
+  if (!botClient) return;
+  try {
+    const res = await pool.query(
+      `SELECT audit_log_channel_id, discord_guild_id, committee_guild_id
+       FROM University WHERE uni_id = $1`,
+      [uniId]
+    );
+    const uni = res.rows[0];
+    if (!uni?.audit_log_channel_id) return;
+
+    // Prefer committee guild for privacy; fall back to main guild
+    const guildId = uni.committee_guild_id || uni.discord_guild_id;
+    if (!guildId) return;
+
+    const guild = botClient.guilds.cache.get(guildId);
+    if (!guild) return;
+
+    const channel = await guild.channels.fetch(uni.audit_log_channel_id).catch(() => null);
+    if (!channel?.isTextBased()) return;
+
+    await channel.send({
+      embeds: [{
+        ...embed,
+        timestamp: new Date().toISOString(),
+        footer: { text: 'EsportsUniHub' },
+      }],
+    });
+  } catch (err) {
+    console.error('[discordAuditLog] Failed:', err.message);
+  }
+}
+
+/** Helper: build a welfare-flavoured embed */
+export function welfareAuditEmbed(action, { ref, subject, actorName, detail } = {}) {
+  return {
+    color: DISCORD_COLORS.welfare,
+    title: `Welfare \u2014 ${action}`,
+    description: ref ? `**${ref}** \u2014 ${subject || ''}` : (subject || ''),
+    fields: [
+      actorName ? { name: 'By', value: actorName, inline: true } : null,
+      detail    ? { name: 'Detail', value: String(detail).slice(0, 1024), inline: false } : null,
+    ].filter(Boolean),
+  };
+}
+
+/** Helper: build a trial-flavoured embed */
+export function trialAuditEmbed(action, { trialName, gameName, actorName, detail } = {}) {
+  return {
+    color: DISCORD_COLORS.trial,
+    title: `Trial \u2014 ${action}`,
+    description: trialName ? `**${trialName}**${gameName ? ` (${gameName})` : ''}` : '',
+    fields: [
+      actorName ? { name: 'By', value: actorName, inline: true } : null,
+      detail    ? { name: 'Detail', value: String(detail).slice(0, 1024), inline: false } : null,
+    ].filter(Boolean),
+  };
+}
+
+/** Helper: build a team-flavoured embed */
+export function teamAuditEmbed(action, { teamName, memberName, actorName, detail } = {}) {
+  return {
+    color: DISCORD_COLORS.team,
+    title: `Team \u2014 ${action}`,
+    description: teamName ? `**${teamName}**` : '',
+    fields: [
+      memberName ? { name: 'Member', value: memberName, inline: true } : null,
+      actorName  ? { name: 'By', value: actorName, inline: true } : null,
+      detail     ? { name: 'Detail', value: String(detail).slice(0, 1024), inline: false } : null,
+    ].filter(Boolean),
+  };
+}
+
+/** Helper: build a task-flavoured embed */
+export function taskAuditEmbed(action, { taskTitle, actorName, priority, assignee } = {}) {
+  return {
+    color: DISCORD_COLORS.task,
+    title: `Task \u2014 ${action}`,
+    description: taskTitle ? `**${taskTitle}**` : '',
+    fields: [
+      priority  ? { name: 'Priority', value: priority, inline: true } : null,
+      assignee  ? { name: 'Assigned to', value: assignee, inline: true } : null,
+      actorName ? { name: 'By', value: actorName, inline: true } : null,
+    ].filter(Boolean),
+  };
+}
+
+/** Helper: build a discord-settings-flavoured embed */
+export function discordAuditEmbed(action, { detail, actorName } = {}) {
+  return {
+    color: DISCORD_COLORS.discord,
+    title: `Discord \u2014 ${action}`,
+    description: detail || '',
+    fields: [
+      actorName ? { name: 'By', value: actorName, inline: true } : null,
+    ].filter(Boolean),
+  };
+}
+
 /**
  * Target type constants
  */

@@ -3,6 +3,8 @@ import { createTrialAutomationFeature } from './discordBot/features/trialAutomat
 import { createVoicePresenceFeature } from './discordBot/features/voicePresence.js';
 import { createMemberSyncFeature } from './discordBot/features/memberSync.js';
 import { createAnnouncementFeedFeature } from './discordBot/features/announcementFeed.js';
+import { createWelfareCommandsFeature } from './discordBot/features/welfareCommands.js';
+import { createCommitteeCommandsFeature } from './discordBot/features/committeeCommands.js';
 
 export async function initDiscordTrialBot(pool) {
   const bot = await initDiscordBot({
@@ -12,6 +14,8 @@ export async function initDiscordTrialBot(pool) {
       createVoicePresenceFeature(),
       createMemberSyncFeature(),
       createAnnouncementFeedFeature(),
+      createWelfareCommandsFeature(),
+      createCommitteeCommandsFeature(),
     ],
   });
 

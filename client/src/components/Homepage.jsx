@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -10,6 +11,15 @@ const Homepage = () => {
   const navigate = useNavigate();
   const { isAuthenticated, login, user } = useAuth();
   const { mode } = useTheme();
+
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/stats')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setStats(d); })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -134,10 +144,14 @@ const Homepage = () => {
           </div>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-3 gap-4 sm:gap-8 max-w-3xl mx-auto mb-16 animate-fade-in-up-delay-2 px-4">
-            <StatCard number="500+" label="Active Users" />
-            <StatCard number="12" label="Universities" />
-            <StatCard number="80+" label="Teams" />
+          <div className="overflow-x-auto pb-1 mb-16 animate-fade-in-up-delay-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 px-4 min-w-[320px]">
+              <StatCard target={stats?.total_users ?? null} label="Users" />
+              <StatCard target={stats?.total_universities ?? null} label="Universities" />
+              <StatCard target={stats?.total_teams ?? null} label="Teams" />
+              <StatCard target={stats?.total_trials_run ?? null} label="Trials Run" />
+              <StatCard target={stats?.total_matches_played ?? null} label="Matches Played" />
+            </div>
           </div>
         </div>
       </section>
@@ -272,15 +286,36 @@ const Homepage = () => {
   );
 };
 
+// Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
+const useCountUp = (target) => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (target == null) return;
+    const duration = 1200;
+    let startTime = null;
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.round(eased * target));
+      if (progress < 1) requestAnimationFrame(animate);
+    };
+    requestAnimationFrame(animate);
+  }, [target]);
+  return target == null ? null : count;
+};
+
 // Stat Card Component
-const StatCard = ({ number, label }) => {
+const StatCard = ({ target, label }) => {
+  const count = useCountUp(target);
   return (
     <div className="text-center">
       <div
         className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2"
         style={{ color: homeTheme.accents.primary }}
       >
-        {number}
+        {count == null ? '—' : count.toLocaleString()}
       </div>
       <div className="text-xs sm:text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
         {label}

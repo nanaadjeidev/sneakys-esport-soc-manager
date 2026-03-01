@@ -25,6 +25,7 @@ import discordRoutes from './routes/discord.js';
 import scrimsRoutes from './routes/scrims.js';
 import teamsRoutes from './routes/teams.js';
 import settingsRoutes from './routes/settings.js';
+import statsRoutes from './routes/stats.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -80,7 +81,7 @@ const getRealIp = (req) => {
 
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 600,
+  max: 2000,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: getRealIp,
@@ -131,6 +132,19 @@ app.use((req, res, next) => {
   req.db = pool;
   next();
 });
+
+// Request logger — enabled only when LOG_REQUESTS=true
+if (process.env.LOG_REQUESTS === 'true') {
+  app.use((req, res, next) => {
+    const start = Date.now();
+    res.on('finish', () => {
+      const ms = Date.now() - start;
+      const ts = new Date().toISOString();
+      console.log(`[${ts}] ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
+    });
+    next();
+  });
+}
 
 // Serve images folder (before static files to prioritize API routes)
 const imagesPath = path.join(__dirname, '../images');
@@ -326,6 +340,9 @@ app.use('/api/teams', teamsRoutes);
 // User settings (authenticated)
 app.use('/api/settings', settingsRoutes);
 
+// Public platform stats (cached 15 min)
+app.use('/api/stats', statsRoutes);
+
 // Games list endpoint (used by committee page manager)
 app.get('/api/games', async (req, res) => {
   try {
@@ -365,10 +382,11 @@ app.get('/api/universities', async (req, res) => {
         logo_url,
         url_slug,
         created_at,
+        is_premium,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         0 as team_count
       FROM University
-      ORDER BY uni_name ASC
+      ORDER BY is_premium DESC, uni_name ASC
     `);
 
     res.json({ universities: result.rows });

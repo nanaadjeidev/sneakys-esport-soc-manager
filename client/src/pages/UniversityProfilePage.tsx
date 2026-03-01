@@ -22,6 +22,7 @@ import CustomImageSection from '../components/university/sections/CustomImageSec
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
 import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
 import CommitteeMembersSection from '../components/university/sections/CommitteeMembersSection';
+import PremiumBadge from '../components/shared/PremiumBadge';
 import { TeamHoverCard } from '../components/shared/TeamHoverCard';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
 
@@ -541,6 +542,7 @@ const UniversityProfilePage = () => {
           <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
             {profile.uni_name}
           </span>
+          {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
 
           <div className="flex-1" />
 

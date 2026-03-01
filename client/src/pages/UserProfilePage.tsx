@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   siX, siInstagram, siTwitch, siYoutube, siSteam, siDiscord,
@@ -6,6 +6,7 @@ import {
 } from 'simple-icons';
 import { useAuth } from '../contexts/AuthContext';
 import ShareButton from '../components/shared/ShareButton';
+import PremiumBadge from '../components/shared/PremiumBadge';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -24,6 +25,17 @@ interface UserProfile {
   pronouns: string | null;
   is_alumni: boolean;
   created_at: string;
+  is_premium: boolean;
+  premium_since: string | null;
+  banner_image_url: string | null;
+  banner_focal_x: number;
+  banner_focal_y: number;
+  profile_bg_url: string | null;
+  accent_color: string | null;
+  spotlight_game_id: number | null;
+  spotlight_game_name: string | null;
+  spotlight_game_image_url: string | null;
+  spotlight_headline: string | null;
   university: {
     uni_id: number;
     uni_name: string;
@@ -215,6 +227,177 @@ const Section = ({ title, children, className = '' }: { title: string; children:
   </div>
 );
 
+// ─── Premium image uploads (shown in edit modal appearance tab) ─────────────────
+
+const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProfile; onSaved: () => void; allGames: { game_id: number; game_name: string; image_url: string | null }[] }) => {
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const [bgUploading, setBgUploading] = useState(false);
+  const [accentColor, setAccentColor] = useState(profile.accent_color || '#6366f1');
+  const [accentSaving, setAccentSaving] = useState(false);
+  const [spotlightGameId, setSpotlightGameId] = useState<number | ''>(profile.spotlight_game_id || '');
+  const [spotlightHeadline, setSpotlightHeadline] = useState(profile.spotlight_headline || '');
+  const [spotlightSaving, setSpotlightSaving] = useState(false);
+  const [focalX, setFocalX] = useState(profile.banner_focal_x ?? 50);
+  const [focalY, setFocalY] = useState(profile.banner_focal_y ?? 50);
+  const [focalSaving, setFocalSaving] = useState(false);
+  const focalContainerRef = useRef<HTMLDivElement>(null);
+  const [msg, setMsg] = useState('');
+
+  const uploadFile = async (endpoint: string, field: string, file: File, setLoading: (v: boolean) => void) => {
+    setLoading(true); setMsg('');
+    try {
+      const fd = new FormData();
+      fd.append(field, file);
+      const res = await fetch(endpoint, { method: 'POST', credentials: 'include', body: fd });
+      if (!res.ok) throw new Error((await res.json()).error || 'Upload failed');
+      setMsg('Saved! Refresh to see changes.');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Upload failed');
+    } finally { setLoading(false); }
+  };
+
+  const saveSpotlight = async () => {
+    setSpotlightSaving(true); setMsg('');
+    try {
+      const res = await fetch('/api/users/me/spotlight', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ game_id: spotlightGameId || null, headline: spotlightHeadline || null }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      setMsg(spotlightGameId ? 'Spotlight saved!' : 'Spotlight cleared!');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+    } finally { setSpotlightSaving(false); }
+  };
+
+  const saveFocal = async () => {
+    setFocalSaving(true); setMsg('');
+    try {
+      const res = await fetch('/api/users/me/banner-focal', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ focal_x: focalX, focal_y: focalY }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      setMsg('Banner focal point saved!');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+    } finally { setFocalSaving(false); }
+  };
+
+  const handleFocalClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = focalContainerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setFocalX(Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100))));
+    setFocalY(Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100))));
+  };
+
+  const saveAccent = async () => {
+    setAccentSaving(true); setMsg('');
+    try {
+      const res = await fetch('/api/users/me/accent-color', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ accent_color: accentColor }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      setMsg('Accent colour saved!');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+    } finally { setAccentSaving(false); }
+  };
+
+  const inputFileCls = 'w-full text-xs text-white/60 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white/10 file:text-white/70 hover:file:bg-white/20 cursor-pointer';
+
+  return (
+    <div className="border-t border-white/10 pt-4 space-y-4">
+      <p className="text-xs font-semibold text-white/30 uppercase tracking-wider">Premium Customisation</p>
+
+      <div>
+        <label className="block text-xs font-medium text-white/50 mb-1">Banner Image</label>
+        <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
+          disabled={bannerUploading}
+          onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/banner-image', 'image', e.target.files[0], setBannerUploading)} />
+        {bannerUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
+        {profile.banner_image_url && (
+          <div className="mt-2 space-y-1.5">
+            <p className="text-xs text-white/30">Click image to set focus point — X: {focalX}%, Y: {focalY}%</p>
+            <div
+              ref={focalContainerRef}
+              onClick={handleFocalClick}
+              className="relative w-full h-20 rounded overflow-hidden cursor-crosshair"
+              style={{ backgroundImage: `url(${profile.banner_image_url})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
+            >
+              <div
+                className="absolute w-3 h-3 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
+                style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: 'rgba(99,102,241,0.8)' }}
+              />
+            </div>
+            <button onClick={saveFocal} disabled={focalSaving}
+              className="px-3 py-1 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">
+              {focalSaving ? 'Saving…' : 'Save Focus Point'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-white/50 mb-1">Profile Background</label>
+        <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
+          disabled={bgUploading}
+          onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/profile-bg', 'image', e.target.files[0], setBgUploading)} />
+        {bgUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-white/50 mb-1">Accent Colour</label>
+        <div className="flex items-center gap-3">
+          <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)}
+            className="w-10 h-10 rounded border border-white/20 cursor-pointer p-0.5 bg-transparent shrink-0" />
+          <input className="flex-1 px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white text-sm focus:outline-none focus:border-indigo-400"
+            value={accentColor} onChange={e => setAccentColor(e.target.value)} placeholder="#6366f1" maxLength={7} />
+          <button onClick={saveAccent} disabled={accentSaving}
+            className="px-3 py-2 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 shrink-0">
+            {accentSaving ? '…' : 'Save'}
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-white/50 mb-1">Game Spotlight</label>
+        <div className="space-y-2">
+          <select
+            value={spotlightGameId}
+            onChange={e => setSpotlightGameId(e.target.value ? Number(e.target.value) : '')}
+            className="w-full px-3 py-2 rounded-lg border border-white/20 text-white text-sm focus:outline-none focus:border-indigo-400"
+            style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
+          >
+            <option value="">No spotlight</option>
+            {allGames.map(g => (
+              <option key={g.game_id} value={g.game_id}>{g.game_name}</option>
+            ))}
+          </select>
+          <input
+            className="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-amber-400 text-sm"
+            value={spotlightHeadline}
+            onChange={e => setSpotlightHeadline(e.target.value)}
+            placeholder="e.g. Currently maining Jett, looking for a team"
+            maxLength={200}
+          />
+          <button onClick={saveSpotlight} disabled={spotlightSaving}
+            className="px-3 py-2 rounded-lg text-xs font-medium text-white bg-amber-600/80 hover:bg-amber-500 disabled:opacity-50">
+            {spotlightSaving ? '…' : 'Save Spotlight'}
+          </button>
+        </div>
+      </div>
+
+      {msg && <p className="text-xs" style={{ color: msg.startsWith('Saved') || msg.startsWith('Accent') || msg.startsWith('Spotlight') ? '#4ade80' : '#f87171' }}>{msg}</p>}
+    </div>
+  );
+};
+
 // ─── Edit Modal ──────────────────────────────────────────────────────────────────
 
 interface EditModalProps {
@@ -358,8 +541,8 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
             </div>
             <div>
               <label className="block text-xs font-medium text-white/50 mb-1">Bio</label>
-              <textarea className={`${inputCls} resize-none`} rows={3} value={bio} onChange={e => setBio(e.target.value)} maxLength={500} placeholder="Tell people a bit about yourself..." />
-              <p className="text-right text-xs text-white/25 mt-0.5">{bio.length}/500</p>
+              <textarea className={`${inputCls} resize-none`} rows={3} value={bio} onChange={e => setBio(e.target.value)} maxLength={profile.is_premium ? 750 : 500} placeholder="Tell people a bit about yourself..." />
+              <p className="text-right text-xs text-white/25 mt-0.5">{bio.length}/{profile.is_premium ? 750 : 500}</p>
             </div>
 
             {/* Personal details */}
@@ -479,6 +662,39 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
               </div>
               <p className="text-xs text-white/25 mt-1 text-center">Banner preview</p>
             </div>
+
+            {profile.is_premium ? (
+              <PremiumImageUploads profile={profile} onSaved={onSaved} allGames={allGames} />
+            ) : (
+              <div className="rounded-xl p-4 space-y-3"
+                style={{ border: '1.5px dashed #f59e0b55', backgroundColor: 'rgba(245,158,11,0.06)' }}>
+                <div className="flex items-center gap-2 mb-1">
+                  <svg viewBox="0 0 20 20" fill="#f59e0b" width={16} height={16} aria-hidden="true">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                  </svg>
+                  <span className="text-sm font-semibold" style={{ color: '#f59e0b' }}>Premium Customisation</span>
+                </div>
+                <ul className="space-y-1">
+                  {[
+                    'Custom banner image',
+                    'Profile background image',
+                    'Custom accent colour',
+                    'Extended bio (up to 750 characters)',
+                    'Game spotlight section on profile',
+                    'Full match history (all-time)',
+                  ].map(feat => (
+                    <li key={feat} className="flex items-center gap-2 text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                      <span className="w-1 h-1 rounded-full shrink-0" style={{ backgroundColor: '#f59e0b' }} />
+                      {feat}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
+                  Contact a platform admin to unlock premium.
+                </p>
+              </div>
+            )}
+
             {error && <p className="text-red-400 text-sm">{error}</p>}
           </>}
 
@@ -742,6 +958,7 @@ const UserProfilePage = () => {
   const [gameProfiles, setGameProfiles] = useState<GameProfile[]>([]);
   const [committeeRoles, setCommitteeRoles] = useState<CommitteeRole[]>([]);
   const [exhibitionResults, setExhibitionResults] = useState<ExhibitionResult[]>([]);
+  const [exhibitionResultsTruncated, setExhibitionResultsTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [serverError, setServerError] = useState(false);
@@ -770,6 +987,7 @@ const UserProfilePage = () => {
       setGameProfiles(data.game_profiles || []);
       setCommitteeRoles(data.committee_roles || []);
       setExhibitionResults(data.exhibition_results || []);
+      setExhibitionResultsTruncated(data.exhibition_results_truncated || false);
     } catch { setServerError(true); }
     finally { setLoading(false); }
   }, [username]);
@@ -802,7 +1020,17 @@ const UserProfilePage = () => {
   const hasLeftCol   = !!profile.bio || socialLinks.length > 0;
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="min-h-screen relative" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+
+      {/* Premium profile background */}
+      {profile.is_premium && profile.profile_bg_url && (
+        <img
+          src={profile.profile_bg_url}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+          style={{ opacity: 0.07, zIndex: 0 }}
+        />
+      )}
 
       {/* ── Banner + Avatar header ── */}
       {(() => {
@@ -813,12 +1041,24 @@ const UserProfilePage = () => {
           <>
             {/* Banner (overflow visible so avatar peeks below) */}
             <div className="relative w-full" style={{ height: 180, overflow: 'visible', zIndex: 0 }}>
-              {/* Gradient fill */}
-              <div className="absolute inset-0 overflow-hidden" style={{
-                background: `linear-gradient(135deg, ${c}44 0%, ${c}cc 50%, ${c}aa 100%)`,
-              }}>
-                <div className="absolute inset-0"
-                  style={{ backgroundImage: 'repeating-linear-gradient(45deg,rgba(255,255,255,.04) 0,rgba(255,255,255,.04) 1px,transparent 0,transparent 50%)', backgroundSize: '8px 8px' }} />
+              {/* Banner image (premium) or gradient fill */}
+              <div className="absolute inset-0 overflow-hidden">
+                {profile.is_premium && profile.banner_image_url ? (
+                  <img
+                    src={profile.banner_image_url}
+                    alt=""
+                    className="w-full h-full object-cover"
+                    style={{ objectPosition: `${profile.banner_focal_x ?? 50}% ${profile.banner_focal_y ?? 50}%` }}
+                  />
+                ) : (
+                  <>
+                    <div className="absolute inset-0" style={{
+                      background: `linear-gradient(135deg, ${c}44 0%, ${c}cc 50%, ${c}aa 100%)`,
+                    }} />
+                    <div className="absolute inset-0"
+                      style={{ backgroundImage: 'repeating-linear-gradient(45deg,rgba(255,255,255,.04) 0,rgba(255,255,255,.04) 1px,transparent 0,transparent 50%)', backgroundSize: '8px 8px' }} />
+                  </>
+                )}
               </div>
 
               {/* Back button */}
@@ -908,6 +1148,7 @@ const UserProfilePage = () => {
 
           {/* Badges */}
           <div className="flex flex-wrap gap-2 mt-3">
+            {profile.is_premium && <PremiumBadge variant="user" size={14} />}
             {profile.is_alumni && (
               <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/25">Alumni</span>
             )}
@@ -943,6 +1184,35 @@ const UserProfilePage = () => {
               </span>
             </a>
           )}
+
+          {/* W/L/D overall exhibition record (free feature) */}
+          {exhibitionResults.length > 0 && (() => {
+            const totalWins   = exhibitionResults.filter(r => teams.some(t => t.team_id === r.winner_team_id)).length;
+            const totalLosses = exhibitionResults.filter(r => r.winner_team_id !== null && !teams.some(t => t.team_id === r.winner_team_id)).length;
+            const totalDraws  = exhibitionResults.filter(r => r.winner_team_id === null).length;
+            return (
+              <div className="flex items-center gap-2 mt-3">
+                <span className="text-xs font-semibold px-2 py-1 rounded"
+                  style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80' }}>
+                  {totalWins}W
+                </span>
+                <span className="text-xs font-semibold px-2 py-1 rounded"
+                  style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#f87171' }}>
+                  {totalLosses}L
+                </span>
+                {totalDraws > 0 && (
+                  <span className="text-xs font-semibold px-2 py-1 rounded"
+                    style={{ backgroundColor: 'rgba(100,116,139,0.15)', color: '#94a3b8' }}>
+                    {totalDraws}D
+                  </span>
+                )}
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>exhibition record</span>
+                {exhibitionResultsTruncated && (
+                  <span className="text-xs" style={{ color: 'rgba(245,158,11,0.8)' }}>(last 5 shown)</span>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* ── Two-column body ── */}
@@ -995,6 +1265,28 @@ const UserProfilePage = () => {
 
           {/* Right column (2/3 or full) */}
           <div className={`${hasLeftCol ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-5 order-1 lg:order-2`}>
+
+            {/* Game Spotlight (premium) */}
+            {profile.is_premium && profile.spotlight_game_id && (
+              <div className="rounded-2xl p-5 relative overflow-hidden"
+                style={{ backgroundColor: 'var(--surface)', border: '2px solid rgba(245,158,11,0.3)', background: 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, var(--surface) 60%)' }}>
+                <div className="flex items-center gap-2 mb-3">
+                  <svg viewBox="0 0 24 24" width={16} height={16} fill="#f59e0b">
+                    <path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                  </svg>
+                  <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#f59e0b' }}>Spotlight</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <GameIcon url={profile.spotlight_game_image_url} name={profile.spotlight_game_name!} size={44} />
+                  <div>
+                    <p className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>{profile.spotlight_game_name}</p>
+                    {profile.spotlight_headline && (
+                      <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>{profile.spotlight_headline}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Teams */}
             {activeTeams.length > 0 && (

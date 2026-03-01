@@ -43,6 +43,8 @@ export interface PageConfig {
   hero_title: string | null;
   hero_subtitle: string | null;
   hero_image_url: string | null;
+  hero_focal_x?: number | null;
+  hero_focal_y?: number | null;
   about_text: string | null;
   accent_color: string | null;
   bg_color?: string | null;
@@ -75,6 +77,7 @@ export interface UniversityProfile {
   email_domain: string;
   logo_url: string | null;
   url_slug: string | null;
+  is_premium?: boolean;
   config: PageConfig | null;
   sections: PageSection[];
 }
@@ -162,6 +165,8 @@ export interface PageConfigPayload {
   hero_title?: string | null;
   hero_subtitle?: string | null;
   hero_image_url?: string | null;
+  hero_focal_x?: number | null;
+  hero_focal_y?: number | null;
   about_text?: string | null;
   accent_color?: string | null;
   bg_color?: string | null;

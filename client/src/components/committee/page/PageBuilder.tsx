@@ -651,6 +651,7 @@ const PageBuilder = ({ uniId }: Props) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
+  const [uniIsPremium, setUniIsPremium] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -665,6 +666,7 @@ const PageBuilder = ({ uniId }: Props) => {
       const s = (sec.sections || []).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
       setSections(s);
       setConfig(cfg.config || {});
+      setUniIsPremium(cfg.is_premium || false);
     }).finally(() => setLoading(false));
   }, [uniId]);
 
@@ -736,7 +738,10 @@ const PageBuilder = ({ uniId }: Props) => {
         credentials: 'include',
         body: JSON.stringify({ sections: positioned }),
       });
-      if (!res.ok) throw new Error(`Save failed (${res.status})`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `Save failed (${res.status})`);
+      }
       const data = await res.json();
       // Sync section_ids from server so state stays in sync with DB
       if (data.sections) {
@@ -861,6 +866,16 @@ const PageBuilder = ({ uniId }: Props) => {
             <ImageUpload uniId={uniId} placeholder="Hero background image URL"
               value={config.hero_image_url || ''}
               onChange={v => setConfig(c => ({ ...c, hero_image_url: v }))} />
+            {config.hero_image_url && (
+              <div className="mt-3">
+                <FocalPointPicker
+                  imageUrl={config.hero_image_url}
+                  focalX={(config.hero_focal_x as number) ?? 50}
+                  focalY={(config.hero_focal_y as number) ?? 50}
+                  onChange={(x, y) => setConfig(c => ({ ...c, hero_focal_x: x, hero_focal_y: y }))}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -1145,12 +1160,30 @@ const PageBuilder = ({ uniId }: Props) => {
           ))}
         </div>
 
-        {/* Audience description */}
-        <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
-          {audience === 'external'
-            ? 'External sections are visible to everyone on the public page.'
-            : 'Internal sections are only visible to logged-in members of this university.'}
-        </p>
+        {/* Audience description + section count */}
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            {audience === 'external'
+              ? 'External sections are visible to everyone on the public page.'
+              : 'Internal sections are only visible to logged-in members of this university.'}
+          </p>
+          {!uniIsPremium && (() => {
+            const limit = audience === 'external' ? 5 : 3;
+            const count = filteredSections.length;
+            const atLimit = count >= limit;
+            return (
+              <span className="ml-2 shrink-0 text-xs px-2 py-0.5 rounded-full font-medium"
+                style={{
+                  backgroundColor: atLimit ? 'rgba(245,158,11,0.15)' : 'rgba(99,102,241,0.12)',
+                  color: atLimit ? '#f59e0b' : homeTheme.text.muted,
+                  border: `1px solid ${atLimit ? 'rgba(245,158,11,0.3)' : 'rgba(99,102,241,0.2)'}`,
+                }}>
+                {count}/{limit}
+                {atLimit && ' — upgrade for more'}
+              </span>
+            );
+          })()}
+        </div>
 
         {filteredSections.length === 0 ? (
           <div

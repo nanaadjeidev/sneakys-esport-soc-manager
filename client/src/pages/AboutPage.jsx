@@ -1,5 +1,26 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
+
+// Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
+const useCountUp = (target) => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (target == null) return;
+    const duration = 1200;
+    let startTime = null;
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.round(eased * target));
+      if (progress < 1) requestAnimationFrame(animate);
+    };
+    requestAnimationFrame(animate);
+  }, [target]);
+  return target == null ? null : count;
+};
 
 // ─── Icon components ───────────────────────────────────────────────────────────
 
@@ -58,6 +79,19 @@ const TrophyIcon = () => (
   </svg>
 );
 
+// ─── Count-up stat cell ────────────────────────────────────────────────────────
+const CountUpStatCell = ({ target, label }) => {
+  const count = useCountUp(target);
+  return (
+    <div className="text-center">
+      <div className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: homeTheme.accents.primary }}>
+        {count == null ? '—' : count.toLocaleString()}
+      </div>
+      <div className="text-xs sm:text-sm" style={{ color: homeTheme.text.secondary }}>{label}</div>
+    </div>
+  );
+};
+
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
 const SectionCard = ({ icon, title, items }) => (
@@ -103,6 +137,14 @@ const ProseSection = ({ title, children }) => (
 
 const AboutPage = () => {
   const navigate = useNavigate();
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/stats')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setStats(d); })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
@@ -149,6 +191,30 @@ const AboutPage = () => {
             A platform built to help university esports societies run properly.
             The name comes from my nickname, Sneaky.
           </p>
+        </div>
+
+        {/* Live Stats */}
+        <div
+          className="mb-14 sm:mb-20 rounded-2xl p-6 sm:p-8 border"
+          style={{
+            backgroundColor: `${homeTheme.background.secondary}cc`,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <p className="text-xs font-semibold uppercase tracking-widest mb-6" style={{ color: homeTheme.text.muted }}>
+            Platform at a glance
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 sm:gap-8">
+            {[
+              { key: 'total_users',          label: 'Users' },
+              { key: 'total_universities',   label: 'Universities' },
+              { key: 'total_teams',          label: 'Teams' },
+              { key: 'total_trials_run',     label: 'Trials Run' },
+              { key: 'total_matches_played', label: 'Matches Played' },
+            ].map(({ key, label }) => (
+              <CountUpStatCell key={key} target={stats ? stats[key] : null} label={label} />
+            ))}
+          </div>
         </div>
 
         {/* Origin */}

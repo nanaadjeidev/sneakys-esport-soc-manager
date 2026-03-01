@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import PremiumBadge from './PremiumBadge';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -11,6 +12,7 @@ interface MiniProfile {
   avatar_url: string | null;
   bio: string | null;
   preferred_playstyle: string | null;
+  is_premium?: boolean;
   university: { uni_name: string; society_name: string | null } | null;
 }
 
@@ -146,9 +148,12 @@ export const UserHoverCard = ({ username, children }: Props) => {
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                    {data.profile.display_name}
-                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {data.profile.display_name}
+                    </p>
+                    {data.profile.is_premium && <PremiumBadge variant="user" size={11} />}
+                  </div>
                   <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
                     @{data.profile.username}
                   </p>

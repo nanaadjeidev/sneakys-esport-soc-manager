@@ -278,7 +278,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     const user_discord_username = user.username;
     // Look up university by url_slug
     const uniResult = await req.db.query(
-      'SELECT uni_id, uni_name FROM University WHERE url_slug = $1',
+      'SELECT uni_id, uni_name, is_premium FROM University WHERE url_slug = $1',
       [url_slug.toLowerCase()]
     );
 
@@ -288,6 +288,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
 
     const uni_id = uniResult.rows[0].uni_id;
     const uni_name = uniResult.rows[0].uni_name;
+    const uni_is_premium = uniResult.rows[0].is_premium;
 
     // Convert URL-formatted game name (with hyphens) back to actual game name (with spaces)
     const actualGameName = game_name.replace(/-/g, ' ');
@@ -345,8 +346,10 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       });
     }
 
-    // Check max signups
-    if (trial.max_signups && parseInt(trial.current_signups) >= trial.max_signups) {
+    // Check max signups — premium unis allow waitlist overflow, free unis block
+    const isFull = trial.max_signups && parseInt(trial.current_signups) >= trial.max_signups;
+    const useWaitlist = isFull && uni_is_premium;
+    if (isFull && !uni_is_premium) {
       return res.status(400).json({
         error: 'Trial is full',
         message: 'This trial has reached the maximum number of signups'
@@ -432,8 +435,8 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       }
     }
 
-    // Determine signup status based on auto_accept setting
-    const signupStatus = trial.auto_accept ? 'accepted' : 'pending';
+    // Determine signup status: waitlist if full (premium unis only), otherwise auto_accept logic
+    const signupStatus = useWaitlist ? 'waitlist' : (trial.auto_accept ? 'accepted' : 'pending');
 
     // Determine preferred contact (discord if they have a discord username, otherwise email)
     const preferred_contact = user_discord_username ? 'discord' : 'email';
@@ -484,7 +487,11 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     res.status(201).json({
       success: true,
       signup_id: signupResult.rows[0].signup_id,
-      message: 'Successfully signed up for trials! The committee will review your application.'
+      status: signupStatus,
+      on_waitlist: signupStatus === 'waitlist',
+      message: signupStatus === 'waitlist'
+        ? 'The trial is full — you have been added to the waitlist. You will be notified if a spot opens up.'
+        : 'Successfully signed up for trials! The committee will review your application.',
     });
   } catch (error) {
     console.error('Error creating trial signup:', error);

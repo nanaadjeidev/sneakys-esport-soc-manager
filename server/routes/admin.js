@@ -876,6 +876,102 @@ router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => 
 });
 
 // ============================================================================
+// PREMIUM MANAGEMENT
+// ============================================================================
+
+/**
+ * PUT /api/admin/users/:user_id/premium
+ * Grant or revoke premium for a user
+ * body: { grant: boolean }
+ */
+router.put('/users/:user_id/premium', async (req, res) => {
+  const { user_id } = req.params;
+  const { grant } = req.body;
+
+  if (typeof grant !== 'boolean') {
+    return res.status(400).json({ error: 'grant must be a boolean' });
+  }
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, is_premium FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await req.db.query(
+      `UPDATE "User"
+       SET is_premium = $1,
+           premium_since = CASE WHEN $1 = TRUE AND is_premium = FALSE THEN NOW() ELSE premium_since END
+       WHERE user_id = $2`,
+      [grant, user_id]
+    );
+
+    const actionType = grant ? 'grant_user_premium' : 'revoke_user_premium';
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType,
+      targetUserId: parseInt(user_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_premium: grant });
+  } catch (error) {
+    console.error('Error updating user premium:', error);
+    res.status(500).json({ error: 'Failed to update user premium status' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/premium
+ * Grant or revoke premium for a university
+ * body: { grant: boolean }
+ */
+router.put('/universities/:uni_id/premium', async (req, res) => {
+  const { uni_id } = req.params;
+  const { grant } = req.body;
+
+  if (typeof grant !== 'boolean') {
+    return res.status(400).json({ error: 'grant must be a boolean' });
+  }
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name, is_premium FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      `UPDATE University
+       SET is_premium = $1,
+           premium_since = CASE WHEN $1 = TRUE AND is_premium = FALSE THEN NOW() ELSE premium_since END
+       WHERE uni_id = $2`,
+      [grant, uni_id]
+    );
+
+    const actionType = grant ? 'grant_uni_premium' : 'revoke_uni_premium';
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType,
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_premium: grant });
+  } catch (error) {
+    console.error('Error updating university premium:', error);
+    res.status(500).json({ error: 'Failed to update university premium status' });
+  }
+});
+
+// ============================================================================
 // COMMITTEE MANAGEMENT
 // ============================================================================
 
@@ -1776,6 +1872,13 @@ router.get('/stats', async (req, res) => {
     // Active committee members
     const committeeCount = await req.db.query('SELECT COUNT(DISTINCT user_id) FROM UserCommitteeRole WHERE is_active = TRUE');
     stats.activeCommitteeMembers = parseInt(committeeCount.rows[0].count);
+
+    // Premium counts
+    const premiumUsersCount = await req.db.query('SELECT COUNT(*) FROM "User" WHERE is_premium = TRUE');
+    stats.premium_users = parseInt(premiumUsersCount.rows[0].count);
+
+    const premiumUnisCount = await req.db.query('SELECT COUNT(*) FROM University WHERE is_premium = TRUE');
+    stats.premium_universities = parseInt(premiumUnisCount.rows[0].count);
 
     res.json({ stats });
   } catch (error) {

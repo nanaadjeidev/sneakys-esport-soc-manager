@@ -45,12 +45,16 @@ interface AnnouncementChannel {
 interface DiscordStatus {
   linked: boolean;
   guild: { id: string; name: string | null; icon: string | null } | null;
+  committeeGuild: { id: string; name: string | null; icon: string | null } | null;
+  committeeLinkedAt: string | null;
   defaults: {
     categoryId: string | null;
     stagingVoiceId: string | null;
     announcementsId: string | null;
     verifiedRoleId?: string | null;
     announcementChannelIds?: string[];
+    welfareForum?: string | null;
+    auditLogChannel?: string | null;
   };
   linkedAt: string | null;
 }
@@ -75,15 +79,30 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const [pendingGuildId, setPendingGuildId] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
 
+  // Committee server link flow
+  const [showCommitteeGuildPicker, setShowCommitteeGuildPicker] = useState(false);
+  const [committeeGuildLinkError, setCommitteeGuildLinkError] = useState<string | null>(null);
+  const [committeeGuildInviteUrl, setCommitteeGuildInviteUrl] = useState<string | null>(null);
+  const [linkingCommittee, setLinkingCommittee] = useState(false);
+  const [committeeChannels, setCommitteeChannels] = useState<{
+    textChannels: ChannelOption[];
+    forumChannels: ChannelOption[];
+    guildName: string;
+  } | null>(null);
+
   // Channel config
   const [channels, setChannels] = useState<{
     categories: ChannelOption[];
     voiceChannels: ChannelOption[];
     textChannels: ChannelOption[];
+    forumChannels: ChannelOption[];
   } | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [stagingVoiceId, setStagingVoiceId] = useState('');
   const [announcementsId, setAnnouncementsId] = useState('');
+  const [welfareForum, setWelfareForum] = useState('');
+  const [auditLogChannel, setAuditLogChannel] = useState('');
+  const [uniIsPremium, setUniIsPremium] = useState(false);
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [defaultsSaved, setDefaultsSaved] = useState(false);
 
@@ -118,17 +137,27 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       if (!res.ok) throw new Error('Failed to fetch status');
       const data: DiscordStatus = await res.json();
       setStatus(data);
+      // Fetch premium status alongside status
+      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d?.is_premium) setUniIsPremium(true); })
+        .catch(() => {});
       if (data.defaults) {
         setCategoryId(data.defaults.categoryId || '');
         setStagingVoiceId(data.defaults.stagingVoiceId || '');
         setAnnouncementsId(data.defaults.announcementsId || '');
         setVerifiedRoleId(data.defaults.verifiedRoleId || '');
         setAnnouncementChannelIds(data.defaults.announcementChannelIds || []);
+        setWelfareForum(data.defaults.welfareForum || '');
+        setAuditLogChannel(data.defaults.auditLogChannel || '');
       }
       if (data.linked) {
         fetchChannels();
         fetchDiscordRoles();
         fetchCommitteeRoles();
+      }
+      if (data.committeeGuild) {
+        fetchCommitteeChannels();
       }
     } catch (err: any) {
       setError(err.message);
@@ -141,6 +170,13 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     try {
       const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
       if (res.ok) setChannels(await res.json());
+    } catch { /* non-critical */ }
+  };
+
+  const fetchCommitteeChannels = async () => {
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/committee-channels`, { credentials: 'include' });
+      if (res.ok) setCommitteeChannels(await res.json());
     } catch { /* non-critical */ }
   };
 
@@ -177,20 +213,31 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     finally { setLoadingAnnMessages(false); }
   };
 
+  // Fetch the user's Discord guilds, surfacing a clear reconnect prompt on token expiry
+  const fetchDiscordGuilds = async (): Promise<Guild[] | null> => {
+    const res = await fetch('/api/auth/discord-guilds', { credentials: 'include' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      if (body.reconnect_required) {
+        throw new Error('Your Discord session has expired. Please go to your profile settings and reconnect your Discord account.');
+      }
+      throw new Error('Failed to fetch your Discord servers');
+    }
+    const data = await res.json();
+    const MANAGE_GUILD = 0x20;
+    return (data.guilds || []).filter(
+      (g: Guild) => (parseInt(g.permissions) & MANAGE_GUILD) !== 0
+    );
+  };
+
   // ---- Link flow ----
   const handleShowLinkFlow = async () => {
     setLoadingGuilds(true);
     setLinkError(null);
     setInviteUrl(null);
     try {
-      const res = await fetch('/api/auth/discord-guilds', { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch your Discord servers');
-      const data = await res.json();
-      const MANAGE_GUILD = 0x20;
-      const manageable = (data.guilds || []).filter(
-        (g: Guild) => (parseInt(g.permissions) & MANAGE_GUILD) !== 0
-      );
-      setGuilds(manageable);
+      const manageable = await fetchDiscordGuilds();
+      setGuilds(manageable ?? []);
       setShowGuildPicker(true);
     } catch (err: any) {
       setLinkError(err.message);
@@ -243,6 +290,62 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     } catch (err: any) { setError(err.message); }
   };
 
+  // ---- Committee guild link/unlink ----
+  const handleShowCommitteeLinkFlow = async () => {
+    setLinkingCommittee(true);
+    setCommitteeGuildLinkError(null);
+    setCommitteeGuildInviteUrl(null);
+    try {
+      const manageable = await fetchDiscordGuilds();
+      setGuilds(manageable ?? []);
+      setShowCommitteeGuildPicker(true);
+    } catch (err: any) {
+      setCommitteeGuildLinkError(err.message);
+    } finally {
+      setLinkingCommittee(false);
+    }
+  };
+
+  const handleLinkCommitteeGuild = async (guildId: string) => {
+    setCommitteeGuildLinkError(null);
+    setCommitteeGuildInviteUrl(null);
+    setLinkingCommittee(true);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/committee-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ guild_id: guildId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.error === 'bot_not_in_guild') {
+          setCommitteeGuildInviteUrl(data.inviteUrl);
+          window.open(data.inviteUrl, '_blank');
+          return;
+        }
+        throw new Error(data.error || 'Failed to link');
+      }
+      setShowCommitteeGuildPicker(false);
+      fetchStatus();
+      fetchCommitteeChannels();
+    } catch (err: any) {
+      setCommitteeGuildLinkError(err.message);
+    } finally {
+      setLinkingCommittee(false);
+    }
+  };
+
+  const handleUnlinkCommitteeGuild = async () => {
+    if (!await dialog.confirm({ message: 'Unlink the committee Discord server?', variant: 'warning' })) return;
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/committee-link`, { method: 'DELETE', credentials: 'include' });
+      if (!res.ok) { const data = await res.json(); throw new Error(data.error || 'Failed to unlink'); }
+      setCommitteeChannels(null);
+      fetchStatus();
+    } catch (err: any) { setError(err.message); }
+  };
+
   // ---- Save defaults (trial channels + verified role + announcement channels) ----
   const handleSaveDefaults = async () => {
     setSavingDefaults(true);
@@ -258,6 +361,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           announcementsId: announcementsId || null,
           verified_role_id: verifiedRoleId || null,
           announcement_channel_ids: announcementChannelIds,
+          welfare_forum_channel_id: welfareForum || null,
+          audit_log_channel_id: auditLogChannel || null,
         }),
       });
       if (!res.ok) throw new Error('Failed to save');
@@ -282,6 +387,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           announcementsId: announcementsId || null,
           verified_role_id: verifiedRoleId || null,
           announcement_channel_ids: announcementChannelIds,
+          welfare_forum_channel_id: welfareForum || null,
+          audit_log_channel_id: auditLogChannel || null,
         }),
       });
       if (!res.ok) throw new Error('Failed to save');
@@ -305,6 +412,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           announcementsId: announcementsId || null,
           verified_role_id: verifiedRoleId || null,
           announcement_channel_ids: announcementChannelIds,
+          welfare_forum_channel_id: welfareForum || null,
+          audit_log_channel_id: auditLogChannel || null,
         }),
       });
       if (!res.ok) throw new Error('Failed to save');
@@ -775,6 +884,181 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 </button>
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ---- Section: Committee Discord Server ---- */}
+      {isLinked && (
+        <div className="rounded-xl border p-6" style={sectionCardStyle}>
+          <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Committee Discord Server</h4>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+            Link a separate private committee server for welfare discussions and committee-only channels.
+            The welfare forum channel will be sourced from this server if linked.
+            The /welfare slash commands will also work in this server.
+          </p>
+
+          {status?.committeeGuild ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                {status.committeeGuild.icon && (
+                  <img src={status.committeeGuild.icon} alt="" className="w-6 h-6 rounded-full" />
+                )}
+                <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                  {status.committeeGuild.name || status.committeeGuild.id}
+                </span>
+              </div>
+              <button
+                onClick={handleUnlinkCommitteeGuild}
+                className="text-sm px-3 py-1.5 rounded-lg font-medium"
+                style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}
+              >
+                Unlink
+              </button>
+            </div>
+          ) : (
+            <div>
+              {showCommitteeGuildPicker ? (
+                <div className="space-y-2">
+                  {guilds.length === 0 ? (
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>No manageable servers found.</p>
+                  ) : (
+                    <div className="space-y-1 max-h-48 overflow-y-auto">
+                      {guilds.map(g => (
+                        <button
+                          key={g.id}
+                          onClick={() => handleLinkCommitteeGuild(g.id)}
+                          disabled={linkingCommittee}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-colors disabled:opacity-50"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.primary }}
+                        >
+                          {g.icon && <img src={`https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=32`} alt="" className="w-5 h-5 rounded-full" />}
+                          <span className="text-sm">{g.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {committeeGuildInviteUrl && (
+                    <p className="text-xs" style={{ color: '#fbbf24' }}>
+                      Bot not in that server. Invited it — once added, click the server again.
+                    </p>
+                  )}
+                  {committeeGuildLinkError && (
+                    <p className="text-xs" style={{ color: '#f87171' }}>{committeeGuildLinkError}</p>
+                  )}
+                  <button
+                    onClick={() => setShowCommitteeGuildPicker(false)}
+                    className="text-xs px-3 py-1.5 rounded-lg"
+                    style={{ color: homeTheme.text.muted }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : uniIsPremium ? (
+                <button
+                  onClick={handleShowCommitteeLinkFlow}
+                  disabled={linkingCommittee}
+                  className="px-4 py-2 rounded-lg text-sm font-medium"
+                  style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                >
+                  {linkingCommittee ? 'Loading...' : 'Link Committee Server'}
+                </button>
+              ) : (
+                <p className="text-sm px-3 py-2 rounded-lg border border-dashed" style={{ borderColor: '#8b5cf688', color: '#a78bfa', backgroundColor: '#8b5cf611' }}>
+                  Linking a committee server is a premium feature. Contact a platform admin to upgrade.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---- Section: Welfare Forum Channel ---- */}
+      {isLinked && (
+        <div className="rounded-xl border p-6" style={sectionCardStyle}>
+          <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Welfare Forum Channel</h4>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+            When a welfare ticket is created, the bot opens a forum thread here for welfare officers to discuss it (premium).
+            You can also import existing threads as tickets (premium).
+            {status?.committeeGuild ? ' Channels shown are from your committee server.' : ''}
+          </p>
+
+          {/* Use committee channels if available, otherwise main channels */}
+          {(committeeChannels || channels) ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <select
+                value={welfareForum}
+                onChange={(e) => setWelfareForum(e.target.value)}
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
+                style={selectStyle}
+              >
+                <option value="">— None —</option>
+                {(committeeChannels?.forumChannels || channels?.forumChannels || []).map((c) => (
+                  <option key={c.id} value={c.id}>#{c.name}</option>
+                ))}
+                {(committeeChannels?.textChannels || channels?.textChannels || []).map((c) => (
+                  <option key={c.id} value={c.id}>#{c.name} (text)</option>
+                ))}
+              </select>
+              <button
+                onClick={handleSaveDefaults}
+                disabled={savingDefaults}
+                className="px-4 py-2 rounded-lg font-medium shrink-0"
+                style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+              >
+                {savingDefaults ? 'Saving...' : defaultsSaved ? 'Saved!' : 'Save'}
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading channels...</p>
+          )}
+        </div>
+      )}
+
+      {/* ---- Section: Audit Log Channel ---- */}
+      {isLinked && (
+        <div className="rounded-xl border p-6" style={sectionCardStyle}>
+          <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Audit Log Channel</h4>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+            Post a message whenever a key action happens — welfare tickets, trial events, team changes, tasks.
+            Can be a channel in your main server or your committee server.
+          </p>
+
+          {(committeeChannels || channels) ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <select
+                value={auditLogChannel}
+                onChange={(e) => setAuditLogChannel(e.target.value)}
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
+                style={selectStyle}
+              >
+                <option value="">— Disabled —</option>
+                {committeeChannels?.textChannels && committeeChannels.textChannels.length > 0 && (
+                  <optgroup label={`Committee: ${committeeChannels.guildName}`}>
+                    {committeeChannels.textChannels.map((c) => (
+                      <option key={c.id} value={c.id}>#{c.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {channels?.textChannels && channels.textChannels.length > 0 && (
+                  <optgroup label="Main Server">
+                    {channels.textChannels.map((c) => (
+                      <option key={c.id} value={c.id}>#{c.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <button
+                onClick={handleSaveDefaults}
+                disabled={savingDefaults}
+                className="px-4 py-2 rounded-lg font-medium shrink-0"
+                style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+              >
+                {savingDefaults ? 'Saving...' : defaultsSaved ? 'Saved!' : 'Save'}
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading channels...</p>
           )}
         </div>
       )}

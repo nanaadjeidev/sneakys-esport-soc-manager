@@ -51,6 +51,7 @@ const TrialSignupPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [onWaitlist, setOnWaitlist] = useState(false);
 
   const [customResponses, setCustomResponses] = useState<Record<string, any>>({});
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -199,6 +200,7 @@ const TrialSignupPage: React.FC = () => {
         throw new Error(data.message || 'Failed to submit signup');
       }
 
+      setOnWaitlist(data.on_waitlist || false);
       setSuccess(true);
       window.scrollTo(0, 0);
     } catch (err: any) {
@@ -260,12 +262,16 @@ const TrialSignupPage: React.FC = () => {
               </svg>
             </div>
           </div>
-          <h2 className="text-3xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>Successfully Signed Up!</h2>
+          <h2 className="text-3xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+            {onWaitlist ? 'Added to Waitlist!' : 'Successfully Signed Up!'}
+          </h2>
           <p className="text-lg mb-2" style={{ color: homeTheme.text.secondary }}>
             Thank you for signing up for {trial?.title}
           </p>
           <p className="mb-8" style={{ color: homeTheme.text.muted }}>
-            The {trial?.society_name || trial?.uni_name} committee will review your application and contact you soon.
+            {onWaitlist
+              ? 'The trial is currently full — you have been added to the waitlist. You will be notified if a spot becomes available.'
+              : `The ${trial?.society_name || trial?.uni_name} committee will review your application and contact you soon.`}
           </p>
           <button
             onClick={() => navigate('/')}

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import EventModal from './EventModal';
 import { EventPayload } from '../../../types/universityProfile';
+import PremiumBadge from '../../shared/PremiumBadge';
 
 interface Props { uniId: number; }
 
@@ -74,7 +75,12 @@ const EventsManager = ({ uniId }: Props) => {
       body: JSON.stringify(payload),
     });
     const json = await res.json();
-    if (!res.ok) { setError(json.error || 'Failed to save'); return; }
+    if (!res.ok) {
+      setError(json.premium_required
+        ? json.message || 'Upgrade to premium to add more events.'
+        : (json.error || 'Failed to save'));
+      return;
+    }
     if (editing) {
       setEvents(prev => prev.map(e => e.event_id === editing.event_id ? json.event : e));
     } else {
@@ -154,7 +160,12 @@ const EventsManager = ({ uniId }: Props) => {
           </button>
         </div>
       </div>
-      {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
+      {error && (
+        <div className="flex items-center gap-2 mb-4">
+          {error.toLowerCase().includes('premium') && <PremiumBadge variant="uni" size={12} />}
+          <p className="text-red-400 text-sm">{error}</p>
+        </div>
+      )}
 
       {events.length > 0 ? (
         <div className="space-y-3 mb-6">

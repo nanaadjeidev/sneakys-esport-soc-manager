@@ -9,18 +9,18 @@ const AuthSuccess = () => {
   const [profileUsername, setProfileUsername] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
+
     const handleAuthSuccess = async () => {
-      const refreshed = await refreshUser();
+      await refreshUser();
 
       // Check if profile is sparse (first-time nudge)
       try {
         const res = await fetch('/api/users/me', { credentials: 'include' });
-        if (res.ok) {
+        if (res.ok && !cancelled) {
           const data = await res.json();
           const user = data.user || data;
-          const bio = user.bio;
-          const gameProfiles = user.game_profiles || [];
-          if (!bio && gameProfiles.length === 0 && user.username) {
+          if (!user.bio && (user.game_profiles || []).length === 0 && user.username) {
             setProfileUsername(user.username);
             setShowNudge(true);
           }
@@ -29,13 +29,15 @@ const AuthSuccess = () => {
         // ignore — proceed with redirect
       }
 
-      setTimeout(() => {
-        navigate('/');
-      }, 3000);
+      if (!cancelled) {
+        setTimeout(() => navigate('/'), 3000);
+      }
     };
 
     handleAuthSuccess();
-  }, [refreshUser, navigate]);
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-purple-900 to-pink-900">

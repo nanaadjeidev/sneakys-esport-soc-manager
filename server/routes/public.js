@@ -57,6 +57,7 @@ router.get('/:slug', async (req, res) => {
       email_domain: uni.email_domain,
       logo_url: uni.logo_url,
       url_slug: uni.url_slug,
+      is_premium: uni.is_premium || false,
       config: configRes.rows[0] || null,
       sections: sectionsRes.rows,
     });

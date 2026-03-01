@@ -9,7 +9,7 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
-import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
+import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, welfareAuditEmbed, trialAuditEmbed, teamAuditEmbed, taskAuditEmbed } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 import { sendEmailIfPreferred, buildWelfareAssignedEmail } from '../utils/email.js';
@@ -1500,6 +1500,28 @@ router.post('/:uni_id/teams/:team_id/players', async (req, res) => {
       }
     );
 
+    // Discord team role sync: assign role to newly added member if configured
+    try {
+      const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+      if (memberSync?.syncTeamRoles) {
+        await memberSync.syncTeamRoles(parseInt(uni_id), parseInt(team_id));
+      }
+    } catch (syncErr) {
+      console.warn('[committee] Team role sync on add:', syncErr.message);
+    }
+
+    // Discord audit log (fire-and-forget)
+    if (teamInfo.rows[0]) {
+      const ti = teamInfo.rows[0];
+      sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+        teamAuditEmbed('Member Added', {
+          teamName: ti.team_name,
+          memberName: ti.display_name || ti.username,
+          detail: player_role ? `Role: ${player_role}` : null,
+        })
+      );
+    }
+
     res.status(201).json({
       success: true,
       message: 'Player added to team'
@@ -1782,6 +1804,17 @@ router.put('/:uni_id/teams/:team_id/captain', async (req, res) => {
       }
     );
 
+    // Discord audit log (fire-and-forget)
+    if (teamInfo.rows[0]) {
+      const ti = teamInfo.rows[0];
+      sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+        teamAuditEmbed(user_id ? 'Captain Set' : 'Captain Removed', {
+          teamName: ti.team_name,
+          memberName: ti.display_name || ti.username || undefined,
+        })
+      );
+    }
+
     res.json({
       success: true,
       message: user_id ? 'Team captain updated' : 'Team captain removed'
@@ -1971,6 +2004,11 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
       }
     );
 
+    // Discord audit log (fire-and-forget)
+    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+      taskAuditEmbed('Task Created', { taskTitle: title.trim(), priority: priority || 'medium', assignee: assignedRoleName || null })
+    );
+
     res.status(201).json({
       success: true,
       task_id: taskId,
@@ -2124,6 +2162,13 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
         new_status: status
       }
     );
+
+    // Discord audit log for completion (fire-and-forget)
+    if (status === 'completed' || status === 'done') {
+      sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+        taskAuditEmbed('Task Completed', { taskTitle: task.title, priority: task.priority })
+      );
+    }
 
     res.json({
       success: true,
@@ -2558,6 +2603,26 @@ router.post('/:uni_id/trials', async (req, res) => {
       }
     }
 
+    // Premium gate: free universities limited to 1 active trial at a time across all games
+    const uniPremiumRes = await req.db.query(
+      'SELECT is_premium FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    const uniIsPremium = uniPremiumRes.rows[0]?.is_premium || false;
+
+    if (!uniIsPremium) {
+      const activeCount = await req.db.query(
+        `SELECT COUNT(*) FROM TrialSession WHERE uni_id = $1 AND status != 'closed'`,
+        [uni_id]
+      );
+      if (parseInt(activeCount.rows[0].count) >= 1) {
+        return res.status(403).json({
+          premium_required: true,
+          message: 'Free universities can only run one active trial at a time. Upgrade to premium to run multiple concurrent trials.',
+        });
+      }
+    }
+
     // Check if there's already an active trial for this game
     const existingTrial = await req.db.query(
       `SELECT trial_session_id FROM TrialSession
@@ -2609,6 +2674,11 @@ router.post('/:uni_id/trials', async (req, res) => {
 
     // Generate public URL
     trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase()}/trials`;
+
+    // Discord audit log (fire-and-forget)
+    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+      trialAuditEmbed('Trial Created', { trialName: trial.title, gameName: trial.game_name })
+    );
 
     res.status(201).json({
       success: true,
@@ -2834,7 +2904,7 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
     const charMap = new Map(charResult.rows.map(row => [row.character_id, row]));
 
     // Transform signups
-    const signups = signupsResult.rows.map((signup, index) => {
+    const signups = signupsResult.rows.map((signup) => {
       const customResp = signup.custom_responses || {};
 
       // Get mains with character details
@@ -3046,6 +3116,11 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
       {}
     );
 
+    // Discord audit log (fire-and-forget)
+    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
+      trialAuditEmbed('Trial Closed', { trialName: trial.title, gameName: trial.game_name })
+    );
+
     res.json({
       success: true,
       message: 'Trial closed successfully'
@@ -3053,6 +3128,159 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
   } catch (error) {
     console.error('Error closing trial:', error);
     res.status(500).json({ error: 'Failed to close trial' });
+  }
+});
+
+/**
+ * GET /:uni_id/trials/:trial_session_id/export
+ * Export signups + round ratings as CSV (premium only)
+ */
+router.get('/:uni_id/trials/:trial_session_id/export', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const uniPremEx = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremEx.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Trial export requires a premium university account' });
+    }
+
+    // Fetch trial + signups
+    const trialRes = await req.db.query(
+      `SELECT ts.title, ts.status, g.game_name
+       FROM TrialSession ts JOIN Game g ON g.game_id = ts.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (!trialRes.rows.length) return res.status(404).json({ error: 'Trial not found' });
+
+    const signupsRes = await req.db.query(
+      `SELECT s.signup_id, s.player_name, s.discord_username, s.status,
+              s.rating, s.evaluator_notes, s.created_at,
+              u.username
+       FROM TrialSignup s
+       LEFT JOIN "User" u ON u.user_id = s.user_id
+       WHERE s.trial_session_id = $1
+       ORDER BY s.status, s.rating DESC NULLS LAST, s.created_at ASC`,
+      [trial_session_id]
+    );
+
+    // Build CSV
+    const escape = (v) => {
+      if (v === null || v === undefined) return '';
+      const s = String(v).replace(/"/g, '""');
+      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s}"` : s;
+    };
+
+    const header = ['signup_id', 'player_name', 'username', 'discord', 'status', 'rating', 'notes', 'signed_up_at'];
+    const rows = signupsRes.rows.map(s => [
+      s.signup_id, s.player_name, s.username || '', s.discord_username || '',
+      s.status, s.rating ?? '', s.evaluator_notes || '',
+      new Date(s.created_at).toISOString(),
+    ].map(escape).join(','));
+
+    const csv = [header.join(','), ...rows].join('\r\n');
+    const filename = `trial-export-${trial_session_id}-${Date.now()}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (error) {
+    console.error('Error exporting trial:', error);
+    res.status(500).json({ error: 'Failed to export trial' });
+  }
+});
+
+/**
+ * GET  /:uni_id/trials/:trial_session_id/observers  — list tokens (premium)
+ * POST /:uni_id/trials/:trial_session_id/observers  — create token (premium)
+ * DELETE /:uni_id/trials/:trial_session_id/observers/:token_id — revoke
+ */
+router.get('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const uniPremObs = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremObs.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Observer access requires a premium university account' });
+    }
+
+    const result = await req.db.query(
+      `SELECT t.token_id, t.label, t.created_at, t.expires_at, t.is_revoked, u.display_name AS created_by_name
+       FROM trial_observer_token t
+       LEFT JOIN "User" u ON u.user_id = t.created_by
+       WHERE t.session_id = $1
+       ORDER BY t.created_at DESC`,
+      [trial_session_id]
+    );
+    res.json({ tokens: result.rows });
+  } catch (error) {
+    console.error('Error fetching observer tokens:', error);
+    res.status(500).json({ error: 'Failed to fetch observer tokens' });
+  }
+});
+
+router.post('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const uniPremObs2 = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremObs2.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Observer access requires a premium university account' });
+    }
+
+    // Verify trial belongs to this uni
+    const trialCheck = await req.db.query(
+      'SELECT trial_session_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (!trialCheck.rows.length) return res.status(404).json({ error: 'Trial not found' });
+
+    const { label, expires_in_hours } = req.body;
+    const expiresAt = expires_in_hours
+      ? new Date(Date.now() + parseFloat(expires_in_hours) * 3600_000)
+      : null;
+
+    const result = await req.db.query(
+      `INSERT INTO trial_observer_token (session_id, label, created_by, expires_at)
+       VALUES ($1, $2, $3, $4) RETURNING token_id, label, created_at, expires_at`,
+      [trial_session_id, label ? String(label).slice(0, 100) : null, req.session.userId, expiresAt]
+    );
+    res.status(201).json({ token: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating observer token:', error);
+    res.status(500).json({ error: 'Failed to create observer token' });
+  }
+});
+
+router.delete('/:uni_id/trials/:trial_session_id/observers/:token_id', async (req, res) => {
+  const { uni_id, trial_session_id, token_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    await req.db.query(
+      `UPDATE trial_observer_token SET is_revoked = TRUE
+       WHERE token_id = $1 AND session_id = $2`,
+      [token_id, trial_session_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error revoking observer token:', error);
+    res.status(500).json({ error: 'Failed to revoke observer token' });
   }
 });
 
@@ -4464,9 +4692,48 @@ router.put('/:uni_id/trials/signups/:signup_id', async (req, res) => {
       { rating, status }
     );
 
+    // Auto-promote from waitlist: if status changed to 'rejected' and uni is premium,
+    // promote the first waitlisted person for this trial session to 'pending'
+    let promoted = null;
+    if (status === 'rejected') {
+      try {
+        const uniPremWl = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+        if (uniPremWl.rows[0]?.is_premium) {
+          // Get the trial_session_id for this signup
+          const sessRes = await req.db.query(
+            'SELECT trial_session_id FROM TrialSignup WHERE signup_id = $1',
+            [signup_id]
+          );
+          if (sessRes.rows.length > 0) {
+            const sessId = sessRes.rows[0].trial_session_id;
+            const promoteRes = await req.db.query(
+              `UPDATE TrialSignup SET status = 'pending'
+               WHERE signup_id = (
+                 SELECT signup_id FROM TrialSignup
+                 WHERE trial_session_id = $1 AND status = 'waitlist'
+                 ORDER BY created_at ASC LIMIT 1
+               )
+               RETURNING signup_id, user_id`,
+              [sessId]
+            );
+            if (promoteRes.rows.length > 0) {
+              promoted = promoteRes.rows[0].signup_id;
+              // Notify the promoted user
+              sendEmailIfPreferred(req.db, promoteRes.rows[0].user_id, 'trial_waitlist_promoted', () =>
+                ({ subject: 'You have been moved off the waitlist!', html: '<p>A spot has opened up in your trial. Your application is now under review.</p>' })
+              );
+            }
+          }
+        }
+      } catch (wlErr) {
+        console.warn('[committee] Waitlist promote error:', wlErr.message);
+      }
+    }
+
     res.json({
       success: true,
-      message: 'Signup evaluation updated'
+      message: 'Signup evaluation updated',
+      ...(promoted ? { waitlist_promoted_signup_id: promoted } : {}),
     });
   } catch (error) {
     console.error('Error updating signup:', error);
@@ -4638,8 +4905,11 @@ router.get('/:uni_id/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const result = await req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]);
-    res.json({ config: result.rows[0] || null });
+    const [cfgRes, premRes] = await Promise.all([
+      req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]),
+      req.db.query(`SELECT is_premium FROM University WHERE uni_id = $1`, [uni_id]),
+    ]);
+    res.json({ config: cfgRes.rows[0] || null, is_premium: premRes.rows[0]?.is_premium || false });
   } catch (error) {
     console.error('Error fetching page config:', error);
     res.status(500).json({ error: 'Failed to fetch page config' });
@@ -4655,14 +4925,17 @@ router.put('/:uni_id/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list } = req.body;
+    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list } = req.body;
     const memberListEnabled = show_public_member_list === undefined ? true : Boolean(show_public_member_list);
+    const focalX = hero_focal_x != null ? Math.max(0, Math.min(100, parseInt(hero_focal_x))) : 50;
+    const focalY = hero_focal_y != null ? Math.max(0, Math.min(100, parseInt(hero_focal_y))) : 50;
     const result = await req.db.query(
-      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (uni_id) DO UPDATE SET
          hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
-         hero_image_url = EXCLUDED.hero_image_url, about_text = EXCLUDED.about_text,
+         hero_image_url = EXCLUDED.hero_image_url, hero_focal_x = EXCLUDED.hero_focal_x,
+         hero_focal_y = EXCLUDED.hero_focal_y, about_text = EXCLUDED.about_text,
          accent_color = EXCLUDED.accent_color, bg_color = EXCLUDED.bg_color,
          card_color = EXCLUDED.card_color, text_color = EXCLUDED.text_color,
          discord_widget_url = EXCLUDED.discord_widget_url,
@@ -4671,7 +4944,7 @@ router.put('/:uni_id/page/config', async (req, res) => {
          social_links = EXCLUDED.social_links, teams_visibility = EXCLUDED.teams_visibility,
          show_public_member_list = EXCLUDED.show_public_member_list
        RETURNING *`,
-      [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, about_text || null,
+      [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, focalX, focalY, about_text || null,
        accent_color || null, bg_color || null, card_color || null, text_color || null,
        discord_widget_url || null,
        left_sidebar_width ? parseInt(left_sidebar_width) : 320,
@@ -4717,6 +4990,26 @@ router.put('/:uni_id/page/sections', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Premium gate: section count limits for free universities
+    const secPremRes = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!secPremRes.rows[0]?.is_premium) {
+      const externalCount = sections.filter(s => (s.config?.audience || 'external') === 'external').length;
+      const internalCount = sections.filter(s => (s.config?.audience || 'external') === 'internal').length;
+      if (externalCount > 5) {
+        return res.status(403).json({
+          premium_required: true,
+          message: 'Free universities can have up to 5 external (public) sections. Upgrade to premium to add more.',
+        });
+      }
+      if (internalCount > 3) {
+        return res.status(403).json({
+          premium_required: true,
+          message: 'Free universities can have up to 3 internal (members) sections. Upgrade to premium to add more.',
+        });
+      }
+    }
+
     await client.query('BEGIN');
     await client.query(`DELETE FROM universitypagesection WHERE uni_id = $1`, [uni_id]);
     const inserted = [];
@@ -4858,6 +5151,18 @@ router.post('/:uni_id/page/events', async (req, res) => {
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
     const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event } = req.body;
     if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
+
+    // Premium gate: free universities limited to 3 events
+    const uniPremRes = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremRes.rows[0]?.is_premium) {
+      const evCountRes = await req.db.query('SELECT COUNT(*) FROM universityevent WHERE uni_id = $1', [uni_id]);
+      if (parseInt(evCountRes.rows[0].count) >= 3) {
+        return res.status(403).json({
+          premium_required: true,
+          message: 'Free universities can have up to 3 events. Upgrade to premium to add more.',
+        });
+      }
+    }
 
     // Optionally create Discord scheduled event
     let discordEventId = null;
@@ -5159,6 +5464,10 @@ router.get('/:uni_id/welfare-tickets', async (req, res) => {
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
+  const uniRow = await req.db.query('SELECT is_premium, welfare_forum_channel_id FROM University WHERE uni_id = $1', [uni_id]);
+  const uniIsPremium = uniRow.rows[0]?.is_premium || false;
+  const welfareForumChannelId = uniRow.rows[0]?.welfare_forum_channel_id || null;
+
   const conditions = [`wt.uni_id = $1`];
   const params = [uni_id];
 
@@ -5185,6 +5494,7 @@ router.get('/:uni_id/welfare-tickets', async (req, res) => {
       `SELECT
          wt.ticket_id, wt.ticket_ref, wt.subject, wt.description, wt.category, wt.urgency,
          wt.status, wt.is_anonymous, wt.created_at, wt.updated_at, wt.resolved_at,
+         wt.discord_thread_id,
          subj.user_id AS subject_user_id, subj.username AS subject_username, subj.display_name AS subject_display_name,
          CASE WHEN wt.is_anonymous = FALSE THEN rep.user_id      ELSE NULL END AS reporter_id,
          CASE WHEN wt.is_anonymous = FALSE THEN rep.username     ELSE NULL END AS reporter_username,
@@ -5202,7 +5512,14 @@ router.get('/:uni_id/welfare-tickets', async (req, res) => {
       paramsCopy
     );
 
-    res.json({ tickets: result.rows, total, page: parseInt(page), limit: parseInt(limit) });
+    res.json({
+      tickets: result.rows,
+      total,
+      page: parseInt(page),
+      limit: parseInt(limit),
+      uni_is_premium: uniIsPremium,
+      welfare_forum_channel_id: welfareForumChannelId,
+    });
   } catch (error) {
     console.error('Error fetching welfare tickets:', error);
     res.status(500).json({ error: 'Failed to fetch welfare tickets' });
@@ -5218,6 +5535,15 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
 
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const welfareUniRes = await req.db.query(
+    'SELECT is_premium, welfare_forum_channel_id, discord_guild_id, committee_guild_id FROM University WHERE uni_id = $1',
+    [uni_id]
+  );
+  const uniIsPremium = welfareUniRes.rows[0]?.is_premium || false;
+  const welfareForumChannelId = welfareUniRes.rows[0]?.welfare_forum_channel_id || null;
+  // Prefer committee guild (private) over main guild for welfare threads
+  const guildId = welfareUniRes.rows[0]?.committee_guild_id || welfareUniRes.rows[0]?.discord_guild_id || null;
 
   const { subject, description, category, urgency = 'medium', subject_username } = req.body;
 
@@ -5256,10 +5582,146 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
        RETURNING *`,
       [ticketRef, uni_id, subject.trim(), description.trim(), category, urgency, req.session.userId, subjectUserId]
     );
-    res.status(201).json({ ticket: result.rows[0] });
+    const ticket = result.rows[0];
+
+    // If premium + forum channel configured, create a Discord forum thread (fire-and-forget)
+    if (uniIsPremium && welfareForumChannelId && guildId) {
+      (async () => {
+        try {
+          const botClient = req.app.locals.discordBot?.client;
+          const guild = botClient?.guilds?.cache?.get(guildId);
+          if (!guild) return;
+          const forumChannel = await guild.channels.fetch(welfareForumChannelId).catch(() => null);
+          if (!forumChannel || !forumChannel.threads) return;
+
+          const URGENCY_EMOJI = { high: '[HIGH]', medium: '[MED]', low: '[LOW]' };
+          const threadName = `${URGENCY_EMOJI[urgency] || ''} [${ticketRef}] ${subject.trim()}`.slice(0, 100);
+          const threadContent = `**Welfare Ticket ${ticketRef}**\n**Category:** ${category}\n**Urgency:** ${urgency}\n\n${description.trim()}`;
+
+          const thread = await forumChannel.threads.create({
+            name: threadName,
+            message: { content: threadContent },
+            reason: `Welfare ticket ${ticketRef} created via platform`,
+          });
+
+          await req.db.query(
+            'UPDATE welfare_ticket SET discord_thread_id = $1 WHERE ticket_id = $2',
+            [thread.id, ticket.ticket_id]
+          );
+        } catch (err) {
+          console.warn(`[WelfareTicket] Discord thread creation failed for ${ticketRef}:`, err.message);
+        }
+      })();
+    }
+
+    // Discord audit log (fire-and-forget)
+    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, uni_id,
+      welfareAuditEmbed('Ticket Created', { ref: ticketRef, subject: subject.trim(), detail: `Urgency: ${urgency} | Category: ${category}` })
+    );
+
+    res.status(201).json({ ticket });
   } catch (error) {
     console.error('Error creating welfare ticket:', error);
     res.status(500).json({ error: 'Failed to create welfare ticket' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets/import-discord
+ * Premium: imports threads from the configured Discord forum channel
+ */
+router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const uniRes = await req.db.query(
+    'SELECT is_premium, welfare_forum_channel_id, discord_guild_id, committee_guild_id FROM University WHERE uni_id = $1',
+    [uni_id]
+  );
+  const uni = uniRes.rows[0];
+  if (!uni?.is_premium) {
+    return res.status(403).json({ premium_required: true, error: 'Discord forum import requires a premium university account' });
+  }
+  if (!uni.welfare_forum_channel_id) {
+    return res.status(400).json({ error: 'No welfare forum channel configured. Set one in Discord Settings.' });
+  }
+  // Use committee guild if set, otherwise fall back to main guild
+  const effectiveGuildId = uni.committee_guild_id || uni.discord_guild_id;
+  if (!effectiveGuildId) {
+    return res.status(400).json({ error: 'No Discord server configured.' });
+  }
+
+  try {
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(effectiveGuildId);
+    if (!guild) {
+      return res.status(503).json({ error: 'Discord bot is not connected to this server.' });
+    }
+    const forumChannel = await guild.channels.fetch(uni.welfare_forum_channel_id).catch(() => null);
+    if (!forumChannel || !forumChannel.threads) {
+      return res.status(400).json({ error: 'The configured channel is not a valid forum channel.' });
+    }
+
+    // Fetch threads — forum channels and text channels with threads are both supported
+    let threads = [];
+    if (forumChannel.threads) {
+      // Forum channel or text channel with threads
+      const active = await forumChannel.threads.fetchActive().catch(() => null);
+      if (active) threads.push(...active.threads.values());
+      // Also fetch archived threads (up to 50)
+      const archived = await forumChannel.threads.fetchArchived({ limit: 50 }).catch(() => null);
+      if (archived) threads.push(...archived.threads.values());
+    } else {
+      return res.status(400).json({ error: 'The configured channel does not support threads or is not a forum channel.' });
+    }
+
+    // Deduplicate (a thread might appear in both active and archived briefly)
+    const seen = new Set();
+    threads = threads.filter(t => { if (seen.has(t.id)) return false; seen.add(t.id); return true; });
+
+    // Find which thread IDs are already imported
+    const threadIds = threads.map(t => t.id).filter(Boolean);
+    const existingRes = threadIds.length
+      ? await req.db.query(
+          `SELECT discord_thread_id FROM welfare_ticket WHERE discord_thread_id = ANY($1::text[]) AND uni_id = $2`,
+          [threadIds, uni_id]
+        )
+      : { rows: [] };
+    const alreadyImported = new Set(existingRes.rows.map(r => r.discord_thread_id));
+
+    let imported = 0;
+    const errors = [];
+
+    for (const thread of threads) {
+      if (alreadyImported.has(thread.id)) continue;
+
+      try {
+        // Fetch the first message from the thread to use as description
+        const msgs = await thread.messages.fetch({ limit: 1, after: '0' }).catch(() => null);
+        const firstMsg = msgs ? [...msgs.values()].at(-1) : null;
+        const description = firstMsg?.content?.slice(0, 2000) || '(No message content — imported from Discord)';
+        const subject = thread.name.slice(0, 200) || '(Untitled thread)';
+
+        const ticketRef = await generateTicketRef(req.db);
+        await req.db.query(
+          `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, reporter_id, discord_thread_id)
+           VALUES ($1, $2, $3, $4, 'other', 'medium', $5, $6)`,
+          [ticketRef, uni_id, subject, description, req.session.userId, thread.id]
+        );
+        imported++;
+      } catch (err) {
+        console.warn(`[WelfareImport] Failed to import thread ${thread.id}:`, err.message);
+        errors.push(thread.name);
+      }
+    }
+
+    res.json({ imported, skipped: alreadyImported.size, errors });
+  } catch (error) {
+    console.error('Error importing welfare tickets from Discord:', error);
+    res.status(500).json({ error: 'Failed to import from Discord' });
   }
 });
 
@@ -5322,6 +5784,16 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
         }
       } catch (_) { /* ignore */ }
     })();
+
+    // Discord audit log for status/assignment changes (fire-and-forget)
+    {
+      const t = result.rows[0];
+      if (status) {
+        sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, uni_id,
+          welfareAuditEmbed('Status Updated', { ref: t.ticket_ref, subject: t.subject, detail: status.replace('_', ' ') })
+        );
+      }
+    }
 
     if (assigned_to) {
       const ticketRef = result.rows[0].ticket_ref;
@@ -5417,6 +5889,93 @@ router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
   } catch (error) {
     console.error('Error adding welfare note:', error);
     res.status(500).json({ error: 'Failed to add note' });
+  }
+});
+
+// ---- Discord Team Role Sync (premium) ----
+
+/**
+ * GET  /:uni_id/teams/:team_id/discord-role — get current mapping
+ * PUT  /:uni_id/teams/:team_id/discord-role — set discord_role_id (premium)
+ * DELETE /:uni_id/teams/:team_id/discord-role — clear mapping
+ */
+router.get('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
+  const { uni_id, team_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const result = await req.db.query(
+      'SELECT team_id, team_name, discord_role_id FROM Team WHERE team_id = $1 AND uni_id = $2',
+      [team_id, uni_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
+    res.json({ team: result.rows[0] });
+  } catch (error) {
+    console.error('Error fetching team discord role:', error);
+    res.status(500).json({ error: 'Failed to fetch team discord role' });
+  }
+});
+
+router.put('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
+  const { uni_id, team_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const uniPremSync = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremSync.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Discord team role sync requires a premium university account' });
+    }
+
+    const { discord_role_id } = req.body;
+    if (!discord_role_id) return res.status(400).json({ error: 'discord_role_id is required' });
+
+    const teamCheck = await req.db.query(
+      'SELECT team_id FROM Team WHERE team_id = $1 AND uni_id = $2',
+      [team_id, uni_id]
+    );
+    if (!teamCheck.rows.length) return res.status(404).json({ error: 'Team not found' });
+
+    await req.db.query(
+      'UPDATE Team SET discord_role_id = $1 WHERE team_id = $2',
+      [String(discord_role_id).trim().slice(0, 100), team_id]
+    );
+
+    // Immediately sync all current members for this team
+    try {
+      const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+      if (memberSync?.syncTeamRoles) {
+        await memberSync.syncTeamRoles(parseInt(uni_id), parseInt(team_id));
+      }
+    } catch (syncErr) {
+      console.warn('[committee] Team role sync on set:', syncErr.message);
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error setting team discord role:', error);
+    res.status(500).json({ error: 'Failed to set team discord role' });
+  }
+});
+
+router.delete('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
+  const { uni_id, team_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    await req.db.query('UPDATE Team SET discord_role_id = NULL WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error clearing team discord role:', error);
+    res.status(500).json({ error: 'Failed to clear team discord role' });
   }
 });
 

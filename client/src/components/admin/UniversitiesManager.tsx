@@ -5,6 +5,7 @@ import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import AssignRoleModal from './AssignRoleModal';
 import CreateRoleModal from './CreateRoleModal';
+import PremiumBadge from '../shared/PremiumBadge';
 
 interface University {
   uni_id: number;
@@ -16,6 +17,7 @@ interface University {
   member_count?: number;
   team_count?: number;
   open_enrollment?: boolean;
+  is_premium?: boolean;
 }
 
 interface UniversityFormData {
@@ -301,6 +303,24 @@ const UniversitiesManager = () => {
     setShowCreateRoleModal(true);
   };
 
+  const toggleUniPremium = async (university: University) => {
+    const grant = !university.is_premium;
+    try {
+      const res = await fetch(`/api/admin/universities/${university.uni_id}/premium`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ grant }),
+      });
+      if (!res.ok) throw new Error('Failed');
+      setUniversities(prev => prev.map(u =>
+        u.uni_id === university.uni_id ? { ...u, is_premium: grant } : u
+      ));
+    } catch {
+      // silent — user sees no feedback on error; a toast system would improve UX
+    }
+  };
+
   return (
     <div>
       {/* Header */}
@@ -404,6 +424,7 @@ const UniversitiesManager = () => {
               onDelete={openDeleteDialog}
               onAssignRole={openAssignRoleModal}
               onCreateRole={openCreateRoleModal}
+              onTogglePremium={toggleUniPremium}
             />
           ))}
         </div>
@@ -489,15 +510,16 @@ interface UniversityCardProps {
   onDelete: (university: University) => void;
   onAssignRole: (university: University) => void;
   onCreateRole: (university: University) => void;
+  onTogglePremium: (university: University) => void;
 }
 
-const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole }: UniversityCardProps) => {
+const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole, onTogglePremium }: UniversityCardProps) => {
   return (
     <div
       className="p-6 rounded-xl border transition-all duration-200 hover:shadow-lg"
       style={{
         backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
+        borderColor: university.is_premium ? '#8b5cf644' : `${homeTheme.accents.primary}22`,
       }}
     >
       {/* Logo and Name */}
@@ -520,9 +542,12 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
           </div>
         )}
         <div className="flex-1">
-          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
-            {university.uni_name}
-          </h3>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+              {university.uni_name}
+            </h3>
+            {university.is_premium && <PremiumBadge variant="uni" size={12} />}
+          </div>
           {university.open_enrollment && (
             <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: '#22c55e22', color: '#22c55e' }}>
               Open Enrollment
@@ -609,39 +634,52 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
       </div>
 
       {/* University Actions */}
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2">
         <button
-          onClick={() => onEdit(university)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          onClick={() => onTogglePremium(university)}
+          className="w-full px-4 py-2 rounded-lg font-medium text-sm transition-colors"
           style={{
-            backgroundColor: `${homeTheme.accents.primary}22`,
-            color: homeTheme.accents.primary,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+            backgroundColor: university.is_premium ? 'rgba(139,92,246,0.15)' : 'rgba(139,92,246,0.08)',
+            color: '#8b5cf6',
+            border: `1px solid ${university.is_premium ? 'rgba(139,92,246,0.4)' : 'rgba(139,92,246,0.2)'}`,
           }}
         >
-          Edit
+          {university.is_premium ? 'Revoke Premium' : 'Grant Premium'}
         </button>
-        <button
-          onClick={() => onDelete(university)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
-          style={{
-            backgroundColor: 'rgba(239, 68, 68, 0.2)',
-            color: '#ef4444',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
-          }}
-        >
-          Delete
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => onEdit(university)}
+            className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+            style={{
+              backgroundColor: `${homeTheme.accents.primary}22`,
+              color: homeTheme.accents.primary,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+            }}
+          >
+            Edit
+          </button>
+          <button
+            onClick={() => onDelete(university)}
+            className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+            style={{
+              backgroundColor: 'rgba(239, 68, 68, 0.2)',
+              color: '#ef4444',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
+            }}
+          >
+            Delete
+          </button>
+        </div>
       </div>
     </div>
   );

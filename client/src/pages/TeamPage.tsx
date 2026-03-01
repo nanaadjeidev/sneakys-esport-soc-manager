@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
+import PremiumBadge from '../components/shared/PremiumBadge';
 
 // ─── Report Modal ────────────────────────────────────────────────────────────
 
@@ -138,6 +139,7 @@ interface RosterMember {
   player_role: string | null;
   is_active: boolean;
   is_captain: boolean;
+  is_premium?: boolean;
 }
 
 interface Achievement {
@@ -468,6 +470,7 @@ const TeamPage = () => {
                     )
                   )}
                   <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                     {m.username ? (
                       <UserHoverCard username={m.username}>
                         <Link to={`/user/${m.username}`}
@@ -480,6 +483,8 @@ const TeamPage = () => {
                       <span className="text-sm font-medium truncate block"
                         style={{ color: 'var(--text-primary)' }}>{m.display_name}</span>
                     )}
+                    {m.is_premium && <PremiumBadge variant="user" size={11} />}
+                    </div>
                     <div className="flex items-center gap-1">
                       {m.is_captain && (
                         <span className="text-[9px] font-bold text-yellow-400">★ Captain</span>

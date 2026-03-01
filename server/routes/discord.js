@@ -75,7 +75,9 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
       `SELECT discord_guild_id, discord_default_category_id,
               discord_staging_voice_id, discord_announcements_channel_id,
               discord_linked_at, discord_verified_role_id,
-              discord_announcement_channel_ids
+              discord_announcement_channel_ids, welfare_forum_channel_id,
+              audit_log_channel_id,
+              committee_guild_id, committee_guild_linked_at
        FROM University WHERE uni_id = $1`,
       [uni_id]
     );
@@ -101,15 +103,28 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
       }
     }
 
+    // Committee guild info
+    let committeeGuildInfo = null;
+    if (uni.committee_guild_id) {
+      const cGuild = botClient?.guilds?.cache?.get(uni.committee_guild_id);
+      committeeGuildInfo = cGuild
+        ? { id: cGuild.id, name: cGuild.name, icon: cGuild.iconURL({ size: 64 }) }
+        : { id: uni.committee_guild_id, name: null, icon: null };
+    }
+
     res.json({
       linked: !!uni.discord_guild_id,
       guild: guildInfo,
+      committeeGuild: committeeGuildInfo,
+      committeeLinkedAt: uni.committee_guild_linked_at,
       defaults: {
         categoryId: uni.discord_default_category_id,
         stagingVoiceId: uni.discord_staging_voice_id,
         announcementsId: uni.discord_announcements_channel_id,
         verifiedRoleId: uni.discord_verified_role_id || null,
         announcementChannelIds: uni.discord_announcement_channel_ids || [],
+        welfareForum: uni.welfare_forum_channel_id || null,
+        auditLogChannel: uni.audit_log_channel_id || null,
       },
       linkedAt: uni.discord_linked_at,
     });
@@ -216,6 +231,108 @@ router.delete('/link', requireCommitteeMember, requirePresidentRole, async (req,
 });
 
 /**
+ * POST /committee-link
+ * Link a separate committee Discord server
+ */
+router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { guild_id } = req.body;
+
+  if (!guild_id || typeof guild_id !== 'string') {
+    return res.status(400).json({ error: 'guild_id is required' });
+  }
+
+  try {
+    // Committee server is a premium feature
+    const premiumCheck = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!premiumCheck.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Linking a committee server requires a premium university account' });
+    }
+
+    const botClient = req.app.locals.discordBot?.client;
+    const botInGuild = botClient?.guilds?.cache?.has(guild_id);
+    if (!botInGuild) {
+      const clientId = process.env.DISCORD_CLIENT_ID;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      return res.status(400).json({ error: 'bot_not_in_guild', message: 'The bot is not in that server.', inviteUrl });
+    }
+
+    const token = await getValidDiscordToken(req.db, req.session.userId);
+    const guilds = await getUserGuilds(token);
+    const userGuild = guilds.find(g => g.id === guild_id);
+    if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
+    const MANAGE_GUILD = 0x20;
+    if ((parseInt(userGuild.permissions) & MANAGE_GUILD) === 0) {
+      return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
+    }
+
+    await req.db.query(
+      `UPDATE University SET committee_guild_id = $1, committee_guild_linked_at = NOW(), committee_guild_linked_by = $2 WHERE uni_id = $3`,
+      [guild_id, req.session.userId, uni_id]
+    );
+
+    const guild = botClient.guilds.cache.get(guild_id);
+    res.json({ success: true, guild: { id: guild.id, name: guild.name, icon: guild.iconURL({ size: 64 }) } });
+  } catch (error) {
+    console.error('Error linking committee guild:', error);
+    res.status(500).json({ error: error.message || 'Failed to link committee server' });
+  }
+});
+
+/**
+ * DELETE /committee-link
+ * Unlink committee Discord server
+ */
+router.delete('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    await req.db.query(
+      `UPDATE University SET committee_guild_id = NULL, committee_guild_linked_at = NULL, committee_guild_linked_by = NULL WHERE uni_id = $1`,
+      [uni_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to unlink committee server' });
+  }
+});
+
+/**
+ * GET /committee-channels
+ * Fetch channels from the committee guild (if linked), otherwise fall back to main guild
+ */
+router.get('/committee-channels', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT committee_guild_id, discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    const guildId = result.rows[0]?.committee_guild_id || result.rows[0]?.discord_guild_id;
+    if (!guildId) return res.status(400).json({ error: 'No Discord server linked' });
+
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this server' });
+
+    await guild.channels.fetch().catch(() => null);
+
+    const textChannels = [];
+    const forumChannels = [];
+    for (const [, ch] of guild.channels.cache) {
+      if (ch.type === 0 || ch.type === 5) textChannels.push({ id: ch.id, name: ch.name });
+      else if (ch.type === 15) forumChannels.push({ id: ch.id, name: ch.name });
+    }
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    textChannels.sort(byName);
+    forumChannels.sort(byName);
+
+    res.json({ textChannels, forumChannels, guildId, guildName: guild.name });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch committee channels' });
+  }
+});
+
+/**
  * GET /channels
  * Fetch categories, voice, and text channels from linked guild
  */
@@ -245,15 +362,18 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     const categories = [];
     const voiceChannels = [];
     const textChannels = [];
+    const forumChannels = [];
 
     for (const [, channel] of guild.channels.cache) {
-      // ChannelType values: 0=text, 2=voice, 4=category, 5=announcement/news
+      // ChannelType values: 0=text, 2=voice, 4=category, 5=announcement/news, 15=forum
       if (channel.type === 4) {
         categories.push({ id: channel.id, name: channel.name });
       } else if (channel.type === 2) {
         voiceChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
       } else if (channel.type === 0 || channel.type === 5) {
         textChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
+      } else if (channel.type === 15) {
+        forumChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
       }
     }
 
@@ -262,6 +382,7 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     categories.sort(byName);
     voiceChannels.sort(byName);
     textChannels.sort(byName);
+    forumChannels.sort(byName);
 
     // Find category IDs already used by active trials
     const usedResult = await req.db.query(
@@ -271,7 +392,7 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     );
     const usedCategoryIds = usedResult.rows.map(r => r.discord_category_id);
 
-    res.json({ categories, voiceChannels, textChannels, usedCategoryIds });
+    res.json({ categories, voiceChannels, textChannels, forumChannels, usedCategoryIds });
   } catch (error) {
     console.error('Error fetching channels:', error);
     res.status(500).json({ error: 'Failed to fetch Discord channels' });
@@ -290,7 +411,13 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
     announcementsId,
     verified_role_id,
     announcement_channel_ids,
+    welfare_forum_channel_id,
+    audit_log_channel_id,
   } = req.body;
+
+  const sanitizeChannelId = (v) => v ? String(v).replace(/\D/g, '') || null : null;
+  const welfareForumChannelId = sanitizeChannelId(welfare_forum_channel_id);
+  const auditLogChannelId     = sanitizeChannelId(audit_log_channel_id);
 
   try {
     await req.db.query(
@@ -299,14 +426,18 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
            discord_staging_voice_id = $2,
            discord_announcements_channel_id = $3,
            discord_verified_role_id = $4,
-           discord_announcement_channel_ids = $5
-       WHERE uni_id = $6`,
+           discord_announcement_channel_ids = $5,
+           welfare_forum_channel_id = $6,
+           audit_log_channel_id = $7
+       WHERE uni_id = $8`,
       [
         categoryId || null,
         stagingVoiceId || null,
         announcementsId || null,
         verified_role_id || null,
         JSON.stringify(announcement_channel_ids || []),
+        welfareForumChannelId,
+        auditLogChannelId,
         uni_id,
       ]
     );
@@ -321,7 +452,7 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
  * GET /bot-invite-url
  * Return OAuth2 bot invite URL
  */
-router.get('/bot-invite-url', requireCommitteeMember, async (req, res) => {
+router.get('/bot-invite-url', requireCommitteeMember, async (_req, res) => {
   const clientId = process.env.DISCORD_CLIENT_ID;
   if (!clientId) {
     return res.status(500).json({ error: 'Bot client ID not configured' });

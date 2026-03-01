@@ -3,6 +3,7 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
+import PremiumBadge from '../shared/PremiumBadge';
 
 interface User {
   user_id: number;
@@ -17,6 +18,7 @@ interface User {
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
+  is_premium?: boolean;
   created_at: string;
   team_count?: number;
   committee_count?: number;
@@ -288,6 +290,26 @@ const UsersManager = () => {
     }
   };
 
+  const handleToggleUserPremium = async () => {
+    if (!selectedUser) return;
+    const grant = !selectedUser.is_premium;
+    try {
+      const res = await fetch(`/api/admin/users/${selectedUser.user_id}/premium`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ grant }),
+      });
+      if (!res.ok) throw new Error('Failed');
+      setUsers(prev => prev.map(u =>
+        u.user_id === selectedUser.user_id ? { ...u, is_premium: grant } : u
+      ));
+      setSelectedUser(prev => prev ? { ...prev, is_premium: grant } : prev);
+    } catch {
+      // silent
+    }
+  };
+
   const uniqueUniversities = Array.from(
     new Set(users.filter((u) => u.uni_id).map((u) => ({ id: u.uni_id!, name: u.university_name! })))
   ).filter((v, i, a) => a.findIndex((t) => t.id === v.id) === i);
@@ -449,6 +471,7 @@ const UsersManager = () => {
             onToggleAlumni={() => setShowAlumniDialog(true)}
             onDeleteUser={() => setShowDeleteDialog(true)}
             onSwitchUniversity={() => setShowSwitchUniDialog(true)}
+            onTogglePremium={handleToggleUserPremium}
           />
         </Modal>
       )}
@@ -558,10 +581,11 @@ const UserRow = ({ user, onClick }: UserRowProps) => {
 
         {/* User Info */}
         <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <h3 className="font-bold" style={{ color: homeTheme.text.primary }}>
               {user.display_name}
             </h3>
+            {user.is_premium && <PremiumBadge variant="user" size={11} />}
             {user.is_platform_admin && (
               <span
                 className="text-xs px-2 py-1 rounded"
@@ -627,9 +651,10 @@ interface UserDetailViewProps {
   onToggleAlumni: () => void;
   onDeleteUser: () => void;
   onSwitchUniversity: () => void;
+  onTogglePremium: () => void;
 }
 
-const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium }: UserDetailViewProps) => {
   return (
     <div className="space-y-6">
       {/* User Header */}
@@ -658,6 +683,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
             @{user.username}
           </p>
           <div className="flex flex-wrap gap-2">
+            {user.is_premium && <PremiumBadge variant="user" size={12} />}
             {user.verified && (
               <span
                 className="text-xs px-2 py-1 rounded flex items-center gap-1"
@@ -777,6 +803,21 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
         <h4 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
           Admin Actions
         </h4>
+
+        {/* Premium toggle */}
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={onTogglePremium}
+            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            style={{
+              backgroundColor: user.is_premium ? 'rgba(139,92,246,0.15)' : 'rgba(139,92,246,0.08)',
+              color: '#8b5cf6',
+              border: `1px solid ${user.is_premium ? 'rgba(139,92,246,0.4)' : 'rgba(139,92,246,0.2)'}`,
+            }}
+          >
+            {user.is_premium ? 'Revoke Premium' : 'Grant Premium'}
+          </button>
+        </div>
 
         {/* Existing actions row */}
         <div className="flex flex-wrap gap-3">

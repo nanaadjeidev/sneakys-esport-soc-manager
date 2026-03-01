@@ -10,10 +10,16 @@ interface HeroSectionProps {
 const HeroSection = ({ section, config, uniName, logoUrl }: HeroSectionProps) => {
   const title = (section.config?.title as string) || config?.hero_title || uniName;
   const subtitle = (section.config?.subtitle as string) || config?.hero_subtitle || '';
+  const hasSectionBg = !!(section.config?.bg_image as string);
   const bgImage = (section.config?.bg_image as string) || config?.hero_image_url || '';
   const accentColor = config?.accent_color || '#6366f1';
-  const focalX = (section.config?.focal_x as number) ?? 50;
-  const focalY = (section.config?.focal_y as number) ?? 50;
+  // Section-level focal point overrides page-level; page-level used when section has no own bg
+  const focalX = hasSectionBg
+    ? ((section.config?.focal_x as number) ?? 50)
+    : ((config?.hero_focal_x as number) ?? (section.config?.focal_x as number) ?? 50);
+  const focalY = hasSectionBg
+    ? ((section.config?.focal_y as number) ?? 50)
+    : ((config?.hero_focal_y as number) ?? (section.config?.focal_y as number) ?? 50);
 
   return (
     <div

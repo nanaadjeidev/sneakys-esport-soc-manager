@@ -182,6 +182,7 @@ Before marking a feature complete:
 * Tested locally
 * No console logs left behind
 * No emoji in UI
+* No silent fails / errors, all errors must me be explained to the user
 * SVG used where icons are required
 * Database migration written, run locally, and committed
 * UI tested at mobile viewport widths
