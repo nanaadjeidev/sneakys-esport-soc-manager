@@ -12,6 +12,9 @@ const Navbar = () => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [isCommitteeMember, setIsCommitteeMember] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [recentNotifs, setRecentNotifs] = useState([]);
 
   // Add scroll effect
   useEffect(() => {
@@ -46,6 +49,63 @@ const Navbar = () => {
 
     checkCommitteeStatus();
   }, [user, isAuthenticated]);
+
+  // Poll unread notification count every 60 seconds
+  useEffect(() => {
+    if (!isAuthenticated) { setUnreadCount(0); return; }
+
+    const fetchCount = async () => {
+      try {
+        const res = await fetch('/api/notifications/count', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadCount(data.unread_count || 0);
+        }
+      } catch {}
+    };
+
+    fetchCount();
+    const interval = setInterval(fetchCount, 60000);
+    const handleVisibility = () => { if (!document.hidden) fetchCount(); };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAuthenticated]);
+
+  const fetchRecentNotifs = async () => {
+    try {
+      const res = await fetch('/api/notifications?limit=5', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setRecentNotifs(data.notifications || []);
+        setUnreadCount(data.unread_count || 0);
+      }
+    } catch {}
+  };
+
+  const markAllRead = async () => {
+    try {
+      await fetch('/api/notifications/mark-read', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      setUnreadCount(0);
+      setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+    } catch {}
+  };
+
+  const relativeTime = (iso) => {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
 
   return (
     <nav
@@ -215,7 +275,7 @@ const Navbar = () => {
               )}
               {!isCommitteeMember && (
                 <button
-                  onClick={() => navigate('/university')}
+                  onClick={() => navigate('/dashboard')}
                   className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300"
                   style={{
                     backgroundColor: `${homeTheme.accents.primary}22`,
@@ -226,10 +286,92 @@ const Navbar = () => {
                 </button>
               )}
 
+              {/* Notification Bell */}
+              <div className="relative">
+                <button
+                  onClick={() => {
+                    const next = !showNotifDropdown;
+                    setShowNotifDropdown(next);
+                    setShowDropdown(false);
+                    if (next) fetchRecentNotifs();
+                  }}
+                  className="relative w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-200"
+                  style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}1a`; e.currentTarget.style.color = homeTheme.text.secondary; }}
+                  aria-label="Notifications"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  {unreadCount > 0 && (
+                    <span
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-xs flex items-center justify-center text-white font-bold"
+                      style={{ backgroundColor: '#ef4444', fontSize: '10px' }}
+                    >
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {showNotifDropdown && (
+                  <div
+                    className="absolute right-0 mt-2 rounded-xl shadow-xl py-2 z-50"
+                    style={{
+                      width: '320px',
+                      backgroundColor: homeTheme.background.secondary,
+                      border: `1px solid ${homeTheme.accents.primary}22`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between px-4 py-2 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <span className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Notifications</span>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={markAllRead}
+                          className="text-xs transition-colors"
+                          style={{ color: homeTheme.accents.primary }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    {recentNotifs.length === 0 ? (
+                      <p className="px-4 py-4 text-sm text-center" style={{ color: homeTheme.text.muted }}>No notifications</p>
+                    ) : (
+                      recentNotifs.map(n => (
+                        <button
+                          key={n.notification_id}
+                          onClick={() => {
+                            setShowNotifDropdown(false);
+                            if (n.link_url) navigate(n.link_url);
+                          }}
+                          className="w-full px-4 py-3 text-left transition-colors"
+                          style={{ backgroundColor: n.is_read ? 'transparent' : `${homeTheme.accents.primary}11` }}
+                          onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+                          onMouseLeave={e => { e.currentTarget.style.backgroundColor = n.is_read ? 'transparent' : `${homeTheme.accents.primary}11`; }}
+                        >
+                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                          <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
+                        </button>
+                      ))
+                    )}
+                    <div className="border-t px-4 py-2" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <button
+                        onClick={() => { setShowNotifDropdown(false); navigate('/dashboard'); }}
+                        className="text-xs w-full text-center transition-colors"
+                        style={{ color: homeTheme.accents.primary }}
+                      >
+                        View all on Dashboard
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* User Profile Dropdown */}
               <div className="relative">
                 <button
-                  onClick={() => setShowDropdown(!showDropdown)}
+                  onClick={() => { setShowDropdown(!showDropdown); setShowNotifDropdown(false); }}
                   className="flex items-center gap-2 px-3 py-2 rounded-lg transition-all duration-300"
                   style={{
                     backgroundColor: `${homeTheme.accents.primary}22`,
@@ -476,7 +618,7 @@ const Navbar = () => {
                 {!isCommitteeMember && (
                   <button
                     onClick={() => {
-                      navigate('/university');
+                      navigate('/dashboard');
                       setShowMobileMenu(false);
                     }}
                     className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"

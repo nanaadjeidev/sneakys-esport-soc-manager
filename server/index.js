@@ -26,6 +26,10 @@ import scrimsRoutes from './routes/scrims.js';
 import teamsRoutes from './routes/teams.js';
 import settingsRoutes from './routes/settings.js';
 import statsRoutes from './routes/stats.js';
+import notificationsRoutes from './routes/notifications.js';
+import dashboardRoutes from './routes/dashboard.js';
+import cron from 'node-cron';
+import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,7 +85,7 @@ const getRealIp = (req) => {
 
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 2000,
+  max: 500,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: getRealIp,
@@ -101,7 +105,7 @@ app.use('/api', globalLimiter);
 
 // Session middleware
 const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
-const SESSION_MAX_AGE_S  = 90 * 24 * 60 * 60;         // same in seconds (for pg store TTL)
+const SESSION_MAX_AGE_S = 90 * 24 * 60 * 60;         // same in seconds (for pg store TTL)
 
 const sessionMiddleware = session({
   store: new PgSession({
@@ -342,6 +346,12 @@ app.use('/api/settings', settingsRoutes);
 
 // Public platform stats (cached 15 min)
 app.use('/api/stats', statsRoutes);
+
+// In-app notifications
+app.use('/api/notifications', notificationsRoutes);
+
+// Dashboard aggregation
+app.use('/api/dashboard', dashboardRoutes);
 
 // Games list endpoint (used by committee page manager)
 app.get('/api/games', async (req, res) => {
@@ -789,3 +799,50 @@ setupTrialSockets(io, pool, discordTrialBot);
 httpServer.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
+
+// ─── Event reminder cron scheduler ───────────────────────────────────────────
+// Runs every minute; processes up to 100 due reminders per tick
+cron.schedule('* * * * *', async () => {
+  try {
+    const due = await pool.query(
+      `SELECT er.*, ue.title AS event_title, ue.event_date, ue.location
+       FROM event_reminder er
+       JOIN universityevent ue ON ue.event_id = er.event_id
+       WHERE er.sent = FALSE AND er.remind_at <= NOW()
+       LIMIT 100`
+    );
+    if (due.rows.length === 0) return;
+
+    for (const r of due.rows) {
+      const rsvps = await pool.query(
+        `SELECT user_id FROM event_rsvp WHERE event_id = $1`,
+        [r.event_id]
+      );
+      for (const { user_id } of rsvps.rows) {
+        await pool.query(
+          `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+           VALUES ($1, $2, 'event_reminder', $3, $4, $5)`,
+          [user_id, r.uni_id,
+           `Reminder: ${r.event_title}`,
+           `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
+           '/dashboard']
+        );
+        sendEmailIfPreferred(pool, user_id, 'event_reminder', () =>
+          buildEventReminderEmail({
+            eventTitle: r.event_title,
+            eventDate: r.event_date,
+            location: r.location,
+            offsetLabel: r.offset_label,
+          })
+        );
+      }
+      await pool.query(
+        `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,
+        [r.reminder_id]
+      );
+    }
+  } catch (err) {
+    console.error('[cron/reminders] Error processing reminders:', err.message);
+  }
+});
+// ─────────────────────────────────────────────────────────────────────────────

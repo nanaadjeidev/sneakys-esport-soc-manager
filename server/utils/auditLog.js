@@ -88,6 +88,10 @@ export const ACTION_TYPES = {
 
   // President management
   PRESIDENT_HANDOVER: 'president_handover',
+
+  // Events
+  RSVP_EVENT: 'rsvp_event',
+  SEND_EVENT_BLAST: 'send_event_blast',
 };
 
 // ─── Discord audit log ────────────────────────────────────────────────────────
