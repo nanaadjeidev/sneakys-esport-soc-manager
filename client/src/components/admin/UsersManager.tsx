@@ -910,7 +910,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
               className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
               style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
             >
-              <option value="">— Remove from university —</option>
+              <option value="">Remove from university</option>
               {universities.filter(u => u.uni_id !== user.uni_id).map(u => (
                 <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
               ))}
@@ -939,7 +939,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
               className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
               style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
             >
-              <option value="">— Remove secondary enrollment —</option>
+              <option value="">Remove secondary enrollment</option>
               {universities.filter(u => u.uni_id !== user.uni_id).map(u => (
                 <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
               ))}

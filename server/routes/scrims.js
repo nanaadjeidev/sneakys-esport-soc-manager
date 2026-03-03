@@ -679,7 +679,7 @@ router.post('/match/:id/result', async (req, res) => {
       [matchId, winner_team_id || null, score || null, notes || null, req.session.userId]
     );
 
-    res.json({ success: true, message: 'Result submitted — waiting for the other team to confirm.' });
+    res.json({ success: true, message: 'Result submitted. Waiting for the other team to confirm.' });
   } catch (error) {
     console.error('Error recording result:', error);
     res.status(500).json({ error: 'Failed to record result' });
@@ -812,7 +812,7 @@ router.put('/match/:id/dispute-result', async (req, res) => {
     // Delete the result so either side can resubmit
     await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
 
-    res.json({ success: true, message: 'Result disputed — either team can now resubmit.' });
+    res.json({ success: true, message: 'Result disputed. Either team can now resubmit.' });
   } catch (error) {
     console.error('Error disputing result:', error);
     res.status(500).json({ error: 'Failed to dispute result' });

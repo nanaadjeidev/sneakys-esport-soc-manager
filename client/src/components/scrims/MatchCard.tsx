@@ -191,7 +191,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
         <div className="rounded-lg px-3 py-2.5 space-y-2"
           style={{ backgroundColor: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
           <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#fbbf24' }}>
-            Result Submitted — Awaiting Confirmation
+            Result Submitted, Awaiting Confirmation
           </p>
           <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
             {winnerName}{match.score ? ` · ${match.score}` : ''}

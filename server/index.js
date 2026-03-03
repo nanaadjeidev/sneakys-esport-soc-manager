@@ -572,6 +572,8 @@ function buildOgHtml({ title, description, imageUrl, pageUrl }) {
 
 // Match university profile routes and trial signup routes
 const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
+// Default OG image used when no specific image is available (platform logo)
+const PLATFORM_OG_IMAGE = process.env.PLATFORM_OG_IMAGE || `${PLATFORM_URL}/favicon.jpg`;
 
 app.get([
   '/university/:slug',
@@ -600,14 +602,13 @@ app.get([
 
     const uni = uniResult.rows[0];
     const name = uni.society_name || `${uni.uni_name} Esports`;
-    const title = `${name} — Sneaky's Esports Uni Hub`;
+    const title = `${name} | Sneaky's Esports Uni Hub`;
     const description = uni.hero_subtitle || uni.about_text ||
       `${name} esports society — teams, trials, and more on Sneaky's Esports Uni Hub.`;
-    const imageUrl = uni.hero_image_url || uni.logo_url
-      ? (uni.hero_image_url || uni.logo_url).startsWith('http')
-        ? (uni.hero_image_url || uni.logo_url)
-        : `${PLATFORM_URL}${uni.hero_image_url || uni.logo_url}`
-      : null;
+    const rawUniImage = uni.hero_image_url || uni.logo_url;
+    const imageUrl = rawUniImage
+      ? rawUniImage.startsWith('http') ? rawUniImage : `${PLATFORM_URL}${rawUniImage}`
+      : PLATFORM_OG_IMAGE;
     const pageUrl = `${PLATFORM_URL}/university/${uni.url_slug}`;
 
     return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
@@ -640,12 +641,12 @@ app.get('/university/:url_slug/:gamename/trials', async (req, res, next) => {
     const uni = result.rows[0];
     const uniName = uni ? (uni.society_name || `${uni.uni_name} Esports`) : 'University Esports';
     const gameName = uni ? uni.game_name : actualGameName.replace(/\b\w/g, c => c.toUpperCase());
-    const title = `${gameName} Trials — ${uniName}`;
+    const title = `${gameName} Trials | ${uniName}`;
     const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.`;
     const logoUrl = uni?.logo_url;
     const imageUrl = logoUrl
       ? (logoUrl.startsWith('http') ? logoUrl : `${PLATFORM_URL}${logoUrl}`)
-      : null;
+      : PLATFORM_OG_IMAGE;
     const pageUrl = `${PLATFORM_URL}/university/${url_slug}/${gamename}/trials`;
 
     return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
@@ -677,7 +678,7 @@ app.get('/user/:username', async (req, res, next) => {
     const user = result.rows[0];
     const displayName = user.display_name || user.username;
     const uniLabel = user.society_name || user.uni_name;
-    const title = `${displayName} (@${user.username}) — Sneaky's Esports Uni Hub`;
+    const title = `${displayName} (@${user.username}) | Sneaky's Esports Uni Hub`;
     const description = user.bio
       ? user.bio.slice(0, 200)
       : uniLabel
@@ -686,7 +687,7 @@ app.get('/user/:username', async (req, res, next) => {
     const rawImage = user.banner_image_url || user.avatar_url;
     const imageUrl = rawImage
       ? rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`
-      : null;
+      : PLATFORM_OG_IMAGE;
     const pageUrl = `${PLATFORM_URL}/user/${user.username}`;
 
     return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
@@ -720,14 +721,14 @@ app.get('/team/:team_id', async (req, res, next) => {
 
     const team = result.rows[0];
     const uniLabel = team.society_name || team.uni_name;
-    const title = `${team.team_name} — Sneaky's Esports Uni Hub`;
+    const title = `${team.team_name} | Sneaky's Esports Uni Hub`;
     const description = team.description
       ? team.description.slice(0, 200)
       : `${team.team_name} plays ${team.game_name} for ${uniLabel} on Sneaky's Esports Uni Hub.`;
     const rawImage = team.logo_url || team.game_image_url;
     const imageUrl = rawImage
       ? rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`
-      : null;
+      : PLATFORM_OG_IMAGE;
     const pageUrl = `${PLATFORM_URL}/team/${teamId}`;
 
     return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
@@ -740,23 +741,23 @@ app.get('/team/:team_id', async (req, res, next) => {
 // ─── OG tags: static pages ────────────────────────────────────────────────────
 const STATIC_OG_PAGES = {
   '/universities': {
-    title: "Universities — Sneaky's Esports Uni Hub",
+    title: "Universities | Sneaky's Esports Uni Hub",
     description: "Browse all university esports societies on Sneaky's Esports Uni Hub.",
   },
   '/trials': {
-    title: "Trials Board — Sneaky's Esports Uni Hub",
+    title: "Trials Board | Sneaky's Esports Uni Hub",
     description: "Find open trials across all universities and games on Sneaky's Esports Uni Hub.",
   },
   '/scrims': {
-    title: "Scrims Board — Sneaky's Esports Uni Hub",
+    title: "Scrims Board | Sneaky's Esports Uni Hub",
     description: "Find scrim and exhibition match opportunities for university esports teams.",
   },
   '/about': {
-    title: "About — Sneaky's Esports Uni Hub",
+    title: "About | Sneaky's Esports Uni Hub",
     description: "Learn about Sneaky's Esports Uni Hub — the platform connecting UK university esports societies.",
   },
   '/templates': {
-    title: "Templates — Sneaky's Esports Uni Hub",
+    title: "Templates | Sneaky's Esports Uni Hub",
     description: "Browse and use pre-built trial templates for university esports tryouts.",
   },
 };
@@ -771,7 +772,7 @@ app.get(Object.keys(STATIC_OG_PAGES), (req, res, next) => {
   return res.send(buildOgHtml({
     title: page.title,
     description: page.description,
-    imageUrl: null,
+    imageUrl: PLATFORM_OG_IMAGE,
     pageUrl: `${PLATFORM_URL}${req.path}`,
   }));
 });

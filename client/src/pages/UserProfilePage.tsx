@@ -90,6 +90,7 @@ interface GameProfile {
   game_image_url: string | null;
   rank_label: string | null;
   role_label: string | null;
+  tracker_url: string | null;
   main_character_ids: number[];
   characters: GameCharacter[]; // populated character objects for selected IDs
 }
@@ -332,7 +333,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         {bannerUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
         {profile.banner_image_url && (
           <div className="mt-2 space-y-1.5">
-            <p className="text-xs text-white/30">Click image to set focus point — X: {focalX}%, Y: {focalY}%</p>
+            <p className="text-xs text-white/30">Click image to set focus point (X: {focalX}%, Y: {focalY}%)</p>
             <div
               ref={focalContainerRef}
               onClick={handleFocalClick}
@@ -497,10 +498,10 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
     finally { setSaving(false); }
   };
 
-  const saveGame = async (game_id: number, rank: string | null, role: string | null, charIds: number[]) => {
+  const saveGame = async (game_id: number, rank: string | null, role: string | null, charIds: number[], trackerUrl?: string | null) => {
     const res = await fetch('/api/users/me/game-profile', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ game_id, rank_label: rank, role_label: role, main_character_ids: charIds }),
+      body: JSON.stringify({ game_id, rank_label: rank, role_label: role, main_character_ids: charIds, tracker_url: trackerUrl ?? null }),
     });
     if (!res.ok) throw new Error(`Failed to save game profile (${res.status})`);
   };
@@ -515,8 +516,8 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
     const g = allGames.find(x => x.game_id === Number(addingGame));
     if (!g) return;
     try {
-      await saveGame(g.game_id, addRank || null, addRole || null, []);
-      setGames(prev => [...prev, { game_id: g.game_id, game_name: g.game_name, game_image_url: g.image_url, rank_label: addRank || null, role_label: addRole || null, main_character_ids: [], characters: [] }]);
+      await saveGame(g.game_id, addRank || null, addRole || null, [], null);
+      setGames(prev => [...prev, { game_id: g.game_id, game_name: g.game_name, game_image_url: g.image_url, rank_label: addRank || null, role_label: addRole || null, tracker_url: null, main_character_ids: [], characters: [] }]);
       setAddingGame(''); setAddRank(''); setAddRole('');
       onSaved();
     } catch (e) {
@@ -710,9 +711,9 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
           {tab === 'games' && <>
             {games.map(g => (
               <GameEditRow key={g.game_id} entry={g}
-                onSave={async (rank, role, charIds) => {
-                  await saveGame(g.game_id, rank, role, charIds); // throws on error
-                  setGames(prev => prev.map(x => x.game_id === g.game_id ? { ...x, rank_label: rank, role_label: role, main_character_ids: charIds } : x));
+                onSave={async (rank, role, charIds, trackerUrl) => {
+                  await saveGame(g.game_id, rank, role, charIds, trackerUrl);
+                  setGames(prev => prev.map(x => x.game_id === g.game_id ? { ...x, rank_label: rank, role_label: role, main_character_ids: charIds, tracker_url: trackerUrl } : x));
                   onSaved();
                 }}
                 onRemove={() => removeGame(g.game_id)}
@@ -776,11 +777,13 @@ const CharacterPicker = ({
   selectedIds,
   onChange,
   term = 'Characters',
+  onHasChars,
 }: {
   gameId: number;
   selectedIds: number[];
   onChange: (ids: number[]) => void;
   term?: string;
+  onHasChars?: (has: boolean) => void;
 }) => {
   const [chars, setChars] = useState<GameEditChar[]>([]);
   const [search, setSearch] = useState('');
@@ -792,18 +795,19 @@ const CharacterPicker = ({
     setLoadingChars(true);
     fetch(`/api/games/${gameId}/characters`)
       .then(r => r.ok ? r.json() : { characters: [] })
-      .then(d => setChars(d.characters || []))
-      .catch(() => setChars([]))
+      .then(d => {
+        const list = d.characters || [];
+        setChars(list);
+        onHasChars?.(list.length > 0);
+      })
+      .catch(() => { setChars([]); onHasChars?.(false); })
       .finally(() => setLoadingChars(false));
   }, [gameId]);
 
-  if (loadingChars) return null;
-  if (chars.length === 0) return (
-    <p className="text-xs italic" style={{ color: 'rgba(255,255,255,0.2)' }}>No character options for this game</p>
-  );
+  if (loadingChars || chars.length === 0) return null;
 
+  // Preserve selection order; first selected = main
   const filtered = chars.filter(c => c.character_name.toLowerCase().includes(search.toLowerCase()));
-  // Preserve selection order — first selected = main
   const selected = selectedIds
     .map(id => chars.find(c => c.character_id === id))
     .filter((c): c is GameEditChar => Boolean(c));
@@ -818,7 +822,6 @@ const CharacterPicker = ({
 
   return (
     <div className="space-y-1.5">
-      {/* Hint — shown when picker is open or at least one is selected */}
       {(open || selected.length > 0) && (
         <p className="text-[10px] text-indigo-300/60">
           ★ First {term.toLowerCase().replace(/s$/, '')} selected = main
@@ -827,7 +830,7 @@ const CharacterPicker = ({
       <div className="flex items-center gap-1.5 flex-wrap">
         {selected.map((c, i) => (
           <button key={c.character_id} type="button" onClick={() => toggle(c.character_id)}
-            title={`${i === 0 ? 'Main — ' : ''}${c.character_name} · click to remove`}
+            title={`${i === 0 ? 'Main: ' : ''}${c.character_name} (click to remove)`}
             className="relative group flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border hover:border-red-400/50 transition-all text-xs text-white/70"
             style={{
               borderColor: i === 0 ? 'rgba(99,102,241,0.6)' : 'rgba(255,255,255,0.15)',
@@ -847,17 +850,17 @@ const CharacterPicker = ({
           style={selected.length === 0 && !open
             ? { borderColor: 'rgba(99,102,241,0.5)', color: 'rgba(165,180,252,0.8)', backgroundColor: 'rgba(99,102,241,0.08)' }
             : { borderColor: 'rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.4)' }}>
-          {open ? '✕ Close' : selected.length === 0 ? `+ Pick your ${term.toLowerCase()}` : `+ Edit (${selectedIds.length}/${MAX})`}
+          {open ? 'Close' : selected.length === 0 ? `+ Pick your ${term.toLowerCase()}` : `+ Edit (${selectedIds.length}/${MAX})`}
         </button>
       </div>
       {open && (
         <div className="rounded-xl border border-white/10 p-2 space-y-1.5" style={{ backgroundColor: '#12101e' }}>
-          <p className="text-[10px] text-white/30 px-0.5">Select up to {MAX} {term.toLowerCase()} — <span className="text-indigo-300/70">first pick is your main</span></p>
+          <p className="text-[10px] text-white/30 px-0.5">Select up to {MAX} {term.toLowerCase()}, <span className="text-indigo-300/70">first pick is your main</span></p>
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search characters..."
+            placeholder={`Search ${term.toLowerCase()}...`}
             className="w-full px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-white text-xs placeholder-white/30 focus:outline-none focus:border-indigo-400"
           />
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-1 max-h-48 overflow-y-auto">
@@ -894,12 +897,14 @@ const CharacterPicker = ({
 
 const GameEditRow = ({ entry, onSave, onRemove }: {
   entry: GameProfile;
-  onSave: (rank: string | null, role: string | null, charIds: number[]) => Promise<void>;
+  onSave: (rank: string | null, role: string | null, charIds: number[], trackerUrl: string | null) => Promise<void>;
   onRemove: () => void;
 }) => {
   const [rank, setRank] = useState(entry.rank_label || '');
   const [role, setRole] = useState(entry.role_label || '');
+  const [trackerUrl, setTrackerUrl] = useState(entry.tracker_url || '');
   const [charIds, setCharIds] = useState<number[]>(entry.main_character_ids || []);
+  const [hasChars, setHasChars] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveErr, setSaveErr] = useState('');
   const [savedOk, setSavedOk] = useState(false);
@@ -908,7 +913,7 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
   const doSave = async (newCharIds?: number[]) => {
     setSaving(true); setSaveErr(''); setSavedOk(false);
     try {
-      await onSave(rank || null, role || null, newCharIds ?? charIds);
+      await onSave(rank || null, role || null, newCharIds ?? charIds, trackerUrl || null);
       setSavedOk(true);
       setTimeout(() => setSavedOk(false), 1500);
     } catch (e) {
@@ -920,7 +925,7 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
 
   const handleCharChange = (ids: number[]) => {
     setCharIds(ids);
-    doSave(ids); // auto-save on character toggle
+    doSave(ids);
   };
 
   return (
@@ -937,17 +942,35 @@ const GameEditRow = ({ entry, onSave, onRemove }: {
         <input className="flex-1 min-w-[100px] px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400" value={role} onChange={e => setRole(e.target.value)} placeholder="Role" />
         <button onClick={() => doSave()} disabled={saving}
           className="px-3 py-1.5 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 shrink-0">
-          {saving ? '…' : savedOk ? '✓' : 'Save'}
+          {saving ? '...' : savedOk ? 'Saved' : 'Save'}
         </button>
       </div>
-      {saveErr && <p className="text-xs text-red-400">{saveErr}</p>}
       <div>
-        <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(165,180,252,0.7)' }}>
-          {term}
-          <span className="ml-1 font-normal text-white/30">— select up to 5, first = main</span>
-        </p>
-        <CharacterPicker gameId={entry.game_id} selectedIds={charIds} onChange={handleCharChange} term={term} />
+        <label className="block text-xs font-medium mb-1" style={{ color: 'rgba(165,180,252,0.7)' }}>
+          Tracker URL <span className="font-normal text-white/30">(optional, e.g. tracker.gg profile)</span>
+        </label>
+        <input
+          className="w-full px-2.5 py-1.5 rounded bg-white/10 border border-white/15 text-white text-sm focus:outline-none focus:border-indigo-400 placeholder-white/20"
+          value={trackerUrl}
+          onChange={e => setTrackerUrl(e.target.value)}
+          placeholder="https://tracker.gg/..."
+          type="url"
+        />
       </div>
+      {saveErr && <p className="text-xs text-red-400">{saveErr}</p>}
+      {/* CharacterPicker fires onHasChars once loaded; label only shows when chars exist */}
+      {hasChars === true && (
+        <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(165,180,252,0.7)' }}>
+          {term} <span className="font-normal text-white/30">(up to 5, first = main)</span>
+        </p>
+      )}
+      <CharacterPicker
+        gameId={entry.game_id}
+        selectedIds={charIds}
+        onChange={handleCharChange}
+        term={term}
+        onHasChars={setHasChars}
+      />
     </div>
   );
 };
@@ -1369,6 +1392,17 @@ const UserProfilePage = () => {
                             {g.role_label && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{g.role_label}</span>}
                           </div>
                         </div>
+                        {g.tracker_url && (
+                          <a href={g.tracker_url} target="_blank" rel="noopener noreferrer"
+                            title="View tracker profile"
+                            className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors hover:opacity-80"
+                            style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                            Tracker
+                          </a>
+                        )}
                       </div>
                       {g.characters && g.characters.length > 0 && (
                         <div className="flex items-center gap-1.5 flex-wrap pt-1" style={{ borderTop: '1px solid var(--border)' }}>

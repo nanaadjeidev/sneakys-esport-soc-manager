@@ -220,7 +220,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
                       key={c.id}
                       onClick={() => handleSelectCharacter(teamId, slotId, { id: c.id, name: c.name, icon: c.icon })}
                       className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg hover:bg-amber-500/15 hover:ring-1 hover:ring-amber-500/40 transition-colors group"
-                      title={c.primaryRole ? `${c.name} — ${c.primaryRole}` : c.name}
+                      title={c.primaryRole ? `${c.name} (${c.primaryRole})` : c.name}
                     >
                       <img src={c.icon} alt={c.name} className="w-8 h-8 rounded object-cover" />
                       <span className="text-[9px] text-slate-500 group-hover:text-slate-200 truncate w-full text-center leading-tight">{c.name}</span>
@@ -357,7 +357,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
         <h3 className="text-sm font-bold bg-gradient-to-r from-purple-300 to-cyan-300 bg-clip-text text-transparent">
           Match Manager
         </h3>
-        <p className="text-[10px] text-slate-400 truncate mt-0.5">{lobbyName} — {match.name}</p>
+        <p className="text-[10px] text-slate-400 truncate mt-0.5">{lobbyName}: {match.name}</p>
       </div>
       <div className="flex items-center gap-1 flex-shrink-0 ml-2">
         {/* Expand / compress toggle — clearly different icons */}

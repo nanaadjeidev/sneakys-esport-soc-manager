@@ -1036,7 +1036,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     borderColor: signup.no_show ? '#6b7280' : '#ef444466',
                     color: signup.no_show ? homeTheme.text.secondary : '#ef4444',
                   }}
-                  title={signup.no_show ? 'Remove no-show mark — player will be recommended again' : 'Mark as no-show — excludes from recommendations'}
+                  title={signup.no_show ? 'Remove no-show mark (player will be recommended again)' : 'Mark as no-show (excludes from recommendations)'}
                 >
                   {signup.no_show ? 'Unmark No-Show' : 'Mark No-Show'}
                 </button>

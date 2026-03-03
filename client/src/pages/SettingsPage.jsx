@@ -296,7 +296,7 @@ const SettingsPage = () => {
           <div className="space-y-1">
             <p className="text-xs font-medium text-white/40 uppercase tracking-wider">Discord</p>
             <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
-              {user?.display_name} — @{user?.username}
+              {user?.display_name} (@{user?.username})
             </p>
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
               Linked via Discord OAuth. To change your Discord account, log out and sign in with a different account.

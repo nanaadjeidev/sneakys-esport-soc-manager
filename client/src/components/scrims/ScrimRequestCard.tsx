@@ -166,7 +166,7 @@ export const ScrimRequestCard = ({ request, captainTeams, appliedRequestIds, onA
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium px-2.5 py-1 rounded-full"
                 style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc' }}>
-                ✓ Request sent — waiting for response
+                Request sent, waiting for response
               </span>
             </div>
           ) : showApplyForm ? (
@@ -231,7 +231,7 @@ export const ScrimRequestCard = ({ request, captainTeams, appliedRequestIds, onA
         <div className="flex items-center gap-3">
           {(request.application_count ?? 0) > 0 && (
             <span className="text-xs" style={{ color: '#a5b4fc' }}>
-              {request.application_count} incoming request{Number(request.application_count) !== 1 ? 's' : ''} — check My Matches
+              {request.application_count} incoming request{Number(request.application_count) !== 1 ? 's' : ''}. Check My Matches
             </span>
           )}
           <button onClick={cancel} disabled={cancelling}

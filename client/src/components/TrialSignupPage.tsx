@@ -270,7 +270,7 @@ const TrialSignupPage: React.FC = () => {
           </p>
           <p className="mb-8" style={{ color: homeTheme.text.muted }}>
             {onWaitlist
-              ? 'The trial is currently full — you have been added to the waitlist. You will be notified if a spot becomes available.'
+              ? 'The trial is currently full. You have been added to the waitlist and will be notified if a spot becomes available.'
               : `The ${trial?.society_name || trial?.uni_name} committee will review your application and contact you soon.`}
           </p>
           <button

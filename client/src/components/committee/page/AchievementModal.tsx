@@ -145,7 +145,7 @@ const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => 
             value={form.team_id ?? ''}
             onChange={e => handleTeamSelect(e.target.value)}
           >
-            <option value="">— None (enter team name below) —</option>
+            <option value="">None (enter team name below)</option>
             {teams.map(t => (
               <option key={t.team_id} value={t.team_id}>{t.team_name}{t.game_name ? ` (${t.game_name})` : ''}</option>
             ))}

@@ -407,7 +407,7 @@ const VerifyEmail = () => {
                 />
               </div>
               <span className="text-sm text-gray-200" onClick={() => setIsTester(v => !v)}>
-                I'm a tester — join <strong>{openUniversities[0].uni_name}</strong>
+                I'm a tester, join <strong>{openUniversities[0].uni_name}</strong>
               </span>
             </label>
 

@@ -176,7 +176,7 @@ const FocalPointPicker = ({
   return (
     <div className="space-y-2">
       <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-        Click image to set focus point — X: {focalX}%, Y: {focalY}%
+        Click image to set focus point (X: {focalX}%, Y: {focalY}%)
       </p>
       <div
         ref={containerRef}
@@ -296,7 +296,7 @@ const TeamsSelector = ({
           style={{ color: homeTheme.text.muted }}
           onClick={() => onChange([])}
         >
-          Clear — show all teams
+          Clear (show all teams)
         </button>
       )}
       <div className="max-h-48 overflow-y-auto space-y-3 pr-1">
@@ -567,7 +567,7 @@ const SortableTile = ({
               </span>
             </label>
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-              When unchecked, members are shown as anonymous committee figures — useful for privacy.
+              When unchecked, members are shown as anonymous committee figures (useful for privacy).
             </p>
           </div>
         );
@@ -690,7 +690,7 @@ const SortableTile = ({
 
         {/* Visible toggle */}
         <button onClick={onToggleVisible} className={btnBase}
-          title={section.is_visible ? 'Visible — click to hide' : 'Hidden — click to show'}
+          title={section.is_visible ? 'Visible (click to hide)' : 'Hidden (click to show)'}
           style={section.is_visible
             ? { color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}11` }
             : { color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
@@ -1271,7 +1271,7 @@ const PageBuilder = ({ uniId }: Props) => {
                   border: `1px solid ${atLimit ? 'rgba(245,158,11,0.3)' : 'rgba(99,102,241,0.2)'}`,
                 }}>
                 {count}/{limit}
-                {atLimit && ' — upgrade for more'}
+                {atLimit && ', upgrade for more'}
               </span>
             );
           })()}

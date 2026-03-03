@@ -106,7 +106,7 @@ router.get('/:username', async (req, res) => {
 
     // Game profiles with character details
     const gameProfilesResult = await req.db.query(
-      `SELECT ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids,
+      `SELECT ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids, ugp.tracker_url,
               g.game_name, g.image_url AS game_image_url,
               COALESCE(
                 json_agg(
@@ -129,7 +129,7 @@ router.get('/:username', async (req, res) => {
          )
        ) gc ON TRUE
        WHERE ugp.user_id = $1
-       GROUP BY ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids, g.game_name, g.image_url
+       GROUP BY ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids, ugp.tracker_url, g.game_name, g.image_url
        ORDER BY g.game_name`,
       [user.user_id]
     );
@@ -391,22 +391,28 @@ router.put('/me/game-profile', async (req, res) => {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { game_id, rank_label, role_label, main_character_ids } = req.body;
+  const { game_id, rank_label, role_label, main_character_ids, tracker_url } = req.body;
 
   if (!game_id) {
     return res.status(400).json({ error: 'game_id is required' });
   }
 
+  // Validate tracker_url if provided
+  if (tracker_url && !/^https?:\/\/.+/.test(tracker_url)) {
+    return res.status(400).json({ error: 'tracker_url must be a valid URL starting with http(s)://' });
+  }
+
   try {
     await req.db.query(
-      `INSERT INTO user_game_profile (user_id, game_id, rank_label, role_label, main_character_ids, updated_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
+      `INSERT INTO user_game_profile (user_id, game_id, rank_label, role_label, main_character_ids, tracker_url, updated_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW())
        ON CONFLICT (user_id, game_id) DO UPDATE
          SET rank_label = EXCLUDED.rank_label,
              role_label = EXCLUDED.role_label,
              main_character_ids = EXCLUDED.main_character_ids,
+             tracker_url = EXCLUDED.tracker_url,
              updated_at = NOW()`,
-      [req.session.userId, game_id, rank_label || null, role_label || null, JSON.stringify(main_character_ids || [])]
+      [req.session.userId, game_id, rank_label || null, role_label || null, JSON.stringify(main_character_ids || []), tracker_url || null]
     );
 
     res.json({ success: true });

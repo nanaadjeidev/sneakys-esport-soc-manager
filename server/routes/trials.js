@@ -490,7 +490,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       status: signupStatus,
       on_waitlist: signupStatus === 'waitlist',
       message: signupStatus === 'waitlist'
-        ? 'The trial is full — you have been added to the waitlist. You will be notified if a spot opens up.'
+        ? 'The trial is full. You have been added to the waitlist and will be notified if a spot opens up.'
         : 'Successfully signed up for trials! The committee will review your application.',
     });
   } catch (error) {

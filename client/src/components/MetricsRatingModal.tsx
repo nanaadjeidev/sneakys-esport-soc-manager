@@ -190,7 +190,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
         {/* Header */}
         <div className={`px-6 py-4 border-b ${theme.border}`}>
           <h2 className={`text-lg font-bold ${theme.textPrimary}`}>
-            Rate Players — {lobbyName} {matchName}
+            Rate Players: {lobbyName} {matchName}
           </h2>
           <p className={`text-sm mt-1 ${theme.textMuted}`}>
             Rate each player on the metrics below. Unmodified scores default to 5.

@@ -1104,7 +1104,7 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
             type="text"
             value={playerRole}
             onChange={(e) => setPlayerRole(e.target.value)}
-            placeholder="Role (optional — e.g. Tank, DPS, Support)"
+            placeholder="Role (optional, e.g. Tank, DPS, Support)"
             className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
             style={{
               backgroundColor: homeTheme.background.primary,

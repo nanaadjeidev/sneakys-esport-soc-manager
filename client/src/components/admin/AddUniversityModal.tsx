@@ -170,7 +170,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               <div>
                 <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>Open Enrollment (Test Mode)</p>
                 <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                  Anyone can join with any email — no university email verification required
+                  Anyone can join with any email, no university email verification required
                 </p>
               </div>
             </div>

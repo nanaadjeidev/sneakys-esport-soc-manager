@@ -695,7 +695,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               className="flex-1 px-3 py-2 rounded-lg border outline-none"
               style={selectStyle}
             >
-              <option value="">— None —</option>
+              <option value="">None</option>
               {discordRoles.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
@@ -710,7 +710,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
             </button>
           </div>
           {discordRoles.length === 0 && (
-            <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>No roles found — make sure the bot has the right permissions.</p>
+            <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>No roles found. Make sure the bot has the right permissions.</p>
           )}
         </div>
       )}
@@ -870,7 +870,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                             className="w-full px-2 py-1 rounded border text-sm outline-none"
                             style={selectStyle}
                           >
-                            <option value="">— None —</option>
+                            <option value="">None</option>
                             {discordRoles.map((dr) => (
                               <option key={dr.id} value={dr.id}>{dr.name}</option>
                             ))}
@@ -972,7 +972,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   )}
                   {committeeGuildInviteUrl && (
                     <p className="text-xs" style={{ color: '#fbbf24' }}>
-                      Bot not in that server. Invited it — once added, click the server again.
+                      Bot not in that server. Once invited, click the server again.
                     </p>
                   )}
                   {committeeGuildLinkError && (
@@ -1024,7 +1024,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
                 style={selectStyle}
               >
-                <option value="">— None —</option>
+                <option value="">None</option>
                 {(committeeChannels?.forumChannels || channels?.forumChannels || []).map((c) => (
                   <option key={c.id} value={c.id}>#{c.name}</option>
                 ))}
@@ -1052,7 +1052,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         <div className="rounded-xl border p-6" style={sectionCardStyle}>
           <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Audit Log Channel</h4>
           <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
-            Post a message whenever a key action happens — welfare tickets, trial events, team changes, tasks.
+            Post a message whenever a key action happens: welfare tickets, trial events, team changes, tasks.
             Can be a channel in your main server or your committee server.
           </p>
 
@@ -1064,7 +1064,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
                 style={selectStyle}
               >
-                <option value="">— Disabled —</option>
+                <option value="">Disabled</option>
                 {committeeChannels?.textChannels && committeeChannels.textChannels.length > 0 && (
                   <optgroup label={`Committee: ${committeeChannels.guildName}`}>
                     {committeeChannels.textChannels.map((c) => (

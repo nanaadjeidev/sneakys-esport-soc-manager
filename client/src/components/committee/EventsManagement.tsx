@@ -536,7 +536,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                   <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
                     style={{ backgroundColor: '#5865F222', color: '#5865F2' }}>
                     <DiscordIcon size={14} />
-                    <span>Imported from Discord event — will be linked automatically</span>
+                    <span>Imported from Discord event, will be linked automatically</span>
                   </div>
                 )}
 
@@ -632,7 +632,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
               </button>
             </div>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-              Select a Discord scheduled event to fill the event form — you can review and edit before saving.
+              Select a Discord scheduled event to fill the event form. You can review and edit before saving.
             </p>
             {importError && (
               <p className="text-sm p-3 rounded-lg" style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}>{importError}</p>
@@ -683,7 +683,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
           >
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
-                <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>RSVPs — {rsvpEvent.title}</h3>
+                <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>RSVPs: {rsvpEvent.title}</h3>
                 <button onClick={() => setRsvpEvent(null)} style={{ color: homeTheme.text.muted }}>
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

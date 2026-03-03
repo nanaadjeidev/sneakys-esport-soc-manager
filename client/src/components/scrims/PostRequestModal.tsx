@@ -205,7 +205,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-white/50 mb-1">
-                  Step 1 — Select University
+                  Step 1: Select University
                 </label>
                 {loadingUnis ? (
                   <p className="text-xs text-white/30">Loading universities…</p>
@@ -229,7 +229,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
               {selectedUni !== '' && (
                 <div>
                   <label className="block text-xs font-medium text-white/50 mb-1">
-                    Step 2 — Select Team
+                    Step 2: Select Team
                   </label>
                   {loadingUniTeams ? (
                     <p className="text-xs text-white/30">Loading teams…</p>

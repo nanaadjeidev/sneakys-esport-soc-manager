@@ -268,7 +268,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
               color: homeTheme.text.primary,
               fontSize: 14,
             }}
-            title="Scope to a specific game (optional — leave blank for university-wide)"
+            title="Scope to a specific game (optional, leave blank for university-wide)"
           >
             <option value="">All games (university-wide)</option>
             {games.map(g => (
@@ -461,7 +461,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                           .map(t => (
                             <option key={t.team_id} value={t.team_id}>
                               {t.team_name} ({t.game_name})
-                              {t.category_name ? ` — currently in ${t.category_name}` : ''}
+                              {t.category_name ? ` (currently in ${t.category_name})` : ''}
                             </option>
                           ))}
                       </select>
