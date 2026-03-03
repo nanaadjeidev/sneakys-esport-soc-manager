@@ -604,7 +604,7 @@ app.get([
     const name = uni.society_name || `${uni.uni_name} Esports`;
     const title = `${name} | Sneaky's Esports Uni Hub`;
     const description = uni.hero_subtitle || uni.about_text ||
-      `${name} esports society — teams, trials, and more on Sneaky's Esports Uni Hub.`;
+      `${name} esports society: teams, trials, and more on Sneaky's Esports Uni Hub.`;
     const rawUniImage = uni.hero_image_url || uni.logo_url;
     const imageUrl = rawUniImage
       ? rawUniImage.startsWith('http') ? rawUniImage : `${PLATFORM_URL}${rawUniImage}`
