@@ -5,6 +5,8 @@
 
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
+import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -168,6 +170,8 @@ router.get('/:slug/events', async (req, res) => {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
 
+    const sessionUserId = req.session?.userId || null;
+
     const [eventsRes, trialsRes] = await Promise.all([
       req.db.query(
         `SELECT
@@ -183,12 +187,15 @@ router.get('/:slug/events', async (req, res) => {
           e.event_type,
           e.link_url,
           FALSE AS is_trial,
-          NULL AS game_slug
+          NULL AS game_slug,
+          (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
+          (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'tentative')::int AS rsvp_tentative_count,
+          (SELECT er2.status FROM event_rsvp er2 WHERE er2.event_id = e.event_id AND er2.user_id = $2) AS my_rsvp_status
         FROM universityevent e
         LEFT JOIN game g ON e.game_id = g.game_id
         WHERE e.uni_id = $1 AND e.is_visible = TRUE AND e.event_date >= NOW() - INTERVAL '1 day'
         ORDER BY e.event_date ASC`,
-        [uni.uni_id]
+        [uni.uni_id, sessionUserId]
       ),
       req.db.query(
         `SELECT
@@ -204,7 +211,10 @@ router.get('/:slug/events', async (req, res) => {
           'trial' AS event_type,
           NULL AS link_url,
           TRUE AS is_trial,
-          LOWER(REPLACE(g.game_name, ' ', '-')) AS game_slug
+          LOWER(REPLACE(g.game_name, ' ', '-')) AS game_slug,
+          0 AS rsvp_going_count,
+          0 AS rsvp_tentative_count,
+          NULL AS my_rsvp_status
         FROM trialsession ts
         LEFT JOIN game g ON ts.game_id = g.game_id
         WHERE ts.uni_id = $1 AND ts.status = 'open'
@@ -221,6 +231,116 @@ router.get('/:slug/events', async (req, res) => {
   } catch (error) {
     console.error('Error fetching public events:', error);
     res.status(500).json({ error: 'Failed to fetch events' });
+  }
+});
+
+// ─── RSVP endpoints ───────────────────────────────────────────────────────────
+
+/**
+ * GET /api/university/:slug/events/:event_id/rsvp
+ * Returns the authenticated user's RSVP status for an event
+ */
+router.get('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT status FROM event_rsvp
+       WHERE event_id = $1 AND user_id = $2`,
+      [event_id, req.session.userId]
+    );
+    res.json({ status: result.rows[0]?.status || null });
+  } catch (err) {
+    console.error('[rsvp] GET:', err.message);
+    res.status(500).json({ error: 'Failed to fetch RSVP status' });
+  }
+});
+
+/**
+ * POST /api/university/:slug/events/:event_id/rsvp
+ * Upsert the authenticated user's RSVP for an event
+ * Body: { status: 'going' | 'tentative' }
+ */
+router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  const { status } = req.body;
+
+  if (!['going', 'tentative'].includes(status)) {
+    return res.status(400).json({ error: 'status must be "going" or "tentative"' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Verify event belongs to this university
+    const evRes = await req.db.query(
+      `SELECT event_id, title, event_date, location FROM universityevent WHERE event_id = $1 AND uni_id = $2`,
+      [event_id, uni.uni_id]
+    );
+    if (!evRes.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    const ev = evRes.rows[0];
+
+    await req.db.query(
+      `INSERT INTO event_rsvp (event_id, user_id, status, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (event_id, user_id) DO UPDATE
+         SET status = EXCLUDED.status, updated_at = NOW()`,
+      [event_id, req.session.userId, status]
+    );
+
+    // In-app notification
+    await req.db.query(
+      `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+       VALUES ($1, $2, 'event_rsvp_update', $3, $4, $5)`,
+      [req.session.userId, uni.uni_id,
+       `RSVP confirmed — ${ev.title}`,
+       `You are marked as "${status}" for ${ev.title}.`,
+       `/university/${slug}/events`]
+    );
+
+    logCommitteeAction(req.db, uni.uni_id, req.session.userId,
+      ACTION_TYPES.RSVP_EVENT, TARGET_TYPES.EVENT, parseInt(event_id), { status });
+
+    sendEmailIfPreferred(req.db, req.session.userId, 'event_rsvp_update', () =>
+      buildEventRsvpEmail({
+        eventTitle: ev.title,
+        rsvpStatus: status,
+        eventDate: ev.event_date,
+        location: ev.location,
+      })
+    );
+
+    res.json({ success: true, status });
+  } catch (err) {
+    console.error('[rsvp] POST:', err.message);
+    res.status(500).json({ error: 'Failed to save RSVP' });
+  }
+});
+
+/**
+ * DELETE /api/university/:slug/events/:event_id/rsvp
+ * Removes the authenticated user's RSVP for an event
+ */
+router.delete('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    await req.db.query(
+      `DELETE FROM event_rsvp WHERE event_id = $1 AND user_id = $2`,
+      [event_id, req.session.userId]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[rsvp] DELETE:', err.message);
+    res.status(500).json({ error: 'Failed to remove RSVP' });
   }
 });
 

@@ -13,6 +13,8 @@ const DEFAULT_NOTIF = {
   scrim_result:                true,
   report_received:             true,
   committee_position:          true,
+  event_rsvp_update:           true,
+  event_reminder:              true,
 };
 
 const NOTIF_LABELS = {
@@ -25,6 +27,8 @@ const NOTIF_LABELS = {
   scrim_result:                'Scrim / exhibition match results',
   report_received:             'Report submission confirmation',
   committee_position:          'Committee role assignments',
+  event_rsvp_update:           'Event RSVP confirmations',
+  event_reminder:              'Event reminders',
 };
 
 const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';

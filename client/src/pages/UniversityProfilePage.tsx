@@ -365,7 +365,7 @@ const UniversityProfilePage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const tab = detectTab(location.pathname);
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
   const [profile, setProfile] = useState<UniversityProfile | null>(null);
   const [teams, setTeams] = useState<PublicTeam[]>([]);
@@ -702,9 +702,9 @@ const UniversityProfilePage = () => {
 
       {/* Content */}
       <main>
-        {tab === 'home' && <HomeTab profile={profile} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'home' && <HomeTab profile={profile} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} isAuthenticated={isAuthenticated} userId={user?.user_id} />}
         {tab === 'teams' && <TeamsTab teams={teams} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} isAuthenticated={isAuthenticated} userId={user?.user_id} />}
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
@@ -732,6 +732,8 @@ const HomeTab = ({
   textColor,
   bgColor,
   uniSlug,
+  isAuthenticated,
+  userId,
 }: {
   profile: UniversityProfile;
   teams: PublicTeam[];
@@ -742,6 +744,8 @@ const HomeTab = ({
   textColor: string;
   bgColor: string;
   uniSlug: string;
+  isAuthenticated?: boolean;
+  userId?: number;
 }) => {
   const sections = profile.sections;
 
@@ -764,7 +768,7 @@ const HomeTab = ({
 
   return (
     <div>
-      {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}
+      {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId)}
     </div>
   );
 };
@@ -781,6 +785,8 @@ function renderSectionList(
   textColor: string,
   bgColor: string,
   uniSlug: string,
+  isAuthenticated?: boolean,
+  userId?: number,
 ) {
   // Hero sections are always full-width and rendered first
   const heroSections = sections.filter(s => s.section_type === 'hero');
@@ -794,7 +800,7 @@ function renderSectionList(
   const leftSections = rest.filter(isLeftSidebar);
   const rightSections = rest.filter(isRightSidebar);
 
-  const one = (s: PageSection) => renderSection(s, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug);
+  const one = (s: PageSection) => renderSection(s, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId);
 
   const hasSidebar = leftSections.length > 0 || rightSections.length > 0;
 
@@ -857,6 +863,8 @@ function renderSection(
   textColor: string,
   bgColor: string,
   uniSlug: string,
+  isAuthenticated?: boolean,
+  userId?: number,
 ) {
   switch (section.section_type) {
     case 'hero':
@@ -874,7 +882,7 @@ function renderSection(
     case 'achievement_list':
       return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} />;
     case 'events_feed':
-      return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} />;
+      return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} />;
     case 'rich_text':
       return <RichTextSection key={section.section_id} section={section} accentColor={accentColor} />;
     case 'custom_image':
@@ -1152,49 +1160,8 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
 // ============================================================================
 // Events Tab
 // ============================================================================
-const EventsTab = ({ events, uniSlug, accentColor, cardColor, textColor }: { events: PublicEvent[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string }) => (
-  <div className="max-w-7xl mx-auto px-4 py-12">
-    <h1 className="text-3xl font-bold mb-8" style={{ color: textColor }}>Events</h1>
-    {events.length === 0 ? (
-      <p className="text-center py-12" style={{ color: textColor, opacity: 0.6 }}>No upcoming events.</p>
-    ) : (
-      <div className="flex flex-col gap-4">
-        {events.map((event) => {
-          const badge = eventTypeBadge(event.event_type);
-          const trialLink = event.is_trial && event.game_slug
-            ? `/university/${uniSlug}/${event.game_slug}/trials`
-            : event.link_url || null;
-          return (
-            <div
-              key={`${event.is_trial ? 'trial' : 'ev'}-${event.event_id}`}
-              className="rounded-xl p-5 border flex flex-col sm:flex-row sm:items-center gap-4"
-              style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
-            >
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: badge.bg, color: badge.color }}>
-                    {badge.label}
-                  </span>
-                  {event.game_name && <span className="text-xs" style={{ color: textColor, opacity: 0.6 }}>{event.game_name}</span>}
-                </div>
-                <h4 className="font-semibold text-lg" style={{ color: textColor }}>{event.title}</h4>
-                {event.description && <p className="text-sm mt-1" style={{ color: textColor, opacity: 0.6 }}>{event.description}</p>}
-                <div className="flex flex-wrap gap-3 mt-2 text-xs" style={{ color: textColor, opacity: 0.6 }}>
-                  <span>📅 {formatDate(event.event_date)}</span>
-                  {event.location && <span>📍 {event.location}</span>}
-                </div>
-              </div>
-              {trialLink && (
-                <a href={trialLink} className="shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-white hover:opacity-80 transition-opacity" style={{ backgroundColor: accentColor }}>
-                  {event.is_trial ? 'Sign Up' : 'Details'}
-                </a>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    )}
-  </div>
+const EventsTab = ({ events, uniSlug, accentColor, isAuthenticated, userId }: { events: PublicEvent[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string; isAuthenticated?: boolean; userId?: number }) => (
+  <EventsFeedSection events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} />
 );
 
 // ============================================================================

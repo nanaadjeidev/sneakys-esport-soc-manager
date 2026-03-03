@@ -68,7 +68,9 @@ router.put('/notifications', requireAuth, async (req, res) => {
   }
 
   // Only allow known keys
-  const allowed = ['team_invites', 'match_results', 'announcements', 'trial_updates'];
+  const allowed = ['team_invites', 'match_results', 'announcements', 'trial_updates',
+    'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
+    'report_received', 'committee_position', 'event_rsvp_update', 'event_reminder'];
   const sanitised = {};
   for (const key of allowed) {
     if (key in notification_preferences) {

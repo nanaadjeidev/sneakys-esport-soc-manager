@@ -268,6 +268,48 @@ export function buildTeamInviteEmail({ teamName, gameName }) {
   return { subject, html };
 }
 
+export function buildEventRsvpEmail({ eventTitle, rsvpStatus, eventDate, location }) {
+  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const statusLabel = rsvpStatus === 'going' ? 'Going' : 'Tentative';
+  const title = `RSVP Confirmed — ${eventTitle}`;
+  const subject = `[${PLATFORM_NAME}] RSVP confirmed — ${eventTitle}`;
+  const html = notificationEmailHtml(title, `
+    <p>Your RSVP for <strong>${eventTitle}</strong> has been saved as <strong>${statusLabel}</strong>.</p>
+    ${dateStr ? `<p>Date: <strong>${dateStr}</strong></p>` : ''}
+    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
+    <p>To update or remove your RSVP, visit the event page on ${PLATFORM_NAME}.</p>
+  `);
+  return { subject, html };
+}
+
+export function buildEventReminderEmail({ eventTitle, eventDate, location, offsetLabel }) {
+  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+  const title = `${offsetLabel || 'Upcoming'}: ${eventTitle}`;
+  const subject = `[${PLATFORM_NAME}] Reminder: ${eventTitle}`;
+  const html = notificationEmailHtml(title, `
+    <p>This is a reminder that <strong>${eventTitle}</strong> is coming up.</p>
+    ${dateStr ? `<p>Date &amp; time: <strong>${dateStr}</strong></p>` : ''}
+    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
+    <p><a href="${PLATFORM_URL}/dashboard" style="color:#667eea">View on your dashboard</a></p>
+  `);
+  return { subject, html };
+}
+
+export function buildEventBlastEmail({ eventTitle, coordinatorMessage, eventDate, location }) {
+  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const title = `Update: ${eventTitle}`;
+  const subject = `[${PLATFORM_NAME}] Update for ${eventTitle}`;
+  const html = notificationEmailHtml(title, `
+    <p>An update has been sent to attendees of <strong>${eventTitle}</strong>:</p>
+    <blockquote style="border-left:3px solid #667eea;margin:12px 0;padding:8px 16px;background:#f0f0f8;color:#333">
+      ${coordinatorMessage}
+    </blockquote>
+    ${dateStr ? `<p>Date: <strong>${dateStr}</strong></p>` : ''}
+    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
+  `);
+  return { subject, html };
+}
+
 /**
  * Send verification code email
  * Automatically uses SMTP if configured, otherwise falls back to Resend

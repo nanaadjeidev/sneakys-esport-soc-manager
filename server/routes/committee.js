@@ -12,7 +12,7 @@ import { requirePermission, requirePresident, hasPermission, getUserPermissions 
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, welfareAuditEmbed, trialAuditEmbed, teamAuditEmbed, taskAuditEmbed } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
-import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail } from '../utils/email.js';
+import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail, buildEventBlastEmail, buildEventReminderEmail } from '../utils/email.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2572,7 +2572,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
  */
 router.post('/:uni_id/trials', async (req, res) => {
   const { uni_id } = req.params;
-  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, template_id } = req.body;
+  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, template_id, create_discord_scheduled_event } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2582,6 +2582,9 @@ router.post('/:uni_id/trials', async (req, res) => {
   // Validation
   if (!game_id || !title || !title.trim()) {
     return res.status(400).json({ error: 'game_id and title are required' });
+  }
+  if (create_discord_scheduled_event && !signup_deadline) {
+    return res.status(400).json({ error: 'signup_deadline is required when creating a Discord scheduled event' });
   }
 
   try {
@@ -2698,6 +2701,38 @@ router.post('/:uni_id/trials', async (req, res) => {
     sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
       trialAuditEmbed('Trial Created', { trialName: trial.title, gameName: trial.game_name })
     );
+
+    // Optionally publish as Discord Scheduled Event (non-fatal)
+    if (create_discord_scheduled_event) {
+      try {
+        const uniRow = await req.db.query(
+          'SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]
+        );
+        const guildId = uniRow.rows[0]?.discord_guild_id;
+        if (guildId) {
+          const guild = req.app.locals.discordBot?.client?.guilds?.cache?.get(guildId);
+          if (guild) {
+            const startTime = new Date(signup_deadline);
+            if (startTime > new Date()) {
+              const evt = await guild.scheduledEvents.create({
+                name: title,
+                scheduledStartTime: startTime,
+                entityType: 3,
+                entityMetadata: { location: 'TBA' },
+                privacyLevel: 2,
+              });
+              await req.db.query(
+                'UPDATE TrialSession SET discord_event_id=$1, discord_event_sync=TRUE WHERE trial_session_id=$2',
+                [evt.id, trial.trial_session_id]
+              );
+            }
+          }
+        }
+      } catch (discordErr) {
+        console.warn('[committee/trials] Discord scheduled event create failed:', discordErr.message);
+        // Non-fatal — trial creation succeeds regardless
+      }
+    }
 
     res.status(201).json({
       success: true,
@@ -6248,6 +6283,351 @@ router.put('/:uni_id/teams/:team_id/category', async (req, res) => {
   } catch (err) {
     console.error('Error assigning team category:', err);
     res.status(500).json({ error: 'Failed to assign category' });
+  }
+});
+
+// ============================================================================
+// EVENTS MANAGEMENT (manage_events permission)
+// ============================================================================
+
+/**
+ * GET /api/committee/:uni_id/events
+ * List all events with RSVP counts (requires manage_events or president/admin)
+ */
+router.get('/:uni_id/events', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const [eventsRes, trialsRes] = await Promise.all([
+      req.db.query(
+        `SELECT e.*, g.game_name, FALSE AS is_trial,
+                (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
+                (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'tentative')::int AS rsvp_tentative_count
+         FROM universityevent e
+         LEFT JOIN game g ON e.game_id = g.game_id
+         WHERE e.uni_id = $1 ORDER BY e.event_date DESC`, [uni_id]
+      ),
+      req.db.query(
+        `SELECT ts.trial_session_id AS event_id, ts.uni_id,
+                COALESCE(g.game_name, 'Unknown') || ' Tryouts' AS title,
+                ts.status, ts.created_at AS event_date, g.game_name, TRUE AS is_trial, ts.game_id,
+                0 AS rsvp_going_count, 0 AS rsvp_tentative_count
+         FROM trialsession ts LEFT JOIN game g ON ts.game_id = g.game_id
+         WHERE ts.uni_id = $1 AND ts.status = 'open' ORDER BY ts.created_at DESC`, [uni_id]
+      ),
+    ]);
+    res.json({ events: eventsRes.rows, trial_events: trialsRes.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch events' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/events
+ * Create a new event
+ */
+router.post('/:uni_id/events', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event } = req.body;
+    if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
+
+    // Premium gate: free universities limited to 3 events
+    const uniPremRes = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!uniPremRes.rows[0]?.is_premium) {
+      const evCountRes = await req.db.query('SELECT COUNT(*) FROM universityevent WHERE uni_id = $1', [uni_id]);
+      if (parseInt(evCountRes.rows[0].count) >= 3) {
+        return res.status(403).json({
+          premium_required: true,
+          message: 'Free universities can have up to 3 events. Upgrade to premium to add more.',
+        });
+      }
+    }
+
+    let discordEventId = null;
+    if (create_discord_event) {
+      try {
+        const uniRow = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+        const guildId = uniRow.rows[0]?.discord_guild_id;
+        if (guildId) {
+          const guild = req.app.locals.discordBot?.client?.guilds?.cache?.get(guildId);
+          if (guild) {
+            const created = await guild.scheduledEvents.create({
+              name: title,
+              description: description || undefined,
+              scheduledStartTime: new Date(event_date),
+              scheduledEndTime: end_date ? new Date(end_date) : undefined,
+              entityType: 3,
+              entityMetadata: { location: location || 'TBA' },
+              privacyLevel: 2,
+            });
+            discordEventId = created.id;
+          }
+        }
+      } catch (discordErr) {
+        console.warn('[committee/events] Discord event create failed:', discordErr.message);
+      }
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO universityevent (uni_id, title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, created_by, discord_event_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [uni_id, title, description || null, event_date, end_date || null, location || null,
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false, req.session.userId, discordEventId]
+    );
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.CREATE_EVENT, TARGET_TYPES.EVENT, result.rows[0].event_id, { title });
+    res.status(201).json({ event: result.rows[0] });
+  } catch (error) {
+    console.error('Error creating event:', error);
+    res.status(500).json({ error: 'Failed to create event' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/events/:id
+ * Update an event
+ */
+router.put('/:uni_id/events/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, discord_event_sync } = req.body;
+
+    if (discord_event_sync) {
+      try {
+        const evRow = await req.db.query(
+          'SELECT discord_event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+        );
+        const discordEventId = evRow.rows[0]?.discord_event_id;
+        if (discordEventId) {
+          const uniRow = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+          const guildId = uniRow.rows[0]?.discord_guild_id;
+          if (guildId) {
+            const guild = req.app.locals.discordBot?.client?.guilds?.cache?.get(guildId);
+            if (guild) {
+              await guild.scheduledEvents.edit(discordEventId, {
+                name: title,
+                description: description || undefined,
+                scheduledStartTime: new Date(event_date),
+                scheduledEndTime: end_date ? new Date(end_date) : undefined,
+                entityMetadata: { location: location || 'TBA' },
+              }).catch(err => console.warn('[committee/events] Discord sync failed:', err.message));
+            }
+          }
+        }
+      } catch (discordErr) {
+        console.warn('[committee/events] Discord event sync failed:', discordErr.message);
+      }
+    }
+
+    const result = await req.db.query(
+      `UPDATE universityevent SET title=$1, description=$2, event_date=$3, end_date=$4, location=$5,
+       game_id=$6, event_type=$7, link_url=$8, is_visible=$9, discord_event_sync=$10
+       WHERE event_id=$11 AND uni_id=$12 RETURNING *`,
+      [title, description || null, event_date, end_date || null, location || null,
+       game_id || null, event_type || 'event', link_url || null, is_visible !== false,
+       discord_event_sync === true, id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.UPDATE_EVENT, TARGET_TYPES.EVENT, parseInt(id), {});
+    res.json({ event: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update event' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/events/:id
+ * Delete an event
+ */
+router.delete('/:uni_id/events/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    await req.db.query(`DELETE FROM universityevent WHERE event_id=$1 AND uni_id=$2`, [id, uni_id]);
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.DELETE_EVENT, TARGET_TYPES.EVENT, parseInt(id), {});
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete event' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/events/:id/rsvps
+ * Get the RSVP lists for an event
+ */
+router.get('/:uni_id/events/:id/rsvps', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Verify event belongs to this university
+    const evCheck = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evCheck.rows[0]) return res.status(404).json({ error: 'Event not found' });
+
+    const result = await req.db.query(
+      `SELECT er.rsvp_id, er.status, er.created_at,
+              u.user_id, u.username, u.display_name, u.avatar_url
+       FROM event_rsvp er
+       JOIN "User" u ON u.user_id = er.user_id
+       WHERE er.event_id = $1
+       ORDER BY er.status ASC, er.created_at ASC`,
+      [id]
+    );
+    const going     = result.rows.filter(r => r.status === 'going');
+    const tentative = result.rows.filter(r => r.status === 'tentative');
+    res.json({ going, tentative });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch RSVPs' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/events/:id/blast
+ * Send an in-app notification + email to all RSVPs for an event
+ * Body: { message: string }
+ */
+router.post('/:uni_id/events/:id/blast', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  const { message } = req.body;
+
+  if (!message || typeof message !== 'string' || message.trim().length === 0) {
+    return res.status(400).json({ error: 'message is required' });
+  }
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const evRes = await req.db.query(
+      'SELECT event_id, title, event_date, location FROM universityevent WHERE event_id = $1 AND uni_id = $2',
+      [id, uni_id]
+    );
+    if (!evRes.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    const ev = evRes.rows[0];
+
+    // Get all RSVPs (both statuses — no 'not_going' exists)
+    const rsvpRes = await req.db.query(
+      `SELECT user_id FROM event_rsvp WHERE event_id = $1`, [id]
+    );
+
+    // Blast scalable for esport society scale (<200 RSVPs)
+    for (const { user_id } of rsvpRes.rows) {
+      await req.db.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         VALUES ($1, $2, 'event_blast', $3, $4, $5)`,
+        [user_id, parseInt(uni_id), `Update: ${ev.title}`, message.trim(), `/university/events`]
+      );
+      sendEmailIfPreferred(req.db, user_id, 'event_rsvp_update', () =>
+        buildEventBlastEmail({
+          eventTitle: ev.title,
+          coordinatorMessage: message.trim(),
+          eventDate: ev.event_date,
+          location: ev.location,
+        })
+      );
+    }
+
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.SEND_EVENT_BLAST, TARGET_TYPES.EVENT, parseInt(id),
+      { recipients: rsvpRes.rows.length, message: message.slice(0, 100) });
+
+    res.json({ success: true, recipients: rsvpRes.rows.length });
+  } catch (error) {
+    console.error('Error sending event blast:', error);
+    res.status(500).json({ error: 'Failed to send blast' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/events/:id/reminders
+ * List scheduled reminders for an event
+ */
+router.get('/:uni_id/events/:id/reminders', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const result = await req.db.query(
+      `SELECT reminder_id, remind_at, offset_label, sent, sent_at, created_at
+       FROM event_reminder WHERE event_id = $1 AND uni_id = $2 ORDER BY remind_at ASC`,
+      [id, uni_id]
+    );
+    res.json({ reminders: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch reminders' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/events/:id/reminders
+ * Replace all unsent reminders for an event
+ * Body: { offsets: [{ hours_before: number, label: string }] }
+ */
+router.post('/:uni_id/events/:id/reminders', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  const { offsets } = req.body;
+
+  if (!Array.isArray(offsets)) return res.status(400).json({ error: 'offsets must be an array' });
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const evRes = await req.db.query(
+      'SELECT event_id, event_date FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evRes.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    const eventDate = new Date(evRes.rows[0].event_date);
+
+    // Delete unsent reminders before replacing
+    await req.db.query(
+      'DELETE FROM event_reminder WHERE event_id = $1 AND sent = FALSE', [id]
+    );
+
+    for (const offset of offsets) {
+      const hoursBefore = Number(offset.hours_before);
+      if (!isFinite(hoursBefore) || hoursBefore <= 0) continue;
+      const remindAt = new Date(eventDate.getTime() - hoursBefore * 3600 * 1000);
+      if (remindAt <= new Date()) continue; // Skip past dates
+
+      await req.db.query(
+        `INSERT INTO event_reminder (event_id, uni_id, remind_at, offset_label, created_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, uni_id, remindAt.toISOString(), offset.label || null, req.session.userId]
+      );
+    }
+
+    const result = await req.db.query(
+      `SELECT reminder_id, remind_at, offset_label, sent FROM event_reminder
+       WHERE event_id = $1 AND uni_id = $2 ORDER BY remind_at ASC`, [id, uni_id]
+    );
+    res.json({ reminders: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to save reminders' });
   }
 });
 

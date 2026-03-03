@@ -8,11 +8,12 @@ interface CommitteeSidebarProps {
   isPresident: boolean;
   isAdmin?: boolean;
   canManageWelfare?: boolean;
+  canManageEvents?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -90,6 +91,16 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
     },
     {
+      id: 'events',
+      label: 'Events',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      ),
+      eventsOnly: true,
+    },
+    {
       id: 'welfare',
       label: 'Welfare',
       icon: (
@@ -111,12 +122,13 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
       presidentOrAdmin: true,
     },
-  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean }>;
+  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean; eventsOnly?: boolean }>;
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.presidentOnly && !isPresident) return false;
     if (tab.presidentOrAdmin && !isPresident && !isAdmin) return false;
     if (tab.welfareOnly && !canManageWelfare && !isPresident && !isAdmin) return false;
+    if (tab.eventsOnly && !canManageEvents && !isPresident && !isAdmin) return false;
     return true;
   });
 
