@@ -1163,11 +1163,15 @@ router.get('/:uni_id/teams', async (req, res) => {
         t.captain_id,
         captain.display_name as captain_name,
         captain.username as captain_username,
+        t.category_id,
+        tc.name as category_name,
+        t.category_rank,
         -- Count players
         (SELECT COUNT(*) FROM teamuser WHERE team_id = t.team_id AND is_active = TRUE) as player_count
       FROM team t
       JOIN game g ON t.game_id = g.game_id
       LEFT JOIN "User" captain ON t.captain_id = captain.user_id
+      LEFT JOIN team_category tc ON tc.category_id = t.category_id
       WHERE t.uni_id = $1
     `;
 
@@ -6046,6 +6050,204 @@ router.delete('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
   } catch (error) {
     console.error('Error clearing team discord role:', error);
     res.status(500).json({ error: 'Failed to clear team discord role' });
+  }
+});
+
+// ─── Team Categories ──────────────────────────────────────────────────────────
+
+/**
+ * GET /api/committee/:uni_id/team-categories
+ * List all categories for the university, each with their assigned teams.
+ */
+router.get('/:uni_id/team-categories', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const uni_id = parseInt(req.params.uni_id, 10);
+  if (isNaN(uni_id)) return res.status(400).json({ error: 'Invalid university id' });
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  try {
+    const catRes = await req.db.query(
+      `SELECT tc.category_id, tc.name, tc.display_order,
+              tc.game_id, cg.game_name AS scoped_game_name, cg.image_url AS scoped_game_image,
+              COALESCE(
+                JSON_AGG(
+                  JSON_BUILD_OBJECT(
+                    'team_id', t.team_id,
+                    'team_name', t.team_name,
+                    'game_name', g.game_name,
+                    'game_image_url', g.image_url,
+                    'category_rank', t.category_rank
+                  ) ORDER BY COALESCE(t.category_rank, 9999), t.team_name
+                ) FILTER (WHERE t.team_id IS NOT NULL),
+                '[]'
+              ) AS teams
+       FROM team_category tc
+       LEFT JOIN game cg ON cg.game_id = tc.game_id
+       LEFT JOIN team t ON t.category_id = tc.category_id
+       LEFT JOIN game g ON g.game_id = t.game_id
+       WHERE tc.uni_id = $1
+       GROUP BY tc.category_id, tc.name, tc.display_order, tc.game_id, cg.game_name, cg.image_url
+       ORDER BY tc.display_order, tc.name`,
+      [uni_id]
+    );
+    res.json({ categories: catRes.rows });
+  } catch (err) {
+    console.error('Error fetching team categories:', err);
+    res.status(500).json({ error: 'Failed to fetch categories' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/team-categories
+ * Create a new category.
+ */
+router.post('/:uni_id/team-categories', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const uni_id = parseInt(req.params.uni_id, 10);
+  if (isNaN(uni_id)) return res.status(400).json({ error: 'Invalid university id' });
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 100) return res.status(400).json({ error: 'Name must be 1-100 characters' });
+  const game_id = req.body.game_id != null ? parseInt(req.body.game_id, 10) : null;
+  if (game_id !== null && isNaN(game_id)) return res.status(400).json({ error: 'Invalid game_id' });
+
+  try {
+    const countRes = await req.db.query(
+      'SELECT COUNT(*) FROM team_category WHERE uni_id = $1',
+      [uni_id]
+    );
+    const displayOrder = parseInt(countRes.rows[0].count, 10);
+
+    const result = await req.db.query(
+      `INSERT INTO team_category (uni_id, name, display_order, game_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING category_id, name, display_order, game_id`,
+      [uni_id, name, displayOrder, game_id]
+    );
+    res.json({ category: { ...result.rows[0], teams: [] } });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'A category with that name already exists for this scope' });
+    console.error('Error creating team category:', err);
+    res.status(500).json({ error: 'Failed to create category' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/team-categories/:category_id
+ * Rename or reorder a category.
+ */
+router.put('/:uni_id/team-categories/:category_id', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const uni_id = parseInt(req.params.uni_id, 10);
+  const category_id = parseInt(req.params.category_id, 10);
+  if (isNaN(uni_id) || isNaN(category_id)) return res.status(400).json({ error: 'Invalid id' });
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const { name, display_order } = req.body;
+  if (name !== undefined) {
+    const n = String(name).trim();
+    if (!n || n.length > 100) return res.status(400).json({ error: 'Name must be 1-100 characters' });
+  }
+
+  try {
+    const updates = [];
+    const values = [];
+    let p = 1;
+    if (name !== undefined) { updates.push(`name = $${p++}`); values.push(String(name).trim()); }
+    if (display_order !== undefined) { updates.push(`display_order = $${p++}`); values.push(parseInt(display_order, 10)); }
+    if (updates.length === 0) return res.status(400).json({ error: 'Nothing to update' });
+
+    values.push(category_id, uni_id);
+    const result = await req.db.query(
+      `UPDATE team_category SET ${updates.join(', ')}
+       WHERE category_id = $${p++} AND uni_id = $${p}
+       RETURNING category_id, name, display_order`,
+      values
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Category not found' });
+    res.json({ category: result.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'A category with that name already exists' });
+    console.error('Error updating team category:', err);
+    res.status(500).json({ error: 'Failed to update category' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/team-categories/:category_id
+ * Delete a category (teams get category_id = NULL automatically via FK ON DELETE SET NULL).
+ */
+router.delete('/:uni_id/team-categories/:category_id', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const uni_id = parseInt(req.params.uni_id, 10);
+  const category_id = parseInt(req.params.category_id, 10);
+  if (isNaN(uni_id) || isNaN(category_id)) return res.status(400).json({ error: 'Invalid id' });
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  try {
+    const result = await req.db.query(
+      'DELETE FROM team_category WHERE category_id = $1 AND uni_id = $2 RETURNING category_id',
+      [category_id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Category not found' });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error deleting team category:', err);
+    res.status(500).json({ error: 'Failed to delete category' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/teams/:team_id/category
+ * Assign (or unassign) a team to a category, with an optional rank.
+ * Body: { category_id: number | null, category_rank: number | null }
+ */
+router.put('/:uni_id/teams/:team_id/category', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const uni_id = parseInt(req.params.uni_id, 10);
+  const team_id = parseInt(req.params.team_id, 10);
+  if (isNaN(uni_id) || isNaN(team_id)) return res.status(400).json({ error: 'Invalid id' });
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+  if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const { category_id, category_rank } = req.body;
+  const catId = category_id == null ? null : parseInt(category_id, 10);
+  const rank = category_rank == null ? null : parseInt(category_rank, 10);
+
+  if (catId !== null && isNaN(catId)) return res.status(400).json({ error: 'Invalid category_id' });
+  if (rank !== null && (isNaN(rank) || rank < 1)) return res.status(400).json({ error: 'Rank must be a positive integer' });
+
+  try {
+    // Verify category belongs to this uni (if setting)
+    if (catId !== null) {
+      const check = await req.db.query(
+        'SELECT category_id FROM team_category WHERE category_id = $1 AND uni_id = $2',
+        [catId, uni_id]
+      );
+      if (!check.rows[0]) return res.status(404).json({ error: 'Category not found' });
+    }
+
+    const result = await req.db.query(
+      `UPDATE team SET category_id = $1, category_rank = $2
+       WHERE team_id = $3 AND uni_id = $4
+       RETURNING team_id, category_id, category_rank`,
+      [catId, rank, team_id, uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Team not found' });
+    res.json({ success: true, team: result.rows[0] });
+  } catch (err) {
+    console.error('Error assigning team category:', err);
+    res.status(500).json({ error: 'Failed to assign category' });
   }
 });
 

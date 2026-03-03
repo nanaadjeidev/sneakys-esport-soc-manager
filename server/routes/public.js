@@ -95,6 +95,10 @@ router.get('/:slug/teams', async (req, res) => {
         t.captain_id,
         t.nse_link,
         t.nuel_link,
+        t.logo_url,
+        t.category_id,
+        tc.name AS category_name,
+        t.category_rank,
         g.game_id,
         g.game_name,
         g.image_url AS game_image_url,
@@ -122,9 +126,10 @@ router.get('/:slug/teams', async (req, res) => {
       LEFT JOIN "User" u ON t.captain_id = u.user_id
       LEFT JOIN teamuser tu ON t.team_id = tu.team_id AND tu.is_active = TRUE
       LEFT JOIN "User" mu ON tu.user_id = mu.user_id
+      LEFT JOIN team_category tc ON tc.category_id = t.category_id
       WHERE t.uni_id = $1
       GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
-               t.nse_link, t.nuel_link,
+               t.nse_link, t.nuel_link, t.logo_url, t.category_id, tc.name, t.category_rank,
                g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
       ORDER BY g.game_name, t.team_name`,
       [uni.uni_id]

@@ -97,6 +97,7 @@ export interface PublicTeam {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  logo_url: string | null;
   team_type: 'student' | 'alumni';
   team_rating: string | null;
   captain_name: string | null; // null when anonymous
@@ -106,6 +107,9 @@ export interface PublicTeam {
   members: PublicTeamMember[];
   nse_link?: string | null;
   nuel_link?: string | null;
+  category_id?: number | null;
+  category_name?: string | null;
+  category_rank?: number | null;
 }
 
 export interface PublicEvent {

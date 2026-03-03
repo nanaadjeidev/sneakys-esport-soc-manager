@@ -194,6 +194,57 @@ const FocalPointPicker = ({
   );
 };
 
+// ---- Category Selector (for teams_grid category display mode) ----
+interface CategoryOption {
+  category_id: number;
+  name: string;
+  game_id: number | null;
+  scoped_game_name: string | null;
+}
+
+const CategorySelector = ({
+  uniId,
+  selectedCategoryId,
+  onChange,
+}: {
+  uniId: number;
+  selectedCategoryId: number | null;
+  onChange: (id: number | null) => void;
+}) => {
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/committee/${uniId}/team-categories`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => setCategories(d.categories || []))
+      .finally(() => setLoading(false));
+  }, [uniId]);
+
+  if (loading) return <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>Loading categories…</p>;
+  if (categories.length === 0) return (
+    <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>
+      No categories defined yet. Create them in the Categories tab under Team Management.
+    </p>
+  );
+
+  return (
+    <select
+      value={selectedCategoryId ?? ''}
+      onChange={e => onChange(e.target.value ? parseInt(e.target.value, 10) : null)}
+      className="w-full px-3 py-2 rounded border outline-none text-sm"
+      style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary, fontSize: 14 }}
+    >
+      <option value="">Select a category…</option>
+      {categories.map(c => (
+        <option key={c.category_id} value={c.category_id}>
+          {c.name}{c.scoped_game_name ? ` (${c.scoped_game_name})` : ' (all games)'}
+        </option>
+      ))}
+    </select>
+  );
+};
+
 // ---- Team Selector (for teams_grid config) ----
 interface TeamOption { team_id: number; team_name: string; game_name: string; }
 
@@ -355,25 +406,66 @@ const SortableTile = ({
           </div>
         );
       case 'teams_grid': {
+        const displayMode = (section.config?.display_mode as string) || 'all';
         const selectedIds = (section.config?.selected_team_ids as number[]) || [];
+        const selectedCatId = (section.config?.category_id as number) || null;
         return (
           <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
             <input
               className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
-              placeholder='Section title (e.g. "Our Best Teams")'
+              placeholder='Section title (e.g. "Our Teams")'
               value={(section.config?.title as string) || ''}
               onChange={e => onConfigChange('title', e.target.value)}
             />
             <div>
-              <label className="text-xs mb-2 block font-semibold" style={{ color: homeTheme.text.secondary }}>
-                Which teams to show
+              <label className="text-xs mb-1.5 block font-semibold" style={{ color: homeTheme.text.secondary }}>
+                Display mode
               </label>
-              <TeamsSelector
-                uniId={uniId}
-                selectedIds={selectedIds}
-                onChange={ids => onConfigChange('selected_team_ids', ids)}
-              />
+              <div className="flex gap-2 flex-wrap">
+                {([['all', 'All teams'], ['category', 'By category'], ['custom', 'Custom selection']] as const).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => onConfigChange('display_mode', val)}
+                    className="px-3 py-1.5 rounded text-xs font-medium border transition-colors"
+                    style={displayMode === val ? {
+                      background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+                      color: '#fff',
+                      borderColor: 'transparent',
+                    } : {
+                      borderColor: `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.muted,
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
+            {displayMode === 'category' && (
+              <div>
+                <label className="text-xs mb-1.5 block font-semibold" style={{ color: homeTheme.text.secondary }}>
+                  Category
+                </label>
+                <CategorySelector
+                  uniId={uniId}
+                  selectedCategoryId={selectedCatId}
+                  onChange={id => onConfigChange('category_id', id)}
+                />
+              </div>
+            )}
+            {displayMode === 'custom' && (
+              <div>
+                <label className="text-xs mb-2 block font-semibold" style={{ color: homeTheme.text.secondary }}>
+                  Teams to show (select and order)
+                </label>
+                <TeamsSelector
+                  uniId={uniId}
+                  selectedIds={selectedIds}
+                  onChange={ids => onConfigChange('selected_team_ids', ids)}
+                />
+              </div>
+            )}
           </div>
         );
       }

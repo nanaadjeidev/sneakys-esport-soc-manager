@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
+import TeamCategoriesManager from './TeamCategoriesManager';
 
 interface Team {
   team_id: number;
@@ -26,6 +27,7 @@ interface TeamManagementProps {
 }
 
 const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
+  const [activeSubTab, setActiveSubTab] = useState<'teams' | 'categories'>('teams');
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
@@ -95,6 +97,31 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
 
   return (
     <div>
+      {/* Sub-tab switcher */}
+      <div className="flex gap-1 mb-5 p-1 rounded-lg w-fit"
+        style={{ backgroundColor: homeTheme.colors.surface, border: `1px solid ${homeTheme.colors.border}` }}>
+        {(['teams', 'categories'] as const).map(tab => (
+          <button
+            key={tab}
+            onClick={() => setActiveSubTab(tab)}
+            className="px-4 py-1.5 rounded-md text-sm font-medium transition-colors capitalize"
+            style={activeSubTab === tab ? {
+              background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+              color: '#fff',
+            } : {
+              color: homeTheme.colors.textMuted,
+            }}
+          >
+            {tab === 'teams' ? 'Teams' : 'Categories'}
+          </button>
+        ))}
+      </div>
+
+      {activeSubTab === 'categories' && (
+        <TeamCategoriesManager uniId={uniId} />
+      )}
+
+      {activeSubTab === 'teams' && <div>
       {/* Header with Filter + Create */}
       <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
         <div className="flex items-center gap-3">
@@ -175,6 +202,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
           })}
         </div>
       )}
+      </div>}
     </div>
   );
 };

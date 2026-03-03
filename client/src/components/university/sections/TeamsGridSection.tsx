@@ -71,11 +71,26 @@ const MemberRow = ({ member, accentColor }: { member: PublicTeamMember; accentCo
 
 const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b', sectionConfig, exhibitionRecords = [] }: TeamsGridSectionProps) => {
   const title = (sectionConfig?.title as string) || 'Our Teams';
+  const displayMode = (sectionConfig?.display_mode as string) || 'all';
   const selectedIds = (sectionConfig?.selected_team_ids as number[]) || [];
+  const categoryId = (sectionConfig?.category_id as number) || null;
 
-  const visibleTeams = selectedIds.length > 0
-    ? teams.filter(t => selectedIds.includes(t.team_id))
-    : teams;
+  let visibleTeams: PublicTeam[];
+  if (displayMode === 'category' && categoryId != null) {
+    // Filter by category, sort by category_rank
+    visibleTeams = teams
+      .filter(t => t.category_id === categoryId)
+      .sort((a, b) => (a.category_rank ?? 9999) - (b.category_rank ?? 9999));
+  } else if (displayMode === 'custom' && selectedIds.length > 0) {
+    // Show in the order specified by selectedIds
+    const idOrder = selectedIds.reduce<Record<number, number>>((acc, id, i) => { acc[id] = i; return acc; }, {});
+    visibleTeams = teams
+      .filter(t => selectedIds.includes(t.team_id))
+      .sort((a, b) => (idOrder[a.team_id] ?? 999) - (idOrder[b.team_id] ?? 999));
+  } else {
+    // 'all' or fallback: show everything
+    visibleTeams = teams;
+  }
 
   const grouped = visibleTeams.reduce<Record<string, PublicTeam[]>>((acc, team) => {
     const key = team.game_name;
@@ -132,7 +147,13 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0 ml-2">
+                    {team.category_name && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                        style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.2)' }}>
+                        {team.category_name}{team.category_rank ? ` · #${team.category_rank}` : ''}
+                      </span>
+                    )}
                     {team.team_rating && (
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium"
                         style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.25)' }}>
