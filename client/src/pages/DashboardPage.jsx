@@ -1,49 +1,556 @@
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
+import { useAuth } from '../contexts/AuthContext';
+import Navbar from '../components/Navbar';
+
+// ─── Utility ─────────────────────────────────────────────────────────────────
+
+function relativeTime(dateStr) {
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
+function formatEventDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function formatScrimDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+// ─── Sub-components ──────────────────────────────────────────────────────────
+
+function StatCard({ label, value, icon }) {
+  return (
+    <div
+      className="flex items-center gap-4 p-4 rounded-xl"
+      style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}22` }}
+    >
+      <div
+        className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+        style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+      >
+        <span style={{ color: homeTheme.accents.primary }}>{icon}</span>
+      </div>
+      <div>
+        <p className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{value}</p>
+        <p className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function SectionCard({ title, icon, children, empty, emptyText }) {
+  return (
+    <div
+      className="rounded-xl overflow-hidden"
+      style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}22` }}
+    >
+      <div
+        className="flex items-center gap-2 px-5 py-4 border-b"
+        style={{ borderColor: `${homeTheme.accents.primary}22` }}
+      >
+        <span style={{ color: homeTheme.accents.primary }}>{icon}</span>
+        <h2 className="font-semibold text-sm uppercase tracking-wide" style={{ color: homeTheme.text.secondary }}>{title}</h2>
+      </div>
+      {empty ? (
+        <p className="px-5 py-6 text-sm text-center" style={{ color: homeTheme.text.muted }}>{emptyText}</p>
+      ) : (
+        <div className="divide-y" style={{ borderColor: `${homeTheme.accents.primary}11` }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SkeletonLine({ w = 'w-full', h = 'h-4' }) {
+  return (
+    <div
+      className={`${w} ${h} rounded animate-pulse`}
+      style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+    />
+  );
+}
+
+// ─── RSVP Button pair ────────────────────────────────────────────────────────
+
+function RsvpButtons({ event, uniSlug, currentStatus, onRsvp, loading }) {
+  const isFuture = new Date(event.event_date) > new Date();
+  if (!isFuture || !uniSlug) return null;
+
+  const btnStyle = (status) => ({
+    backgroundColor: currentStatus === status ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}11`,
+    color: currentStatus === status ? homeTheme.accents.primary : homeTheme.text.muted,
+    border: `1px solid ${currentStatus === status ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`}`,
+  });
+
+  return (
+    <div className="flex gap-2 mt-2 flex-wrap">
+      <button
+        onClick={() => onRsvp(event, 'going')}
+        disabled={loading}
+        className="px-3 py-1 rounded-lg text-xs font-medium transition-all"
+        style={btnStyle('going')}
+      >
+        Going {event.rsvp_going_count > 0 ? `(${event.rsvp_going_count})` : ''}
+      </button>
+      <button
+        onClick={() => onRsvp(event, 'tentative')}
+        disabled={loading}
+        className="px-3 py-1 rounded-lg text-xs font-medium transition-all"
+        style={btnStyle('tentative')}
+      >
+        Interested {event.rsvp_tentative_count > 0 ? `(${event.rsvp_tentative_count})` : ''}
+      </button>
+    </div>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
 const DashboardPage = () => {
   const navigate = useNavigate();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // RSVP local state overrides (eventId → status | null)
+  const [rsvpOverrides, setRsvpOverrides] = useState({});
+  const [rsvpLoadingMap, setRsvpLoadingMap] = useState({});
+
+  // Notification mark-read
+  const [readIds, setReadIds] = useState(new Set());
+
+  // Redirect if not authenticated once auth check resolves
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate('/');
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
+  const fetchDashboard = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/dashboard', { credentials: 'include' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to load dashboard');
+      }
+      setData(await res.json());
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) fetchDashboard();
+  }, [isAuthenticated, fetchDashboard]);
+
+  // ── RSVP ──────────────────────────────────────────────────────────────────
+  const handleRsvp = async (event, newStatus) => {
+    const eventId = event.event_id;
+    const current = rsvpOverrides.hasOwnProperty(eventId)
+      ? rsvpOverrides[eventId]
+      : event.my_rsvp_status;
+
+    setRsvpLoadingMap(m => ({ ...m, [eventId]: true }));
+
+    try {
+      if (current === newStatus) {
+        // Un-RSVP
+        await fetch(`/api/university/${data.uni_slug}/events/${eventId}/rsvp`, {
+          method: 'DELETE',
+          credentials: 'include',
+        });
+        setRsvpOverrides(o => ({ ...o, [eventId]: null }));
+      } else {
+        await fetch(`/api/university/${data.uni_slug}/events/${eventId}/rsvp`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus }),
+        });
+        setRsvpOverrides(o => ({ ...o, [eventId]: newStatus }));
+      }
+    } catch {
+      // Non-fatal — keep UI consistent
+    } finally {
+      setRsvpLoadingMap(m => ({ ...m, [eventId]: false }));
+    }
+  };
+
+  // ── Mark notification read ────────────────────────────────────────────────
+  const markNotifRead = async (notifId) => {
+    setReadIds(s => new Set([...s, notifId]));
+    try {
+      await fetch('/api/notifications/mark-read', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notification_ids: [notifId] }),
+      });
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  // ─── Render ───────────────────────────────────────────────────────────────
+
+  if (authLoading || (!data && loading)) {
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+        <Navbar />
+        <div className="max-w-6xl mx-auto px-4 pt-24 pb-12 space-y-6">
+          <SkeletonLine w="w-48" h="h-8" />
+          <div className="grid grid-cols-3 gap-4">
+            <SkeletonLine h="h-20" />
+            <SkeletonLine h="h-20" />
+            <SkeletonLine h="h-20" />
+          </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="md:col-span-2 space-y-4">
+              <SkeletonLine h="h-40" />
+              <SkeletonLine h="h-40" />
+            </div>
+            <div className="space-y-4">
+              <SkeletonLine h="h-40" />
+              <SkeletonLine h="h-40" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+        <Navbar />
+        <div className="max-w-lg mx-auto px-4 pt-32 text-center">
+          <p className="font-semibold mb-2" style={{ color: homeTheme.accents.danger || '#f87171' }}>
+            Failed to load dashboard
+          </p>
+          <p className="text-sm mb-6" style={{ color: homeTheme.text.muted }}>{error}</p>
+          <button
+            onClick={fetchDashboard}
+            className="px-5 py-2 rounded-lg text-sm font-medium"
+            style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const { my_teams, open_trials, upcoming_events, upcoming_scrims, stats, recent_notifications, uni_slug } = data;
+  const unreadNotifs = recent_notifications.filter(n => !readIds.has(n.notification_id));
+
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4"
-      style={{ backgroundColor: homeTheme.background.primary }}
-    >
+    <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+      <Navbar />
+
+      {/* Page header */}
       <div
-        className="w-full max-w-md rounded-2xl p-10 text-center"
+        className="border-b"
         style={{
-          backgroundColor: homeTheme.background.secondary,
-          border: `1px solid ${homeTheme.accents.primary}33`,
+          background: `linear-gradient(135deg, ${homeTheme.background.secondary} 0%, ${homeTheme.background.primary} 100%)`,
+          borderColor: `${homeTheme.accents.primary}22`,
         }}
       >
-        <div
-          className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5"
-          style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
-        >
-          <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            style={{ color: homeTheme.accents.primary }}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-              d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-          </svg>
+        <div className="max-w-6xl mx-auto px-4 pt-24 pb-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold" style={{ color: homeTheme.text.primary }}>Dashboard</h1>
+              <p className="mt-1 text-sm" style={{ color: homeTheme.text.muted }}>
+                Welcome back, <span style={{ color: homeTheme.text.primary }}>{user?.display_name || user?.username}</span>
+              </p>
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              {user?.username && (
+                <Link
+                  to={`/user/${user.username}`}
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}22`,
+                    color: homeTheme.accents.primary,
+                    border: `1px solid ${homeTheme.accents.primary}44`,
+                  }}
+                >
+                  Edit Profile
+                </Link>
+              )}
+              <Link
+                to="/settings"
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  color: homeTheme.text.secondary,
+                  border: `1px solid ${homeTheme.accents.primary}22`,
+                }}
+              >
+                Settings
+              </Link>
+            </div>
+          </div>
         </div>
-        <h1 className="text-2xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
-          Page Under Construction
-        </h1>
-        <p className="text-sm mb-8" style={{ color: homeTheme.text.secondary }}>
-          The dashboard is coming soon. Check back later.
-        </p>
-        <button
-          onClick={() => navigate('/')}
-          className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 border"
-          style={{
-            backgroundColor: 'transparent',
-            borderColor: `${homeTheme.accents.primary}44`,
-            color: homeTheme.text.secondary,
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = homeTheme.accents.primary; e.currentTarget.style.color = homeTheme.text.primary; }}
-          onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${homeTheme.accents.primary}44`; e.currentTarget.style.color = homeTheme.text.secondary; }}
-        >
-          ← Back to Home
-        </button>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+
+        {/* Stats row */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <StatCard
+            label="Teams"
+            value={stats.teams_count}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            }
+          />
+          <StatCard
+            label="Scrims Played"
+            value={stats.scrims_played}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            }
+          />
+          <StatCard
+            label="Trials Entered"
+            value={stats.trials_participated}
+            icon={
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+              </svg>
+            }
+          />
+        </div>
+
+        {/* Main content grid */}
+        <div className="grid md:grid-cols-3 gap-6">
+
+          {/* Left column (wider) */}
+          <div className="md:col-span-2 space-y-6">
+
+            {/* Notifications */}
+            {unreadNotifs.length > 0 && (
+              <SectionCard
+                title="Notifications"
+                icon={
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                }
+              >
+                {unreadNotifs.map(n => (
+                  <div
+                    key={n.notification_id}
+                    className="flex items-start gap-3 px-5 py-4 transition-colors"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}08` }}
+                  >
+                    <div
+                      className="w-2 h-2 rounded-full mt-1.5 shrink-0"
+                      style={{ backgroundColor: homeTheme.accents.primary }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                      <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>{n.body}</p>
+                      <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
+                    </div>
+                    <button
+                      onClick={() => markNotifRead(n.notification_id)}
+                      className="text-xs shrink-0 px-2 py-1 rounded-lg transition-all"
+                      style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ))}
+              </SectionCard>
+            )}
+
+            {/* Upcoming Events */}
+            <SectionCard
+              title="Upcoming Events"
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              }
+              empty={upcoming_events.length === 0}
+              emptyText="No upcoming events at your university."
+            >
+              {upcoming_events.map(event => {
+                const rsvpStatus = rsvpOverrides.hasOwnProperty(event.event_id)
+                  ? rsvpOverrides[event.event_id]
+                  : event.my_rsvp_status;
+                return (
+                  <div key={event.event_id} className="px-5 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm" style={{ color: homeTheme.text.primary }}>{event.title}</p>
+                        <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                          {formatEventDate(event.event_date)}
+                          {event.location && ` · ${event.location}`}
+                        </p>
+                        {event.game_name && (
+                          <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>{event.game_name}</p>
+                        )}
+                      </div>
+                      <span
+                        className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                      >
+                        {event.event_type}
+                      </span>
+                    </div>
+                    {uni_slug && (
+                      <RsvpButtons
+                        event={event}
+                        uniSlug={uni_slug}
+                        currentStatus={rsvpStatus}
+                        onRsvp={handleRsvp}
+                        loading={!!rsvpLoadingMap[event.event_id]}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </SectionCard>
+
+            {/* Upcoming Scrims */}
+            <SectionCard
+              title="Upcoming Scrims"
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              }
+              empty={upcoming_scrims.length === 0}
+              emptyText="No confirmed scrims in the next 30 days."
+            >
+              {upcoming_scrims.map(scrim => (
+                <div key={scrim.scrim_id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm" style={{ color: homeTheme.text.primary }}>
+                      {scrim.our_team_name}
+                      <span className="mx-2 font-normal" style={{ color: homeTheme.text.muted }}>vs</span>
+                      {scrim.opponent_name}
+                    </p>
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      {formatScrimDate(scrim.scheduled_at)} · {scrim.game_name}
+                      {scrim.format && ` · ${scrim.format}`}
+                    </p>
+                  </div>
+                  <span
+                    className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
+                    style={{ backgroundColor: '#10b98122', color: '#10b981' }}
+                  >
+                    Confirmed
+                  </span>
+                </div>
+              ))}
+            </SectionCard>
+
+          </div>
+
+          {/* Right column */}
+          <div className="space-y-6">
+
+            {/* My Teams */}
+            <SectionCard
+              title="My Teams"
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              }
+              empty={my_teams.length === 0}
+              emptyText="You are not on any teams yet."
+            >
+              {my_teams.map(team => (
+                <Link
+                  key={team.team_id}
+                  to={`/team/${team.team_id}`}
+                  className="flex items-center gap-3 px-5 py-4 transition-colors hover:opacity-80"
+                >
+                  {team.logo_url ? (
+                    <img src={team.logo_url} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                  ) : (
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-sm font-bold"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                    >
+                      {team.team_name.charAt(0)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm truncate" style={{ color: homeTheme.text.primary }}>{team.team_name}</p>
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>{team.game_name}</p>
+                  </div>
+                </Link>
+              ))}
+            </SectionCard>
+
+            {/* Open Trials */}
+            <SectionCard
+              title="Open Trials"
+              icon={
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                </svg>
+              }
+              empty={open_trials.length === 0}
+              emptyText={data.uni_id ? 'No open trials at your university.' : 'Join a university to see open trials.'}
+            >
+              {open_trials.map(trial => (
+                <Link
+                  key={trial.trial_session_id}
+                  to={`/university/${trial.uni_slug}/${encodeURIComponent(trial.game_name.toLowerCase().replace(/ /g, '-'))}/trials`}
+                  className="flex items-center gap-3 px-5 py-4 transition-colors hover:opacity-80"
+                >
+                  {trial.game_image_url ? (
+                    <img src={trial.game_image_url} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                  ) : (
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                      </svg>
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm" style={{ color: homeTheme.text.primary }}>{trial.game_name}</p>
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                      {trial.signup_deadline
+                        ? `Deadline: ${formatEventDate(trial.signup_deadline)}`
+                        : 'No deadline'}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </SectionCard>
+
+          </div>
+        </div>
       </div>
     </div>
   );
