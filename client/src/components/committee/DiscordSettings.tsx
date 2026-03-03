@@ -126,6 +126,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const [savingMappings, setSavingMappings] = useState(false);
   const [mappingsSaved, setMappingsSaved] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
+  const [notifyingUnsigned, setNotifyingUnsigned] = useState(false);
+  const [notifyUnsignedResult, setNotifyUnsignedResult] = useState<{ notified: number; already_registered: number; dm_failed: number } | null>(null);
 
   useEffect(() => {
     fetchStatus();
@@ -456,6 +458,21 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       await dialog.confirm({ message: `Synced ${data.synced} user(s) successfully.`, variant: 'info' });
     } catch (err: any) { setError(err.message); }
     finally { setSyncingAll(false); }
+  };
+
+  const handleNotifyUnsigned = async () => {
+    setNotifyingUnsigned(true);
+    setNotifyUnsignedResult(null);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/notify-unsigned`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to notify');
+      setNotifyUnsignedResult(data);
+    } catch (err: any) { setError(err.message); }
+    finally { setNotifyingUnsigned(false); }
   };
 
   const toggleHideMessage = async (channelId: string, messageId: string, currentlyHidden: boolean) => {
@@ -865,7 +882,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 </table>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
                 <button
                   onClick={handleSaveMappings}
                   disabled={savingMappings}
@@ -882,7 +899,22 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 >
                   {syncingAll ? 'Syncing...' : 'Sync All Now'}
                 </button>
+                {isPresident && (
+                  <button
+                    onClick={handleNotifyUnsigned}
+                    disabled={notifyingUnsigned}
+                    className="px-4 py-2 rounded-lg font-medium"
+                    style={{ backgroundColor: '#f59e0b22', color: '#fbbf24' }}
+                  >
+                    {notifyingUnsigned ? 'Notifying...' : 'Notify Unsigned Members'}
+                  </button>
+                )}
               </div>
+              {notifyUnsignedResult && (
+                <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                  Notified {notifyUnsignedResult.notified} member(s) ({notifyUnsignedResult.already_registered} already registered, {notifyUnsignedResult.dm_failed} DM failed)
+                </p>
+              )}
             </div>
           )}
         </div>

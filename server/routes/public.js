@@ -472,14 +472,15 @@ router.get('/:slug/internal-sections', async (req, res) => {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
 
-    // Check that the requesting user belongs to this university and is verified
+    // Check that the requesting user belongs to this university (primary or secondary) and is verified
     const userRes = await req.db.query(
-      `SELECT uni_id, verified FROM "User" WHERE user_id = $1`,
+      `SELECT uni_id, secondary_uni_id, verified FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
     const userUniId = userRes.rows[0]?.uni_id;
+    const userSecondaryUniId = userRes.rows[0]?.secondary_uni_id;
     const userVerified = userRes.rows[0]?.verified;
-    if (!userUniId || userUniId !== uni.uni_id) {
+    if (!userUniId || (userUniId !== uni.uni_id && userSecondaryUniId !== uni.uni_id)) {
       return res.status(403).json({ error: 'Not a member of this university' });
     }
     if (!userVerified) {

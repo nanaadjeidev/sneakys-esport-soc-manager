@@ -39,16 +39,23 @@ router.get('/:username', async (req, res) => {
   try {
     const userResult = await req.db.query(
       `SELECT u.user_id, u.username, u.display_name, u.avatar_url, u.bio,
-              u.social_links, u.uni_id, u.is_alumni, u.verified, u.created_at,
+              u.social_links, u.uni_id, u.secondary_uni_id, u.active_uni_id,
+              u.is_alumni, u.verified, u.created_at,
               u.real_name, u.show_real_name, u.graduation_year, u.course,
               u.banner_color, u.preferred_playstyle, u.pronouns,
               u.is_premium, u.premium_since, u.banner_image_url, u.banner_focal_x, u.banner_focal_y,
               u.profile_bg_url, u.accent_color,
               u.spotlight_game_id, u.spotlight_headline,
               uni.uni_name, uni.society_name, uni.logo_url AS uni_logo, uni.url_slug AS uni_slug,
+              suni.uni_name AS secondary_uni_name, suni.society_name AS secondary_society_name,
+              suni.logo_url AS secondary_uni_logo, suni.url_slug AS secondary_uni_slug,
+              auni.uni_name AS active_uni_name, auni.society_name AS active_society_name,
+              auni.logo_url AS active_uni_logo, auni.url_slug AS active_uni_slug,
               sg.game_name AS spotlight_game_name, sg.image_url AS spotlight_game_image_url
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
+       LEFT JOIN University suni ON u.secondary_uni_id = suni.uni_id
+       LEFT JOIN University auni ON u.active_uni_id = auni.uni_id
        LEFT JOIN Game sg ON sg.game_id = u.spotlight_game_id
        WHERE lower(u.username) = lower($1)`,
       [username]
@@ -197,12 +204,33 @@ router.get('/:username', async (req, res) => {
         spotlight_game_name: user.spotlight_game_name,
         spotlight_game_image_url: user.spotlight_game_image_url,
         spotlight_headline: user.spotlight_headline,
-        university: user.uni_id ? {
-          uni_id: user.uni_id,
-          uni_name: user.uni_name,
-          society_name: user.society_name,
-          logo_url: user.uni_logo,
-          url_slug: user.uni_slug,
+        secondary_uni_id: user.secondary_uni_id,
+        active_uni_id: user.active_uni_id,
+        university: (() => {
+          // If user has an active_uni_id set, use that university for display
+          if (user.active_uni_id && user.active_uni_name) {
+            return {
+              uni_id: user.active_uni_id,
+              uni_name: user.active_uni_name,
+              society_name: user.active_society_name,
+              logo_url: user.active_uni_logo,
+              url_slug: user.active_uni_slug,
+            };
+          }
+          return user.uni_id ? {
+            uni_id: user.uni_id,
+            uni_name: user.uni_name,
+            society_name: user.society_name,
+            logo_url: user.uni_logo,
+            url_slug: user.uni_slug,
+          } : null;
+        })(),
+        secondary_university: user.secondary_uni_id ? {
+          uni_id: user.secondary_uni_id,
+          uni_name: user.secondary_uni_name,
+          society_name: user.secondary_society_name,
+          logo_url: user.secondary_uni_logo,
+          url_slug: user.secondary_uni_slug,
         } : null,
       },
       teams: teamsResult.rows,

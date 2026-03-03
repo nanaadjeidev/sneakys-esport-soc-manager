@@ -519,16 +519,25 @@ router.get('/events', requireCommitteeMember, async (req, res) => {
     const scheduled = await guild.scheduledEvents.fetch().catch(() => null);
     if (!scheduled) return res.json({ events: [] });
 
-    const events = [...scheduled.values()].map((e) => ({
-      id: e.id,
-      name: e.name,
-      description: e.description || null,
-      start_time: e.scheduledStartAt?.toISOString() || null,
-      end_time: e.scheduledEndAt?.toISOString() || null,
-      status: e.status,
-      location: e.entityMetadata?.location || null,
-      user_count: e.userCount || 0,
-    }));
+    // Filter out events already imported into the DB
+    const importedRes = await req.db.query(
+      `SELECT discord_event_id FROM universityevent WHERE uni_id = $1 AND discord_event_id IS NOT NULL`,
+      [uni_id]
+    );
+    const importedIds = new Set(importedRes.rows.map((r) => r.discord_event_id));
+
+    const events = [...scheduled.values()]
+      .filter((e) => !importedIds.has(e.id))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        description: e.description || null,
+        start_time: e.scheduledStartAt?.toISOString() || null,
+        end_time: e.scheduledEndAt?.toISOString() || null,
+        status: e.status,
+        location: e.entityMetadata?.location || null,
+        user_count: e.userCount || 0,
+      }));
 
     res.json({ events });
   } catch (error) {
@@ -718,6 +727,84 @@ router.post('/users/sync-all', requireCommitteeMember, requirePresidentOrAdmin, 
   } catch (error) {
     console.error('Error syncing all users:', error);
     res.status(500).json({ error: 'Failed to sync users' });
+  }
+});
+
+/**
+ * POST /notify-unsigned
+ * DM any guild member who holds a mapped committee role but has no platform account.
+ * President-only.
+ */
+router.post('/notify-unsigned', requirePresidentRole, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    // 1. Get all mapped Discord role IDs for this university
+    const rolesRes = await req.db.query(
+      `SELECT cr.discord_role_id, cr.role_name
+       FROM committeerole cr
+       WHERE cr.uni_id = $1 AND cr.discord_role_id IS NOT NULL`,
+      [uni_id]
+    );
+    if (rolesRes.rows.length === 0) {
+      return res.json({ notified: 0, already_registered: 0, dm_failed: 0 });
+    }
+
+    const mappedRoleIds = new Set(rolesRes.rows.map((r) => r.discord_role_id));
+    const roleNames = Object.fromEntries(rolesRes.rows.map((r) => [r.discord_role_id, r.role_name]));
+
+    // 2. Fetch guild
+    const uniRes = await req.db.query(
+      'SELECT discord_guild_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!uniRes.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const { discord_guild_id: guildId, uni_name: uniName } = uniRes.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+
+    // 3. Fetch all guild members
+    const members = await guild.members.fetch().catch(() => null);
+    if (!members) return res.status(400).json({ error: 'Failed to fetch guild members' });
+
+    const siteUrl = process.env.SITE_URL || 'https://esports-hub.com';
+    let notified = 0;
+    let already_registered = 0;
+    let dm_failed = 0;
+
+    for (const [memberId, member] of members) {
+      if (member.user.bot) continue;
+      const memberRoleIds = [...member.roles.cache.keys()];
+      const matchedRoleId = memberRoleIds.find((id) => mappedRoleIds.has(id));
+      if (!matchedRoleId) continue;
+
+      // Check if they have a platform account
+      const userRes = await req.db.query(
+        `SELECT 1 FROM "User" WHERE discord_id = $1`,
+        [memberId]
+      );
+      if (userRes.rows.length > 0) {
+        already_registered++;
+        continue;
+      }
+
+      const roleName = roleNames[matchedRoleId] || 'committee';
+      try {
+        await member.send(
+          `Hi! You have a **${roleName}** role at **${uniName}** on Discord. To access the committee management platform, sign up at ${siteUrl}.`
+        );
+        notified++;
+      } catch {
+        dm_failed++;
+      }
+    }
+
+    res.json({ notified, already_registered, dm_failed });
+  } catch (error) {
+    console.error('Error notifying unsigned members:', error);
+    res.status(500).json({ error: 'Failed to notify members' });
   }
 });
 

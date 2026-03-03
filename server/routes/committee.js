@@ -473,6 +473,7 @@ router.get('/:uni_id/roles', async (req, res) => {
         cr.role_name,
         cr.role_description,
         cr.role_order,
+        cr.discord_role_id,
         cr.created_at,
         -- Get permissions as JSON array
         COALESCE(

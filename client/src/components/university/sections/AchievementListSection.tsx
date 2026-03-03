@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { PublicAchievement } from '../../../types/universityProfile';
 
 interface AchievementListSectionProps {
@@ -60,7 +61,9 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1' }: Achie
               )}
             </div>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl">🏆</span>
+              <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: accentColor }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
               <div>
                 <p className="text-xl font-bold text-white">{a.placement}</p>
                 {a.season && (
@@ -69,7 +72,20 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1' }: Achie
               </div>
             </div>
             {a.team_name && (
-              <p className="text-sm text-gray-300">{a.team_name}</p>
+              <p className="text-sm text-gray-300">
+                {a.team_id ? (
+                  <Link
+                    to={`/team/${a.team_id}`}
+                    className="hover:underline underline-offset-2 inline-flex items-center gap-1"
+                    style={{ color: accentColor }}
+                  >
+                    {a.team_name}
+                    <svg className="w-3 h-3 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                  </Link>
+                ) : a.team_name}
+              </p>
             )}
             {a.link_url && (
               <a

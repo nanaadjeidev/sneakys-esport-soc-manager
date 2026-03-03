@@ -15,6 +15,8 @@ interface User {
   personal_email: string | null;
   uni_id: number | null;
   university_name?: string;
+  secondary_uni_id?: number | null;
+  secondary_university_name?: string | null;
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
@@ -25,6 +27,7 @@ interface User {
 }
 
 interface UserDetails extends User {
+  secondary_university_name?: string | null;
   teams: Array<{
     team_id: number;
     team_name: string;
@@ -66,6 +69,8 @@ const UsersManager = () => {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showSwitchUniDialog, setShowSwitchUniDialog] = useState(false);
   const [switchUniTarget, setSwitchUniTarget] = useState<number | ''>('');
+  const [secondaryUniTarget, setSecondaryUniTarget] = useState<number | ''>('');
+  const [savingSecondaryUni, setSavingSecondaryUni] = useState(false);
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
   useEffect(() => {
@@ -290,6 +295,30 @@ const UsersManager = () => {
     }
   };
 
+  const handleSetSecondaryUniversity = async () => {
+    if (!selectedUser) return;
+    setSavingSecondaryUni(true);
+    try {
+      const res = await fetch(`/api/admin/users/${selectedUser.user_id}/secondary-university`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ secondary_uni_id: secondaryUniTarget === '' ? null : secondaryUniTarget }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to set secondary university');
+      }
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+      setSecondaryUniTarget('');
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to set secondary university', variant: 'danger' });
+    } finally {
+      setSavingSecondaryUni(false);
+    }
+  };
+
   const handleToggleUserPremium = async () => {
     if (!selectedUser) return;
     const grant = !selectedUser.is_premium;
@@ -466,6 +495,10 @@ const UsersManager = () => {
             universities={universities}
             switchUniTarget={switchUniTarget}
             onSwitchUniTargetChange={setSwitchUniTarget}
+            secondaryUniTarget={secondaryUniTarget}
+            onSecondaryUniTargetChange={setSecondaryUniTarget}
+            onSetSecondaryUniversity={handleSetSecondaryUniversity}
+            savingSecondaryUni={savingSecondaryUni}
             onPromoteAdmin={() => setShowPromoteDialog(true)}
             onDemoteAdmin={() => setShowDemoteDialog(true)}
             onToggleAlumni={() => setShowAlumniDialog(true)}
@@ -646,6 +679,10 @@ interface UserDetailViewProps {
   universities: { uni_id: number; uni_name: string }[];
   switchUniTarget: number | '';
   onSwitchUniTargetChange: (v: number | '') => void;
+  secondaryUniTarget: number | '';
+  onSecondaryUniTargetChange: (v: number | '') => void;
+  onSetSecondaryUniversity: () => void;
+  savingSecondaryUni: boolean;
   onPromoteAdmin: () => void;
   onDemoteAdmin: () => void;
   onToggleAlumni: () => void;
@@ -654,7 +691,7 @@ interface UserDetailViewProps {
   onTogglePremium: () => void;
 }
 
-const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium }: UserDetailViewProps) => {
   return (
     <div className="space-y-6">
       {/* User Header */}
@@ -728,6 +765,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <InfoField label="Discord ID" value={user.discord_id} mono />
         <InfoField label="University" value={user.university_name || 'None'} />
+        <InfoField label="Secondary University" value={user.secondary_university_name || 'None'} />
         <InfoField label="University Email" value={user.university_email || 'None'} />
         <InfoField label="Personal Email" value={user.personal_email || 'None'} />
         <InfoField label="User ID" value={user.user_id.toString()} mono />
@@ -884,6 +922,35 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
               style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
             >
               Apply
+            </button>
+          </div>
+        </div>
+
+        {/* Secondary University (dual enrollment) */}
+        <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: 'rgba(99,102,241,0.05)', border: '1px solid rgba(99,102,241,0.2)' }}>
+          <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Secondary University (Dual Enrollment)</p>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            Current: {user.secondary_university_name || 'None'}. Grants access to internal sections of a second university.
+          </p>
+          <div className="flex gap-2">
+            <select
+              value={secondaryUniTarget}
+              onChange={(e) => onSecondaryUniTargetChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
+              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+            >
+              <option value="">— Remove secondary enrollment —</option>
+              {universities.filter(u => u.uni_id !== user.uni_id).map(u => (
+                <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
+              ))}
+            </select>
+            <button
+              onClick={onSetSecondaryUniversity}
+              disabled={savingSecondaryUni}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 transition-opacity"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+            >
+              {savingSecondaryUni ? 'Saving...' : 'Apply'}
             </button>
           </div>
         </div>

@@ -96,6 +96,10 @@ const SettingsPage = () => {
   const [uniSaving, setUniSaving] = useState(false);
   const [uniFeedback, setUniFeedback] = useState({ ok: false, msg: '' });
 
+  // Active university (dual enrollment)
+  const [activeUniSaving, setActiveUniSaving] = useState(false);
+  const [activeUniFeedback, setActiveUniFeedback] = useState({ ok: false, msg: '' });
+
   useEffect(() => {
     if (!isAuthenticated) {
       navigate('/');
@@ -237,6 +241,28 @@ const SettingsPage = () => {
     setUniEmail('');
     setVerifyCode('');
     setUniFeedback({ ok: false, msg: '' });
+  };
+
+  // ── Switch active university ──
+  const saveActiveUniversity = async (uniId) => {
+    setActiveUniSaving(true);
+    setActiveUniFeedback({ ok: false, msg: '' });
+    try {
+      const res = await fetch('/api/settings/active-university', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ active_uni_id: uniId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setSettings(prev => ({ ...prev, active_uni_id: uniId }));
+      setActiveUniFeedback({ ok: true, msg: 'Active university updated.' });
+    } catch (e) {
+      setActiveUniFeedback({ ok: false, msg: e.message });
+    } finally {
+      setActiveUniSaving(false);
+    }
   };
 
   if (!isAuthenticated) return null;
@@ -477,6 +503,40 @@ const SettingsPage = () => {
             </div>
           )}
         </Card>
+
+        {/* ── Active University (dual enrollment) ── */}
+        {settings?.secondary_uni_id && (
+          <Card title="Active University">
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              You are enrolled at two universities. Select which one to show on your public profile and use as your primary membership context.
+            </p>
+            <div className="space-y-2 pt-1">
+              {[
+                { uni_id: settings.uni_id, uni_name: settings.uni_name },
+                { uni_id: settings.secondary_uni_id, uni_name: settings.secondary_uni_name },
+              ].map(opt => (
+                <label key={opt.uni_id} className="flex items-center gap-3 cursor-pointer p-3 rounded-lg transition-colors"
+                  style={{
+                    backgroundColor: (settings.active_uni_id || settings.uni_id) === opt.uni_id
+                      ? 'rgba(99,102,241,0.12)'
+                      : 'rgba(255,255,255,0.04)',
+                    border: `1px solid ${(settings.active_uni_id || settings.uni_id) === opt.uni_id ? 'rgba(99,102,241,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                  }}>
+                  <input
+                    type="radio"
+                    name="activeUni"
+                    checked={(settings.active_uni_id || settings.uni_id) === opt.uni_id}
+                    onChange={() => saveActiveUniversity(opt.uni_id)}
+                    disabled={activeUniSaving}
+                    className="shrink-0"
+                  />
+                  <span className="text-sm" style={{ color: homeTheme.text.primary }}>{opt.uni_name}</span>
+                </label>
+              ))}
+            </div>
+            <Feedback {...activeUniFeedback} />
+          </Card>
+        )}
 
       </div>
     </div>

@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { AchievementPayload } from '../../../types/universityProfile';
 import { GameSelect, GameOption } from '../../shared/GameBadge';
+
+interface TeamOption {
+  team_id: number;
+  team_name: string;
+  game_id: number | null;
+  game_name: string | null;
+}
 
 interface Props {
   uniId: number;
   initial?: any;
   games: GameOption[];
+  teams: TeamOption[];
   onSave: (data: AchievementPayload) => void;
   onClose: () => void;
 }
@@ -14,13 +22,14 @@ interface Props {
 const COMPETITION_PRESETS = ['NSE', 'NUEL', 'NUEL Varsity', 'Custom'];
 const PLACEMENT_PRESETS = ['1st Place', '2nd Place', '3rd Place', 'Top 4', 'Top 8', 'Runners Up', 'Group Stage'];
 
-const AchievementModal = ({ initial, games, onSave, onClose }: Props) => {
+const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => {
   const [form, setForm] = useState<AchievementPayload>({
     competition: initial?.competition || 'NSE',
     game_id: initial?.game_id || null,
     season: initial?.season || '',
     placement: initial?.placement || '1st Place',
     team_name: initial?.team_name || '',
+    team_id: initial?.team_id || null,
     link_url: initial?.link_url || '',
     display_order: initial?.display_order || 0,
     is_visible: initial?.is_visible !== false,
@@ -29,6 +38,17 @@ const AchievementModal = ({ initial, games, onSave, onClose }: Props) => {
   const [customPlacement, setCustomPlacement] = useState(!PLACEMENT_PRESETS.includes(initial?.placement || '1st Place'));
 
   const set = (k: string, v: any) => setForm(prev => ({ ...prev, [k]: v }));
+
+  const handleTeamSelect = (teamId: string) => {
+    const id = teamId ? parseInt(teamId) : null;
+    const team = teams.find(t => t.team_id === id);
+    set('team_id', id);
+    if (team) {
+      set('team_name', team.team_name);
+    } else {
+      set('team_name', '');
+    }
+  };
 
   const inputStyle = {
     backgroundColor: homeTheme.background.primary,
@@ -116,9 +136,27 @@ const AchievementModal = ({ initial, games, onSave, onClose }: Props) => {
           )}
         </div>
 
-        {/* Team name */}
+        {/* Linked Team */}
         <div>
-          <label className="text-sm font-medium mb-1 block" style={{ color: homeTheme.text.secondary }}>Team Name (optional)</label>
+          <label className="text-sm font-medium mb-1 block" style={{ color: homeTheme.text.secondary }}>Linked Team (optional)</label>
+          <select
+            className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+            style={inputStyle}
+            value={form.team_id ?? ''}
+            onChange={e => handleTeamSelect(e.target.value)}
+          >
+            <option value="">— None (enter team name below) —</option>
+            {teams.map(t => (
+              <option key={t.team_id} value={t.team_id}>{t.team_name}{t.game_name ? ` (${t.game_name})` : ''}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Team name (manual override or auto-filled) */}
+        <div>
+          <label className="text-sm font-medium mb-1 block" style={{ color: homeTheme.text.secondary }}>
+            Team Name {form.team_id ? '(auto-filled from linked team)' : '(optional)'}
+          </label>
           <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
             placeholder="e.g. Varsity A" value={form.team_name || ''} onChange={e => set('team_name', e.target.value)} />
         </div>

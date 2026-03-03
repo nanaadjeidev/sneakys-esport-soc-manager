@@ -1,8 +1,16 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import homeTheme from '../../../config/homeTheme';
 import AchievementModal from './AchievementModal';
 import { PublicAchievement, AchievementPayload } from '../../../types/universityProfile';
 import { GameBadge, GameOption } from '../../shared/GameBadge';
+
+interface TeamOption {
+  team_id: number;
+  team_name: string;
+  game_id: number | null;
+  game_name: string | null;
+}
 
 interface Props { uniId: number; }
 
@@ -17,6 +25,7 @@ const compColor = (c: string): string => {
 const AchievementsManager = ({ uniId }: Props) => {
   const [achievements, setAchievements] = useState<PublicAchievement[]>([]);
   const [games, setGames] = useState<GameOption[]>([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<PublicAchievement | null>(null);
@@ -26,9 +35,11 @@ const AchievementsManager = ({ uniId }: Props) => {
     Promise.all([
       fetch(`/api/committee/${uniId}/page/achievements`, { credentials: 'include' }).then(r => r.json()),
       fetch('/api/games').then(r => r.json()).catch(() => ({ games: [] })),
-    ]).then(([ach, gm]) => {
+      fetch(`/api/university/${uniId}/teams`).then(r => r.json()).catch(() => ({ teams: [] })),
+    ]).then(([ach, gm, tm]) => {
       setAchievements(ach.achievements || []);
       setGames(gm.games || []);
+      setTeams(tm.teams || []);
     }).finally(() => setLoading(false));
   }, [uniId]);
 
@@ -86,7 +97,7 @@ const AchievementsManager = ({ uniId }: Props) => {
               </span>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>{a.placement}</p>
-                <p className="text-xs truncate flex items-center gap-1" style={{ color: homeTheme.text.muted }}>
+                <p className="text-xs truncate flex items-center gap-1 flex-wrap" style={{ color: homeTheme.text.muted }}>
                   {a.game_name ? (
                     <GameBadge
                       game={{ game_id: a.game_id!, game_name: a.game_name, image_url: a.game_image_url }}
@@ -94,7 +105,24 @@ const AchievementsManager = ({ uniId }: Props) => {
                     />
                   ) : 'All Games'}
                   {a.season ? ` · ${a.season}` : ''}
-                  {a.team_name ? ` · ${a.team_name}` : ''}
+                  {a.team_name && (
+                    <>
+                      {' · '}
+                      {a.team_id ? (
+                        <Link
+                          to={`/team/${a.team_id}`}
+                          className="underline underline-offset-2 hover:opacity-80 inline-flex items-center gap-0.5"
+                          style={{ color: homeTheme.accents.primary }}
+                          onClick={e => e.stopPropagation()}
+                        >
+                          {a.team_name}
+                          <svg className="w-3 h-3 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                          </svg>
+                        </Link>
+                      ) : a.team_name}
+                    </>
+                  )}
                 </p>
               </div>
               {!a.is_visible && (
@@ -117,7 +145,7 @@ const AchievementsManager = ({ uniId }: Props) => {
         </div>
       )}
       {showModal && (
-        <AchievementModal uniId={uniId} initial={editing} games={games}
+        <AchievementModal uniId={uniId} initial={editing} games={games} teams={teams}
           onSave={handleSave} onClose={() => { setShowModal(false); setEditing(null); }} />
       )}
     </div>

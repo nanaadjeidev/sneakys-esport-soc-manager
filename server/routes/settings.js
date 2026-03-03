@@ -17,9 +17,12 @@ router.get('/', requireAuth, async (req, res) => {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.personal_email, u.university_email,
               u.notification_preferences, u.hide_from_member_list,
-              u.uni_id, u.verified, uni.uni_name, uni.email_domain, uni.url_slug
+              u.uni_id, u.secondary_uni_id, u.active_uni_id, u.verified,
+              uni.uni_name, uni.email_domain, uni.url_slug,
+              suni.uni_name AS secondary_uni_name
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
+       LEFT JOIN University suni ON u.secondary_uni_id = suni.uni_id
        WHERE u.user_id = $1`,
       [req.session.userId]
     );
@@ -202,6 +205,41 @@ router.put('/privacy', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Error updating privacy settings:', error);
     res.status(500).json({ error: 'Failed to update privacy settings' });
+  }
+});
+
+/**
+ * PUT /api/settings/active-university
+ * Switch the user's active university display between primary and secondary.
+ * body: { active_uni_id: number }
+ */
+router.put('/active-university', requireAuth, async (req, res) => {
+  const { active_uni_id } = req.body;
+
+  if (!active_uni_id || typeof active_uni_id !== 'number') {
+    return res.status(400).json({ error: 'active_uni_id must be a number' });
+  }
+
+  try {
+    const userRes = await req.db.query(
+      'SELECT uni_id, secondary_uni_id FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    if (!userRes.rows.length) return res.status(404).json({ error: 'User not found' });
+
+    const { uni_id, secondary_uni_id } = userRes.rows[0];
+    if (active_uni_id !== uni_id && active_uni_id !== secondary_uni_id) {
+      return res.status(400).json({ error: 'active_uni_id must be one of your enrolled universities' });
+    }
+
+    await req.db.query(
+      'UPDATE "User" SET active_uni_id = $1 WHERE user_id = $2',
+      [active_uni_id, req.session.userId]
+    );
+    res.json({ success: true, active_uni_id });
+  } catch (error) {
+    console.error('Error updating active university:', error);
+    res.status(500).json({ error: 'Failed to update active university' });
   }
 });
 

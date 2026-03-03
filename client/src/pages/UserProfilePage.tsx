@@ -36,7 +36,16 @@ interface UserProfile {
   spotlight_game_name: string | null;
   spotlight_game_image_url: string | null;
   spotlight_headline: string | null;
+  secondary_uni_id: number | null;
+  active_uni_id: number | null;
   university: {
+    uni_id: number;
+    uni_name: string;
+    society_name: string | null;
+    logo_url: string | null;
+    url_slug: string | null;
+  } | null;
+  secondary_university: {
     uni_id: number;
     uni_name: string;
     society_name: string | null;
@@ -1195,19 +1204,35 @@ const UserProfilePage = () => {
 
           {/* University */}
           {profile.university && (
-            <a
-              href={profile.university.url_slug ? `/university/${profile.university.url_slug}` : `/university/${profile.university.uni_id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 mt-3 group"
-            >
-              {profile.university.logo_url && (
-                <img src={profile.university.logo_url} alt="" className="w-5 h-5 rounded object-contain" />
+            <div className="flex flex-wrap items-center gap-3 mt-3">
+              <a
+                href={profile.university.url_slug ? `/university/${profile.university.url_slug}` : `/university/${profile.university.uni_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 group"
+              >
+                {profile.university.logo_url && (
+                  <img src={profile.university.logo_url} alt="" className="w-5 h-5 rounded object-contain" />
+                )}
+                <span className="text-sm transition-colors underline-offset-2 group-hover:underline" style={{ color: 'var(--text-secondary)' }}>
+                  {profile.university.society_name || profile.university.uni_name}
+                </span>
+              </a>
+              {profile.secondary_university && (
+                <a
+                  href={profile.secondary_university.url_slug ? `/university/${profile.secondary_university.url_slug}` : `/university/${profile.secondary_university.uni_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs group"
+                  style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: 'var(--text-secondary)', border: '1px solid rgba(99,102,241,0.3)' }}
+                >
+                  {profile.secondary_university.logo_url && (
+                    <img src={profile.secondary_university.logo_url} alt="" className="w-3.5 h-3.5 rounded object-contain" />
+                  )}
+                  <span className="group-hover:underline underline-offset-2">{profile.secondary_university.society_name || profile.secondary_university.uni_name}</span>
+                </a>
               )}
-              <span className="text-sm transition-colors underline-offset-2 group-hover:underline" style={{ color: 'var(--text-secondary)' }}>
-                {profile.university.society_name || profile.university.uni_name}
-              </span>
-            </a>
+            </div>
           )}
 
           {/* W/L/D overall exhibition record (free feature) */}

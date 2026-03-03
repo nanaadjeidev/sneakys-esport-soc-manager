@@ -504,11 +504,15 @@ router.get('/users/:user_id', async (req, res) => {
         university_email,
         personal_email,
         uni_id,
+        secondary_uni_id,
+        active_uni_id,
         verified,
         is_alumni,
         is_platform_admin,
+        is_premium,
         created_at,
-        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name,
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".secondary_uni_id) as secondary_university_name
       FROM "User"
       WHERE user_id = $1`,
       [user_id]
@@ -922,6 +926,56 @@ router.put('/users/:user_id/premium', async (req, res) => {
   } catch (error) {
     console.error('Error updating user premium:', error);
     res.status(500).json({ error: 'Failed to update user premium status' });
+  }
+});
+
+/**
+ * PUT /api/admin/users/:user_id/secondary-university
+ * Set or clear a user's secondary university enrollment (dual enrollment).
+ * body: { secondary_uni_id: number | null }
+ */
+router.put('/users/:user_id/secondary-university', async (req, res) => {
+  const { user_id } = req.params;
+  const { secondary_uni_id } = req.body;
+
+  try {
+    const userRes = await req.db.query(
+      'SELECT user_id, username, uni_id FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+    if (!userRes.rows.length) return res.status(404).json({ error: 'User not found' });
+
+    const user = userRes.rows[0];
+    const newSecondaryId = secondary_uni_id || null;
+
+    if (newSecondaryId !== null) {
+      if (newSecondaryId === user.uni_id) {
+        return res.status(400).json({ error: 'Secondary university cannot be the same as the primary university' });
+      }
+      const uniRes = await req.db.query(
+        'SELECT uni_id FROM University WHERE uni_id = $1',
+        [newSecondaryId]
+      );
+      if (!uniRes.rows.length) return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      `UPDATE "User" SET secondary_uni_id = $1, active_uni_id = NULL WHERE user_id = $2`,
+      [newSecondaryId, user_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'set_secondary_university',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: user.username, secondary_uni_id: newSecondaryId },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, secondary_uni_id: newSecondaryId });
+  } catch (error) {
+    console.error('Error setting secondary university:', error);
+    res.status(500).json({ error: 'Failed to update secondary university' });
   }
 });
 
