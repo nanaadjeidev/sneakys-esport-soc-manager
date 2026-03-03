@@ -1,4 +1,5 @@
 import axios from 'axios';
+import logger from './logger.js';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`;
@@ -28,7 +29,7 @@ export async function refreshDiscordToken(refreshToken) {
     return response.data;
   } catch (error) {
     const discordError = error.response?.data?.error;
-    console.error('Error refreshing Discord token:', error.response?.data || error.message);
+    logger.error('discord.token.refresh_failed', { event: 'discord.token.refresh_failed', discordError: error.response?.data?.error, error: error.message });
     // invalid_grant = refresh token expired/revoked; signal callers to clear stored tokens
     if (discordError === 'invalid_grant') {
       const err = new Error('Discord token revoked — user must reconnect');
@@ -70,7 +71,7 @@ export async function getValidDiscordToken(db, userId) {
 
   if (expiresAt <= fiveMinutesFromNow) {
     // Token is expired or about to expire, refresh it
-    console.log(`Refreshing Discord token for user ${userId}`);
+    logger.info('discord.token.refreshing', { event: 'discord.token.refreshing', userId });
 
     let tokenData;
     try {
@@ -121,7 +122,7 @@ export async function getUserGuilds(accessToken) {
 
     return response.data;
   } catch (error) {
-    console.error('Error fetching user guilds:', error.response?.data || error.message);
+    logger.error('discord.guilds.fetch_failed', { event: 'discord.guilds.fetch_failed', error: error.message });
     throw new Error('Failed to fetch Discord guilds');
   }
 }
@@ -141,7 +142,7 @@ export async function getUserProfile(accessToken) {
 
     return response.data;
   } catch (error) {
-    console.error('Error fetching user profile:', error.response?.data || error.message);
+    logger.error('discord.profile.fetch_failed', { event: 'discord.profile.fetch_failed', error: error.message });
     throw new Error('Failed to fetch Discord profile');
   }
 }

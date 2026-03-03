@@ -1,5 +1,7 @@
 import express from 'express';
 import { sendEmailIfPreferred, buildScrimResultEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -55,7 +57,7 @@ router.get('/board', async (req, res) => {
     );
     res.json({ requests: result.rows });
   } catch (error) {
-    console.error('Error fetching scrim board:', error);
+    logger.error('scrim.board.fetch_failed', ctx(req, { event: 'scrim.board.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch board' });
   }
 });
@@ -79,7 +81,7 @@ router.get('/universities', async (req, res) => {
     );
     res.json({ universities: result.rows });
   } catch (error) {
-    console.error('Error fetching universities for game:', error);
+    logger.error('scrim.universities.fetch_failed', ctx(req, { event: 'scrim.universities.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch universities' });
   }
 });
@@ -113,7 +115,7 @@ router.get('/teams', async (req, res) => {
     );
     res.json({ teams: result.rows });
   } catch (error) {
-    console.error('Error fetching teams:', error);
+    logger.error('scrim.teams.fetch_failed', ctx(req, { event: 'scrim.teams.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
 });
@@ -149,7 +151,7 @@ router.get('/team/:team_id/results', async (req, res) => {
     );
     res.json({ results: result.rows });
   } catch (error) {
-    console.error('Error fetching team results:', error);
+    logger.error('scrim.team_results.fetch_failed', ctx(req, { event: 'scrim.team_results.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch results' });
   }
 });
@@ -248,7 +250,7 @@ router.get('/my-matches', async (req, res) => {
       my_applications: myAppsResult.rows,
     });
   } catch (error) {
-    console.error('Error fetching my matches:', error);
+    logger.error('scrim.my_matches.fetch_failed', ctx(req, { event: 'scrim.my_matches.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch matches' });
   }
 });
@@ -293,9 +295,18 @@ router.post('/request', async (req, res) => {
       [team_id, uni_id, game_id, match_type, message || null, scheduled_at || null, req.session.userId]
     );
 
-    res.json({ success: true, request_id: result.rows[0].request_id });
+    const requestId = result.rows[0].request_id;
+    logger.info('scrim.request.posted', ctx(req, {
+      event: 'scrim.request.posted',
+      requestId,
+      teamId: team_id,
+      uniId: uni_id,
+      gameId: game_id,
+      matchType: match_type,
+    }));
+    res.json({ success: true, request_id: requestId });
   } catch (error) {
-    console.error('Error creating scrim request:', error);
+    logger.error('scrim.request.post_failed', ctx(req, { teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to post request' });
   }
 });
@@ -332,9 +343,10 @@ router.delete('/request/:id', async (req, res) => {
       "UPDATE scrim_request SET status = 'cancelled' WHERE request_id = $1",
       [requestId]
     );
+    logger.info('scrim.request.cancelled', ctx(req, { event: 'scrim.request.cancelled', requestId }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error cancelling scrim request:', error);
+    logger.error('scrim.request.cancel_failed', ctx(req, { requestId, error: error.message }));
     res.status(500).json({ error: 'Failed to cancel request' });
   }
 });
@@ -388,9 +400,14 @@ router.post('/board/:request_id/apply', async (req, res) => {
       [requestId, my_team_id, message || null, req.session.userId]
     );
 
+    logger.info('scrim.application.submitted', ctx(req, {
+      event: 'scrim.application.submitted',
+      requestId,
+      applicantTeamId: my_team_id,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error applying to board post:', error);
+    logger.error('scrim.application.submit_failed', ctx(req, { requestId, teamId: my_team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to apply' });
   }
 });
@@ -476,9 +493,17 @@ router.put('/application/:id/respond', async (req, res) => {
       );
     }
 
+    logger.info('scrim.application.responded', ctx(req, {
+      event: 'scrim.application.responded',
+      applicationId,
+      response,
+      posterTeamId: app.poster_team_id,
+      applicantTeamId: app.team_id,
+      matchType: app.match_type,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error responding to application:', error);
+    logger.error('scrim.application.respond_failed', ctx(req, { applicationId, error: error.message }));
     res.status(500).json({ error: 'Failed to respond to application' });
   }
 });
@@ -530,9 +555,17 @@ router.post('/invite', async (req, res) => {
       [my_team_id, opponent_team_id, gameIds[0], match_type, scheduled_at || null, notes || null, req.session.userId]
     );
 
-    res.json({ success: true, match_id: matchResult.rows[0].match_id });
+    const matchId = matchResult.rows[0].match_id;
+    logger.info('scrim.invite.sent', ctx(req, {
+      event: 'scrim.invite.sent',
+      matchId,
+      challengerTeamId: my_team_id,
+      challengedTeamId: opponent_team_id,
+      matchType: match_type,
+    }));
+    res.json({ success: true, match_id: matchId });
   } catch (error) {
-    console.error('Error sending invite:', error);
+    logger.error('scrim.invite.send_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to send invite' });
   }
 });
@@ -573,9 +606,15 @@ router.put('/match/:id/respond', async (req, res) => {
       [response, matchId]
     );
 
+    logger.info('scrim.invite.responded', ctx(req, {
+      event: 'scrim.invite.responded',
+      matchId,
+      response,
+      challengedTeamId: match.challenged_team_id,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error responding to match:', error);
+    logger.error('scrim.invite.respond_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to respond' });
   }
 });
@@ -613,9 +652,16 @@ router.put('/match/:id/cancel', async (req, res) => {
       [matchId]
     );
 
+    logger.info('scrim.match.cancelled', ctx(req, {
+      event: 'scrim.match.cancelled',
+      matchId,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+      prevStatus: match.status,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error cancelling match:', error);
+    logger.error('scrim.match.cancel_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to cancel match' });
   }
 });
@@ -679,9 +725,15 @@ router.post('/match/:id/result', async (req, res) => {
       [matchId, winner_team_id || null, score || null, notes || null, req.session.userId]
     );
 
+    logger.info('scrim.result.submitted', ctx(req, {
+      event: 'scrim.result.submitted',
+      matchId,
+      winnerTeamId: winner_team_id ?? null,
+      score: score ?? null,
+    }));
     res.json({ success: true, message: 'Result submitted. Waiting for the other team to confirm.' });
   } catch (error) {
-    console.error('Error recording result:', error);
+    logger.error('scrim.result.submit_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to record result' });
   }
 });
@@ -765,9 +817,17 @@ router.put('/match/:id/confirm-result', async (req, res) => {
       );
     });
 
+    logger.info('scrim.result.confirmed', ctx(req, {
+      event: 'scrim.result.confirmed',
+      matchId,
+      matchType: match.match_type,
+      winnerTeamId: match.winner_team_id ?? null,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error confirming result:', error);
+    logger.error('scrim.result.confirm_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to confirm result' });
   }
 });
@@ -812,9 +872,16 @@ router.put('/match/:id/dispute-result', async (req, res) => {
     // Delete the result so either side can resubmit
     await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
 
+    logger.warn('scrim.result.disputed', ctx(req, {
+      event: 'scrim.result.disputed',
+      matchId,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+      originalSubmittedBy: match.result_recorded_by,
+    }));
     res.json({ success: true, message: 'Result disputed. Either team can now resubmit.' });
   } catch (error) {
-    console.error('Error disputing result:', error);
+    logger.error('scrim.result.dispute_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to dispute result' });
   }
 });

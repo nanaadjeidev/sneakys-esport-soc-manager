@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
+import logger from './logger.js';
 
 const PLATFORM_NAME = "Sneaky's Esports Uni Hub";
 const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
@@ -92,7 +93,7 @@ async function sendViaSMTP(email, code, universityName) {
     subject: `[${PLATFORM_NAME}] Verify Your University Email`,
     html: getEmailHTML(code, universityText),
   });
-  console.log(`Verification email sent via SMTP to ${email}`);
+  logger.info('email.verification.sent', { event: 'email.verification.sent', provider: 'smtp', to: email });
 }
 
 /**
@@ -115,7 +116,7 @@ async function sendViaResend(email, code, universityName) {
     throw new Error(`Failed to send email via Resend: ${error.message}`);
   }
 
-  console.log(`Verification email sent via Resend to ${email}, ID: ${data?.id}`);
+  logger.info('email.verification.sent', { event: 'email.verification.sent', provider: 'resend', to: email, messageId: data?.id });
 }
 
 // ─── Transactional notification helper ───────────────────────────────────────
@@ -196,7 +197,12 @@ export function sendEmailIfPreferred(db, userId, notificationKey, buildFn) {
       const { subject, html } = buildFn();
       await sendEmail(row.personal_email, subject, html);
     } catch (err) {
-      console.error(`[email] Failed to send ${notificationKey} to user ${userId}:`, err.message);
+      logger.error('email.notification.send_failed', {
+        event: 'email.notification.send_failed',
+        notificationKey,
+        userId,
+        error: err.message,
+      });
     }
   })();
 }
@@ -325,7 +331,7 @@ export async function sendVerificationEmail(email, code, universityName = null) 
     }
     return true;
   } catch (error) {
-    console.error('Error sending verification email:', error);
+    logger.error('email.verification.send_failed', { event: 'email.verification.send_failed', error: error.message });
     throw new Error('Failed to send verification email');
   }
 }

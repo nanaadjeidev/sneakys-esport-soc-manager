@@ -6,6 +6,8 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../utils/email.js';
 
 const router = express.Router();
@@ -71,7 +73,7 @@ router.get('/games/:game_id/characters', async (req, res) => {
 
     res.json({ characters: result.rows });
   } catch (error) {
-    console.error('Error fetching characters:', error);
+    logger.error('trials.characters.fetch_failed', ctx(req, { event: 'trials.characters.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch characters',
       message: 'An error occurred while retrieving character data'
@@ -103,7 +105,7 @@ router.get('/games/:game_id/ranks', async (req, res) => {
 
     res.json({ ranks });
   } catch (error) {
-    console.error('Error fetching ranks:', error);
+    logger.error('trials.ranks.fetch_failed', ctx(req, { event: 'trials.ranks.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch ranks',
       message: 'An error occurred while retrieving rank data'
@@ -233,7 +235,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching trial info:', error);
+    logger.error('trials.info.fetch_failed', ctx(req, { event: 'trials.info.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch trial information',
       message: 'An error occurred while retrieving trial details'
@@ -474,6 +476,17 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     attempts.push(Date.now());
     signupRateLimit.set(ip, attempts);
 
+    logger.info('trial.signup.created', ctx(req, {
+      event: 'trial.signup.created',
+      signupId: signupResult.rows[0].signup_id,
+      trialSessionId: trial.trial_session_id,
+      uniId: trial.uni_id,
+      gameName: actualGameName,
+      status: signupStatus,
+      isWaitlist: signupStatus === 'waitlist',
+      rankId: rank_id ?? null,
+    }));
+
     sendEmailIfPreferred(req.db, req.session.userId, 'trial_signup_confirmation', () =>
       buildTrialSignupConfirmationEmail({
         gameName: actualGameName,
@@ -494,7 +507,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
         : 'Successfully signed up for trials! The committee will review your application.',
     });
   } catch (error) {
-    console.error('Error creating trial signup:', error);
+    logger.error('trial.signup.create_failed', ctx(req, { error: error.message }));
     res.status(500).json({
       error: 'Failed to submit signup',
       message: 'An error occurred while processing your signup. Please try again.'

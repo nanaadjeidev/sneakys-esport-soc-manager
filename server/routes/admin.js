@@ -11,6 +11,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
 import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -67,26 +69,17 @@ const getClientIp = (req) => {
  * Upload a university logo
  */
 router.post('/upload/logo', (req, res, next) => {
-  console.log('[UPLOAD] Upload logo route hit');
-  console.log('[UPLOAD] Request headers:', req.headers['content-type']);
-
   // Use multer middleware
   upload.single('logo')(req, res, async (err) => {
     if (err) {
-      console.error('[UPLOAD] Multer error:', err);
       // Pass error to error handling middleware
       return next(err);
     }
 
     try {
       if (!req.file) {
-        console.log('[UPLOAD] No file in request');
         return res.status(400).json({ error: 'No file uploaded' });
       }
-
-      console.log('[UPLOAD] File received:', req.file.filename);
-      console.log('[UPLOAD] File size:', req.file.size);
-      console.log('[UPLOAD] File type:', req.file.mimetype);
 
       // Return the path that will be stored in the database
       const logoPath = `/public/logos/${req.file.filename}`;
@@ -99,14 +92,13 @@ router.post('/upload/logo', (req, res, next) => {
         ipAddress: getClientIp(req)
       });
 
-      console.log('[UPLOAD] Upload successful, sending response');
       res.json({
         success: true,
         path: logoPath,
         filename: req.file.filename
       });
     } catch (error) {
-      console.error('[UPLOAD] Error in upload handler:', error);
+      logger.error('admin.university.logo_upload_failed', ctx(req, { event: 'admin.university.logo_upload_failed', error: error.message }));
       res.status(500).json({ error: 'Failed to upload logo', message: error.message });
     }
   });
@@ -143,7 +135,7 @@ router.get('/universities', async (req, res) => {
 
     res.json({ universities: result.rows });
   } catch (error) {
-    console.error('Error fetching universities:', error);
+    logger.error('admin.universities.fetch_failed', ctx(req, { event: 'admin.universities.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch universities' });
   }
 });
@@ -236,7 +228,7 @@ router.post('/universities', async (req, res) => {
 
     res.status(201).json({ university: newUniversity });
   } catch (error) {
-    console.error('Error adding university:', error);
+    logger.error('admin.university.create_failed', ctx(req, { event: 'admin.university.create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to add university' });
   }
 });
@@ -335,7 +327,7 @@ router.put('/universities/:uni_id', async (req, res) => {
 
     res.json({ university: result.rows[0] });
   } catch (error) {
-    console.error('Error updating university:', error);
+    logger.error('admin.university.update_failed', ctx(req, { event: 'admin.university.update_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update university' });
   }
 });
@@ -372,7 +364,7 @@ router.delete('/universities/:uni_id', async (req, res) => {
 
     res.json({ message: 'University deleted successfully' });
   } catch (error) {
-    console.error('Error deleting university:', error);
+    logger.error('admin.university.delete_failed', ctx(req, { event: 'admin.university.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to delete university' });
   }
 });
@@ -480,7 +472,7 @@ router.get('/users', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching users:', error);
+    logger.error('admin.users.fetch_failed', ctx(req, { event: 'admin.users.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch users' });
   }
 });
@@ -562,7 +554,7 @@ router.get('/users/:user_id', async (req, res) => {
       user: userWithDetails
     });
   } catch (error) {
-    console.error('Error fetching user details:', error);
+    logger.error('admin.user.detail_failed', ctx(req, { event: 'admin.user.detail_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch user details' });
   }
 });
@@ -598,7 +590,7 @@ router.post('/users/:user_id/promote-admin', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error promoting admin:', error);
+    logger.error('admin.user.promote_failed', ctx(req, { event: 'admin.user.promote_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to promote admin' });
   }
 });
@@ -639,7 +631,7 @@ router.post('/users/:user_id/demote-admin', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error demoting admin:', error);
+    logger.error('admin.user.demote_failed', ctx(req, { event: 'admin.user.demote_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to demote admin' });
   }
 });
@@ -676,7 +668,7 @@ router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error toggling alumni status:', error);
+    logger.error('admin.user.alumni_toggle_failed', ctx(req, { event: 'admin.user.alumni_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update alumni status' });
   }
 });
@@ -722,7 +714,7 @@ router.delete('/users/:user_id', async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Error deleting user:', error);
+    logger.error('admin.user.delete_failed', ctx(req, { event: 'admin.user.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to delete user' });
   }
 });
@@ -791,7 +783,7 @@ router.patch('/users/:user_id/university', async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Error switching university:', error);
+    logger.error('admin.user.uni_switch_failed', ctx(req, { event: 'admin.user.uni_switch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to switch university' });
   }
 });
@@ -838,7 +830,7 @@ router.post('/users/:user_id/assign-manager', async (req, res) => {
 
     res.status(201).json({ manager: result.rows[0] });
   } catch (error) {
-    console.error('Error assigning manager:', error);
+    logger.error('admin.manager.assign_failed', ctx(req, { event: 'admin.manager.assign_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to assign manager' });
   }
 });
@@ -874,7 +866,7 @@ router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => 
 
     res.json({ message: 'Manager assignment removed' });
   } catch (error) {
-    console.error('Error removing manager:', error);
+    logger.error('admin.manager.remove_failed', ctx(req, { event: 'admin.manager.remove_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to remove manager' });
   }
 });
@@ -924,7 +916,7 @@ router.put('/users/:user_id/premium', async (req, res) => {
 
     res.json({ success: true, is_premium: grant });
   } catch (error) {
-    console.error('Error updating user premium:', error);
+    logger.error('admin.user.premium_toggle_failed', ctx(req, { event: 'admin.user.premium_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update user premium status' });
   }
 });
@@ -974,7 +966,7 @@ router.put('/users/:user_id/secondary-university', async (req, res) => {
 
     res.json({ success: true, secondary_uni_id: newSecondaryId });
   } catch (error) {
-    console.error('Error setting secondary university:', error);
+    logger.error('admin.user.secondary_uni_failed', ctx(req, { event: 'admin.user.secondary_uni_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update secondary university' });
   }
 });
@@ -1020,7 +1012,7 @@ router.put('/universities/:uni_id/premium', async (req, res) => {
 
     res.json({ success: true, is_premium: grant });
   } catch (error) {
-    console.error('Error updating university premium:', error);
+    logger.error('admin.university.premium_toggle_failed', ctx(req, { event: 'admin.university.premium_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update university premium status' });
   }
 });
@@ -1062,7 +1054,7 @@ router.get('/universities/:uni_id/committee', async (req, res) => {
 
     res.json({ committee: result.rows });
   } catch (error) {
-    console.error('Error fetching committee:', error);
+    logger.error('admin.committee.fetch_failed', ctx(req, { event: 'admin.committee.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch committee' });
   }
 });
@@ -1117,7 +1109,7 @@ router.post('/committee-roles/end', async (req, res) => {
 
     res.json({ message: 'Role assignment ended successfully' });
   } catch (error) {
-    console.error('Error ending role:', error);
+    logger.error('admin.committee.role_end_failed', ctx(req, { event: 'admin.committee.role_end_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to end role assignment' });
   }
 });
@@ -1174,7 +1166,7 @@ router.get('/committee-roles/history', async (req, res) => {
 
     res.json({ history: result.rows });
   } catch (error) {
-    console.error('Error fetching role history:', error);
+    logger.error('admin.committee.role_history_failed', ctx(req, { event: 'admin.committee.role_history_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch role history' });
   }
 });
@@ -1218,7 +1210,7 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
 
     res.json({ roles: result.rows });
   } catch (error) {
-    console.error('Error fetching roles:', error);
+    logger.error('admin.committee.roles_fetch_failed', ctx(req, { event: 'admin.committee.roles_fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch roles' });
   }
 });
@@ -1272,7 +1264,7 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
       role: result.rows[0]
     });
   } catch (error) {
-    console.error('Error creating role:', error);
+    logger.error('admin.committee.role_create_failed', ctx(req, { event: 'admin.committee.role_create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to create role' });
   }
 });
@@ -1354,7 +1346,7 @@ router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res)
       }
     });
   } catch (error) {
-    console.error('Error adding permission:', error);
+    logger.error('admin.committee.permission_add_failed', ctx(req, { event: 'admin.committee.permission_add_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to add permission' });
   }
 });
@@ -1421,7 +1413,7 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
       message: 'Permission removed from role'
     });
   } catch (error) {
-    console.error('Error removing permission:', error);
+    logger.error('admin.committee.permission_remove_failed', ctx(req, { event: 'admin.committee.permission_remove_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to remove permission' });
   }
 });
@@ -1542,7 +1534,7 @@ router.post('/committee-roles/assign', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error assigning role:', error);
+    logger.error('admin.committee.role_assign_failed', ctx(req, { event: 'admin.committee.role_assign_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to assign role' });
   }
 });
@@ -1620,7 +1612,7 @@ router.get('/teams', async (req, res) => {
 
     res.json({ teams: result.rows });
   } catch (error) {
-    console.error('Error fetching teams:', error);
+    logger.error('admin.teams.fetch_failed', ctx(req, { event: 'admin.teams.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
 });
@@ -1672,7 +1664,7 @@ router.post('/teams', async (req, res) => {
 
     res.status(201).json({ team: newTeam });
   } catch (error) {
-    console.error('Error creating team:', error);
+    logger.error('admin.team.create_failed', ctx(req, { event: 'admin.team.create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to create team' });
   }
 });
@@ -1742,7 +1734,7 @@ router.put('/teams/:team_id', async (req, res) => {
 
     res.json({ team: result.rows[0] });
   } catch (error) {
-    console.error('Error updating team:', error);
+    logger.error('admin.team.update_failed', ctx(req, { event: 'admin.team.update_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update team' });
   }
 });
@@ -1790,7 +1782,7 @@ router.delete('/teams/:team_id', async (req, res) => {
 
     res.json({ message: 'Team deleted successfully' });
   } catch (error) {
-    console.error('Error deleting team:', error);
+    logger.error('admin.team.delete_failed', ctx(req, { event: 'admin.team.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to delete team' });
   }
 });
@@ -1823,7 +1815,7 @@ router.patch('/teams/:team_id/active', async (req, res) => {
 
     res.json({ team: result.rows[0] });
   } catch (error) {
-    console.error('Error toggling team active state:', error);
+    logger.error('admin.team.active_toggle_failed', ctx(req, { event: 'admin.team.active_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update team' });
   }
 });
@@ -1839,7 +1831,7 @@ router.get('/games', async (req, res) => {
     );
     res.json({ games: result.rows });
   } catch (error) {
-    console.error('Error fetching games:', error);
+    logger.error('admin.games.fetch_failed', ctx(req, { event: 'admin.games.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch games' });
   }
 });
@@ -1860,7 +1852,7 @@ router.get('/games/:game_id', async (req, res) => {
     }
     res.json({ game: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching game:', error);
+    logger.error('admin.game.detail_failed', ctx(req, { event: 'admin.game.detail_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch game' });
   }
 });
@@ -1886,7 +1878,7 @@ router.get('/university-users/:uni_id', async (req, res) => {
     );
     res.json({ users: result.rows });
   } catch (error) {
-    console.error('Error fetching university users:', error);
+    logger.error('admin.university_users.fetch_failed', ctx(req, { event: 'admin.university_users.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch university users' });
   }
 });
@@ -1936,7 +1928,7 @@ router.get('/stats', async (req, res) => {
 
     res.json({ stats });
   } catch (error) {
-    console.error('Error fetching stats:', error);
+    logger.error('admin.stats.fetch_failed', ctx(req, { event: 'admin.stats.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch statistics' });
   }
 });
@@ -2025,7 +2017,7 @@ router.get('/audit-logs', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching audit logs:', error);
+    logger.error('admin.audit_logs.fetch_failed', ctx(req, { event: 'admin.audit_logs.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch audit logs' });
   }
 });
@@ -2061,7 +2053,7 @@ router.get('/games/:game_id/characters', async (req, res) => {
 
     res.json({ characters: result.rows });
   } catch (error) {
-    console.error('Error fetching characters:', error);
+    logger.error('admin.characters.fetch_failed', ctx(req, { event: 'admin.characters.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({
       error: 'Failed to fetch characters',
       message: 'An error occurred while retrieving character data'
@@ -2136,7 +2128,7 @@ router.post('/games/:game_id/characters', async (req, res) => {
       character
     });
   } catch (error) {
-    console.error('Error creating character:', error);
+    logger.error('admin.character.create_failed', ctx(req, { event: 'admin.character.create_failed', error: error?.message || String(error) }));
 
     // Handle unique constraint violation
     if (error.code === '23505') {
@@ -2254,7 +2246,7 @@ router.put('/games/:game_id/characters/:character_id', async (req, res) => {
       character: updatedCharacter
     });
   } catch (error) {
-    console.error('Error updating character:', error);
+    logger.error('admin.character.update_failed', ctx(req, { event: 'admin.character.update_failed', error: error?.message || String(error) }));
 
     // Handle unique constraint violation
     if (error.code === '23505') {
@@ -2317,7 +2309,7 @@ router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
       message: 'Character deactivated successfully'
     });
   } catch (error) {
-    console.error('Error deleting character:', error);
+    logger.error('admin.character.delete_failed', ctx(req, { event: 'admin.character.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({
       error: 'Failed to delete character',
       message: 'An error occurred while deleting the character'
@@ -2374,7 +2366,7 @@ router.get('/reports', requirePlatformAdmin, async (req, res) => {
     );
     res.json({ reports: result.rows, total, page: parseInt(page), limit: parseInt(limit) });
   } catch (error) {
-    console.error('Error fetching reports:', error);
+    logger.error('admin.reports.fetch_failed', ctx(req, { event: 'admin.reports.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch reports' });
   }
 });
@@ -2415,8 +2407,100 @@ router.put('/reports/:report_id', requirePlatformAdmin, async (req, res) => {
 
     res.json({ report: result.rows[0] });
   } catch (error) {
-    console.error('Error updating report:', error);
+    logger.error('admin.report.update_failed', ctx(req, { event: 'admin.report.update_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update report' });
+  }
+});
+
+/**
+ * GET /api/admin/server-logs
+ * View application-level server logs (warn/error) captured by Winston.
+ * Query params: level, search, start_date, end_date, page, limit
+ */
+router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
+  const {
+    level,
+    search,
+    start_date,
+    end_date,
+    page = 1,
+    limit = 50,
+  } = req.query;
+
+  const safeLimit = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
+  const safePage  = Math.max(parseInt(page) || 1, 1);
+  const offset    = (safePage - 1) * safeLimit;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let p = 1;
+
+    const VALID_LEVELS = ['error', 'warn', 'info', 'http', 'debug'];
+    if (level && VALID_LEVELS.includes(level)) {
+      conditions.push(`level = $${p++}`);
+      values.push(level);
+    }
+    if (search) {
+      conditions.push(`message ILIKE $${p++}`);
+      values.push(`%${search.slice(0, 100)}%`);
+    }
+    if (start_date) {
+      conditions.push(`created_at >= $${p++}`);
+      values.push(start_date);
+    }
+    if (end_date) {
+      conditions.push(`created_at <= $${p++}`);
+      values.push(end_date);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countResult = await req.db.query(
+      `SELECT COUNT(*) FROM server_log ${where}`,
+      values
+    );
+    const total = parseInt(countResult.rows[0].count);
+
+    values.push(safeLimit, offset);
+    const result = await req.db.query(
+      `SELECT id, level, message, meta, created_at
+       FROM server_log
+       ${where}
+       ORDER BY created_at DESC
+       LIMIT $${p} OFFSET $${p + 1}`,
+      values
+    );
+
+    res.json({
+      logs: result.rows,
+      pagination: { page: safePage, limit: safeLimit, total, pages: Math.ceil(total / safeLimit) },
+    });
+  } catch (error) {
+    logger.error('admin.server_logs.fetch_failed', ctx(req, { event: 'admin.server_logs.fetch_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to fetch server logs' });
+  }
+});
+
+/**
+ * DELETE /api/admin/server-logs
+ * Clear all server logs (or logs older than N days via ?older_than_days=7).
+ */
+router.delete('/server-logs', requirePlatformAdmin, async (req, res) => {
+  const days = parseInt(req.query.older_than_days);
+  try {
+    if (days && days > 0) {
+      await req.db.query(
+        `DELETE FROM server_log WHERE created_at < NOW() - ($1 || ' days')::interval`,
+        [days]
+      );
+    } else {
+      await req.db.query('TRUNCATE server_log');
+    }
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.server_logs.clear_failed', ctx(req, { event: 'admin.server_logs.clear_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to clear server logs' });
   }
 });
 

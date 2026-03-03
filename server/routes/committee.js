@@ -9,6 +9,8 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, welfareAuditEmbed, trialAuditEmbed, teamAuditEmbed, taskAuditEmbed } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
@@ -77,7 +79,7 @@ router.get('/:uni_id/all-members', async (req, res) => {
     );
     res.json({ users: result.rows });
   } catch (error) {
-    console.error('Error fetching all members:', error);
+    logger.error('committee.members.fetch_all_failed', ctx(req, { event: 'committee.members.fetch_all_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch members' });
   }
 });
@@ -129,7 +131,7 @@ router.get('/:uni_id/members', async (req, res) => {
 
     res.json({ members: result.rows });
   } catch (error) {
-    console.error('Error fetching committee members:', error);
+    logger.error('committee.members.fetch_failed', ctx(req, { event: 'committee.members.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch committee members' });
   }
 });
@@ -243,12 +245,13 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
       }
     );
 
+    logger.info('committee.role.assigned', ctx(req, { event: 'committee.role.assigned', uniId: uni_id, targetUserId: user_id, roleId: role_id, roleName }));
     res.status(201).json({
       success: true,
       message: `User assigned to ${roleName} role`
     });
   } catch (error) {
-    console.error('Error assigning committee role:', error);
+    logger.error('committee.role.assign_failed', ctx(req, { event: 'committee.role.assign_failed', uniId: uni_id, targetUserId: user_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to assign committee role' });
   }
 });
@@ -307,12 +310,13 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
       }
     );
 
+    logger.info('committee.role.removed', ctx(req, { event: 'committee.role.removed', uniId: uni_id, targetUserId: user_id, roleId: role_id }));
     res.json({
       success: true,
       message: 'User removed from committee role'
     });
   } catch (error) {
-    console.error('Error removing committee role:', error);
+    logger.error('committee.role.remove_failed', ctx(req, { event: 'committee.role.remove_failed', uniId: uni_id, targetUserId: user_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to remove committee role' });
   }
 });
@@ -416,12 +420,13 @@ router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
       }
     );
 
+    logger.info('committee.president.handover', ctx(req, { event: 'committee.president.handover', uniId: uni_id, fromUserId: currentUserId, toUserId: parseInt(target_user_id) }));
     res.json({
       success: true,
       message: `Presidency handed over to ${targetUser.display_name}`,
     });
   } catch (error) {
-    console.error('Error during president handover:', error);
+    logger.error('committee.president.handover_failed', ctx(req, { event: 'committee.president.handover_failed', uniId: uni_id, toUserId: target_user_id, error: error.message }));
     res.status(500).json({ error: 'Failed to complete handover' });
   }
 });
@@ -500,7 +505,7 @@ router.get('/:uni_id/roles', async (req, res) => {
 
     res.json({ roles: result.rows, user_min_role_order: userMinRoleOrder });
   } catch (error) {
-    console.error('Error fetching roles:', error);
+    logger.error('committee.roles.fetch_failed', ctx(req, { event: 'committee.roles.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch roles' });
   }
 });
@@ -536,12 +541,13 @@ router.post('/:uni_id/roles', requirePresident(), async (req, res) => {
       [role_name.trim(), role_description || null, role_order || 999, uni_id]
     );
 
+    logger.info('committee.role.created', ctx(req, { event: 'committee.role.created', uniId: uni_id, roleId: result.rows[0].role_id, roleName: role_name.trim() }));
     res.status(201).json({
       success: true,
       role: result.rows[0]
     });
   } catch (error) {
-    console.error('Error creating role:', error);
+    logger.error('committee.role.create_failed', ctx(req, { event: 'committee.role.create_failed', uniId: uni_id, roleName: role_name, error: error.message }));
     res.status(500).json({ error: 'Failed to create role' });
   }
 });
@@ -598,12 +604,13 @@ router.put('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
       values
     );
 
+    logger.info('committee.role.updated', ctx(req, { event: 'committee.role.updated', uniId: uni_id, roleId: role_id }));
     res.json({
       success: true,
       role: result.rows[0]
     });
   } catch (error) {
-    console.error('Error updating role:', error);
+    logger.error('committee.role.update_failed', ctx(req, { event: 'committee.role.update_failed', uniId: uni_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update role' });
   }
 });
@@ -648,12 +655,13 @@ router.delete('/:uni_id/roles/:role_id', requirePresident(), async (req, res) =>
     // Delete the role (cascade will remove permissions)
     await req.db.query('DELETE FROM committeerole WHERE role_id = $1', [role_id]);
 
+    logger.info('committee.role.deleted', ctx(req, { event: 'committee.role.deleted', uniId: uni_id, roleId: role_id }));
     res.json({
       success: true,
       message: 'Role deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting role:', error);
+    logger.error('committee.role.delete_failed', ctx(req, { event: 'committee.role.delete_failed', uniId: uni_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to delete role' });
   }
 });
@@ -713,7 +721,7 @@ router.patch('/:uni_id/roles/:role_id/order', async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating role order:', error);
+    logger.error('committee.role.update_order_failed', ctx(req, { event: 'committee.role.update_order_failed', uniId: uni_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update role order' });
   }
 });
@@ -741,7 +749,7 @@ router.patch('/:uni_id/roles/discord-mappings', requirePresident(), async (req, 
     }
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating discord role mappings:', error);
+    logger.error('committee.roles.discord_mappings_failed', ctx(req, { event: 'committee.roles.discord_mappings_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update mappings' });
   }
 });
@@ -826,7 +834,7 @@ router.post('/:uni_id/roles/:role_id/permissions', requirePresident(), async (re
       message: 'Permission added to role'
     });
   } catch (error) {
-    console.error('Error adding permission:', error);
+    logger.error('committee.permission.add_failed', ctx(req, { event: 'committee.permission.add_failed', uniId: uni_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to add permission' });
   }
 });
@@ -894,7 +902,7 @@ router.delete('/:uni_id/roles/:role_id/permissions/:permission_id', requirePresi
       message: 'Permission removed from role'
     });
   } catch (error) {
-    console.error('Error removing permission:', error);
+    logger.error('committee.permission.remove_failed', ctx(req, { event: 'committee.permission.remove_failed', uniId: uni_id, roleId: role_id, error: error.message }));
     res.status(500).json({ error: 'Failed to remove permission' });
   }
 });
@@ -919,7 +927,7 @@ router.get('/:uni_id/my-permissions', async (req, res) => {
 
     res.json({ permissions });
   } catch (error) {
-    console.error('Error fetching user permissions:', error);
+    logger.error('committee.permissions.fetch_failed', ctx(req, { event: 'committee.permissions.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch permissions' });
   }
 });
@@ -1029,7 +1037,7 @@ router.get('/:uni_id/my-roles', async (req, res) => {
       isPresident: isPresidentUser
     });
   } catch (error) {
-    console.error('Error fetching user roles:', error);
+    logger.error('committee.roles.fetch_my_failed', ctx(req, { event: 'committee.roles.fetch_my_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch roles' });
   }
 });
@@ -1135,9 +1143,6 @@ router.get('/:uni_id/teams', async (req, res) => {
 
     const permissionsResult = await req.db.query(permissionsQuery, permParams);
 
-    console.log('Teams query - role_id:', role_id);
-    console.log('Teams query - permissions result:', permissionsResult.rows);
-
     // Check if has admin permission
     hasAdminPerm = permissionsResult.rows.some(row => row.permission_type === 'admin');
 
@@ -1145,10 +1150,6 @@ router.get('/:uni_id/teams', async (req, res) => {
       .filter(r => r.permission_type === 'manage_teams')
       .map(r => r.game_id);
     const hasAllGamesPermission = gameIds.includes(null); // NULL game_id means all games
-
-    console.log('Teams query - hasAdminPerm:', hasAdminPerm);
-    console.log('Teams query - gameIds:', gameIds);
-    console.log('Teams query - hasAllGamesPermission:', hasAllGamesPermission);
 
     // Build the teams query
     let teamsQuery = `
@@ -1202,7 +1203,7 @@ router.get('/:uni_id/teams', async (req, res) => {
       managed_game_ids: (hasAdminPerm || hasAllGamesPermission) ? null : specificGameIds,
     });
   } catch (error) {
-    console.error('Error fetching teams:', error);
+    logger.error('committee.teams.fetch_failed', ctx(req, { event: 'committee.teams.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
 });
@@ -1253,7 +1254,7 @@ router.post('/:uni_id/teams', async (req, res) => {
 
     res.status(201).json({ team: result.rows[0] });
   } catch (error) {
-    console.error('Error creating team:', error);
+    logger.error('committee.teams.create_failed', ctx(req, { event: 'committee.teams.create_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create team' });
   }
 });
@@ -1346,7 +1347,7 @@ router.put('/:uni_id/teams/:team_id', async (req, res) => {
       message: 'Team name updated successfully'
     });
   } catch (error) {
-    console.error('Error updating team:', error);
+    logger.error('committee.teams.update_failed', ctx(req, { event: 'committee.teams.update_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update team' });
   }
 });
@@ -1410,7 +1411,7 @@ router.get('/:uni_id/teams/:team_id/players', async (req, res) => {
 
     res.json({ players: result.rows });
   } catch (error) {
-    console.error('Error fetching team players:', error);
+    logger.error('committee.teams.fetch_players_failed', ctx(req, { event: 'committee.teams.fetch_players_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch team players' });
   }
 });
@@ -1547,7 +1548,7 @@ router.post('/:uni_id/teams/:team_id/players', async (req, res) => {
       message: 'Player added to team'
     });
   } catch (error) {
-    console.error('Error adding player to team:', error);
+    logger.error('committee.teams.add_player_failed', ctx(req, { event: 'committee.teams.add_player_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to add player to team' });
   }
 });
@@ -1638,7 +1639,7 @@ router.delete('/:uni_id/teams/:team_id/players/:user_id', async (req, res) => {
       message: 'Player removed from team'
     });
   } catch (error) {
-    console.error('Error removing player from team:', error);
+    logger.error('committee.teams.remove_player_failed', ctx(req, { event: 'committee.teams.remove_player_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to remove player from team' });
   }
 });
@@ -1733,7 +1734,7 @@ router.put('/:uni_id/teams/:team_id/players/:user_id/role', async (req, res) => 
       message: 'Player role updated'
     });
   } catch (error) {
-    console.error('Error updating player role:', error);
+    logger.error('committee.teams.update_player_role_failed', ctx(req, { event: 'committee.teams.update_player_role_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update player role' });
   }
 });
@@ -1840,7 +1841,7 @@ router.put('/:uni_id/teams/:team_id/captain', async (req, res) => {
       message: user_id ? 'Team captain updated' : 'Team captain removed'
     });
   } catch (error) {
-    console.error('Error updating team captain:', error);
+    logger.error('committee.teams.update_captain_failed', ctx(req, { event: 'committee.teams.update_captain_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update team captain' });
   }
 });
@@ -1934,7 +1935,7 @@ router.get('/:uni_id/tasks', async (req, res) => {
 
     res.json({ tasks: result.rows });
   } catch (error) {
-    console.error('Error fetching tasks:', error);
+    logger.error('committee.tasks.fetch_failed', ctx(req, { event: 'committee.tasks.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch tasks' });
   }
 });
@@ -2035,7 +2036,7 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
       message: 'Task created successfully'
     });
   } catch (error) {
-    console.error('Error creating task:', error);
+    logger.error('committee.tasks.create_failed', ctx(req, { event: 'committee.tasks.create_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create task' });
   }
 });
@@ -2195,7 +2196,7 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
       message: 'Task updated successfully'
     });
   } catch (error) {
-    console.error('Error updating task:', error);
+    logger.error('committee.tasks.update_failed', ctx(req, { event: 'committee.tasks.update_failed', uniId: uni_id, taskId: task_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update task' });
   }
 });
@@ -2238,7 +2239,7 @@ router.delete('/:uni_id/tasks/:task_id', requirePermission('manage_tasks'), asyn
       message: 'Task deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting task:', error);
+    logger.error('committee.tasks.delete_failed', ctx(req, { event: 'committee.tasks.delete_failed', uniId: uni_id, taskId: task_id, error: error.message }));
     res.status(500).json({ error: 'Failed to delete task' });
   }
 });
@@ -2289,7 +2290,7 @@ router.get('/:uni_id/tasks/:task_id/comments', async (req, res) => {
 
     res.json({ comments: result.rows });
   } catch (error) {
-    console.error('Error fetching comments:', error);
+    logger.error('committee.tasks.fetch_comments_failed', ctx(req, { event: 'committee.tasks.fetch_comments_failed', uniId: uni_id, taskId: task_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch comments' });
   }
 });
@@ -2348,7 +2349,7 @@ router.post('/:uni_id/tasks/:task_id/comments', async (req, res) => {
       message: 'Comment added successfully'
     });
   } catch (error) {
-    console.error('Error adding comment:', error);
+    logger.error('committee.tasks.add_comment_failed', ctx(req, { event: 'committee.tasks.add_comment_failed', uniId: uni_id, taskId: task_id, error: error.message }));
     res.status(500).json({ error: 'Failed to add comment' });
   }
 });
@@ -2434,7 +2435,7 @@ router.get('/:uni_id/audit-log', async (req, res) => {
       offset: parseInt(offset)
     });
   } catch (error) {
-    console.error('Error fetching audit log:', error);
+    logger.error('committee.audit_log.fetch_failed', ctx(req, { event: 'committee.audit_log.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch audit log' });
   }
 });
@@ -2499,7 +2500,7 @@ router.get('/:uni_id/trials', async (req, res) => {
 
     res.json({ trials: await Promise.all(trialsWithPermissions) });
   } catch (error) {
-    console.error('Error fetching trials:', error);
+    logger.error('committee.trial.fetch_failed', ctx(req, { event: 'committee.trial.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch trials' });
   }
 });
@@ -2562,7 +2563,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
 
     res.json({ trial });
   } catch (error) {
-    console.error('Error fetching active trial:', error);
+    logger.error('committee.trial.fetch_active_failed', ctx(req, { event: 'committee.trial.fetch_active_failed', uniId: uni_id, gameId: game_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch trial' });
   }
 });
@@ -2735,6 +2736,7 @@ router.post('/:uni_id/trials', async (req, res) => {
       }
     }
 
+    logger.info('committee.trial.session_created', ctx(req, { event: 'committee.trial.session_created', uniId: uni_id, sessionId: trial.trial_session_id, gameId: game_id }));
     res.status(201).json({
       success: true,
       trial_session_id: trial.trial_session_id,
@@ -2742,7 +2744,7 @@ router.post('/:uni_id/trials', async (req, res) => {
       message: 'Trial created successfully'
     });
   } catch (error) {
-    console.error('Error creating trial:', error);
+    logger.error('committee.trial.create_failed', ctx(req, { event: 'committee.trial.create_failed', uniId: uni_id, gameId: game_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create trial' });
   }
 });
@@ -2883,7 +2885,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       discordChannelsDeleted: discordClearCount,
     });
   } catch (error) {
-    console.error('Error starting trial:', error);
+    logger.error('committee.trial.start_failed', ctx(req, { event: 'committee.trial.start_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to start trial' });
   }
 });
@@ -3047,7 +3049,7 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error fetching pre-trial data:', error);
+    logger.error('committee.trial.fetch_pre_trial_failed', ctx(req, { event: 'committee.trial.fetch_pre_trial_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch pre-trial data' });
   }
 });
@@ -3110,7 +3112,7 @@ router.put('/:uni_id/trials/:trial_session_id/rankings', async (req, res) => {
     });
   } catch (error) {
     await req.db.query('ROLLBACK');
-    console.error('Error saving rankings:', error);
+    logger.error('committee.trial.save_rankings_failed', ctx(req, { event: 'committee.trial.save_rankings_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to save rankings' });
   }
 });
@@ -3176,12 +3178,13 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
       trialAuditEmbed('Trial Closed', { trialName: trial.title, gameName: trial.game_name })
     );
 
+    logger.info('committee.trial.session_closed', ctx(req, { event: 'committee.trial.session_closed', uniId: uni_id, sessionId: parseInt(trial_session_id) }));
     res.json({
       success: true,
       message: 'Trial closed successfully'
     });
   } catch (error) {
-    console.error('Error closing trial:', error);
+    logger.error('committee.trial.close_failed', ctx(req, { event: 'committee.trial.close_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to close trial' });
   }
 });
@@ -3244,7 +3247,7 @@ router.get('/:uni_id/trials/:trial_session_id/export', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);
   } catch (error) {
-    console.error('Error exporting trial:', error);
+    logger.error('committee.trial.export_failed', ctx(req, { event: 'committee.trial.export_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to export trial' });
   }
 });
@@ -3277,7 +3280,7 @@ router.get('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
     );
     res.json({ tokens: result.rows });
   } catch (error) {
-    console.error('Error fetching observer tokens:', error);
+    logger.error('committee.trial.fetch_observers_failed', ctx(req, { event: 'committee.trial.fetch_observers_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch observer tokens' });
   }
 });
@@ -3314,7 +3317,7 @@ router.post('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
     );
     res.status(201).json({ token: result.rows[0] });
   } catch (error) {
-    console.error('Error creating observer token:', error);
+    logger.error('committee.trial.create_observer_token_failed', ctx(req, { event: 'committee.trial.create_observer_token_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create observer token' });
   }
 });
@@ -3334,7 +3337,7 @@ router.delete('/:uni_id/trials/:trial_session_id/observers/:token_id', async (re
     );
     res.json({ success: true });
   } catch (error) {
-    console.error('Error revoking observer token:', error);
+    logger.error('committee.trial.revoke_observer_token_failed', ctx(req, { event: 'committee.trial.revoke_observer_token_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to revoke observer token' });
   }
 });
@@ -3452,7 +3455,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
       ...(gameCharacters.length > 0 ? { gameCharacters } : {}),
     });
   } catch (error) {
-    console.error('Error fetching active trial:', error);
+    logger.error('committee.trial.fetch_active_session_failed', ctx(req, { event: 'committee.trial.fetch_active_session_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch trial data' });
   }
 });
@@ -3539,7 +3542,7 @@ router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => 
       message: 'Lobby state saved successfully'
     });
   } catch (error) {
-    console.error('Error saving lobby state:', error);
+    logger.error('committee.trial.save_lobby_state_failed', ctx(req, { event: 'committee.trial.save_lobby_state_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to save lobby state' });
   }
 });
@@ -3797,7 +3800,7 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
       matchHistory: fullHistory,
     });
   } catch (error) {
-    console.error('Error processing next round:', error);
+    logger.error('committee.trial.next_round_failed', ctx(req, { event: 'committee.trial.next_round_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to process next round' });
   }
 });
@@ -3930,7 +3933,7 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
       matchHistory: fullHistory,
     });
   } catch (error) {
-    console.error('Error finishing trial:', error);
+    logger.error('committee.trial.finish_failed', ctx(req, { event: 'committee.trial.finish_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to finish trial' });
   }
 });
@@ -4043,7 +4046,7 @@ router.post('/:uni_id/trials/:trial_session_id/regenerate-teams', async (req, re
 
     res.json({ finalTeams });
   } catch (error) {
-    console.error('Error regenerating teams:', error);
+    logger.error('committee.trial.regenerate_teams_failed', ctx(req, { event: 'committee.trial.regenerate_teams_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to regenerate teams' });
   }
 });
@@ -4273,7 +4276,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
       client.release();
     }
   } catch (error) {
-    console.error('Error saving trial teams:', error);
+    logger.error('committee.trial.save_teams_failed', ctx(req, { event: 'committee.trial.save_teams_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to save teams' });
   }
 });
@@ -4332,7 +4335,7 @@ router.delete('/:uni_id/trials/:trial_session_id', async (req, res) => {
       message: 'Trial deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting trial:', error);
+    logger.error('committee.trial.delete_failed', ctx(req, { event: 'committee.trial.delete_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to delete trial' });
   }
 });
@@ -4537,7 +4540,7 @@ router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching signups:', error);
+    logger.error('committee.trial.fetch_signups_failed', ctx(req, { event: 'committee.trial.fetch_signups_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch signups' });
   }
 });
@@ -4655,7 +4658,7 @@ router.get('/:uni_id/trials/signups/:signup_id', async (req, res) => {
       comments: commentsResult.rows
     });
   } catch (error) {
-    console.error('Error fetching signup details:', error);
+    logger.error('committee.trial.fetch_signup_details_failed', ctx(req, { event: 'committee.trial.fetch_signup_details_failed', uniId: uni_id, signupId: signup_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch signup details' });
   }
 });
@@ -4793,7 +4796,7 @@ router.put('/:uni_id/trials/signups/:signup_id', async (req, res) => {
       ...(promoted ? { waitlist_promoted_signup_id: promoted } : {}),
     });
   } catch (error) {
-    console.error('Error updating signup:', error);
+    logger.error('committee.trial.update_signup_failed', ctx(req, { event: 'committee.trial.update_signup_failed', uniId: uni_id, signupId: signup_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update signup' });
   }
 });
@@ -4866,7 +4869,7 @@ router.post('/:uni_id/trials/signups/:signup_id/comments', async (req, res) => {
       message: 'Comment added successfully'
     });
   } catch (error) {
-    console.error('Error adding comment:', error);
+    logger.error('committee.trial.add_signup_comment_failed', ctx(req, { event: 'committee.trial.add_signup_comment_failed', uniId: uni_id, signupId: signup_id, error: error.message }));
     res.status(500).json({ error: 'Failed to add comment' });
   }
 });
@@ -4931,7 +4934,7 @@ router.delete('/:uni_id/trials/signups/:signup_id', async (req, res) => {
       message: 'Signup deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting signup:', error);
+    logger.error('committee.trial.delete_signup_failed', ctx(req, { event: 'committee.trial.delete_signup_failed', uniId: uni_id, signupId: signup_id, error: error.message }));
     res.status(500).json({ error: 'Failed to delete signup' });
   }
 });
@@ -4984,7 +4987,7 @@ router.put('/:uni_id/trials/signups/:signup_id/no-show', async (req, res) => {
 
     res.json({ success: true, no_show });
   } catch (error) {
-    console.error('Error updating no-show:', error);
+    logger.error('committee.trial.update_no_show_failed', ctx(req, { event: 'committee.trial.update_no_show_failed', uniId: uni_id, signupId: signup_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update no-show status' });
   }
 });
@@ -5021,7 +5024,7 @@ router.get('/:uni_id/page/config', async (req, res) => {
     ]);
     res.json({ config: cfgRes.rows[0] || null, is_premium: premRes.rows[0]?.is_premium || false });
   } catch (error) {
-    console.error('Error fetching page config:', error);
+    logger.error('committee.page.fetch_config_failed', ctx(req, { event: 'committee.page.fetch_config_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch page config' });
   }
 });
@@ -5065,7 +5068,7 @@ router.put('/:uni_id/page/config', async (req, res) => {
       ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
     res.json({ config: result.rows[0] });
   } catch (error) {
-    console.error('Error updating page config:', error);
+    logger.error('committee.page.update_config_failed', ctx(req, { event: 'committee.page.update_config_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update page config' });
   }
 });
@@ -5138,7 +5141,7 @@ router.put('/:uni_id/page/sections', async (req, res) => {
     res.json({ sections: inserted });
   } catch (error) {
     await client.query('ROLLBACK');
-    console.error('Error updating sections:', error);
+    logger.error('committee.page.update_sections_failed', ctx(req, { event: 'committee.page.update_sections_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update sections' });
   } finally {
     client.release();
@@ -5182,7 +5185,7 @@ router.post('/:uni_id/page/achievements', async (req, res) => {
       ACTION_TYPES.CREATE_ACHIEVEMENT, TARGET_TYPES.ACHIEVEMENT, result.rows[0].achievement_id, { competition, placement });
     res.status(201).json({ achievement: result.rows[0] });
   } catch (error) {
-    console.error('Error creating achievement:', error);
+    logger.error('committee.page.create_achievement_failed', ctx(req, { event: 'committee.page.create_achievement_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create achievement' });
   }
 });
@@ -5310,7 +5313,7 @@ router.post('/:uni_id/page/events', async (req, res) => {
       ACTION_TYPES.CREATE_EVENT, TARGET_TYPES.EVENT, result.rows[0].event_id, { title });
     res.status(201).json({ event: result.rows[0] });
   } catch (error) {
-    console.error('Error creating event:', error);
+    logger.error('committee.page.create_event_failed', ctx(req, { event: 'committee.page.create_event_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create event' });
   }
 });
@@ -5452,7 +5455,7 @@ router.post('/:uni_id/page/articles', async (req, res) => {
       actionType, TARGET_TYPES.ARTICLE, result.rows[0].article_id, { title, slug });
     res.status(201).json({ article: result.rows[0] });
   } catch (error) {
-    console.error('Error creating article:', error);
+    logger.error('committee.page.create_article_failed', ctx(req, { event: 'committee.page.create_article_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create article' });
   }
 });
@@ -5481,7 +5484,7 @@ router.put('/:uni_id/page/articles/:id', async (req, res) => {
       actionType, TARGET_TYPES.ARTICLE, parseInt(id), {});
     res.json({ article: result.rows[0] });
   } catch (error) {
-    console.error('Error updating article:', error);
+    logger.error('committee.page.update_article_failed', ctx(req, { event: 'committee.page.update_article_failed', uniId: uni_id, articleId: id, error: error.message }));
     res.status(500).json({ error: 'Failed to update article' });
   }
 });
@@ -5631,7 +5634,7 @@ router.get('/:uni_id/welfare-tickets', async (req, res) => {
       welfare_forum_channel_id: welfareForumChannelId,
     });
   } catch (error) {
-    console.error('Error fetching welfare tickets:', error);
+    logger.error('committee.welfare.fetch_tickets_failed', ctx(req, { event: 'committee.welfare.fetch_tickets_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch welfare tickets' });
   }
 });
@@ -5729,9 +5732,10 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
       welfareAuditEmbed('Ticket Created', { ref: ticketRef, subject: subject.trim(), detail: `Urgency: ${urgency} | Category: ${category}` })
     );
 
+    logger.info('committee.welfare.ticket_created', ctx(req, { event: 'committee.welfare.ticket_created', uniId: uni_id, ticketId: ticket.ticket_id }));
     res.status(201).json({ ticket });
   } catch (error) {
-    console.error('Error creating welfare ticket:', error);
+    logger.error('committee.welfare.create_ticket_failed', ctx(req, { event: 'committee.welfare.create_ticket_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create welfare ticket' });
   }
 });
@@ -5830,7 +5834,7 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
 
     res.json({ imported, skipped: alreadyImported.size, errors });
   } catch (error) {
-    console.error('Error importing welfare tickets from Discord:', error);
+    logger.error('committee.welfare.import_discord_failed', ctx(req, { event: 'committee.welfare.import_discord_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to import from Discord' });
   }
 });
@@ -5905,6 +5909,13 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
       }
     }
 
+    if (status) {
+      logger.info('committee.welfare.ticket_status_updated', ctx(req, { event: 'committee.welfare.ticket_status_updated', uniId: uni_id, ticketId: ticket_id, status }));
+    }
+    if (assigned_to) {
+      logger.info('committee.welfare.ticket_assigned', ctx(req, { event: 'committee.welfare.ticket_assigned', uniId: uni_id, ticketId: ticket_id, assigneeId: parseInt(assigned_to) }));
+    }
+
     if (assigned_to) {
       const ticketRef = result.rows[0].ticket_ref;
       const assigneeId = parseInt(assigned_to);
@@ -5924,7 +5935,7 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
 
     res.json({ ticket: result.rows[0] });
   } catch (error) {
-    console.error('Error updating welfare ticket:', error);
+    logger.error('committee.welfare.update_ticket_failed', ctx(req, { event: 'committee.welfare.update_ticket_failed', uniId: uni_id, ticketId: ticket_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update welfare ticket' });
   }
 });
@@ -5952,7 +5963,7 @@ router.get('/:uni_id/welfare-tickets/:ticket_id/activity', async (req, res) => {
     );
     res.json({ activity: result.rows });
   } catch (error) {
-    console.error('Error fetching welfare activity:', error);
+    logger.error('committee.welfare.fetch_activity_failed', ctx(req, { event: 'committee.welfare.fetch_activity_failed', uniId: uni_id, ticketId: ticket_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch activity' });
   }
 });
@@ -5997,7 +6008,7 @@ router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error adding welfare note:', error);
+    logger.error('committee.welfare.add_note_failed', ctx(req, { event: 'committee.welfare.add_note_failed', uniId: uni_id, ticketId: ticket_id, error: error.message }));
     res.status(500).json({ error: 'Failed to add note' });
   }
 });
@@ -6024,7 +6035,7 @@ router.get('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
     res.json({ team: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching team discord role:', error);
+    logger.error('committee.teams.fetch_discord_role_failed', ctx(req, { event: 'committee.teams.fetch_discord_role_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch team discord role' });
   }
 });
@@ -6068,7 +6079,7 @@ router.put('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Error setting team discord role:', error);
+    logger.error('committee.teams.set_discord_role_failed', ctx(req, { event: 'committee.teams.set_discord_role_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to set team discord role' });
   }
 });
@@ -6084,7 +6095,7 @@ router.delete('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
     await req.db.query('UPDATE Team SET discord_role_id = NULL WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
     res.json({ success: true });
   } catch (error) {
-    console.error('Error clearing team discord role:', error);
+    logger.error('committee.teams.clear_discord_role_failed', ctx(req, { event: 'committee.teams.clear_discord_role_failed', uniId: uni_id, teamId: team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to clear team discord role' });
   }
 });
@@ -6130,7 +6141,7 @@ router.get('/:uni_id/team-categories', async (req, res) => {
     );
     res.json({ categories: catRes.rows });
   } catch (err) {
-    console.error('Error fetching team categories:', err);
+    logger.error('committee.team_category.fetch_failed', ctx(req, { event: 'committee.team_category.fetch_failed', uniId: uni_id, error: err.message }));
     res.status(500).json({ error: 'Failed to fetch categories' });
   }
 });
@@ -6165,10 +6176,11 @@ router.post('/:uni_id/team-categories', async (req, res) => {
        RETURNING category_id, name, display_order, game_id`,
       [uni_id, name, displayOrder, game_id]
     );
+    logger.info('committee.team_category.created', ctx(req, { event: 'committee.team_category.created', uniId: uni_id, categoryId: result.rows[0].category_id, name }));
     res.json({ category: { ...result.rows[0], teams: [] } });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A category with that name already exists for this scope' });
-    console.error('Error creating team category:', err);
+    logger.error('committee.team_category.create_failed', ctx(req, { event: 'committee.team_category.create_failed', uniId: uni_id, name, error: err.message }));
     res.status(500).json({ error: 'Failed to create category' });
   }
 });
@@ -6208,10 +6220,11 @@ router.put('/:uni_id/team-categories/:category_id', async (req, res) => {
       values
     );
     if (!result.rows[0]) return res.status(404).json({ error: 'Category not found' });
+    logger.info('committee.team_category.updated', ctx(req, { event: 'committee.team_category.updated', uniId: uni_id, categoryId: category_id }));
     res.json({ category: result.rows[0] });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A category with that name already exists' });
-    console.error('Error updating team category:', err);
+    logger.error('committee.team_category.update_failed', ctx(req, { event: 'committee.team_category.update_failed', uniId: uni_id, categoryId: category_id, error: err.message }));
     res.status(500).json({ error: 'Failed to update category' });
   }
 });
@@ -6235,9 +6248,10 @@ router.delete('/:uni_id/team-categories/:category_id', async (req, res) => {
       [category_id, uni_id]
     );
     if (!result.rows[0]) return res.status(404).json({ error: 'Category not found' });
+    logger.info('committee.team_category.deleted', ctx(req, { event: 'committee.team_category.deleted', uniId: uni_id, categoryId: category_id }));
     res.json({ success: true });
   } catch (err) {
-    console.error('Error deleting team category:', err);
+    logger.error('committee.team_category.delete_failed', ctx(req, { event: 'committee.team_category.delete_failed', uniId: uni_id, categoryId: category_id, error: err.message }));
     res.status(500).json({ error: 'Failed to delete category' });
   }
 });
@@ -6282,7 +6296,7 @@ router.put('/:uni_id/teams/:team_id/category', async (req, res) => {
     if (!result.rows[0]) return res.status(404).json({ error: 'Team not found' });
     res.json({ success: true, team: result.rows[0] });
   } catch (err) {
-    console.error('Error assigning team category:', err);
+    logger.error('committee.team_category.assign_failed', ctx(req, { event: 'committee.team_category.assign_failed', uniId: uni_id, teamId: team_id, categoryId: catId, error: err.message }));
     res.status(500).json({ error: 'Failed to assign category' });
   }
 });
@@ -6386,9 +6400,10 @@ router.post('/:uni_id/events', async (req, res) => {
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
       ACTION_TYPES.CREATE_EVENT, TARGET_TYPES.EVENT, result.rows[0].event_id, { title });
+    logger.info('committee.event.created', ctx(req, { event: 'committee.event.created', uniId: uni_id, eventId: result.rows[0].event_id, title }));
     res.status(201).json({ event: result.rows[0] });
   } catch (error) {
-    console.error('Error creating event:', error);
+    logger.error('committee.event.create_failed', ctx(req, { event: 'committee.event.create_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create event' });
   }
 });
@@ -6554,9 +6569,10 @@ router.post('/:uni_id/events/:id/blast', async (req, res) => {
       ACTION_TYPES.SEND_EVENT_BLAST, TARGET_TYPES.EVENT, parseInt(id),
       { recipients: rsvpRes.rows.length, message: message.slice(0, 100) });
 
+    logger.info('committee.event.blast_sent', ctx(req, { event: 'committee.event.blast_sent', uniId: uni_id, eventId: parseInt(id), recipients: rsvpRes.rows.length }));
     res.json({ success: true, recipients: rsvpRes.rows.length });
   } catch (error) {
-    console.error('Error sending event blast:', error);
+    logger.error('committee.event.blast_failed', ctx(req, { event: 'committee.event.blast_failed', uniId: uni_id, eventId: parseInt(id), error: error.message }));
     res.status(500).json({ error: 'Failed to send blast' });
   }
 });

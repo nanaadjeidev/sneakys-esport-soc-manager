@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -160,7 +162,7 @@ router.get('/:team_id', async (req, res) => {
       is_member: isMember,
     });
   } catch (error) {
-    console.error('Error fetching team:', error);
+    logger.error('teams.fetch_failed', ctx(req, { event: 'teams.fetch_failed', teamId: req.params.team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch team' });
   }
 });
@@ -210,7 +212,7 @@ router.post('/:team_id/logo', (req, res, next) => {
     await req.db.query('UPDATE team SET logo_url = $1 WHERE team_id = $2', [url, teamId]);
     res.json({ success: true, logo_url: url });
   } catch (err) {
-    console.error('Error saving team logo:', err);
+    logger.error('teams.logo.save_failed', ctx(req, { event: 'teams.logo.save_failed', teamId: req.params.team_id, error: err.message }));
     res.status(500).json({ error: 'Failed to save logo' });
   }
 });
@@ -226,7 +228,7 @@ router.delete('/:team_id/logo', async (req, res) => {
     await req.db.query('UPDATE team SET logo_url = NULL WHERE team_id = $1', [teamId]);
     res.json({ success: true });
   } catch (err) {
-    console.error('Error removing team logo:', err);
+    logger.error('teams.logo.remove_failed', ctx(req, { event: 'teams.logo.remove_failed', teamId: req.params.team_id, error: err.message }));
     res.status(500).json({ error: 'Failed to remove logo' });
   }
 });
@@ -250,7 +252,7 @@ router.put('/:team_id/description', async (req, res) => {
     await req.db.query('UPDATE team SET description = $1 WHERE team_id = $2', [value, teamId]);
     res.json({ success: true, description: value });
   } catch (err) {
-    console.error('Error updating team description:', err);
+    logger.error('teams.description.update_failed', ctx(req, { event: 'teams.description.update_failed', teamId: req.params.team_id, error: err.message }));
     res.status(500).json({ error: 'Failed to update description' });
   }
 });
@@ -289,7 +291,7 @@ router.post('/:team_id/report', reportLimiter, async (req, res) => {
     if (error.code === '23505') {
       return res.status(409).json({ error: 'You have already reported this team' });
     }
-    console.error('Error submitting team report:', error);
+    logger.error('teams.report.submit_failed', ctx(req, { event: 'teams.report.submit_failed', teamId: req.params.team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
   }
 });

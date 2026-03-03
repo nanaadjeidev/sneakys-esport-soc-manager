@@ -4,6 +4,8 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -49,7 +51,7 @@ router.get('/', async (req, res) => {
     cache = { data, expiresAt: Date.now() + TTL_MS };
     res.json(data);
   } catch (error) {
-    console.error('Error fetching public stats:', error);
+    logger.error('stats.fetch_failed', ctx(req, { event: 'stats.fetch_failed', error: error.message }));
     // If cache has stale data, return it rather than erroring
     if (cache) return res.json(cache.data);
     res.status(500).json({ error: 'Failed to fetch stats' });

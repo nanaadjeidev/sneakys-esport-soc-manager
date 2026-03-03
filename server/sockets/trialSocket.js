@@ -1,4 +1,5 @@
 import { hasPermission } from '../middleware/permissions.js';
+import logger from '../utils/logger.js';
 
 // In-memory state
 // Map<trialSessionId, Map<lobbyId, { userId, displayName, socketId, timestamp }>>
@@ -202,7 +203,7 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
 
         callback?.({ success: true });
       } catch (error) {
-        console.error('[TrialSocket] join-trial error:', error);
+        logger.error('socket.trial.join_failed', { event: 'socket.trial.join_failed', error: error.message });
         callback?.({ error: 'Failed to join trial' });
       }
     });
@@ -238,7 +239,7 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
           updatedBy: userInfo?.displayName || `User ${userId}`
         });
       } catch (error) {
-        console.error('[TrialSocket] lobby-update error:', error);
+        logger.error('socket.trial.lobby_update_failed', { event: 'socket.trial.lobby_update_failed', error: error.message });
       }
     });
 
@@ -299,7 +300,7 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
           });
         }
       } catch (error) {
-        console.error('[TrialSocket] match-status-change error:', error);
+        logger.error('socket.trial.match_status_change_failed', { event: 'socket.trial.match_status_change_failed', error: error.message });
       }
     });
 
@@ -332,7 +333,7 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
           lobbies
         });
       } catch (error) {
-        console.error('[TrialSocket] round-update error:', error);
+        logger.error('socket.trial.round_update_failed', { event: 'socket.trial.round_update_failed', error: error.message });
       }
     });
 

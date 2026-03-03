@@ -7,6 +7,8 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -64,7 +66,7 @@ router.get('/:slug', async (req, res) => {
       sections: sectionsRes.rows,
     });
   } catch (error) {
-    console.error('Error fetching university profile:', error);
+    logger.error('public.university.fetch_failed', ctx(req, { event: 'public.university.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch university profile' });
   }
 });
@@ -155,7 +157,7 @@ router.get('/:slug/teams', async (req, res) => {
 
     res.json({ teams });
   } catch (error) {
-    console.error('Error fetching public teams:', error);
+    logger.error('public.teams.fetch_failed', ctx(req, { event: 'public.teams.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
 });
@@ -229,7 +231,7 @@ router.get('/:slug/events', async (req, res) => {
 
     res.json({ events: allEvents });
   } catch (error) {
-    console.error('Error fetching public events:', error);
+    logger.error('public.events.fetch_failed', ctx(req, { event: 'public.events.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch events' });
   }
 });
@@ -254,7 +256,7 @@ router.get('/:slug/events/:event_id/rsvp', async (req, res) => {
     );
     res.json({ status: result.rows[0]?.status || null });
   } catch (err) {
-    console.error('[rsvp] GET:', err.message);
+    logger.error('public.rsvp.get_failed', ctx(req, { event: 'public.rsvp.get_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to fetch RSVP status' });
   }
 });
@@ -317,7 +319,7 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
 
     res.json({ success: true, status });
   } catch (err) {
-    console.error('[rsvp] POST:', err.message);
+    logger.error('public.rsvp.save_failed', ctx(req, { event: 'public.rsvp.save_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to save RSVP' });
   }
 });
@@ -339,7 +341,7 @@ router.delete('/:slug/events/:event_id/rsvp', async (req, res) => {
     );
     res.json({ success: true });
   } catch (err) {
-    console.error('[rsvp] DELETE:', err.message);
+    logger.error('public.rsvp.remove_failed', ctx(req, { event: 'public.rsvp.remove_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to remove RSVP' });
   }
 });
@@ -377,7 +379,7 @@ router.get('/:slug/achievements', async (req, res) => {
 
     res.json({ achievements: result.rows });
   } catch (error) {
-    console.error('Error fetching achievements:', error);
+    logger.error('public.achievements.fetch_failed', ctx(req, { event: 'public.achievements.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch achievements' });
   }
 });
@@ -413,7 +415,7 @@ router.get('/:slug/articles', async (req, res) => {
 
     res.json({ articles: result.rows });
   } catch (error) {
-    console.error('Error fetching articles:', error);
+    logger.error('public.articles.fetch_failed', ctx(req, { event: 'public.articles.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch articles' });
   }
 });
@@ -454,7 +456,7 @@ router.get('/:slug/articles/:article_slug', async (req, res) => {
 
     res.json({ article: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching article:', error);
+    logger.error('public.article.fetch_failed', ctx(req, { event: 'public.article.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch article' });
   }
 });
@@ -495,7 +497,7 @@ router.get('/:slug/internal-sections', async (req, res) => {
     );
     res.json({ sections: result.rows });
   } catch (error) {
-    console.error('Error fetching internal sections:', error);
+    logger.error('public.internal_sections.fetch_failed', ctx(req, { event: 'public.internal_sections.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch internal sections' });
   }
 });
@@ -537,7 +539,7 @@ router.get('/:slug/announcements', async (req, res) => {
 
     res.json({ channels });
   } catch (error) {
-    console.error('Error fetching announcements:', error);
+    logger.error('public.announcements.fetch_failed', ctx(req, { event: 'public.announcements.fetch_failed', error: error.message }));
     res.json({ channels: [] });
   }
 });
@@ -565,7 +567,7 @@ router.get('/:slug/committee', async (req, res) => {
 
     res.json({ committee: result.rows });
   } catch (error) {
-    console.error('Error fetching committee:', error);
+    logger.error('public.committee.fetch_failed', ctx(req, { event: 'public.committee.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch committee' });
   }
 });
@@ -606,7 +608,7 @@ router.get('/:slug/members', async (req, res) => {
 
     res.json({ members: result.rows, disabled: false });
   } catch (error) {
-    console.error('Error fetching university members:', error);
+    logger.error('public.members.fetch_failed', ctx(req, { event: 'public.members.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch members' });
   }
 });
@@ -687,9 +689,10 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
         anonFlag,
       ]
     );
+    logger.info('public.welfare.ticket_submitted', ctx(req, { event: 'public.welfare.ticket_submitted', ticketRef, uniId: uni.uni_id, category, urgency, anonymous: anonFlag }));
     res.json({ success: true, ticket_ref: ticketRef });
   } catch (error) {
-    console.error('Error submitting player welfare report:', error);
+    logger.error('public.welfare.ticket_submit_failed', ctx(req, { event: 'public.welfare.ticket_submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
   }
 });
@@ -727,7 +730,7 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
     if (error.code === '23505') {
       return res.status(409).json({ error: 'You have already reported this page' });
     }
-    console.error('Error submitting university report:', error);
+    logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
   }
 });

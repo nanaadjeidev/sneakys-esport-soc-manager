@@ -11,6 +11,8 @@ import {
   validateTemplateDescription,
   containsOffensiveContent
 } from '../utils/contentFilter.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -64,7 +66,7 @@ const requireTemplateOwner = async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.error('Error checking template ownership:', error);
+    logger.error('templates.ownership.check_failed', ctx(req, { event: 'templates.ownership.check_failed', error: error.message }));
     res.status(500).json({ error: 'Internal server error' });
   }
 };
@@ -84,7 +86,7 @@ router.get('/games', async (req, res) => {
     );
     res.json({ games: result.rows });
   } catch (error) {
-    console.error('Error fetching games:', error);
+    logger.error('templates.games.fetch_failed', ctx(req, { event: 'templates.games.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch games' });
   }
 });
@@ -130,7 +132,7 @@ router.get('/official', async (req, res) => {
     const result = await req.db.query(query, params);
     res.json({ templates: result.rows });
   } catch (error) {
-    console.error('Error fetching official templates:', error);
+    logger.error('templates.official.fetch_failed', ctx(req, { event: 'templates.official.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch official templates' });
   }
 });
@@ -232,7 +234,7 @@ router.get('/', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching templates:', error);
+    logger.error('templates.fetch_failed', ctx(req, { event: 'templates.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch templates' });
   }
 });
@@ -272,7 +274,7 @@ router.get('/:id', async (req, res) => {
 
     res.json({ template });
   } catch (error) {
-    console.error('Error fetching template:', error);
+    logger.error('templates.detail_failed', ctx(req, { event: 'templates.detail_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch template' });
   }
 });
@@ -321,7 +323,7 @@ router.get('/games/:game_id/character-roles', async (req, res) => {
       roles: roleMap
     });
   } catch (error) {
-    console.error('Error fetching character roles:', error);
+    logger.error('templates.character_roles.fetch_failed', ctx(req, { event: 'templates.character_roles.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch character roles' });
   }
 });
@@ -419,7 +421,7 @@ router.post('/', requireAuth, async (req, res) => {
       message: 'Template created successfully'
     });
   } catch (error) {
-    console.error('Error creating template:', error);
+    logger.error('templates.create_failed', ctx(req, { event: 'templates.create_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to create template' });
   }
 });
@@ -498,7 +500,7 @@ router.put('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
 
     res.json({ success: true, message: 'Template updated successfully' });
   } catch (error) {
-    console.error('Error updating template:', error);
+    logger.error('templates.update_failed', ctx(req, { event: 'templates.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update template' });
   }
 });
@@ -533,7 +535,7 @@ router.delete('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
     await req.db.query('DELETE FROM TrialTemplate WHERE template_id = $1', [id]);
     res.json({ success: true, message: 'Template deleted successfully' });
   } catch (error) {
-    console.error('Error deleting template:', error);
+    logger.error('templates.delete_failed', ctx(req, { event: 'templates.delete_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to delete template' });
   }
 });
@@ -578,7 +580,7 @@ router.post('/:id/favourite', requireAuth, async (req, res) => {
       res.json({ favourited: true, message: 'Favourite added' });
     }
   } catch (error) {
-    console.error('Error toggling favourite:', error);
+    logger.error('templates.favourite.toggle_failed', ctx(req, { event: 'templates.favourite.toggle_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to toggle favourite' });
   }
 });
@@ -635,7 +637,7 @@ router.post('/:id/report', requireAuth, async (req, res) => {
       message: 'Report submitted. Thank you for helping keep our community safe.'
     });
   } catch (error) {
-    console.error('Error submitting report:', error);
+    logger.error('templates.report.submit_failed', ctx(req, { event: 'templates.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
   }
 });
@@ -724,7 +726,7 @@ router.post('/from-trial/:trial_id', requireAuth, async (req, res) => {
       message: 'Template created from trial configuration'
     });
   } catch (error) {
-    console.error('Error creating template from trial:', error);
+    logger.error('templates.from_trial.create_failed', ctx(req, { event: 'templates.from_trial.create_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to create template' });
   }
 });

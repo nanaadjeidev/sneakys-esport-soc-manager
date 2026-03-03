@@ -4,6 +4,8 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -41,7 +43,7 @@ router.get('/', requireAuth, async (req, res) => {
       unread_count: parseInt(countRes.rows[0].unread_count, 10),
     });
   } catch (err) {
-    console.error('[notifications] GET /:', err.message);
+    logger.error('notifications.fetch_failed', ctx(req, { event: 'notifications.fetch_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to fetch notifications' });
   }
 });
@@ -58,7 +60,7 @@ router.get('/count', requireAuth, async (req, res) => {
     );
     res.json({ unread_count: parseInt(result.rows[0].unread_count, 10) });
   } catch (err) {
-    console.error('[notifications] GET /count:', err.message);
+    logger.error('notifications.count_failed', ctx(req, { event: 'notifications.count_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to fetch count' });
   }
 });
@@ -89,7 +91,7 @@ router.post('/mark-read', requireAuth, async (req, res) => {
     }
     res.json({ success: true });
   } catch (err) {
-    console.error('[notifications] POST /mark-read:', err.message);
+    logger.error('notifications.mark_read_failed', ctx(req, { event: 'notifications.mark_read_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to mark notifications as read' });
   }
 });

@@ -3,6 +3,8 @@
  * Functions for logging committee administrative actions
  */
 
+import logger from './logger.js';
+
 /**
  * Log a committee action
  * @param {object} db - Database connection
@@ -22,8 +24,7 @@ export async function logCommitteeAction(db, uniId, userId, actionType, targetTy
       [uniId, userId, actionType, targetType, targetId, JSON.stringify(details)]
     );
   } catch (error) {
-    console.error('Error logging committee action:', error);
-    console.error('Failed parameters:', { uniId, userId, actionType, targetType, targetId, details });
+    logger.error('auditlog.write_failed', { event: 'auditlog.write_failed', uniId, userId, actionType, targetType, targetId, error: error.message });
     // Don't throw - we don't want audit log failures to break the actual action
   }
 }
@@ -142,7 +143,7 @@ export async function sendDiscordAuditLog(pool, botClient, uniId, embed) {
       }],
     });
   } catch (err) {
-    console.error('[discordAuditLog] Failed:', err.message);
+    logger.error('discord.audit_log.send_failed', { event: 'discord.audit_log.send_failed', error: err.message });
   }
 }
 

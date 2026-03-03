@@ -2,6 +2,8 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -241,7 +243,7 @@ router.get('/:username', async (req, res) => {
       exhibition_results_truncated: exhibitionResultsTruncated,
     });
   } catch (error) {
-    console.error('Error fetching user profile:', error);
+    logger.error('user.profile.fetch_failed', ctx(req, { event: 'user.profile.fetch_failed', username, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch profile' });
   }
 });
@@ -268,7 +270,7 @@ router.get('/me', async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching /me:', error);
+    logger.error('user.me.fetch_failed', ctx(req, { event: 'user.me.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -290,7 +292,7 @@ router.get('/me/profile-private', async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
     res.json(result.rows[0]);
   } catch (error) {
-    console.error('Error fetching private profile:', error);
+    logger.error('user.profile_private.fetch_failed', ctx(req, { event: 'user.profile_private.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -375,9 +377,10 @@ router.put('/me/profile', async (req, res) => {
       values
     );
 
+    logger.info('user.profile.updated', ctx(req, { event: 'user.profile.updated', fields: updates.map(u => u.split(' ')[0]) }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating profile:', error);
+    logger.error('user.profile.update_failed', ctx(req, { event: 'user.profile.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update profile' });
   }
 });
@@ -415,9 +418,10 @@ router.put('/me/game-profile', async (req, res) => {
       [req.session.userId, game_id, rank_label || null, role_label || null, JSON.stringify(main_character_ids || []), tracker_url || null]
     );
 
+    logger.info('user.game_profile.updated', ctx(req, { event: 'user.game_profile.updated', gameId: game_id }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating game profile:', error);
+    logger.error('user.game_profile.update_failed', ctx(req, { event: 'user.game_profile.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update game profile' });
   }
 });
@@ -435,9 +439,10 @@ router.delete('/me/game-profile/:game_id', async (req, res) => {
       'DELETE FROM user_game_profile WHERE user_id = $1 AND game_id = $2',
       [req.session.userId, req.params.game_id]
     );
+    logger.info('user.game_profile.removed', ctx(req, { event: 'user.game_profile.removed', gameId: req.params.game_id }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error removing game profile:', error);
+    logger.error('user.game_profile.remove_failed', ctx(req, { event: 'user.game_profile.remove_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to remove game profile' });
   }
 });
@@ -469,9 +474,10 @@ router.post('/me/banner-image', (req, res, next) => {
         'UPDATE "User" SET banner_image_url = $1 WHERE user_id = $2',
         [url, req.session.userId]
       );
+      logger.info('user.banner_image.uploaded', ctx(req, { event: 'user.banner_image.uploaded' }));
       res.json({ success: true, banner_image_url: url });
     } catch (error) {
-      console.error('Error saving banner image:', error);
+      logger.error('user.banner_image.upload_failed', ctx(req, { event: 'user.banner_image.upload_failed', error: error.message }));
       res.status(500).json({ error: 'Failed to save banner image' });
     }
   });
@@ -492,7 +498,7 @@ router.put('/me/banner-focal', async (req, res) => {
     await req.db.query('UPDATE "User" SET banner_focal_x = $1, banner_focal_y = $2 WHERE user_id = $3', [x, y, req.session.userId]);
     res.json({ success: true, banner_focal_x: x, banner_focal_y: y });
   } catch (error) {
-    console.error('Error saving banner focal point:', error);
+    logger.error('user.banner_focal.save_failed', ctx(req, { event: 'user.banner_focal.save_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to save focal point' });
   }
 });
@@ -524,9 +530,10 @@ router.post('/me/profile-bg', (req, res, next) => {
         'UPDATE "User" SET profile_bg_url = $1 WHERE user_id = $2',
         [url, req.session.userId]
       );
+      logger.info('user.profile_bg.uploaded', ctx(req, { event: 'user.profile_bg.uploaded' }));
       res.json({ success: true, profile_bg_url: url });
     } catch (error) {
-      console.error('Error saving profile background:', error);
+      logger.error('user.profile_bg.upload_failed', ctx(req, { event: 'user.profile_bg.upload_failed', error: error.message }));
       res.status(500).json({ error: 'Failed to save profile background' });
     }
   });
@@ -558,9 +565,10 @@ router.put('/me/accent-color', async (req, res) => {
       'UPDATE "User" SET accent_color = $1 WHERE user_id = $2',
       [accent_color, req.session.userId]
     );
+    logger.info('user.accent_color.set', ctx(req, { event: 'user.accent_color.set', accentColor: accent_color }));
     res.json({ success: true, accent_color });
   } catch (error) {
-    console.error('Error saving accent color:', error);
+    logger.error('user.accent_color.set_failed', ctx(req, { event: 'user.accent_color.set_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to save accent color' });
   }
 });
@@ -597,9 +605,10 @@ router.put('/me/spotlight', async (req, res) => {
       [safeGameId, safeHeadline, req.session.userId]
     );
 
+    logger.info('user.spotlight.updated', ctx(req, { event: 'user.spotlight.updated', gameId: safeGameId }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating spotlight:', error);
+    logger.error('user.spotlight.update_failed', ctx(req, { event: 'user.spotlight.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update spotlight' });
   }
 });

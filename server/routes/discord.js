@@ -6,6 +6,8 @@
 
 import express from 'express';
 import { getValidDiscordToken, getUserGuilds } from '../utils/discord.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router({ mergeParams: true });
 
@@ -129,7 +131,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
       linkedAt: uni.discord_linked_at,
     });
   } catch (error) {
-    console.error('Error fetching discord status:', error);
+    logger.error('discord.status.fetch_failed', ctx(req, { event: 'discord.status.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch discord status' });
   }
 });
@@ -194,6 +196,7 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
     );
 
     const guild = botClient.guilds.cache.get(guild_id);
+    logger.info('discord.guild.linked', ctx(req, { event: 'discord.guild.linked', uniId: uni_id, guildId: guild_id, guildName: guild.name }));
     res.json({
       success: true,
       guild: {
@@ -203,7 +206,7 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
       },
     });
   } catch (error) {
-    console.error('Error linking discord:', error);
+    logger.error('discord.guild.link_failed', ctx(req, { event: 'discord.guild.link_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: error.message || 'Failed to link Discord server' });
   }
 });
@@ -223,9 +226,10 @@ router.delete('/link', requireCommitteeMember, requirePresidentRole, async (req,
        WHERE uni_id = $1`,
       [uni_id]
     );
+    logger.warn('discord.guild.unlinked', ctx(req, { event: 'discord.guild.unlinked', uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error unlinking discord:', error);
+    logger.error('discord.guild.unlink_failed', ctx(req, { event: 'discord.guild.unlink_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to unlink Discord server' });
   }
 });
@@ -272,9 +276,10 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     );
 
     const guild = botClient.guilds.cache.get(guild_id);
+    logger.info('discord.committee_guild.linked', ctx(req, { event: 'discord.committee_guild.linked', uniId: uni_id, guildId: guild_id, guildName: guild.name }));
     res.json({ success: true, guild: { id: guild.id, name: guild.name, icon: guild.iconURL({ size: 64 }) } });
   } catch (error) {
-    console.error('Error linking committee guild:', error);
+    logger.error('discord.committee_guild.link_failed', ctx(req, { event: 'discord.committee_guild.link_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: error.message || 'Failed to link committee server' });
   }
 });
@@ -290,8 +295,10 @@ router.delete('/committee-link', requireCommitteeMember, requirePresidentOrAdmin
       `UPDATE University SET committee_guild_id = NULL, committee_guild_linked_at = NULL, committee_guild_linked_by = NULL WHERE uni_id = $1`,
       [uni_id]
     );
+    logger.warn('discord.committee_guild.unlinked', ctx(req, { event: 'discord.committee_guild.unlinked', uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
+    logger.error('discord.committee_guild.unlink_failed', ctx(req, { event: 'discord.committee_guild.unlink_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to unlink committee server' });
   }
 });
@@ -394,7 +401,7 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
 
     res.json({ categories, voiceChannels, textChannels, forumChannels, usedCategoryIds });
   } catch (error) {
-    console.error('Error fetching channels:', error);
+    logger.error('discord.channels.fetch_failed', ctx(req, { event: 'discord.channels.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch Discord channels' });
   }
 });
@@ -441,9 +448,10 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
         uni_id,
       ]
     );
+    logger.info('discord.defaults.saved', ctx(req, { event: 'discord.defaults.saved', uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error saving defaults:', error);
+    logger.error('discord.defaults.save_failed', ctx(req, { event: 'discord.defaults.save_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to save defaults' });
   }
 });
@@ -492,7 +500,7 @@ router.get('/roles', requireCommitteeMember, async (req, res) => {
 
     res.json({ roles });
   } catch (error) {
-    console.error('Error fetching roles:', error);
+    logger.error('discord.roles.fetch_failed', ctx(req, { event: 'discord.roles.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch Discord roles' });
   }
 });
@@ -541,7 +549,7 @@ router.get('/events', requireCommitteeMember, async (req, res) => {
 
     res.json({ events });
   } catch (error) {
-    console.error('Error fetching Discord events:', error);
+    logger.error('discord.events.fetch_failed', ctx(req, { event: 'discord.events.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch Discord events' });
   }
 });
@@ -595,9 +603,10 @@ router.post('/events/:discord_event_id/import', requireCommitteeMember, async (r
       ]
     );
 
+    logger.info('discord.event.imported', ctx(req, { event: 'discord.event.imported', uniId: uni_id, discordEventId: discord_event_id, title: discordEvent.name }));
     res.json({ event: insertResult.rows[0] });
   } catch (error) {
-    console.error('Error importing Discord event:', error);
+    logger.error('discord.event.import_failed', ctx(req, { event: 'discord.event.import_failed', uniId: uni_id, discordEventId: discord_event_id, error: error.message }));
     res.status(500).json({ error: 'Failed to import Discord event' });
   }
 });
@@ -643,7 +652,7 @@ router.get('/announcement-messages', requireCommitteeMember, async (req, res) =>
 
     res.json({ channels });
   } catch (error) {
-    console.error('Error fetching announcement messages:', error);
+    logger.error('discord.announcements.fetch_failed', ctx(req, { event: 'discord.announcements.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch announcement messages' });
   }
 });
@@ -666,7 +675,7 @@ router.post('/hide-message', requireCommitteeMember, requirePresidentOrAdmin, as
     );
     res.json({ success: true });
   } catch (error) {
-    console.error('Error hiding message:', error);
+    logger.error('discord.message.hide_failed', ctx(req, { event: 'discord.message.hide_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to hide message' });
   }
 });
@@ -684,7 +693,7 @@ router.delete('/hide-message/:message_id', requireCommitteeMember, requirePresid
     );
     res.json({ success: true });
   } catch (error) {
-    console.error('Error unhiding message:', error);
+    logger.error('discord.message.unhide_failed', ctx(req, { event: 'discord.message.unhide_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to unhide message' });
   }
 });
@@ -723,9 +732,10 @@ router.post('/users/sync-all', requireCommitteeMember, requirePresidentOrAdmin, 
       synced++;
     }
 
+    logger.info('discord.users.sync_all', ctx(req, { event: 'discord.users.sync_all', uniId: uni_id, synced }));
     res.json({ success: true, synced });
   } catch (error) {
-    console.error('Error syncing all users:', error);
+    logger.error('discord.users.sync_all_failed', ctx(req, { event: 'discord.users.sync_all_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to sync users' });
   }
 });
@@ -801,9 +811,10 @@ router.post('/notify-unsigned', requirePresidentRole, async (req, res) => {
       }
     }
 
+    logger.info('discord.notify_unsigned', ctx(req, { event: 'discord.notify_unsigned', uniId: uni_id, notified, already_registered, dm_failed }));
     res.json({ notified, already_registered, dm_failed });
   } catch (error) {
-    console.error('Error notifying unsigned members:', error);
+    logger.error('discord.notify_unsigned.failed', ctx(req, { event: 'discord.notify_unsigned.failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to notify members' });
   }
 });

@@ -4,6 +4,8 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -140,7 +142,7 @@ router.get('/', requireAuth, async (req, res) => {
       uni_slug:             userRow.uni_slug || null,
     });
   } catch (err) {
-    console.error('[dashboard] GET /:', err.message);
+    logger.error('dashboard.fetch_failed', ctx(req, { event: 'dashboard.fetch_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to load dashboard data' });
   }
 });

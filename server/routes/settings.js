@@ -1,4 +1,6 @@
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -29,7 +31,7 @@ router.get('/', requireAuth, async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: 'User not found' });
     res.json(result.rows[0]);
   } catch (error) {
-    console.error('Error fetching settings:', error);
+    logger.error('settings.fetch.failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to fetch settings' });
   }
 });
@@ -52,9 +54,13 @@ router.put('/personal-email', requireAuth, async (req, res) => {
       'UPDATE "User" SET personal_email = $1 WHERE user_id = $2',
       [email, req.session.userId]
     );
+    logger.info('settings.personal_email.updated', ctx(req, {
+      event: 'settings.personal_email.updated',
+      hasEmail: !!email,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating personal email:', error);
+    logger.error('settings.personal_email.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update email' });
   }
 });
@@ -86,9 +92,13 @@ router.put('/notifications', requireAuth, async (req, res) => {
       'UPDATE "User" SET notification_preferences = $1::jsonb WHERE user_id = $2',
       [JSON.stringify(sanitised), req.session.userId]
     );
+    logger.info('settings.notifications.updated', ctx(req, {
+      event: 'settings.notifications.updated',
+      keys: Object.keys(sanitised),
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating notification preferences:', error);
+    logger.error('settings.notifications.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update notification preferences' });
   }
 });
@@ -147,12 +157,19 @@ router.put('/university-email', requireAuth, async (req, res) => {
         'UPDATE "User" SET university_email = $1, verified = FALSE WHERE user_id = $2',
         [email, req.session.userId]
       );
+      logger.info('settings.university_email.updated', ctx(req, {
+        event: 'settings.university_email.updated',
+        uniId: newUni.uni_id,
+        uniName: newUni.uni_name,
+        uniChanged: false,
+      }));
       return res.json({ success: true, university: { uni_id: newUni.uni_id, uni_name: newUni.uni_name } });
     }
 
     // Different university — mark user inactive on old uni's active teams
+    let teamsDeactivated = 0;
     if (oldUniId) {
-      await req.db.query(
+      const deactivateResult = await req.db.query(
         `UPDATE TeamUser tu
          SET is_active = FALSE
          FROM Team t
@@ -162,6 +179,7 @@ router.put('/university-email', requireAuth, async (req, res) => {
            AND t.uni_id = $2`,
         [req.session.userId, oldUniId]
       );
+      teamsDeactivated = deactivateResult.rowCount;
     }
 
     // Update user record
@@ -174,13 +192,22 @@ router.put('/university-email', requireAuth, async (req, res) => {
       [email, newUni.uni_id, req.session.userId]
     );
 
+    logger.info('settings.university_email.updated', ctx(req, {
+      event: 'settings.university_email.updated',
+      oldUniId,
+      newUniId: newUni.uni_id,
+      newUniName: newUni.uni_name,
+      uniChanged: true,
+      teamsDeactivated,
+    }));
+
     res.json({
       success: true,
       university: { uni_id: newUni.uni_id, uni_name: newUni.uni_name },
       teams_left: !!oldUniId,
     });
   } catch (error) {
-    console.error('Error updating university email:', error);
+    logger.error('settings.university_email.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update university email' });
   }
 });
@@ -201,9 +228,13 @@ router.put('/privacy', requireAuth, async (req, res) => {
       'UPDATE "User" SET hide_from_member_list = $1 WHERE user_id = $2',
       [hide_from_member_list, req.session.userId]
     );
+    logger.info('settings.privacy.updated', ctx(req, {
+      event: 'settings.privacy.updated',
+      hideFromMemberList: hide_from_member_list,
+    }));
     res.json({ success: true });
   } catch (error) {
-    console.error('Error updating privacy settings:', error);
+    logger.error('settings.privacy.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update privacy settings' });
   }
 });
@@ -222,12 +253,12 @@ router.put('/active-university', requireAuth, async (req, res) => {
 
   try {
     const userRes = await req.db.query(
-      'SELECT uni_id, secondary_uni_id FROM "User" WHERE user_id = $1',
+      'SELECT uni_id, secondary_uni_id, active_uni_id FROM "User" WHERE user_id = $1',
       [req.session.userId]
     );
     if (!userRes.rows.length) return res.status(404).json({ error: 'User not found' });
 
-    const { uni_id, secondary_uni_id } = userRes.rows[0];
+    const { uni_id, secondary_uni_id, active_uni_id: prev_active } = userRes.rows[0];
     if (active_uni_id !== uni_id && active_uni_id !== secondary_uni_id) {
       return res.status(400).json({ error: 'active_uni_id must be one of your enrolled universities' });
     }
@@ -236,9 +267,14 @@ router.put('/active-university', requireAuth, async (req, res) => {
       'UPDATE "User" SET active_uni_id = $1 WHERE user_id = $2',
       [active_uni_id, req.session.userId]
     );
+    logger.info('settings.active_university.switched', ctx(req, {
+      event: 'settings.active_university.switched',
+      fromUniId: prev_active ?? uni_id,
+      toUniId: active_uni_id,
+    }));
     res.json({ success: true, active_uni_id });
   } catch (error) {
-    console.error('Error updating active university:', error);
+    logger.error('settings.active_university.switch_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update active university' });
   }
 });

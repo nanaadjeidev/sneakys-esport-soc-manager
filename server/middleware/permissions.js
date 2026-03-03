@@ -4,6 +4,8 @@
  * Checks if a user has specific permissions based on their committee roles
  */
 
+import logger from '../utils/logger.js';
+
 /**
  * Check if user has a specific permission
  * @param {object} db - Database connection
@@ -64,7 +66,7 @@ export async function hasPermission(db, userId, uniId, permissionType, gameId = 
     const result = await db.query(query, [userId, uniId, permissionType, gameId, teamId]);
     return result.rows[0].has_permission;
   } catch (error) {
-    console.error('Error checking permission:', error);
+    logger.error('permissions.check_failed', { event: 'permissions.check_failed', userId, uniId, permissionType, error: error.message });
     return false;
   }
 }
@@ -93,7 +95,7 @@ export async function isPresident(db, userId, uniId) {
     const result = await db.query(query, [userId, uniId]);
     return result.rows[0].is_president;
   } catch (error) {
-    console.error('Error checking if user is president:', error);
+    logger.error('permissions.president_check_failed', { event: 'permissions.president_check_failed', error: error.message });
     return false;
   }
 }
@@ -126,7 +128,7 @@ export async function getUserPermissions(db, userId, uniId) {
     const result = await db.query(query, [userId, uniId]);
     return result.rows;
   } catch (error) {
-    console.error('Error getting user permissions:', error);
+    logger.error('permissions.fetch_failed', { event: 'permissions.fetch_failed', error: error.message });
     return [];
   }
 }

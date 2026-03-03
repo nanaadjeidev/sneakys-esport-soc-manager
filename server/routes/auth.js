@@ -2,6 +2,8 @@ import express from 'express';
 import axios from 'axios';
 import { getValidDiscordToken, getUserGuilds, getUserProfile } from '../utils/discord.js';
 import { generateVerificationCode, sendVerificationEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx, getIp } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -94,6 +96,13 @@ router.get('/callback', async (req, res) => {
       );
 
       user = updateResult.rows[0];
+      logger.info('auth.login', {
+        event: 'auth.login',
+        userId: user.user_id,
+        username: user.username,
+        discordId: discordUser.id,
+        ip: getIp(req),
+      });
     } else {
       // Create new user with Discord information
       isNewUser = true;
@@ -112,6 +121,13 @@ router.get('/callback', async (req, res) => {
       );
 
       user = insertResult.rows[0];
+      logger.info('auth.signup', {
+        event: 'auth.signup',
+        userId: user.user_id,
+        username: user.username,
+        discordId: discordUser.id,
+        ip: getIp(req),
+      });
     }
 
     // Store user in session
@@ -133,7 +149,13 @@ router.get('/callback', async (req, res) => {
             await memberSync.assignVerifiedRole(guildId, user.discord_id);
           }
         } catch (err) {
-          console.warn('[auth] Failed to assign verified role:', err.message);
+          logger.warn('auth.discord_role.assign_failed', {
+            event: 'auth.discord_role.assign_failed',
+            userId: user.user_id,
+            uniId: user.uni_id,
+            discordId: user.discord_id,
+            error: err.message,
+          });
         }
       })();
     }
@@ -148,13 +170,17 @@ router.get('/callback', async (req, res) => {
     // the redirect and calls /api/auth/user, resulting in a 401 race condition.
     req.session.save((saveErr) => {
       if (saveErr) {
-        console.error('Session save error:', saveErr);
+        logger.error('auth.session.save_failed', { event: 'auth.session.save_failed', error: saveErr.message, ip: getIp(req) });
         return res.redirect(`${baseUrl}/auth/error?message=Session+error`);
       }
       res.redirect(`${baseUrl}${redirectPath}`);
     });
   } catch (error) {
-    console.error('OAuth callback error:', error.response?.data || error.message);
+    logger.error('auth.oauth.callback_failed', {
+      event: 'auth.oauth.callback_failed',
+      error: error.response?.data || error.message,
+      ip: getIp(req),
+    });
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
     res.redirect(`${baseUrl}/auth/error?message=Authentication+failed`);
   }
@@ -184,7 +210,7 @@ router.get('/user', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching user:', error);
+    logger.error('auth.user.fetch_failed', ctx(req, { event: 'auth.user.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch user information' });
   }
 });
@@ -192,12 +218,13 @@ router.get('/user', async (req, res) => {
 // Route: POST /api/auth/logout
 // Logs out the current user by destroying their session
 router.post('/logout', (req, res) => {
+  const logoutUserId = req.session.userId;
   req.session.destroy((err) => {
     if (err) {
-      console.error('Error destroying session:', err);
+      logger.error('auth.logout.failed', { event: 'auth.logout.failed', userId: logoutUserId, error: err.message });
       return res.status(500).json({ error: 'Failed to logout' });
     }
-
+    logger.info('auth.logout', { event: 'auth.logout', userId: logoutUserId, ip: getIp(req) });
     res.json({ success: true, message: 'Logged out successfully' });
   });
 });
@@ -221,7 +248,7 @@ router.get('/discord-guilds', async (req, res) => {
     if (error.code === 'DISCORD_TOKEN_REVOKED' || error.message === 'User has not connected Discord account') {
       return res.status(401).json({ error: 'Discord account must be reconnected', reconnect_required: true });
     }
-    console.error('Error fetching Discord guilds:', error);
+    logger.error('auth.discord_guilds.fetch_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to fetch Discord guilds' });
   }
 });
@@ -257,7 +284,7 @@ router.post('/refresh-discord-profile', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error refreshing Discord profile:', error);
+    logger.error('auth.discord_profile.refresh_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to refresh Discord profile' });
   }
 });
@@ -355,13 +382,20 @@ router.post('/send-verification-code', async (req, res) => {
     // Send verification email
     await sendVerificationEmail(universityEmail, verificationCode, university.uni_name);
 
+    logger.info('auth.verification_code.sent', ctx(req, {
+      event: 'auth.verification_code.sent',
+      uniId: university.uni_id,
+      uniName: university.uni_name,
+      emailDomain: domain,
+    }));
+
     res.json({
       success: true,
       message: 'Verification code sent to your email',
       university: university.uni_name
     });
   } catch (error) {
-    console.error('Error sending verification code:', error);
+    logger.error('auth.verification_code.send_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to send verification code' });
   }
 });
@@ -426,7 +460,7 @@ router.post('/verify-code', async (req, res) => {
 
     // If switching universities, mark the user inactive on their old university's active teams
     if (user.current_uni_id && user.current_uni_id !== university.uni_id) {
-      await req.db.query(
+      const deactivateResult = await req.db.query(
         `UPDATE TeamUser tu
          SET is_active = FALSE
          FROM Team t
@@ -436,6 +470,13 @@ router.post('/verify-code', async (req, res) => {
            AND t.uni_id = $2`,
         [req.session.userId, user.current_uni_id]
       );
+      logger.info('auth.university.switched', ctx(req, {
+        event: 'auth.university.switched',
+        oldUniId: user.current_uni_id,
+        newUniId: university.uni_id,
+        newUniName: university.uni_name,
+        teamsDeactivated: deactivateResult.rowCount,
+      }));
     }
 
     // Update user with verified emails and university
@@ -457,6 +498,12 @@ router.post('/verify-code', async (req, res) => {
 
     const verifiedUser = updateResult.rows[0];
 
+    logger.info('auth.email_verified', ctx(req, {
+      event: 'auth.email_verified',
+      uniId: university.uni_id,
+      uniName: university.uni_name,
+    }));
+
     // Fire-and-forget: assign Discord verified role now that the user is fully verified
     // Covers the case where the user was already in the Discord server before signing up
     if (verifiedUser.discord_id) {
@@ -473,7 +520,14 @@ router.post('/verify-code', async (req, res) => {
             await memberSync.assignVerifiedRole(guildId, verifiedUser.discord_id);
           }
         } catch (err) {
-          console.warn('[auth] Failed to assign verified role after email verification:', err.message);
+          logger.warn('auth.discord_role.assign_failed', {
+            event: 'auth.discord_role.assign_failed',
+            userId: verifiedUser.user_id,
+            uniId: verifiedUser.uni_id,
+            discordId: verifiedUser.discord_id,
+            trigger: 'email_verification',
+            error: err.message,
+          });
         }
       })();
     }
@@ -484,7 +538,7 @@ router.post('/verify-code', async (req, res) => {
       university: university.uni_name
     });
   } catch (error) {
-    console.error('Error verifying code:', error);
+    logger.error('auth.verify_code.failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to verify code' });
   }
 });
@@ -501,7 +555,7 @@ router.get('/open-universities', async (req, res) => {
     );
     res.json({ universities: result.rows });
   } catch (error) {
-    console.error('Error fetching open universities:', error);
+    logger.error('auth.open_universities.fetch_failed', ctx(req, { event: 'auth.open_universities.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch open universities' });
   }
 });
@@ -560,9 +614,14 @@ router.post('/join-open-university', async (req, res) => {
       [uni_id, personal_email, req.session.userId]
     );
 
+    logger.info('auth.open_enrollment.joined', ctx(req, {
+      event: 'auth.open_enrollment.joined',
+      uniId: uni_id,
+      uniName: uniResult.rows[0].uni_name,
+    }));
     res.json({ success: true, university: uniResult.rows[0].uni_name });
   } catch (error) {
-    console.error('Error joining open university:', error);
+    logger.error('auth.open_enrollment.join_failed', ctx(req, { uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to join university' });
   }
 });
