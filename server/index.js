@@ -646,6 +646,127 @@ app.get('/university/:url_slug/:gamename/trials', async (req, res, next) => {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─── OG tags: user profiles ───────────────────────────────────────────────────
+app.get('/user/:username', async (req, res, next) => {
+  const ua = req.headers['user-agent'] || '';
+  if (!BOT_UA_RE.test(ua)) return next();
+
+  const { username } = req.params;
+  try {
+    const result = await pool.query(
+      `SELECT u.username, u.display_name, u.avatar_url, u.bio, u.banner_image_url,
+              uni.uni_name, uni.society_name
+       FROM "User" u
+       LEFT JOIN University uni ON uni.uni_id = u.uni_id
+       WHERE lower(u.username) = lower($1)
+       LIMIT 1`,
+      [username]
+    );
+    if (result.rows.length === 0) return next();
+
+    const user = result.rows[0];
+    const displayName = user.display_name || user.username;
+    const uniLabel = user.society_name || user.uni_name;
+    const title = `${displayName} (@${user.username}) — Sneaky's Esports Uni Hub`;
+    const description = user.bio
+      ? user.bio.slice(0, 200)
+      : uniLabel
+        ? `${displayName} is a member of ${uniLabel} on Sneaky's Esports Uni Hub.`
+        : `${displayName}'s profile on Sneaky's Esports Uni Hub.`;
+    const rawImage = user.banner_image_url || user.avatar_url;
+    const imageUrl = rawImage
+      ? rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`
+      : null;
+    const pageUrl = `${PLATFORM_URL}/user/${user.username}`;
+
+    return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+  } catch (err) {
+    console.error('[OG] Failed to generate user profile meta tags:', err.message);
+    return next();
+  }
+});
+
+// ─── OG tags: team pages ──────────────────────────────────────────────────────
+app.get('/team/:team_id', async (req, res, next) => {
+  const ua = req.headers['user-agent'] || '';
+  if (!BOT_UA_RE.test(ua)) return next();
+
+  const teamId = parseInt(req.params.team_id, 10);
+  if (isNaN(teamId)) return next();
+
+  try {
+    const result = await pool.query(
+      `SELECT t.team_name, t.team_type, t.logo_url, t.description,
+              g.game_name, g.image_url AS game_image_url,
+              u.uni_name, u.society_name
+       FROM team t
+       JOIN game g ON g.game_id = t.game_id
+       JOIN university u ON u.uni_id = t.uni_id
+       WHERE t.team_id = $1
+       LIMIT 1`,
+      [teamId]
+    );
+    if (result.rows.length === 0) return next();
+
+    const team = result.rows[0];
+    const uniLabel = team.society_name || team.uni_name;
+    const title = `${team.team_name} — Sneaky's Esports Uni Hub`;
+    const description = team.description
+      ? team.description.slice(0, 200)
+      : `${team.team_name} plays ${team.game_name} for ${uniLabel} on Sneaky's Esports Uni Hub.`;
+    const rawImage = team.logo_url || team.game_image_url;
+    const imageUrl = rawImage
+      ? rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`
+      : null;
+    const pageUrl = `${PLATFORM_URL}/team/${teamId}`;
+
+    return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+  } catch (err) {
+    console.error('[OG] Failed to generate team meta tags:', err.message);
+    return next();
+  }
+});
+
+// ─── OG tags: static pages ────────────────────────────────────────────────────
+const STATIC_OG_PAGES = {
+  '/universities': {
+    title: "Universities — Sneaky's Esports Uni Hub",
+    description: "Browse all university esports societies on Sneaky's Esports Uni Hub.",
+  },
+  '/trials': {
+    title: "Trials Board — Sneaky's Esports Uni Hub",
+    description: "Find open trials across all universities and games on Sneaky's Esports Uni Hub.",
+  },
+  '/scrims': {
+    title: "Scrims Board — Sneaky's Esports Uni Hub",
+    description: "Find scrim and exhibition match opportunities for university esports teams.",
+  },
+  '/about': {
+    title: "About — Sneaky's Esports Uni Hub",
+    description: "Learn about Sneaky's Esports Uni Hub — the platform connecting UK university esports societies.",
+  },
+  '/templates': {
+    title: "Templates — Sneaky's Esports Uni Hub",
+    description: "Browse and use pre-built trial templates for university esports tryouts.",
+  },
+};
+
+app.get(Object.keys(STATIC_OG_PAGES), (req, res, next) => {
+  const ua = req.headers['user-agent'] || '';
+  if (!BOT_UA_RE.test(ua)) return next();
+
+  const page = STATIC_OG_PAGES[req.path];
+  if (!page) return next();
+
+  return res.send(buildOgHtml({
+    title: page.title,
+    description: page.description,
+    imageUrl: null,
+    pageUrl: `${PLATFORM_URL}${req.path}`,
+  }));
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Serve React app for /trials route and all other routes (catch-all, must be last)
 app.get('*', (req, res) => {
   res.sendFile(path.join(clientDistPath, 'index.html'));
