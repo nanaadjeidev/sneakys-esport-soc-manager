@@ -753,7 +753,7 @@ router.patch('/users/:user_id/university', async (req, res) => {
     if (oldUniId) {
       await req.db.query(
         `UPDATE TeamUser tu
-         SET is_active = FALSE
+         SET is_active = FALSE, left_at = NOW()
          FROM Team t
          WHERE tu.team_id = t.team_id
            AND tu.user_id = $1
