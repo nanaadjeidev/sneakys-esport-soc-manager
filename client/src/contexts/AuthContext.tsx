@@ -9,6 +9,8 @@ interface User {
   university_email: string | null;
   personal_email: string | null;
   uni_id: number | null;
+  secondary_uni_id: number | null;
+  active_uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
@@ -17,6 +19,8 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
+  /** The university the user is currently operating as — active_uni_id if set, else uni_id */
+  activeUniId: number | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   isPlatformAdmin: boolean;
@@ -124,6 +128,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const value: AuthContextType = {
     user,
+    activeUniId: user?.active_uni_id ?? user?.uni_id ?? null,
     isLoading,
     isAuthenticated: !!user,
     isPlatformAdmin: user?.is_platform_admin || false,

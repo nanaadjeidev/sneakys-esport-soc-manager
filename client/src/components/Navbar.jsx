@@ -6,7 +6,7 @@ import homeTheme from '../config/homeTheme';
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
+  const { user, activeUniId, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
   const { mode, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -28,13 +28,13 @@ const Navbar = () => {
   // Check committee status
   useEffect(() => {
     const checkCommitteeStatus = async () => {
-      if (!user?.uni_id || !isAuthenticated) {
+      if (!activeUniId || !isAuthenticated) {
         setIsCommitteeMember(false);
         return;
       }
 
       try {
-        const response = await fetch(`/api/committee/${user.uni_id}/my-permissions`, {
+        const response = await fetch(`/api/committee/${activeUniId}/my-permissions`, {
           credentials: 'include',
         });
 
@@ -48,7 +48,7 @@ const Navbar = () => {
     };
 
     checkCommitteeStatus();
-  }, [user, isAuthenticated]);
+  }, [activeUniId, isAuthenticated]);
 
   // Poll unread notification count every 60 seconds
   useEffect(() => {

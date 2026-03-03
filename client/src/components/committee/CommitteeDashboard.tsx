@@ -16,7 +16,7 @@ import WelfareTracking from './WelfareTracking';
 import EventsManagement from './EventsManagement';
 
 const CommitteeDashboard = () => {
-  const { user } = useAuth();
+  const { user, activeUniId } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'members');
 
@@ -38,10 +38,10 @@ const CommitteeDashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
-    if (user?.uni_id) {
+    if (activeUniId) {
       fetchPermissionsAndRoles();
     }
-  }, [user]);
+  }, [activeUniId]);
 
   // Update permissions when role view changes or roles load
   useEffect(() => {
@@ -53,8 +53,8 @@ const CommitteeDashboard = () => {
   const fetchPermissionsAndRoles = async () => {
     try {
       const [permissionsRes, rolesRes] = await Promise.all([
-        fetch(`/api/committee/${user.uni_id}/my-permissions`, { credentials: 'include' }),
-        fetch(`/api/committee/${user.uni_id}/my-roles`, { credentials: 'include' }),
+        fetch(`/api/committee/${activeUniId}/my-permissions`, { credentials: 'include' }),
+        fetch(`/api/committee/${activeUniId}/my-roles`, { credentials: 'include' }),
       ]);
 
       if (permissionsRes.ok) {
@@ -97,7 +97,7 @@ const CommitteeDashboard = () => {
         // Set default role view for all users with roles
         if (data.roles.length > 0) {
           // Check if there's a saved role view
-          const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
+          const savedRoleId = localStorage.getItem(`committee_view_role_${activeUniId}`);
           if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
             setSelectedRoleId(parseInt(savedRoleId));
           } else {
@@ -172,14 +172,14 @@ const CommitteeDashboard = () => {
     setSelectedRoleId(newRoleId);
 
     // Save to localStorage
-    localStorage.setItem(`committee_view_role_${user.uni_id}`, newRoleId.toString());
+    localStorage.setItem(`committee_view_role_${activeUniId}`, newRoleId.toString());
   };
 
   const resetToPresidentView = () => {
     const presidentRole = roles.find((r: any) => r.role_name.toLowerCase() === 'president');
     if (presidentRole) {
       setSelectedRoleId(presidentRole.role_id);
-      localStorage.setItem(`committee_view_role_${user.uni_id}`, presidentRole.role_id.toString());
+      localStorage.setItem(`committee_view_role_${activeUniId}`, presidentRole.role_id.toString());
     }
   };
 
@@ -210,7 +210,7 @@ const CommitteeDashboard = () => {
     );
   }
 
-  if (!user?.uni_id) {
+  if (!activeUniId) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
         <div className="text-center">
@@ -478,17 +478,17 @@ const CommitteeDashboard = () => {
 
         {/* Content */}
         <div className="px-4 sm:px-8 py-4 sm:py-8">
-          {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
-          {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
-          {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
-          {activeTab === 'trials' && <TrialsManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
+          {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
           {activeTab === 'templates' && <TemplatesManagement />}
-          {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
-          {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
-          {activeTab === 'page' && <UniversityPageManager uniId={user.uni_id} />}
-          {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} isPresident={isActualPresident} />}
-          {activeTab === 'welfare' && <WelfareTracking uniId={user.uni_id} />}
-          {activeTab === 'events' && <EventsManagement uniId={user.uni_id} canManage={canManageEvents || isPresident} />}
+          {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
+          {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
+          {activeTab === 'page' && <UniversityPageManager uniId={activeUniId!} />}
+          {activeTab === 'settings' && <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'welfare' && <WelfareTracking uniId={activeUniId!} />}
+          {activeTab === 'events' && <EventsManagement uniId={activeUniId!} canManage={canManageEvents || isPresident} />}
         </div>
       </div>
     </div>

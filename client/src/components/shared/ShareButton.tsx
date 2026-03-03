@@ -47,7 +47,7 @@ const ShareButton = ({ url, title, className = '', style, variant = 'icon' }: Sh
   return (
     <button
       onClick={handleShare}
-      className={`p-2 rounded-lg transition-colors hover:bg-white/10 ${className}`}
+      className={`p-2 rounded-lg transition-colors hover:bg-black/10 dark:hover:bg-white/10 ${className}`}
       style={style}
       title="Share"
     >

@@ -583,7 +583,7 @@ const UniversityProfilePage = () => {
           <ShareButton
             url={`/university/${uniSlug}`}
             title={profile.uni_name}
-            className="text-gray-400 hover:text-white"
+            style={{ color: 'var(--text-muted)' }}
           />
 
           {/* Welfare — desktop only; pinned in tab strip on mobile */}

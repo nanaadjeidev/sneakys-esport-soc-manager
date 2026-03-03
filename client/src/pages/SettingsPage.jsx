@@ -67,7 +67,7 @@ const Feedback = ({ ok, msg }) => {
 
 // ─── Main page ───────────────────────────────────────────────────────────────
 const SettingsPage = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, refreshUser } = useAuth();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
@@ -258,6 +258,7 @@ const SettingsPage = () => {
       if (!res.ok) throw new Error(data.error || 'Failed');
       setSettings(prev => ({ ...prev, active_uni_id: uniId }));
       setActiveUniFeedback({ ok: true, msg: 'Active university updated.' });
+      await refreshUser();
     } catch (e) {
       setActiveUniFeedback({ ok: false, msg: e.message });
     } finally {

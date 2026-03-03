@@ -1086,11 +1086,12 @@ const UserProfilePage = () => {
                     <ShareButton
                       url={`/user/${profile.username}`}
                       title={profile.display_name}
-                      className="text-white/70 hover:text-white"
+                      style={{ backgroundColor: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(6px)', color: 'rgba(255,255,255,0.85)' }}
                     />
                     {isOwn && (
                       <button onClick={() => setEditOpen(true)}
-                        className="px-5 py-2 rounded-lg border border-white/20 text-white/70 text-sm font-medium hover:bg-white/10 transition-colors">
+                        className="px-5 py-2 rounded-lg text-sm font-medium transition-colors hover:opacity-90"
+                        style={{ backgroundColor: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(6px)', border: '1px solid rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.85)' }}>
                         Edit Profile
                       </button>
                     )}

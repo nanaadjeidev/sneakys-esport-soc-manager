@@ -170,8 +170,8 @@ router.get('/user', async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT user_id, username, display_name, discord_id, avatar_url,
-              university_email, personal_email, uni_id, verified, is_alumni,
-              is_platform_admin, created_at
+              university_email, personal_email, uni_id, secondary_uni_id, active_uni_id,
+              verified, is_alumni, is_platform_admin, created_at
        FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
