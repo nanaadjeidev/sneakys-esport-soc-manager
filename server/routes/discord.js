@@ -87,10 +87,10 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
     }
 
     const uni = result.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
     let guildInfo = null;
 
     if (uni.discord_guild_id) {
-      const botClient = req.app.locals.discordBot?.client;
       const guild = botClient?.guilds?.cache?.get(uni.discord_guild_id);
       if (guild) {
         guildInfo = {

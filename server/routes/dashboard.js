@@ -84,25 +84,25 @@ router.get('/', requireAuth, async (req, res) => {
       ) : Promise.resolve({ rows: [] }),
       // Upcoming scrims for user's teams
       req.db.query(
-        `SELECT s.scrim_id, s.scheduled_at, s.status, s.format,
+        `SELECT sm.match_id AS scrim_id, sm.scheduled_at, sm.status, sm.match_type AS format,
                 t1.team_name AS our_team_name, t1.game_id,
                 g.game_name,
-                CASE WHEN s.team1_id IN (
+                CASE WHEN sm.challenger_team_id IN (
                   SELECT tu2.team_id FROM teamuser tu2 WHERE tu2.user_id = $1 AND tu2.is_active = TRUE
                 ) THEN t2.team_name ELSE t1.team_name END AS opponent_name
-         FROM scrim s
-         JOIN team t1 ON t1.team_id = s.team1_id
-         JOIN team t2 ON t2.team_id = s.team2_id
-         JOIN game g ON g.game_id = t1.game_id
-         WHERE (s.team1_id IN (
+         FROM scrim_match sm
+         JOIN team t1 ON t1.team_id = sm.challenger_team_id
+         JOIN team t2 ON t2.team_id = sm.challenged_team_id
+         JOIN game g ON g.game_id = sm.game_id
+         WHERE (sm.challenger_team_id IN (
                   SELECT tu3.team_id FROM teamuser tu3 WHERE tu3.user_id = $1 AND tu3.is_active = TRUE
-                ) OR s.team2_id IN (
+                ) OR sm.challenged_team_id IN (
                   SELECT tu4.team_id FROM teamuser tu4 WHERE tu4.user_id = $1 AND tu4.is_active = TRUE
                 ))
-           AND s.scheduled_at >= NOW()
-           AND s.scheduled_at <= $2::timestamptz
-           AND s.status = 'confirmed'
-         ORDER BY s.scheduled_at ASC
+           AND sm.scheduled_at >= NOW()
+           AND sm.scheduled_at <= $2::timestamptz
+           AND sm.status = 'accepted'
+         ORDER BY sm.scheduled_at ASC
          LIMIT 10`,
         [userId, thirtyDaysOut]
       ),
@@ -110,10 +110,10 @@ router.get('/', requireAuth, async (req, res) => {
       req.db.query(
         `SELECT
            (SELECT COUNT(*) FROM teamuser WHERE user_id = $1 AND is_active = TRUE)::int AS teams_count,
-           (SELECT COUNT(*) FROM scrim s
-            WHERE (s.team1_id IN (SELECT tu.team_id FROM teamuser tu WHERE tu.user_id = $1 AND tu.is_active = TRUE)
-                OR s.team2_id IN (SELECT tu2.team_id FROM teamuser tu2 WHERE tu2.user_id = $1 AND tu2.is_active = TRUE))
-              AND s.status = 'completed')::int AS scrims_played,
+           (SELECT COUNT(*) FROM scrim_match sm
+            WHERE (sm.challenger_team_id IN (SELECT tu.team_id FROM teamuser tu WHERE tu.user_id = $1 AND tu.is_active = TRUE)
+                OR sm.challenged_team_id IN (SELECT tu2.team_id FROM teamuser tu2 WHERE tu2.user_id = $1 AND tu2.is_active = TRUE))
+              AND sm.status = 'completed')::int AS scrims_played,
            (SELECT COUNT(*) FROM trialsignup ts2
             WHERE ts2.user_id = $1)::int AS trials_participated`,
         [userId]
