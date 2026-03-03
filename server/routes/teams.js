@@ -1,5 +1,32 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// ── Team logo upload ──────────────────────────────────────────────────────────
+const teamLogoStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `team-logo-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  },
+});
+const teamLogoUpload = multer({
+  storage: teamLogoStorage,
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/\.(jpeg|jpg|png|webp)$/.test(path.extname(file.originalname).toLowerCase()) &&
+        /^image\//.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only jpeg, jpg, png, or webp files are allowed'));
+    }
+  },
+});
 
 const router = express.Router();
 
@@ -27,7 +54,7 @@ router.get('/:team_id', async (req, res) => {
     const teamRes = await req.db.query(
       `SELECT
          t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
-         t.nse_link, t.nuel_link,
+         t.nse_link, t.nuel_link, t.logo_url, t.description,
          g.game_id, g.game_name, g.image_url AS game_image_url,
          u.uni_id, u.uni_name, u.society_name, u.url_slug AS uni_slug,
          cap.display_name AS captain_name, cap.username AS captain_username, cap.avatar_url AS captain_avatar
@@ -135,6 +162,96 @@ router.get('/:team_id', async (req, res) => {
   } catch (error) {
     console.error('Error fetching team:', error);
     res.status(500).json({ error: 'Failed to fetch team' });
+  }
+});
+
+// ── Captain-only helpers ──────────────────────────────────────────────────────
+async function requireCaptain(req, res) {
+  if (!req.session?.userId) {
+    res.status(401).json({ error: 'Not authenticated' });
+    return false;
+  }
+  const teamId = parseInt(req.params.team_id, 10);
+  if (isNaN(teamId)) {
+    res.status(400).json({ error: 'Invalid team id' });
+    return false;
+  }
+  const check = await req.db.query(
+    'SELECT captain_id FROM team WHERE team_id = $1',
+    [teamId]
+  );
+  if (!check.rows[0]) {
+    res.status(404).json({ error: 'Team not found' });
+    return false;
+  }
+  if (check.rows[0].captain_id !== req.session.userId) {
+    res.status(403).json({ error: 'Only the team captain can do this' });
+    return false;
+  }
+  return true;
+}
+
+/**
+ * POST /api/teams/:team_id/logo
+ * Captain only. Upload a team logo image.
+ */
+router.post('/:team_id/logo', (req, res, next) => {
+  teamLogoUpload.single('logo')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  if (!(await requireCaptain(req, res))) return;
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+  const teamId = parseInt(req.params.team_id, 10);
+  const url = `/public/uploads/${req.file.filename}`;
+  try {
+    await req.db.query('UPDATE team SET logo_url = $1 WHERE team_id = $2', [url, teamId]);
+    res.json({ success: true, logo_url: url });
+  } catch (err) {
+    console.error('Error saving team logo:', err);
+    res.status(500).json({ error: 'Failed to save logo' });
+  }
+});
+
+/**
+ * DELETE /api/teams/:team_id/logo
+ * Captain only. Remove the team logo.
+ */
+router.delete('/:team_id/logo', async (req, res) => {
+  if (!(await requireCaptain(req, res))) return;
+  const teamId = parseInt(req.params.team_id, 10);
+  try {
+    await req.db.query('UPDATE team SET logo_url = NULL WHERE team_id = $1', [teamId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Error removing team logo:', err);
+    res.status(500).json({ error: 'Failed to remove logo' });
+  }
+});
+
+/**
+ * PUT /api/teams/:team_id/description
+ * Captain only. Update the team description (max 500 chars).
+ */
+router.put('/:team_id/description', async (req, res) => {
+  if (!(await requireCaptain(req, res))) return;
+  const teamId = parseInt(req.params.team_id, 10);
+  const { description } = req.body;
+  if (description !== null && description !== undefined) {
+    const str = String(description).trim();
+    if (str.length > 500) {
+      return res.status(400).json({ error: 'Description must be 500 characters or fewer' });
+    }
+  }
+  try {
+    const value = description ? String(description).trim() || null : null;
+    await req.db.query('UPDATE team SET description = $1 WHERE team_id = $2', [value, teamId]);
+    res.json({ success: true, description: value });
+  } catch (err) {
+    console.error('Error updating team description:', err);
+    res.status(500).json({ error: 'Failed to update description' });
   }
 });
 

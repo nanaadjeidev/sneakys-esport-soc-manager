@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
@@ -120,6 +120,8 @@ interface TeamInfo {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  logo_url: string | null;
+  description: string | null;
   uni_id: number;
   uni_name: string;
   society_name: string | null;
@@ -129,6 +131,9 @@ interface TeamInfo {
   captain_avatar: string | null;
   nse_link?: string | null;
   nuel_link?: string | null;
+  category_id?: number | null;
+  category_name?: string | null;
+  category_rank?: number | null;
 }
 
 interface RosterMember {
@@ -273,6 +278,15 @@ const TeamPage = () => {
   const [serverError, setServerError] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
+  // Captain edit state
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [descDraft, setDescDraft] = useState('');
+  const [descSaving, setDescSaving] = useState(false);
+  const [descError, setDescError] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
   const teamId = parseInt(team_id || '', 10);
 
   const fetchTeam = useCallback(async () => {
@@ -293,6 +307,80 @@ const TeamPage = () => {
   }, [teamId]);
 
   useEffect(() => { fetchTeam(); }, [fetchTeam]);
+
+  const isCaptain = !!(user && team && user.user_id === team.captain_id);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoUploading(true);
+    setLogoError(null);
+    const form = new FormData();
+    form.append('logo', file);
+    try {
+      const res = await fetch(`/api/teams/${teamId}/logo`, {
+        method: 'POST',
+        credentials: 'include',
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      setTeam(t => t ? { ...t, logo_url: data.logo_url } : t);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setLogoUploading(false);
+      if (logoInputRef.current) logoInputRef.current.value = '';
+    }
+  };
+
+  const handleLogoRemove = async () => {
+    setLogoUploading(true);
+    setLogoError(null);
+    try {
+      const res = await fetch(`/api/teams/${teamId}/logo`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Failed to remove logo');
+      setTeam(t => t ? { ...t, logo_url: null } : t);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Failed to remove logo');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const startEditDesc = () => {
+    setDescDraft(team?.description || '');
+    setDescError(null);
+    setEditingDesc(true);
+  };
+
+  const saveDesc = async () => {
+    if (descDraft.length > 500) {
+      setDescError('Maximum 500 characters');
+      return;
+    }
+    setDescSaving(true);
+    setDescError(null);
+    try {
+      const res = await fetch(`/api/teams/${teamId}/description`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: descDraft || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save');
+      setTeam(t => t ? { ...t, description: data.description } : t);
+      setEditingDesc(false);
+    } catch (err) {
+      setDescError(err instanceof Error ? err.message : 'Failed to save');
+    } finally {
+      setDescSaving(false);
+    }
+  };
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
@@ -358,9 +446,52 @@ const TeamPage = () => {
           </div>
 
           <div className="flex items-start gap-4 flex-wrap">
-            <GameIcon url={team.game_image_url} name={team.game_name} size={56} />
+
+            {/* Team logo / game icon with captain upload controls */}
+            <div className="relative shrink-0 group">
+              {team.logo_url ? (
+                <img src={team.logo_url} alt={team.team_name}
+                  className="rounded-xl object-cover"
+                  style={{ width: 64, height: 64, border: '1px solid var(--border)' }} />
+              ) : (
+                <GameIcon url={team.game_image_url} name={team.game_name} size={64} />
+              )}
+              {isCaptain && (
+                <button
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={logoUploading}
+                  className="absolute inset-0 rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  style={{ background: 'rgba(0,0,0,0.55)' }}
+                  title="Upload team logo"
+                >
+                  {logoUploading ? (
+                    <div className="w-5 h-5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  ) : (
+                    <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                        d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  )}
+                </button>
+              )}
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/jpeg,image/jpg,image/png,image/webp"
+                className="hidden"
+                onChange={handleLogoUpload}
+              />
+            </div>
+
             <div className="flex-1 min-w-0">
-              <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{team.team_name}</h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{team.team_name}</h1>
+                {/* Show game icon inline when custom logo is set */}
+                {team.logo_url && (
+                  <GameIcon url={team.game_image_url} name={team.game_name} size={18} />
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                 <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{team.game_name}</span>
                 <a href={uniPath} target="_blank" rel="noopener noreferrer"
@@ -380,7 +511,28 @@ const TeamPage = () => {
                     {team.team_rating}
                   </span>
                 )}
+                {team.category_name && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                    style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.25)' }}>
+                    {team.category_name}{team.category_rank ? ` · #${team.category_rank}` : ''}
+                  </span>
+                )}
               </div>
+
+              {/* Logo remove button (captain, logo set) */}
+              {isCaptain && team.logo_url && (
+                <button
+                  onClick={handleLogoRemove}
+                  disabled={logoUploading}
+                  className="mt-1 text-xs hover:underline disabled:opacity-50"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Remove logo
+                </button>
+              )}
+              {logoError && (
+                <p className="text-xs mt-1" style={{ color: '#f87171' }}>{logoError}</p>
+              )}
 
               {/* NSE / NUEL links */}
               {(team.nse_link || team.nuel_link) && (
@@ -422,6 +574,82 @@ const TeamPage = () => {
                     </span>
                   )}
                   <span className="text-xs" style={{ color: 'var(--text-muted)' }}>exhibition record</span>
+                </div>
+              )}
+
+              {/* Team description */}
+              {(team.description || isCaptain) && (
+                <div className="mt-3">
+                  {editingDesc ? (
+                    <div className="space-y-2">
+                      <textarea
+                        value={descDraft}
+                        onChange={e => setDescDraft(e.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="Describe your team..."
+                        className="w-full px-3 py-2 rounded-lg border text-sm outline-none resize-none"
+                        style={{
+                          backgroundColor: 'var(--bg-primary)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-primary)',
+                          fontSize: 16,
+                        }}
+                      />
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs flex-1" style={{ color: 'var(--text-muted)' }}>
+                          {descDraft.length}/500
+                        </span>
+                        {descError && (
+                          <span className="text-xs" style={{ color: '#f87171' }}>{descError}</span>
+                        )}
+                        <button
+                          onClick={() => setEditingDesc(false)}
+                          className="text-xs px-3 py-1.5 rounded-lg border"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          onClick={saveDesc}
+                          disabled={descSaving}
+                          className="text-xs px-3 py-1.5 rounded-lg font-medium text-white disabled:opacity-50"
+                          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+                        >
+                          {descSaving ? 'Saving...' : 'Save'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : team.description ? (
+                    <div className="flex items-start gap-2">
+                      <p className="text-sm leading-relaxed flex-1" style={{ color: 'var(--text-secondary)' }}>
+                        {team.description}
+                      </p>
+                      {isCaptain && (
+                        <button
+                          onClick={startEditDesc}
+                          className="shrink-0 mt-0.5 hover:opacity-70"
+                          style={{ color: 'var(--text-muted)' }}
+                          title="Edit description"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                              d="M15.232 5.232l3.536 3.536M9 11l6-6 3.536 3.536-6 6H9v-3.536z" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    isCaptain && (
+                      <button
+                        onClick={startEditDesc}
+                        className="text-sm hover:underline underline-offset-2"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        + Add team description
+                      </button>
+                    )
+                  )}
                 </div>
               )}
             </div>
