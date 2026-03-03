@@ -8,10 +8,13 @@ const __dirname = path.dirname(__filename);
 
 function loadSqlFile(filePath) {
   const raw = fs.readFileSync(filePath, 'utf-8');
-  return raw
+  const withoutMeta = raw
     .split('\n')
     .filter((line) => !line.trim().startsWith('\\'))
     .join('\n');
+  return withoutMeta
+    .replace(/CREATE EXTENSION[^;]*;/gi, '')
+    .replace(/COMMENT ON EXTENSION[^;]*;/gi, '');
 }
 
 export async function initTestDb() {
