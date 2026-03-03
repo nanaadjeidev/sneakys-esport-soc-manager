@@ -1,6 +1,22 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 
+interface DiscordScheduledEvent {
+  id: string;
+  name: string;
+  description: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  user_count: number;
+}
+
+const DiscordIcon = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2', flexShrink: 0 }}>
+    <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
+  </svg>
+);
+
 interface Event {
   event_id: number;
   title: string;
@@ -102,7 +118,21 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   // Reminders
   const [reminderSaving, setReminderSaving] = useState(false);
 
-  useEffect(() => { fetchEvents(); }, [uniId]);
+  // Discord import
+  const [guildLinked, setGuildLinked] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [discordEvents, setDiscordEvents] = useState<DiscordScheduledEvent[]>([]);
+  const [loadingDiscordEvents, setLoadingDiscordEvents] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [sourceDiscordEventId, setSourceDiscordEventId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchEvents();
+    fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : { linked: false })
+      .catch(() => ({ linked: false }))
+      .then(ds => setGuildLinked(!!ds.linked));
+  }, [uniId]);
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -121,13 +151,47 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
 
   const openCreate = () => {
     setEditingEvent(null);
+    setSourceDiscordEventId(null);
     setForm(BLANK_FORM);
     setFormError(null);
     setShowForm(true);
   };
 
+  const handleOpenImport = async () => {
+    setShowImportModal(true);
+    setImportError('');
+    setLoadingDiscordEvents(true);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/discord/events`, { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to fetch Discord events');
+      setDiscordEvents(data.events || []);
+    } catch (err: any) {
+      setImportError(err.message);
+    } finally {
+      setLoadingDiscordEvents(false);
+    }
+  };
+
+  const fillFormFromDiscordEvent = (de: DiscordScheduledEvent) => {
+    setEditingEvent(null);
+    setSourceDiscordEventId(de.id);
+    setForm({
+      ...BLANK_FORM,
+      title: de.name,
+      description: de.description || '',
+      event_date: de.start_time ? toDatetimeLocal(de.start_time) : '',
+      end_date: de.end_time ? toDatetimeLocal(de.end_time) : '',
+      location: de.location || '',
+    });
+    setFormError(null);
+    setShowImportModal(false);
+    setShowForm(true);
+  };
+
   const openEdit = (ev: Event) => {
     setEditingEvent(ev);
+    setSourceDiscordEventId(null);
     setForm({
       title: ev.title,
       description: ev.description || '',
@@ -150,7 +214,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setFormSaving(true);
     setFormError(null);
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       title: form.title.trim(),
       description: form.description.trim() || null,
       event_date: new Date(form.event_date).toISOString(),
@@ -159,7 +223,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_type: form.event_type,
       link_url: form.link_url.trim() || null,
       is_visible: form.is_visible,
-      create_discord_event: form.create_discord_event,
+      create_discord_event: !sourceDiscordEventId && form.create_discord_event,
+      ...(sourceDiscordEventId ? { source_discord_event_id: sourceDiscordEventId } : {}),
     };
 
     try {
@@ -189,6 +254,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       }
 
       setShowForm(false);
+      setSourceDiscordEventId(null);
       fetchEvents();
     } catch {
       setFormError('Failed to save event');
@@ -269,16 +335,28 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Events</h2>
         {canManage && (
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Create Event
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {guildLinked && (
+              <button
+                onClick={handleOpenImport}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium"
+                style={{ backgroundColor: '#5865F222', color: '#5865F2' }}
+              >
+                <DiscordIcon size={14} />
+                Import from Discord
+              </button>
+            )}
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+              style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Create Event
+            </button>
+          </div>
         )}
       </div>
 
@@ -433,9 +511,9 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                       value={form.event_type}
                       onChange={e => setForm(f => ({ ...f, event_type: e.target.value }))}
                       className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
-                      style={{ backgroundColor: `${homeTheme.accents.primary}11`, border: `1px solid ${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                      style={{ backgroundColor: '#1e293b', border: `1px solid ${homeTheme.accents.primary}33`, color: '#e2e8f0', fontSize: '16px' }}
                     >
-                      {EVENT_TYPES.map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                      {EVENT_TYPES.map(t => <option key={t} value={t} style={{ backgroundColor: '#1e293b', color: '#e2e8f0' }}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
                     </select>
                   </div>
                 </div>
@@ -453,6 +531,15 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                   />
                 </div>
 
+                {/* Discord source banner */}
+                {sourceDiscordEventId && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
+                    style={{ backgroundColor: '#5865F222', color: '#5865F2' }}>
+                    <DiscordIcon size={14} />
+                    <span>Imported from Discord event — will be linked automatically</span>
+                  </div>
+                )}
+
                 {/* Visibility + Discord */}
                 <div className="flex flex-wrap gap-4">
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -464,7 +551,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                     />
                     <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Visible to public</span>
                   </label>
-                  {!editingEvent && (
+                  {!editingEvent && !sourceDiscordEventId && (
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -524,6 +611,64 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import from Discord modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-lg rounded-xl p-6 space-y-4 max-h-[80vh] flex flex-col"
+            style={{ backgroundColor: homeTheme.background.secondary }}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <DiscordIcon size={18} />
+                <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Import from Discord</h3>
+              </div>
+              <button onClick={() => setShowImportModal(false)} style={{ color: homeTheme.text.muted }}>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+              Select a Discord scheduled event to fill the event form — you can review and edit before saving.
+            </p>
+            {importError && (
+              <p className="text-sm p-3 rounded-lg" style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}>{importError}</p>
+            )}
+            <div className="flex-1 overflow-y-auto space-y-2 min-h-0">
+              {loadingDiscordEvents ? (
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading Discord events...</p>
+              ) : discordEvents.length === 0 ? (
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>No upcoming Discord scheduled events found (already-imported ones are hidden).</p>
+              ) : (
+                discordEvents.map((de) => (
+                  <div key={de.id} className="flex items-center gap-3 p-3 rounded-lg border"
+                    style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22` }}>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>{de.name}</p>
+                      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                        {de.start_time ? new Date(de.start_time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'No date'}
+                        {de.location ? ` · ${de.location}` : ''}
+                        {de.user_count > 0 ? ` · ${de.user_count} interested` : ''}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => fillFormFromDiscordEvent(de)}
+                      className="text-xs px-3 py-1.5 rounded-lg shrink-0 font-medium"
+                      style={{ backgroundColor: '#5865F222', color: '#5865F2' }}
+                    >
+                      Fill Form
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <button onClick={() => setShowImportModal(false)} className="w-full px-4 py-2 rounded-lg border text-sm"
+              style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}>
+              Close
+            </button>
           </div>
         </div>
       )}

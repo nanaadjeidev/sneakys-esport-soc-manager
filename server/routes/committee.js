@@ -6337,7 +6337,7 @@ router.post('/:uni_id/events', async (req, res) => {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
 
-    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event } = req.body;
+    const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event, source_discord_event_id } = req.body;
     if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
 
     // Premium gate: free universities limited to 3 events
@@ -6352,8 +6352,9 @@ router.post('/:uni_id/events', async (req, res) => {
       }
     }
 
-    let discordEventId = null;
-    if (create_discord_event) {
+    // source_discord_event_id: link to an existing Discord event (filled from import form)
+    let discordEventId = source_discord_event_id || null;
+    if (!discordEventId && create_discord_event) {
       try {
         const uniRow = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
         const guildId = uniRow.rows[0]?.discord_guild_id;
