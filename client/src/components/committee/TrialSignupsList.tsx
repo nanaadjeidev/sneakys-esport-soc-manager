@@ -53,6 +53,8 @@ interface Signup {
   rank_display_name?: string | null;
   rank_order?: number | null;
   custom_responses?: Record<string, any>;
+  no_show?: boolean;
+  no_show_marked_at?: string | null;
 }
 
 interface Stats {
@@ -398,6 +400,36 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     }
   };
 
+  const handleToggleNoShow = async (signupId: number, currentNoShow: boolean) => {
+    const newValue = !currentNoShow;
+    const confirmed = await dialog.confirm({
+      message: newValue
+        ? 'Mark this player as a no-show? They will be excluded from trial recommendations until unmarked.'
+        : 'Remove the no-show mark from this player? They will be included in recommendations again.',
+      confirmLabel: newValue ? 'Mark No-Show' : 'Remove No-Show',
+      variant: newValue ? 'danger' : 'default',
+    });
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/no-show`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ no_show: newValue }),
+      });
+
+      if (response.ok) {
+        fetchSignups();
+      } else {
+        const data = await response.json();
+        await dialog.alert({ message: data.error || 'Failed to update no-show status', variant: 'danger' });
+      }
+    } catch {
+      await dialog.alert({ message: 'Failed to update no-show status', variant: 'danger' });
+    }
+  };
+
   const copyPublicUrl = async () => {
     if (trial?.public_url) {
       const fullUrl = `${window.location.origin}${trial.public_url}`;
@@ -466,13 +498,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 <>
                   <button
                     onClick={copyPublicUrl}
-                    className="px-4 py-2 rounded-lg font-medium border transition-colors"
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium border transition-colors"
                     style={{
                       borderColor: homeTheme.accents.primary,
                       color: homeTheme.accents.primary,
                     }}
                   >
-                    📋 Copy Public URL
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    Copy Public URL
                   </button>
                   <button
                     onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`)}
@@ -762,11 +797,21 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               className="rounded-xl border p-6"
               style={{
                 backgroundColor: homeTheme.background.secondary,
-                borderColor: `${homeTheme.accents.primary}22`,
+                borderColor: signup.no_show ? '#ef444444' : `${homeTheme.accents.primary}22`,
+                opacity: signup.no_show ? 0.75 : 1,
               }}
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
+                  {/* No-show badge */}
+                  {signup.no_show && (
+                    <span
+                      className="px-2 py-1 rounded-full text-xs font-semibold"
+                      style={{ backgroundColor: '#ef444433', color: '#ef4444' }}
+                    >
+                      No-Show
+                    </span>
+                  )}
                   {/* Rank Badge */}
                   {signup.rank_display_name && (
                     <div
@@ -966,30 +1011,35 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 >
                   View Details {signup.comment_count > 0 && `(${signup.comment_count} comments)`}
                 </button>
-                {signup.status === 'pending' && (
+                {signup.status === 'pending' && !signup.no_show && (
                   <>
                     <button
                       onClick={() => handleQuickStatus(signup.signup_id, 'accepted')}
                       className="px-4 py-2 rounded-lg font-medium transition-colors"
-                      style={{
-                        backgroundColor: '#10b981',
-                        color: 'white',
-                      }}
+                      style={{ backgroundColor: '#10b981', color: 'white' }}
                     >
                       Accept
                     </button>
                     <button
                       onClick={() => handleQuickStatus(signup.signup_id, 'rejected')}
                       className="px-4 py-2 rounded-lg font-medium transition-colors"
-                      style={{
-                        backgroundColor: '#ef4444',
-                        color: 'white',
-                      }}
+                      style={{ backgroundColor: '#ef4444', color: 'white' }}
                     >
                       Reject
                     </button>
                   </>
                 )}
+                <button
+                  onClick={() => handleToggleNoShow(signup.signup_id, !!signup.no_show)}
+                  className="px-4 py-2 rounded-lg font-medium border transition-colors text-sm"
+                  style={{
+                    borderColor: signup.no_show ? '#6b7280' : '#ef444466',
+                    color: signup.no_show ? homeTheme.text.secondary : '#ef4444',
+                  }}
+                  title={signup.no_show ? 'Remove no-show mark — player will be recommended again' : 'Mark as no-show — excludes from recommendations'}
+                >
+                  {signup.no_show ? 'Unmark No-Show' : 'Mark No-Show'}
+                </button>
               </div>
             </div>
           ))}

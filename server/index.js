@@ -517,6 +517,135 @@ app.use((err, req, res, next) => {
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
 
+// ─── Social media / Discord OG meta tag middleware ───────────────────────────
+// Discord, Twitter, Slack, and other link-preview crawlers only see the static
+// index.html which has generic OG tags. This middleware intercepts crawler
+// requests for university/trial pages and serves a lightweight HTML shell with
+// per-page OG tags so the preview cards show the right title, description, and
+// university logo.
+const BOT_UA_RE = /discordbot|twitterbot|slackbot|facebookexternalhit|whatsapp|linkedinbot|telegrambot|applebot|googlebot|bingbot|yandexbot/i;
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildOgHtml({ title, description, imageUrl, pageUrl }) {
+  const platformName = "Sneaky's Esports Uni Hub";
+  const safeTitle = escapeHtml(title);
+  const safeDesc = escapeHtml(description);
+  const safeImage = escapeHtml(imageUrl);
+  const safeUrl = escapeHtml(pageUrl);
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${safeTitle}</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="${escapeHtml(platformName)}" />
+  <meta property="og:title" content="${safeTitle}" />
+  <meta property="og:description" content="${safeDesc}" />
+  <meta property="og:url" content="${safeUrl}" />
+  ${safeImage ? `<meta property="og:image" content="${safeImage}" />` : ''}
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${safeTitle}" />
+  <meta name="twitter:description" content="${safeDesc}" />
+  ${safeImage ? `<meta name="twitter:image" content="${safeImage}" />` : ''}
+</head>
+<body></body>
+</html>`;
+}
+
+// Match university profile routes and trial signup routes
+const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
+
+app.get([
+  '/university/:slug',
+  '/university/:slug/teams',
+  '/university/:slug/events',
+  '/university/:slug/members',
+  '/university/:slug/articles',
+  '/university/:slug/articles/:article_slug',
+], async (req, res, next) => {
+  const ua = req.headers['user-agent'] || '';
+  if (!BOT_UA_RE.test(ua)) return next();
+
+  const { slug } = req.params;
+  try {
+    const uniResult = await pool.query(
+      `SELECT u.uni_name, u.society_name, u.logo_url, u.url_slug,
+              c.hero_subtitle, c.about_text, c.hero_image_url
+       FROM University u
+       LEFT JOIN universitypageconfig c ON c.uni_id = u.uni_id
+       WHERE u.url_slug = $1 OR u.uni_id::text = $1
+       LIMIT 1`,
+      [slug]
+    );
+
+    if (uniResult.rows.length === 0) return next();
+
+    const uni = uniResult.rows[0];
+    const name = uni.society_name || `${uni.uni_name} Esports`;
+    const title = `${name} — Sneaky's Esports Uni Hub`;
+    const description = uni.hero_subtitle || uni.about_text ||
+      `${name} esports society — teams, trials, and more on Sneaky's Esports Uni Hub.`;
+    const imageUrl = uni.hero_image_url || uni.logo_url
+      ? (uni.hero_image_url || uni.logo_url).startsWith('http')
+        ? (uni.hero_image_url || uni.logo_url)
+        : `${PLATFORM_URL}${uni.hero_image_url || uni.logo_url}`
+      : null;
+    const pageUrl = `${PLATFORM_URL}/university/${uni.url_slug}`;
+
+    return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+  } catch (err) {
+    console.error('[OG] Failed to generate university meta tags:', err.message);
+    return next();
+  }
+});
+
+app.get('/university/:url_slug/:gamename/trials', async (req, res, next) => {
+  const ua = req.headers['user-agent'] || '';
+  if (!BOT_UA_RE.test(ua)) return next();
+
+  const { url_slug, gamename } = req.params;
+  const actualGameName = gamename.replace(/-/g, ' ');
+  try {
+    const result = await pool.query(
+      `SELECT u.uni_name, u.society_name, u.logo_url, u.url_slug,
+              g.game_name
+       FROM University u
+       JOIN TrialSession ts ON ts.uni_id = u.uni_id
+       JOIN Game g ON g.game_id = ts.game_id
+       WHERE (u.url_slug = $1 OR u.uni_id::text = $1)
+         AND LOWER(g.game_name) = LOWER($2)
+         AND ts.status != 'closed'
+       LIMIT 1`,
+      [url_slug, actualGameName]
+    );
+
+    const uni = result.rows[0];
+    const uniName = uni ? (uni.society_name || `${uni.uni_name} Esports`) : 'University Esports';
+    const gameName = uni ? uni.game_name : actualGameName.replace(/\b\w/g, c => c.toUpperCase());
+    const title = `${gameName} Trials — ${uniName}`;
+    const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.`;
+    const logoUrl = uni?.logo_url;
+    const imageUrl = logoUrl
+      ? (logoUrl.startsWith('http') ? logoUrl : `${PLATFORM_URL}${logoUrl}`)
+      : null;
+    const pageUrl = `${PLATFORM_URL}/university/${url_slug}/${gamename}/trials`;
+
+    return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+  } catch (err) {
+    console.error('[OG] Failed to generate trials meta tags:', err.message);
+    return next();
+  }
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Serve React app for /trials route and all other routes (catch-all, must be last)
 app.get('*', (req, res) => {
   res.sendFile(path.join(clientDistPath, 'index.html'));

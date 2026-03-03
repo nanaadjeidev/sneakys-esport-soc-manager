@@ -12,6 +12,7 @@ const DEFAULT_NOTIF = {
   welfare_ticket_assigned:     true,
   scrim_result:                true,
   report_received:             true,
+  committee_position:          true,
 };
 
 const NOTIF_LABELS = {
@@ -23,6 +24,7 @@ const NOTIF_LABELS = {
   welfare_ticket_assigned:     'Welfare ticket assigned to you',
   scrim_result:                'Scrim / exhibition match results',
   report_received:             'Report submission confirmation',
+  committee_position:          'Committee role assignments',
 };
 
 const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';

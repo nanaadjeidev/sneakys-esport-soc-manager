@@ -1,6 +1,10 @@
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 
+const PLATFORM_NAME = "Sneaky's Esports Uni Hub";
+const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
+const SETTINGS_URL = `${PLATFORM_URL}/settings`;
+
 /**
  * Generate a 6-digit verification code
  */
@@ -9,7 +13,18 @@ export function generateVerificationCode() {
 }
 
 /**
- * Get the email HTML template
+ * Get the display name for the from address.
+ * SMTP: e.g. "Sneaky's Esports Uni Hub <no-reply@sneakyunihub.com>"
+ */
+function fromAddress() {
+  const addr = process.env.SMTP_FROM || process.env.SMTP_USER || process.env.RESEND_FROM_EMAIL || 'no-reply@esportsunihub.com';
+  // Only wrap if addr doesn't already contain a display name
+  if (addr.includes('<')) return addr;
+  return `${PLATFORM_NAME} <${addr}>`;
+}
+
+/**
+ * Shared HTML template for verification emails
  */
 function getEmailHTML(code, universityText) {
   return `
@@ -17,82 +32,37 @@ function getEmailHTML(code, universityText) {
     <html>
     <head>
       <style>
-        body {
-          font-family: Arial, sans-serif;
-          line-height: 1.6;
-          color: #333;
-          margin: 0;
-          padding: 0;
-        }
-        .container {
-          max-width: 600px;
-          margin: 0 auto;
-          padding: 20px;
-        }
-        .header {
-          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-          color: white;
-          padding: 30px;
-          text-align: center;
-          border-radius: 10px 10px 0 0;
-        }
-        .header h1 {
-          margin: 0;
-          font-size: 28px;
-        }
-        .content {
-          background: #f9f9f9;
-          padding: 30px;
-          border-radius: 0 0 10px 10px;
-        }
-        .code-container {
-          background: white;
-          border: 2px solid #667eea;
-          padding: 20px;
-          text-align: center;
-          margin: 20px 0;
-          border-radius: 5px;
-        }
-        .code {
-          font-size: 36px;
-          font-weight: bold;
-          letter-spacing: 8px;
-          color: #667eea;
-          margin: 0;
-        }
-        .footer {
-          text-align: center;
-          margin-top: 20px;
-          font-size: 12px;
-          color: #666;
-        }
-        p {
-          margin: 15px 0;
-        }
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+        .header-brand { font-size: 13px; opacity: 0.85; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 1px; }
+        .header h1 { margin: 0; font-size: 26px; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
+        .code-container { background: white; border: 2px solid #667eea; padding: 20px; text-align: center; margin: 20px 0; border-radius: 5px; }
+        .code { font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #667eea; margin: 0; }
+        .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #666; }
+        .footer a { color: #667eea; text-decoration: none; }
+        p { margin: 15px 0; }
       </style>
     </head>
     <body>
       <div class="container">
         <div class="header">
+          <p class="header-brand">${PLATFORM_NAME}</p>
           <h1>Email Verification</h1>
         </div>
         <div class="content">
           <p>Welcome to the University Esports Platform${universityText}!</p>
-
           <p>To complete your registration, please use the following verification code:</p>
-
           <div class="code-container">
             <p class="code">${code}</p>
           </div>
-
           <p><strong>This code will expire in 15 minutes.</strong></p>
-
           <p>If you didn't request this code, please ignore this email.</p>
-
-          <p>Best regards,<br>The Esports Uni Hub</p>
+          <p>Best regards,<br>The ${PLATFORM_NAME} Team</p>
         </div>
         <div class="footer">
-          <p>This is an automated email. Please do not reply.</p>
+          <p>This is an automated email from ${PLATFORM_NAME}. Please do not reply.</p>
         </div>
       </div>
     </body>
@@ -116,14 +86,12 @@ async function sendViaSMTP(email, code, universityName) {
     },
   });
 
-  const mailOptions = {
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+  await transporter.sendMail({
+    from: fromAddress(),
     to: email,
-    subject: 'Verify Your University Email',
+    subject: `[${PLATFORM_NAME}] Verify Your University Email`,
     html: getEmailHTML(code, universityText),
-  };
-
-  await transporter.sendMail(mailOptions);
+  });
   console.log(`Verification email sent via SMTP to ${email}`);
 }
 
@@ -134,11 +102,12 @@ async function sendViaResend(email, code, universityName) {
   const universityText = universityName ? ` at ${universityName}` : '';
   const resend = new Resend(process.env.RESEND_API_KEY);
   const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@esportsunihub.com';
+  const from = fromEmail.includes('<') ? fromEmail : `${PLATFORM_NAME} <${fromEmail}>`;
 
   const { data, error } = await resend.emails.send({
-    from: fromEmail,
+    from,
     to: email,
-    subject: 'Verify Your University Email',
+    subject: `[${PLATFORM_NAME}] Verify Your University Email`,
     html: getEmailHTML(code, universityText),
   });
 
@@ -151,7 +120,7 @@ async function sendViaResend(email, code, universityName) {
 
 // ─── Transactional notification helper ───────────────────────────────────────
 
-function notificationEmailHtml(subject, bodyHtml) {
+function notificationEmailHtml(title, bodyHtml) {
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -159,17 +128,25 @@ function notificationEmailHtml(subject, bodyHtml) {
   body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }
   .container { max-width: 600px; margin: 0 auto; padding: 20px; }
   .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 24px 30px; border-radius: 10px 10px 0 0; }
-  .header h1 { margin: 0; font-size: 22px; }
+  .header-brand { font-size: 12px; opacity: 0.8; margin: 0 0 4px; text-transform: uppercase; letter-spacing: 1px; }
+  .header h1 { margin: 0; font-size: 20px; }
   .content { background: #f9f9f9; padding: 28px 30px; border-radius: 0 0 10px 10px; }
   .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #666; }
+  .footer a { color: #667eea; text-decoration: none; }
   p { margin: 12px 0; }
 </style>
 </head>
 <body>
   <div class="container">
-    <div class="header"><h1>${subject}</h1></div>
+    <div class="header">
+      <p class="header-brand">${PLATFORM_NAME}</p>
+      <h1>${title}</h1>
+    </div>
     <div class="content">${bodyHtml}</div>
-    <div class="footer"><p>This is an automated message from Esports Uni Hub. Please do not reply.</p></div>
+    <div class="footer">
+      <p>This is an automated message from ${PLATFORM_NAME}.</p>
+      <p><a href="${SETTINGS_URL}">Manage your email notification preferences</a></p>
+    </div>
   </div>
 </body>
 </html>`;
@@ -186,10 +163,11 @@ async function sendEmail(to, subject, html) {
       secure: process.env.SMTP_PORT === '465',
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
     });
-    await transporter.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, html });
+    await transporter.sendMail({ from: fromAddress(), to, subject, html });
   } else if (process.env.RESEND_API_KEY) {
     const resend = new Resend(process.env.RESEND_API_KEY);
-    const from = process.env.RESEND_FROM_EMAIL || 'no-reply@esportsunihub.com';
+    const fromEmail = process.env.RESEND_FROM_EMAIL || 'no-reply@esportsunihub.com';
+    const from = fromEmail.includes('<') ? fromEmail : `${PLATFORM_NAME} <${fromEmail}>`;
     const { error } = await resend.emails.send({ from, to, subject, html });
     if (error) throw new Error(error.message);
   } else {
@@ -226,8 +204,9 @@ export function sendEmailIfPreferred(db, userId, notificationKey, buildFn) {
 // ─── Email builder functions ───────────────────────────────────────────────
 
 export function buildTrialSignupConfirmationEmail({ gameName, uniName, trialDate }) {
-  const subject = `Trial signup confirmed - ${gameName}`;
-  const html = notificationEmailHtml(subject, `
+  const title = `Trial Signup Confirmed — ${gameName}`;
+  const subject = `[${PLATFORM_NAME}] Trial signup confirmed — ${gameName}`;
+  const html = notificationEmailHtml(title, `
     <p>Your trial signup for <strong>${gameName}</strong> at <strong>${uniName}</strong> has been confirmed.</p>
     ${trialDate ? `<p>Trial date: <strong>${trialDate}</strong></p>` : ''}
     <p>Good luck! The committee will be in touch with further details.</p>
@@ -236,19 +215,33 @@ export function buildTrialSignupConfirmationEmail({ gameName, uniName, trialDate
 }
 
 export function buildWelfareAssignedEmail({ ticketRef, assigneeName }) {
-  const subject = `Welfare ticket ${ticketRef} assigned to you`;
-  const html = notificationEmailHtml(subject, `
+  const title = `Welfare Ticket ${ticketRef} Assigned to You`;
+  const subject = `[${PLATFORM_NAME}] Welfare ticket ${ticketRef} assigned to you`;
+  const html = notificationEmailHtml(title, `
     <p>Hi ${assigneeName},</p>
-    <p>Welfare ticket <strong>${ticketRef}</strong> has been assigned to you.</p>
-    <p>Please log in to the committee portal to review and action this ticket promptly.</p>
+    <p>Welfare ticket <strong>${ticketRef}</strong> has been assigned to you on the committee portal.</p>
+    <p>Please <a href="${PLATFORM_URL}/committee" style="color:#667eea">log in to the committee portal</a> to review and action this ticket promptly.</p>
+  `);
+  return { subject, html };
+}
+
+export function buildCommitteeRoleEmail({ recipientName, roleName, uniName }) {
+  const title = `You Have Been Added to the Committee`;
+  const subject = `[${PLATFORM_NAME}] You have been given the ${roleName} role at ${uniName}`;
+  const html = notificationEmailHtml(title, `
+    <p>Hi ${recipientName},</p>
+    <p>You have been assigned the <strong>${roleName}</strong> role on the committee for <strong>${uniName}</strong>.</p>
+    <p><a href="${PLATFORM_URL}/committee" style="color:#667eea">Log in to the committee portal</a> to get started.</p>
+    <p>If you believe this was assigned in error, please contact your university's society president.</p>
   `);
   return { subject, html };
 }
 
 export function buildScrimResultEmail({ matchType, opponentName, scoreSummary, isWin }) {
   const resultLabel = isWin === null ? 'Draw' : isWin ? 'Win' : 'Loss';
-  const subject = `${matchType === 'exhibition' ? 'Exhibition match' : 'Scrim'} result: ${resultLabel}`;
-  const html = notificationEmailHtml(subject, `
+  const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Result: ${resultLabel}`;
+  const subject = `[${PLATFORM_NAME}] ${matchType === 'exhibition' ? 'Exhibition match' : 'Scrim'} result — ${resultLabel} vs ${opponentName}`;
+  const html = notificationEmailHtml(title, `
     <p>Your ${matchType === 'exhibition' ? 'exhibition match' : 'scrim'} result against <strong>${opponentName}</strong> has been confirmed.</p>
     <p>Result: <strong>${resultLabel}</strong>${scoreSummary ? ` (${scoreSummary})` : ''}.</p>
   `);
@@ -256,8 +249,9 @@ export function buildScrimResultEmail({ matchType, opponentName, scoreSummary, i
 }
 
 export function buildReportReceivedEmail({ reportType, status }) {
-  const subject = `Your report has been ${status}`;
-  const html = notificationEmailHtml(subject, `
+  const title = `Your Report Has Been ${status.charAt(0).toUpperCase() + status.slice(1)}`;
+  const subject = `[${PLATFORM_NAME}] Your report has been ${status}`;
+  const html = notificationEmailHtml(title, `
     <p>An admin has reviewed the ${reportType} report you submitted and marked it as <strong>${status}</strong>.</p>
     <p>Thank you for helping keep the platform safe.</p>
   `);
@@ -265,10 +259,11 @@ export function buildReportReceivedEmail({ reportType, status }) {
 }
 
 export function buildTeamInviteEmail({ teamName, gameName }) {
-  const subject = `You have been invited to join ${teamName}`;
-  const html = notificationEmailHtml(subject, `
+  const title = `You Have Been Invited to Join ${teamName}`;
+  const subject = `[${PLATFORM_NAME}] Team invitation — ${teamName} (${gameName})`;
+  const html = notificationEmailHtml(title, `
     <p>You have been invited to join <strong>${teamName}</strong> (${gameName}).</p>
-    <p>Log in to the platform to accept or decline this invitation.</p>
+    <p><a href="${PLATFORM_URL}" style="color:#667eea">Log in to the platform</a> to accept or decline this invitation.</p>
   `);
   return { subject, html };
 }
@@ -276,25 +271,16 @@ export function buildTeamInviteEmail({ teamName, gameName }) {
 /**
  * Send verification code email
  * Automatically uses SMTP if configured, otherwise falls back to Resend
- * @param {string} email - Recipient email address
- * @param {string} code - 6-digit verification code
- * @param {string} universityName - Name of the university (optional)
  */
 export async function sendVerificationEmail(email, code, universityName = null) {
   try {
-    // Prefer SMTP if configured
     if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
       await sendViaSMTP(email, code, universityName);
-    }
-    // Fall back to Resend
-    else if (process.env.RESEND_API_KEY) {
+    } else if (process.env.RESEND_API_KEY) {
       await sendViaResend(email, code, universityName);
-    }
-    // No email service configured
-    else {
+    } else {
       throw new Error('No email service configured. Please set up SMTP or Resend in .env');
     }
-
     return true;
   } catch (error) {
     console.error('Error sending verification email:', error);

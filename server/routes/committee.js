@@ -12,7 +12,7 @@ import { requirePermission, requirePresident, hasPermission, getUserPermissions 
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, welfareAuditEmbed, trialAuditEmbed, teamAuditEmbed, taskAuditEmbed } from '../utils/auditLog.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
-import { sendEmailIfPreferred, buildWelfareAssignedEmail } from '../utils/email.js';
+import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail } from '../utils/email.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -213,6 +213,21 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
     // Fire-and-forget Discord role sync
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'add');
+
+    // Fire-and-forget email notification to the newly assigned committee member
+    (() => {
+      (async () => {
+        try {
+          const uniResult = await req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]);
+          const uniName = uniResult.rows[0]?.uni_name || 'your university';
+          const recipientResult = await req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [user_id]);
+          const recipientName = recipientResult.rows[0]?.display_name || recipientResult.rows[0]?.username || 'there';
+          sendEmailIfPreferred(req.db, parseInt(user_id), 'committee_position', () =>
+            buildCommitteeRoleEmail({ recipientName, roleName, uniName })
+          );
+        } catch (_) { /* ignore */ }
+      })();
+    })();
 
     // Log the action
     await logCommitteeAction(
@@ -2538,7 +2553,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
     const trial = result.rows[0];
 
     // Generate public URL
-    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase()}/trials`;
+    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase().replace(/\s+/g, '-')}/trials`;
 
     res.json({ trial });
   } catch (error) {
@@ -2673,7 +2688,7 @@ router.post('/:uni_id/trials', async (req, res) => {
     );
 
     // Generate public URL
-    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase()}/trials`;
+    trial.public_url = `/university/${trial.url_slug}/${trial.game_name.toLowerCase().replace(/\s+/g, '-')}/trials`;
 
     // Discord audit log (fire-and-forget)
     sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
@@ -4376,6 +4391,8 @@ router.get('/:uni_id/trials/:trial_session_id/signups', async (req, res) => {
         ts.signed_up_at,
         ts.custom_responses,
         ts.rank_id,
+        ts.no_show,
+        ts.no_show_marked_at,
         gr.rank_name,
         gr.rank_tier,
         gr.rank_order,
@@ -4876,6 +4893,59 @@ router.delete('/:uni_id/trials/signups/:signup_id', async (req, res) => {
   } catch (error) {
     console.error('Error deleting signup:', error);
     res.status(500).json({ error: 'Failed to delete signup' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/signups/:signup_id/no-show
+ * Toggle the no-show flag on a signup (prevents them from being recommended).
+ */
+router.put('/:uni_id/trials/signups/:signup_id/no-show', async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+  const { no_show } = req.body;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  if (typeof no_show !== 'boolean') {
+    return res.status(400).json({ error: 'no_show must be a boolean' });
+  }
+
+  try {
+    // Verify signup belongs to this university
+    const signupResult = await req.db.query(
+      `SELECT s.signup_id, s.player_name, ts.game_id
+       FROM TrialSignup s
+       JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+       WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Signup not found' });
+    }
+
+    const signup = signupResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    await req.db.query(
+      `UPDATE TrialSignup
+       SET no_show = $1,
+           no_show_marked_at = CASE WHEN $1 THEN NOW() ELSE NULL END,
+           no_show_marked_by = CASE WHEN $1 THEN $2 ELSE NULL END
+       WHERE signup_id = $3`,
+      [no_show, req.session.userId, signup_id]
+    );
+
+    res.json({ success: true, no_show });
+  } catch (error) {
+    console.error('Error updating no-show:', error);
+    res.status(500).json({ error: 'Failed to update no-show status' });
   }
 });
 
