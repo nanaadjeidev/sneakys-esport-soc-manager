@@ -45,7 +45,7 @@ const Homepage = () => {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6">
+      <section className="relative z-10 min-h-screen flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:py-0">
         <div className="max-w-6xl mx-auto text-center">
           {/* Main Heading */}
           <div className="mb-8 animate-fade-in-up">

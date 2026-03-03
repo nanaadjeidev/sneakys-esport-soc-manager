@@ -388,8 +388,9 @@ const UniversityProfilePage = () => {
   const textColor = profile?.config?.text_color || '#e2e8f0';
   const uniSlug = profile?.url_slug || slug || '';
 
-  // Is the logged-in user a member of this university?
-  const isMember = !!(user?.uni_id && profile && user.uni_id === profile.uni_id);
+  // Is the logged-in user a verified member of this university?
+  // Unverified users are restricted from members-only content.
+  const isMember = !!(user?.uni_id && user?.verified && profile && user.uni_id === profile.uni_id);
 
   // Fetch profile on mount
   useEffect(() => {

@@ -138,20 +138,10 @@ router.get('/callback', async (req, res) => {
       })();
     }
 
-    // Redirect to email verification if user hasn't verified, otherwise success page
-    // Extract base URL from redirect URI (remove /api/auth/callback)
+    // Always redirect to success — unverified users access the app in restricted mode
+    // and can verify their university email from Settings.
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
-    const needsVerification = !user.verified || !user.uni_id;
-
-    console.log('OAuth Callback Debug:', {
-      userId: user.user_id,
-      verified: user.verified,
-      uniId: user.uni_id,
-      needsVerification,
-      redirectPath: needsVerification ? '/auth/verify-email' : '/auth/success'
-    });
-
-    const redirectPath = needsVerification ? '/auth/verify-email' : '/auth/success';
+    const redirectPath = '/auth/success';
 
     // Explicitly save session to the store before redirecting.
     // Without this, the async write may not complete before the browser follows
@@ -390,10 +380,10 @@ router.post('/verify-code', async (req, res) => {
   }
 
   try {
-    // Get user's pending verification data
+    // Get user's pending verification data (including current uni_id to detect university switches)
     const result = await req.db.query(
       `SELECT email_verification_code, email_verification_code_expires_at,
-              pending_university_email, pending_personal_email
+              pending_university_email, pending_personal_email, uni_id as current_uni_id
        FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
@@ -434,11 +424,25 @@ router.post('/verify-code', async (req, res) => {
 
     const university = universityResult.rows[0];
 
+    // If switching universities, mark the user inactive on their old university's active teams
+    if (user.current_uni_id && user.current_uni_id !== university.uni_id) {
+      await req.db.query(
+        `UPDATE TeamUser tu
+         SET is_active = FALSE
+         FROM Team t
+         WHERE tu.team_id = t.team_id
+           AND tu.user_id = $1
+           AND tu.is_active = TRUE
+           AND t.uni_id = $2`,
+        [req.session.userId, user.current_uni_id]
+      );
+    }
+
     // Update user with verified emails and university
     const updateResult = await req.db.query(
       `UPDATE "User"
        SET university_email = pending_university_email,
-           personal_email = pending_personal_email,
+           personal_email = COALESCE(pending_personal_email, personal_email),
            uni_id = $1,
            verified = TRUE,
            email_verification_code = NULL,

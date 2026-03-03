@@ -352,14 +352,18 @@ router.get('/:slug/internal-sections', async (req, res) => {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
 
-    // Check that the requesting user belongs to this university
+    // Check that the requesting user belongs to this university and is verified
     const userRes = await req.db.query(
-      `SELECT uni_id FROM "User" WHERE user_id = $1`,
+      `SELECT uni_id, verified FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
     const userUniId = userRes.rows[0]?.uni_id;
+    const userVerified = userRes.rows[0]?.verified;
     if (!userUniId || userUniId !== uni.uni_id) {
       return res.status(403).json({ error: 'Not a member of this university' });
+    }
+    if (!userVerified) {
+      return res.status(403).json({ error: 'Email verification required to view member content' });
     }
 
     const result = await req.db.query(

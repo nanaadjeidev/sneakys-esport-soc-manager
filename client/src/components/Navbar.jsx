@@ -70,7 +70,7 @@ const Navbar = () => {
           </svg>
           <span>Your account is unverified. Verify with your university email to unlock all features.</span>
           <button
-            onClick={() => navigate('/auth/verify-email')}
+            onClick={() => navigate('/settings')}
             className="ml-1 px-4 py-2.5 rounded-md text-xs font-semibold transition-colors flex-shrink-0 min-h-[44px]"
             style={{ backgroundColor: '#fde68a', color: '#92400e' }}
           >

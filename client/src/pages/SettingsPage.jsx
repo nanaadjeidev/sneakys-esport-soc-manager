@@ -84,12 +84,13 @@ const SettingsPage = () => {
   const [privacySaving, setPrivacySaving] = useState(false);
   const [privacyFeedback, setPrivacyFeedback] = useState({ ok: false, msg: '' });
 
-  // University email
+  // University verification — 3-stage flow: email → code → done
+  // stage: 'idle' | 'entering_email' | 'code_sent' | 'success'
+  const [verifyStage, setVerifyStage] = useState('idle');
   const [uniEmail, setUniEmail] = useState('');
+  const [verifyCode, setVerifyCode] = useState('');
   const [uniSaving, setUniSaving] = useState(false);
   const [uniFeedback, setUniFeedback] = useState({ ok: false, msg: '' });
-  const [uniConfirming, setUniConfirming] = useState(false);
-  const [detectedUni, setDetectedUni] = useState(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -172,40 +173,65 @@ const SettingsPage = () => {
     }
   };
 
-  // ── Detect uni from email domain ──
-  const detectUni = async () => {
+  // ── Stage 1: send verification code to uni email ──
+  const sendVerificationCode = async () => {
     if (!uniEmail.trim()) return;
     setUniSaving(true);
     setUniFeedback({ ok: false, msg: '' });
-    setDetectedUni(null);
     try {
-      const res = await fetch('/api/settings/university-email', {
-        method: 'PUT',
+      const res = await fetch('/api/auth/send-verification-code', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ university_email: uniEmail }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
-      const uniName = data.university?.uni_name;
-      const leftTeams = data.teams_left;
-      let msg = `Successfully registered with ${uniName}.`;
-      if (leftTeams) msg += ' You have been marked inactive on your previous university\'s teams.';
-      setUniFeedback({ ok: true, msg });
-      setSettings(prev => ({ ...prev, university_email: uniEmail, uni_name: uniName, uni_id: data.university?.uni_id }));
-      setUniEmail('');
-      setUniConfirming(false);
+      if (!res.ok) throw new Error(data.error || 'Failed to send code');
+      setVerifyStage('code_sent');
+      setUniFeedback({ ok: true, msg: `Code sent to ${uniEmail}. Check your inbox (and spam folder).` });
     } catch (e) {
       setUniFeedback({ ok: false, msg: e.message });
-      setUniConfirming(false);
     } finally {
       setUniSaving(false);
     }
   };
 
-  const handleUniEmailSubmit = () => {
-    if (!uniEmail.trim()) return;
-    setUniConfirming(true);
+  // ── Stage 2: submit the verification code ──
+  const submitVerificationCode = async () => {
+    if (!verifyCode.trim()) return;
+    setUniSaving(true);
+    setUniFeedback({ ok: false, msg: '' });
+    try {
+      const res = await fetch('/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ code: verifyCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Verification failed');
+      setVerifyStage('success');
+      setUniFeedback({ ok: true, msg: `Verified! You are now registered with ${data.university}.` });
+      setSettings(prev => ({
+        ...prev,
+        university_email: data.user?.university_email || uniEmail,
+        uni_name: data.university,
+        uni_id: data.user?.uni_id,
+        verified: true,
+      }));
+      setUniEmail('');
+      setVerifyCode('');
+    } catch (e) {
+      setUniFeedback({ ok: false, msg: e.message });
+    } finally {
+      setUniSaving(false);
+    }
+  };
+
+  const resetVerifyFlow = () => {
+    setVerifyStage('idle');
+    setUniEmail('');
+    setVerifyCode('');
     setUniFeedback({ ok: false, msg: '' });
   };
 
@@ -324,77 +350,128 @@ const SettingsPage = () => {
           </div>
         </Card>
 
-        {/* ── University enrollment ── */}
-        <Card title="University Enrollment">
+        {/* ── University verification ── */}
+        <Card title="University Verification">
           {/* Current status */}
           <div className="rounded-lg px-4 py-3 space-y-1"
-            style={{ backgroundColor: settings?.uni_id ? 'rgba(99,102,241,0.1)' : 'rgba(255,255,255,0.05)', border: `1px solid ${settings?.uni_id ? 'rgba(99,102,241,0.3)' : 'rgba(255,255,255,0.1)'}` }}>
+            style={{
+              backgroundColor: settings?.verified
+                ? 'rgba(99,102,241,0.1)'
+                : settings?.uni_id
+                  ? 'rgba(234,179,8,0.08)'
+                  : 'rgba(255,255,255,0.05)',
+              border: `1px solid ${settings?.verified
+                ? 'rgba(99,102,241,0.3)'
+                : settings?.uni_id
+                  ? 'rgba(234,179,8,0.3)'
+                  : 'rgba(255,255,255,0.1)'}`,
+            }}>
             {settings?.uni_id ? (
-              <>
-                <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>{settings.uni_name}</p>
-                <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
-                  Registered email: {settings.university_email || 'Not set'}
-                </p>
-              </>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>{settings.uni_name}</p>
+                  <p className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                    Registered email: {settings.university_email || 'Not set'}
+                  </p>
+                </div>
+                {settings.verified ? (
+                  <span className="shrink-0 flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(99,102,241,0.2)', color: '#a5b4fc' }}>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                    Verified
+                  </span>
+                ) : (
+                  <span className="shrink-0 flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24' }}>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01" /></svg>
+                    Unverified
+                  </span>
+                )}
+              </div>
             ) : (
               <p className="text-sm" style={{ color: homeTheme.text.muted }}>Not registered with any university.</p>
             )}
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-xs font-medium text-white/50">
-              {settings?.uni_id ? 'Change University Email' : 'Register with a University'}
-            </label>
-            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-              Enter your university email address. The domain will be matched to a registered university.
-              {settings?.uni_id && ' Changing to a different university will mark you as inactive on your current university\'s teams.'}
-            </p>
-            {!uniConfirming ? (
+          {/* Verification flow */}
+          {verifyStage === 'idle' && (
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-white/50">
+                {settings?.uni_id ? 'Change or Re-verify University Email' : 'Register with a University'}
+              </label>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Enter your university email. A verification code will be sent to confirm you own it.
+                {settings?.uni_id && ' Switching universities will mark you inactive on your current teams.'}
+              </p>
               <div className="flex gap-2">
                 <input
                   className={inputCls}
+                  style={{ fontSize: 16 }}
                   type="email"
                   value={uniEmail}
                   onChange={e => setUniEmail(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && sendVerificationCode()}
                   placeholder="student@university.ac.uk"
                 />
                 <button
-                  onClick={handleUniEmailSubmit}
-                  disabled={!uniEmail.trim()}
+                  onClick={sendVerificationCode}
+                  disabled={!uniEmail.trim() || uniSaving}
                   className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 shrink-0"
                   style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
                 >
-                  Continue
+                  {uniSaving ? 'Sending…' : 'Send Code'}
                 </button>
               </div>
-            ) : (
-              <div className="rounded-lg p-4 space-y-3"
-                style={{ backgroundColor: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.25)' }}>
-                <p className="text-sm font-semibold text-yellow-300">Confirm university email change</p>
-                <p className="text-xs text-yellow-200/70">
-                  You are about to register with: <strong>{uniEmail}</strong>
-                  {settings?.uni_id && '. You will be marked inactive on your current university\'s active teams.'}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={detectUni}
-                    disabled={uniSaving}
-                    className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
-                    style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
-                  >
-                    {uniSaving ? 'Processing…' : 'Confirm'}
-                  </button>
-                  <button
-                    onClick={() => { setUniConfirming(false); setDetectedUni(null); }}
-                    className="px-4 py-2 rounded-lg text-sm border border-white/20 text-white/60 hover:bg-white/5"
-                  >
-                    Cancel
-                  </button>
-                </div>
+              <Feedback {...uniFeedback} />
+            </div>
+          )}
+
+          {verifyStage === 'code_sent' && (
+            <div className="space-y-3">
+              <div className="rounded-lg p-3 text-xs" style={{ backgroundColor: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.2)' }}>
+                <span style={{ color: homeTheme.text.secondary }}>Code sent to </span>
+                <span style={{ color: homeTheme.text.primary, fontWeight: 600 }}>{uniEmail}</span>
+                <span style={{ color: homeTheme.text.secondary }}>. Check your inbox and spam folder.</span>
               </div>
-            )}
-            <Feedback {...uniFeedback} />
-          </div>
+              <label className="block text-xs font-medium text-white/50">Enter the 6-digit code</label>
+              <div className="flex gap-2">
+                <input
+                  className={inputCls}
+                  style={{ fontSize: 16, letterSpacing: '0.2em', fontVariantNumeric: 'tabular-nums' }}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={verifyCode}
+                  onChange={e => setVerifyCode(e.target.value.replace(/\D/g, ''))}
+                  onKeyDown={e => e.key === 'Enter' && submitVerificationCode()}
+                  placeholder="123456"
+                  autoFocus
+                />
+                <button
+                  onClick={submitVerificationCode}
+                  disabled={verifyCode.length < 6 || uniSaving}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+                >
+                  {uniSaving ? 'Verifying…' : 'Verify'}
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                <Feedback {...uniFeedback} />
+                <button onClick={resetVerifyFlow} className="text-xs text-white/40 hover:text-white/60 transition-colors ml-auto">
+                  Start over
+                </button>
+              </div>
+            </div>
+          )}
+
+          {verifyStage === 'success' && (
+            <div className="rounded-lg px-4 py-3 flex items-center gap-3"
+              style={{ backgroundColor: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.25)' }}>
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#4ade80' }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              <p className="text-sm" style={{ color: '#4ade80' }}>{uniFeedback.msg}</p>
+            </div>
+          )}
         </Card>
 
       </div>

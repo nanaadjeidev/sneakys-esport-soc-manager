@@ -1096,6 +1096,31 @@ const UserProfilePage = () => {
         );
       })()}
 
+      {/* ── Verification banner (own profile, unverified) ── */}
+      {isOwn && !user?.verified && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 mb-4">
+          <div className="rounded-xl p-4 flex items-start gap-3"
+            style={{ backgroundColor: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.35)' }}>
+            <svg className="w-5 h-5 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#fbbf24' }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div className="flex-1">
+              <p className="text-sm font-semibold" style={{ color: '#fbbf24' }}>Your account is not yet verified</p>
+              <p className="text-xs mt-0.5" style={{ color: 'rgba(251,191,36,0.75)' }}>
+                Verify your university email to unlock members-only content, the committee portal, and your Discord verified role.
+              </p>
+            </div>
+            <a
+              href="/settings"
+              className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+              style={{ background: 'linear-gradient(135deg,#f59e0b,#d97706)' }}
+            >
+              Verify now
+            </a>
+          </div>
+        </div>
+      )}
+
       {/* ── Profile setup checklist banner (own profile, sparse) ── */}
       {isOwn && !nudgeDismissed && (() => {
         const hasBio = !!profile.bio;

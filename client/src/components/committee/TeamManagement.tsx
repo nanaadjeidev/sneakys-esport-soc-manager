@@ -99,7 +99,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
     <div>
       {/* Sub-tab switcher */}
       <div className="flex gap-1 mb-5 p-1 rounded-lg w-fit"
-        style={{ backgroundColor: homeTheme.colors.surface, border: `1px solid ${homeTheme.colors.border}` }}>
+        style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
         {(['teams', 'categories'] as const).map(tab => (
           <button
             key={tab}
@@ -109,7 +109,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
               background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
               color: '#fff',
             } : {
-              color: homeTheme.colors.textMuted,
+              color: homeTheme.text.muted,
             }}
           >
             {tab === 'teams' ? 'Teams' : 'Categories'}

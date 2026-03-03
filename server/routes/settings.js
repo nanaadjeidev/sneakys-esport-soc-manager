@@ -17,7 +17,7 @@ router.get('/', requireAuth, async (req, res) => {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.personal_email, u.university_email,
               u.notification_preferences, u.hide_from_member_list,
-              u.uni_id, uni.uni_name, uni.email_domain, uni.url_slug
+              u.uni_id, u.verified, uni.uni_name, uni.email_domain, uni.url_slug
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
        WHERE u.user_id = $1`,
