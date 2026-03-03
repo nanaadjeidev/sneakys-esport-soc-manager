@@ -68,6 +68,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   const [error, setError] = useState<string | null>(null);
   const [createdTrialUrl, setCreatedTrialUrl] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [discordGuildLinked, setDiscordGuildLinked] = useState(false);
 
   const [formData, setFormData] = useState({
     game_id: '',
@@ -76,6 +77,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     max_signups: '',
     signup_deadline: '',
     auto_accept: true,
+    create_discord_scheduled_event: false,
   });
 
   // Helper to get the character field label based on game
@@ -170,6 +172,11 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   useEffect(() => {
     if (isOpen) {
       fetchManagedGames();
+      // Check if a Discord server is linked so we can show the scheduled event option
+      fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => setDiscordGuildLinked(data?.linked === true))
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -545,6 +552,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         auto_accept: formData.auto_accept,
         custom_role_config: useCustomRoles ? entriesToRoleConfig(roleEntries) : undefined,
         template_id: selectedTemplate?.template_id || undefined,
+        create_discord_scheduled_event: formData.create_discord_scheduled_event,
       };
 
       const response = await fetch(`/api/committee/${uniId}/trials`, {
@@ -1164,6 +1172,46 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                 Leave empty for no deadline
               </p>
             </div>
+
+            {/* Discord Scheduled Event — only shown when a Discord server is linked */}
+            {discordGuildLinked && (
+              <div>
+                <label
+                  className="flex items-start gap-3 p-4 rounded-lg border cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: formData.create_discord_scheduled_event ? `${homeTheme.accents.primary}11` : homeTheme.background.primary,
+                    borderColor: formData.create_discord_scheduled_event ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.create_discord_scheduled_event}
+                    onChange={(e) => setFormData({ ...formData, create_discord_scheduled_event: e.target.checked })}
+                    className="w-5 h-5 mt-0.5 shrink-0"
+                    style={{ accentColor: homeTheme.accents.primary }}
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium" style={{ color: homeTheme.text.primary }}>
+                        Publish as Discord Scheduled Event
+                      </span>
+                      {/* Discord icon */}
+                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
+                        <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.044.03.056a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z" />
+                      </svg>
+                    </div>
+                    <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
+                      Creates a visible Scheduled Event in your Discord server. Requires a signup deadline to be set above.
+                    </p>
+                    {formData.create_discord_scheduled_event && !formData.signup_deadline && (
+                      <p className="text-sm mt-1 font-medium" style={{ color: '#f59e0b' }}>
+                        A signup deadline is required to publish a Discord event.
+                      </p>
+                    )}
+                  </div>
+                </label>
+              </div>
+            )}
 
             {/* Auto Accept */}
             <div>
