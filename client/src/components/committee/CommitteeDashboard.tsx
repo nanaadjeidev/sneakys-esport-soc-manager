@@ -39,6 +39,14 @@ const CommitteeDashboard = () => {
 
   useEffect(() => {
     if (activeUniId) {
+      // Reset state when university changes to prevent stale data flash
+      setLoading(true);
+      setIsCommitteeMember(false);
+      setIsPresident(false);
+      setIsActualPresident(false);
+      setRoles([]);
+      setPermissions([]);
+      setSelectedRoleId(null);
       fetchPermissionsAndRoles();
     }
   }, [activeUniId]);

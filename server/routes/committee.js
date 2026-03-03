@@ -71,7 +71,7 @@ router.get('/:uni_id/all-members', async (req, res) => {
     const result = await req.db.query(
       `SELECT user_id, username, display_name, avatar_url
        FROM "User"
-       WHERE uni_id = $1
+       WHERE uni_id = $1 OR secondary_uni_id = $1
        ORDER BY display_name ASC`,
       [uni_id]
     );
