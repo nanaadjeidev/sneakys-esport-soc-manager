@@ -14,6 +14,10 @@ if ! command -v docker-compose >/dev/null 2>&1 && ! docker compose version >/dev
   exit 1
 fi
 
+POSTGRES_PASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set to run tests}"
+export POSTGRES_PASSWORD
+export TEST_DATABASE_URL="postgresql://esports_admin:${POSTGRES_PASSWORD}@localhost:5432/esports_manager"
+
 echo "Starting Postgres..."
 docker compose -f "${COMPOSE_FILE}" up -d postgres
 
@@ -38,5 +42,4 @@ else
   npm install
 fi
 
-export TEST_DATABASE_URL="postgresql://esports_admin:change_me_in_production@localhost:5432/esports_manager"
 npm run coverage

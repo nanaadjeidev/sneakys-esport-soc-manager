@@ -38,6 +38,7 @@ export async function initTestDb() {
     const seedSql = loadSqlFile(seedPath);
 
     await client.query(schemaSql);
+    await client.query('SET search_path TO public;');
     await client.query(seedSql);
   } finally {
     client.release();
