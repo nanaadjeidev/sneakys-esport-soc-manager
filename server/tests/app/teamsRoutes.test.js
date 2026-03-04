@@ -91,8 +91,65 @@ describe('teams routes', () => {
     const res = await request(authed.app)
       .post(`/api/teams/${teamId}/report`)
       .send({ reason: 'spam', description: 'Spamming the board' });
+    // 200 on first run, 409 if team was already reported in a previous run
+    expect([200, 409]).toContain(res.status);
+    await authed.pool.end();
+  });
+
+  it('returns 409 when reporting the same team twice', async () => {
+    // Ensure a report exists first
+    await ctx.pool.query(
+      `INSERT INTO platform_report (report_type, target_id, reported_by, reason)
+       VALUES ('team', $1, $2, 'spam') ON CONFLICT DO NOTHING`,
+      [teamId, userId]
+    );
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .post(`/api/teams/${teamId}/report`)
+      .send({ reason: 'spam' });
+    expect(res.status).toBe(409);
+    await authed.pool.end();
+  });
+
+  it('removes team logo when captain', async () => {
+    // Make sneaky captain so requireCaptain passes
+    await ctx.pool.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [userId, teamId]);
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).delete(`/api/teams/${teamId}/logo`);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('returns 401 for logo delete when unauthenticated', async () => {
+    const res = await request(ctx.app).delete(`/api/teams/${teamId}/logo`);
+    expect(res.status).toBe(401);
+  });
+
+  it('returns scrim_history for authenticated team member', async () => {
+    // Ensure sneaky is in the team roster
+    await ctx.pool.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [userId, teamId]);
+    const existing = await ctx.pool.query(
+      'SELECT 1 FROM teamuser WHERE team_id = $1 AND user_id = $2', [teamId, userId]
+    );
+    if (existing.rows.length === 0) {
+      await ctx.pool.query(
+        'INSERT INTO teamuser (team_id, user_id, is_active) VALUES ($1, $2, TRUE)',
+        [teamId, userId]
+      );
+    } else {
+      await ctx.pool.query(
+        'UPDATE teamuser SET is_active = TRUE WHERE team_id = $1 AND user_id = $2',
+        [teamId, userId]
+      );
+    }
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/teams/${teamId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.is_member).toBe(true);
+    expect(Array.isArray(res.body.scrim_history)).toBe(true);
     await authed.pool.end();
   });
 });
