@@ -113,4 +113,48 @@ describe('settings routes', () => {
     expect(res.status).toBe(400);
     await authed.pool.end();
   });
+
+  it('rejects active-university when not one of enrolled unis', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/settings/active-university')
+      .send({ active_uni_id: 99999 });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/enrolled universities/i);
+    await authed.pool.end();
+  });
+
+  it('switches active-university to primary successfully', async () => {
+    const userRow = await ctx.pool.query('SELECT uni_id FROM "User" WHERE user_id = $1', [userId]);
+    const uniId = userRow.rows[0]?.uni_id;
+    if (!uniId) return; // skip if user has no uni
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/settings/active-university')
+      .send({ active_uni_id: uniId });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('rejects university-email when missing', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/settings/university-email')
+      .send({});
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  it('updates university-email for same university successfully', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/settings/university-email')
+      .send({ university_email: 'sneaky_new@myport.ac.uk' });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.university).toBeDefined();
+    await authed.pool.end();
+  });
 });

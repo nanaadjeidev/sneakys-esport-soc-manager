@@ -10,10 +10,14 @@ describe('getAssetsByIds', () => {
     expect(getAssetsByIds([], 'valorant')).toEqual([]);
   });
 
-  it('returns matching valorant agents', () => {
-    const results = getAssetsByIds(['jett', 'sage'], 'valorant');
-    // Only return results that exist — don't hardcode IDs
-    expect(Array.isArray(results)).toBe(true);
+  it('filters out unrecognised ids gracefully', () => {
+    expect(getAssetsByIds(['nonexistent-id'], 'valorant')).toEqual([]);
+  });
+
+  // valorant — use real agent ids from types/valorant.ts
+  it('returns matching valorant agents by real id', () => {
+    const results = getAssetsByIds(['astra', 'breach'], 'valorant');
+    expect(results.length).toBe(2);
     results.forEach(r => {
       expect(r).toHaveProperty('id');
       expect(r).toHaveProperty('name');
@@ -21,28 +25,46 @@ describe('getAssetsByIds', () => {
     });
   });
 
-  it('filters out unrecognised ids gracefully', () => {
-    const results = getAssetsByIds(['nonexistent-agent-id'], 'valorant');
-    expect(results).toEqual([]);
+  // overwatch — use real hero id from types/overwatch.ts
+  it('returns matching overwatch heroes by real id', () => {
+    const results = getAssetsByIds(['ana'], 'overwatch');
+    expect(results.length).toBe(1);
+    expect(results[0].id).toBe('ana');
   });
 
-  it('returns overwatch heroes when valid ids provided', () => {
-    const results = getAssetsByIds([], 'overwatch');
-    expect(Array.isArray(results)).toBe(true);
+  it('filters unrecognised overwatch ids', () => {
+    expect(getAssetsByIds(['not-a-hero'], 'overwatch')).toEqual([]);
   });
 
-  it('returns league champions when valid ids provided', () => {
-    const results = getAssetsByIds([], 'league');
-    expect(Array.isArray(results)).toBe(true);
+  // league — use real champion id from types/league.ts
+  it('returns matching league champions by real id', () => {
+    const results = getAssetsByIds(['aatrox', 'ahri'], 'league');
+    expect(results.length).toBe(2);
   });
 
-  it('returns siege operators when valid ids provided', () => {
-    const results = getAssetsByIds([], 'siege');
-    expect(Array.isArray(results)).toBe(true);
+  it('filters unrecognised league ids', () => {
+    expect(getAssetsByIds(['not-a-champ'], 'league')).toEqual([]);
   });
 
-  it('returns splatoon weapons when valid ids provided', () => {
-    const results = getAssetsByIds([], 'splatoon');
-    expect(Array.isArray(results)).toBe(true);
+  // siege — use real operator id from types/siege.ts
+  it('returns matching siege operators by real id', () => {
+    const results = getAssetsByIds(['sledge'], 'siege');
+    expect(results.length).toBe(1);
+    expect(results[0].id).toBe('sledge');
+  });
+
+  it('filters unrecognised siege ids', () => {
+    expect(getAssetsByIds(['not-an-op'], 'siege')).toEqual([]);
+  });
+
+  // splatoon — use real weapon id from types/weapons.ts
+  it('returns matching splatoon weapons by real id', () => {
+    const results = getAssetsByIds(['52_gal'], 'splatoon');
+    expect(results.length).toBe(1);
+    expect(results[0].id).toBe('52_gal');
+  });
+
+  it('filters unrecognised splatoon ids', () => {
+    expect(getAssetsByIds(['not-a-weapon'], 'splatoon')).toEqual([]);
   });
 });

@@ -59,6 +59,26 @@ describe('getPlayerComfortForRole', () => {
     const player = makePlayer({ roleComfort: {}, comfort: undefined });
     expect(getPlayerComfortForRole(player, 'UnknownRole')).toBe(5);
   });
+
+  // covers the `|| {}` fallback branch when roleComfort is null/undefined
+  it('handles null roleComfort via || {} fallback', () => {
+    const player = makePlayer({ roleComfort: null as any, comfort: undefined });
+    expect(getPlayerComfortForRole(player, 'UnknownRole')).toBe(5);
+  });
+
+  // line 22: case-insensitive key found but the aliasMap also has no match — ensures
+  // the case-insensitive branch is exercised when roleComfort has a cased key
+  it('returns value via case-insensitive roleComfort key', () => {
+    const player = makePlayer({ roleComfort: { DAMAGE: 9 } });
+    expect(getPlayerComfortForRole(player, 'damage')).toBe(9);
+  });
+
+  // line 40: aliasMap loop — primary role key exists in roleComfort
+  it('finds comfort via aliasMap primary key match', () => {
+    // Player has 'DPS' in roleComfort; we ask for 'Damage Dealer' (an alias of DPS)
+    const player = makePlayer({ roleComfort: { DPS: 7 } });
+    expect(getPlayerComfortForRole(player, 'Damage Dealer')).toBe(7);
+  });
 });
 
 describe('canAssignPlayerToSlot', () => {
@@ -89,6 +109,22 @@ describe('canAssignPlayerToSlot', () => {
   it('accepts alias: healer player in support slot', () => {
     const player = makePlayer({ roles: ['healer'] });
     expect(canAssignPlayerToSlot(player, makeSlot('support'))).toBe(true);
+  });
+
+  // line 91: the second alias loop — slot role has aliases and player role matches one
+  // e.g. slot is 'damage', player has 'dps' — covered via first loop.
+  // This hits the second loop: slot role 'tank' has alias 'frontline'; player has 'main tank'
+  // which is an alias of tank — triggers the slotAlias loop
+  it('accepts player whose role matches a slot alias in the second alias loop', () => {
+    const player = makePlayer({ roles: ['main tank'] });
+    expect(canAssignPlayerToSlot(player, makeSlot('tank'))).toBe(true);
+  });
+
+  // covers the `|| []` fallback branch: slot role ('healer') is not a key in roleAliases,
+  // so the lookup returns undefined and `|| []` produces an empty array
+  it('returns false when slot role has no alias mapping and player role has no match', () => {
+    const player = makePlayer({ roles: ['wizard'] });
+    expect(canAssignPlayerToSlot(player, makeSlot('healer'))).toBe(false);
   });
 });
 

@@ -31,6 +31,11 @@ dist-ssr
 
 nexttime.txt
 
+# Test coverage output
+coverage/
+client/coverage/
+server/coverage/
+
 # User-uploaded assets
 server/public/logos/*
 server/public/uploads/*
