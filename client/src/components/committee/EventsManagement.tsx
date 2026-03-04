@@ -103,6 +103,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   const [form, setForm] = useState<EventFormState>(BLANK_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSaving, setFormSaving] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
 
   // RSVP panel
   const [rsvpEvent, setRsvpEvent] = useState<Event | null>(null);
@@ -151,6 +152,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
 
   const openCreate = () => {
     setEditingEvent(null);
+    setIsDuplicating(false);
     setSourceDiscordEventId(null);
     setForm(BLANK_FORM);
     setFormError(null);
@@ -191,12 +193,33 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
 
   const openEdit = (ev: Event) => {
     setEditingEvent(ev);
+    setIsDuplicating(false);
     setSourceDiscordEventId(null);
     setForm({
       title: ev.title,
       description: ev.description || '',
       event_date: toDatetimeLocal(ev.event_date),
       end_date: ev.end_date ? toDatetimeLocal(ev.end_date) : '',
+      location: ev.location || '',
+      event_type: ev.event_type,
+      link_url: ev.link_url || '',
+      is_visible: ev.is_visible,
+      create_discord_event: false,
+      reminders: [],
+    });
+    setFormError(null);
+    setShowForm(true);
+  };
+
+  const openDuplicate = (ev: Event) => {
+    setEditingEvent(null);
+    setIsDuplicating(true);
+    setSourceDiscordEventId(null);
+    setForm({
+      title: `${ev.title} (Copy)`,
+      description: ev.description || '',
+      event_date: '',
+      end_date: '',
       location: ev.location || '',
       event_type: ev.event_type,
       link_url: ev.link_url || '',
@@ -410,6 +433,9 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                             <button onClick={() => openEdit(ev)} className="text-xs px-2 py-1 rounded transition-all" style={{ color: homeTheme.text.secondary, backgroundColor: `${homeTheme.accents.primary}11` }}>
                               Edit
                             </button>
+                            <button onClick={() => openDuplicate(ev)} className="text-xs px-2 py-1 rounded transition-all" style={{ color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}11` }}>
+                              Duplicate
+                            </button>
                             <button onClick={() => deleteEvent(ev)} className="text-xs px-2 py-1 rounded transition-all" style={{ color: '#f87171', backgroundColor: '#ef444411' }}>
                               Delete
                             </button>
@@ -432,7 +458,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
-                  {editingEvent ? 'Edit Event' : 'Create Event'}
+                  {editingEvent ? 'Edit Event' : isDuplicating ? 'Duplicate Event' : 'Create Event'}
                 </h3>
                 <button onClick={() => setShowForm(false)} style={{ color: homeTheme.text.muted }}>
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
