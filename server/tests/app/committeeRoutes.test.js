@@ -47,4 +47,110 @@ describe('committee routes', () => {
     expect(res.body.users).toBeDefined();
     await authed.pool.end();
   });
+
+  it('returns committee roles', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/roles`);
+    expect(res.status).toBe(200);
+    expect(res.body.roles).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns my-permissions', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/my-permissions`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('returns my-roles', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/my-roles`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('returns committee tasks', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/tasks`);
+    expect(res.status).toBe(200);
+    expect(res.body.tasks).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns committee teams', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/teams`);
+    expect(res.status).toBe(200);
+    expect(res.body.teams).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns committee page config', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/page/config`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('returns committee page sections', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/page/sections`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('returns page achievements', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/page/achievements`);
+    expect(res.status).toBe(200);
+    expect(res.body.achievements).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns page events', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/page/events`);
+    expect(res.status).toBe(200);
+    expect(res.body.events).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns page articles', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/page/articles`);
+    expect(res.status).toBe(200);
+    expect(res.body.articles).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns welfare tickets list', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/welfare-tickets`);
+    // Welfare is premium-gated; accept 200 or 403
+    expect([200, 403]).toContain(res.status);
+    await authed.pool.end();
+  });
+
+  it('returns audit log', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/audit-log`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('returns trials list', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/trials`);
+    expect(res.status).toBe(200);
+    expect(res.body.trials).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('returns team categories', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/committee/${uniId}/team-categories`);
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
 });
