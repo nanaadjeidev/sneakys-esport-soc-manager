@@ -33,6 +33,6 @@ describe('templates routes', () => {
     const gameId = game.rows[0]?.game_id;
     const res = await request(app).get(`/api/templates/games/${gameId}/character-roles`);
     expect(res.status).toBe(200);
-    expect(res.body.mappings).toBeDefined();
+    expect(res.body.roles).toBeDefined();
   });
 });

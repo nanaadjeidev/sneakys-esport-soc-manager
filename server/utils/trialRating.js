@@ -69,7 +69,7 @@ export function calculateRatingUpdates({ matchHistory, currentRatings }) {
     const updated = updateMatch({ winners, losers });
 
     // Write results back into the role ratings map
-    for (const u of updated) {
+    for (const u of [...updated.winners, ...updated.losers]) {
       const rr = getRoleRating(u.id, winners.find(w => w.id === u.id)?.role || losers.find(l => l.id === u.id)?.role);
       rr.mu = u.mu;
       rr.sigma = u.sigma;

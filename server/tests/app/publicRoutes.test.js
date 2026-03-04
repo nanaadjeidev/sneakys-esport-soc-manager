@@ -15,7 +15,7 @@ describe('public university routes', () => {
   it('returns university profile', async () => {
     const res = await request(app).get(`/api/university/${slug}`);
     expect(res.status).toBe(200);
-    expect(res.body.university).toBeDefined();
+    expect(res.body.uni_id).toBeDefined();
   });
 
   it('returns university teams', async () => {

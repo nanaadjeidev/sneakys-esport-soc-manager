@@ -154,7 +154,7 @@ export function requirePermission(permissionType, gameIdParam = null, teamIdPara
     if (typeof gameIdParam === 'function') {
       gameId = gameIdParam(req);
     } else {
-      gameId = gameIdParam || req.body.game_id || req.params.game_id || req.query.game_id;
+      gameId = gameIdParam || req.body.game_id || req.params?.game_id || req.query?.game_id;
     }
 
     // Get team ID if specified
@@ -162,7 +162,7 @@ export function requirePermission(permissionType, gameIdParam = null, teamIdPara
     if (typeof teamIdParam === 'function') {
       teamId = teamIdParam(req);
     } else {
-      teamId = teamIdParam || req.body.team_id || req.params.team_id || req.query.team_id;
+      teamId = teamIdParam || req.body.team_id || req.params?.team_id || req.query?.team_id;
     }
 
     const permitted = await hasPermission(

@@ -4,11 +4,14 @@ import { createTestApp } from '../helpers/app.js';
 
 let ctx;
 let userId;
+let gameId;
 
 beforeAll(async () => {
   ctx = await createTestApp();
-  const user = await ctx.pool.query('SELECT user_id FROM \"User\" WHERE username = $1', ['sneaky']);
+  const user = await ctx.pool.query('SELECT user_id FROM "User" WHERE username = $1', ['sneaky']);
   userId = user.rows[0]?.user_id;
+  const game = await ctx.pool.query('SELECT game_id FROM game WHERE game_name = $1', ['Valorant']);
+  gameId = game.rows[0]?.game_id;
 });
 
 afterAll(async () => {
@@ -23,12 +26,12 @@ describe('scrims routes', () => {
   });
 
   it('returns scrim universities', async () => {
-    const res = await request(ctx.app).get('/api/scrims/universities');
+    const res = await request(ctx.app).get(`/api/scrims/universities?game_id=${gameId}`);
     expect(res.status).toBe(200);
   });
 
   it('returns scrim teams', async () => {
-    const res = await request(ctx.app).get('/api/scrims/teams');
+    const res = await request(ctx.app).get(`/api/scrims/teams?game_id=${gameId}`);
     expect(res.status).toBe(200);
   });
 

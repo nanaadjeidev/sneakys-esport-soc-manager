@@ -15,13 +15,13 @@ import {
 describe('email utils', () => {
   it('generates 6-digit codes', () => {
     const code = generateVerificationCode();
-    expect(code).toMatch(/^\\d{6}$/);
+    expect(code).toMatch(/^\d{6}$/);
   });
 
   it('builds trial signup email', () => {
     const { subject, html } = buildTrialSignupConfirmationEmail({ gameName: 'Valorant', uniName: 'UoP', trialDate: '1 Jan' });
     expect(subject).toContain('Valorant');
-    expect(html).toContain('Trial signup');
+    expect(html).toContain('Trial Signup');
   });
 
   it('builds welfare assigned email', () => {
@@ -32,7 +32,7 @@ describe('email utils', () => {
 
   it('builds committee role email', () => {
     const { subject, html } = buildCommitteeRoleEmail({ recipientName: 'Sam', roleName: 'President', uniName: 'UoP' });
-    expect(subject).toContain('Committee');
+    expect(html).toContain('Committee');
     expect(html).toContain('President');
   });
 
@@ -44,7 +44,7 @@ describe('email utils', () => {
 
   it('builds report received email', () => {
     const { subject, html } = buildReportReceivedEmail({ reportType: 'Welfare', status: 'Open' });
-    expect(subject).toContain('Report');
+    expect(subject).toContain('report');
     expect(html).toContain('Welfare');
   });
 

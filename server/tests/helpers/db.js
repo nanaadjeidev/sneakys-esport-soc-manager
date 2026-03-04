@@ -1,4 +1,4 @@
-import fs from 'fs';
+import fs, { readdirSync } from 'fs';
 import path from 'path';
 import pg from 'pg';
 import { fileURLToPath } from 'url';
@@ -40,6 +40,19 @@ export async function initTestDb() {
     await client.query(schemaSql);
     await client.query('SET search_path TO public;');
     await client.query(seedSql);
+
+    // Apply all migrations in sorted order so the test schema stays up to date
+    // with schema.sql. All migrations use IF NOT EXISTS guards and are safe to re-run.
+    const migrationsDir = path.resolve(__dirname, '../../../database/migrations');
+    const migrationFiles = readdirSync(migrationsDir)
+      .filter(f => f.endsWith('.sql') && /^\d+/.test(f))
+      .sort()
+      .map(f => path.join(migrationsDir, f));
+
+    for (const mFile of migrationFiles) {
+      const sql = loadSqlFile(mFile);
+      await client.query(sql);
+    }
   } finally {
     client.release();
   }
