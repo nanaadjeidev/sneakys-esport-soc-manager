@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent } from '@testing-library/react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GameBadge, GameSelect } from '../../components/shared/GameBadge';
@@ -13,6 +14,16 @@ describe('GameBadge', () => {
   it('renders game name', () => {
     render(<GameBadge game={games[0]} />);
     expect(screen.getByText('Valorant')).toBeInTheDocument();
+  });
+
+  it('applies xs size classes', () => {
+    const { container } = render(<GameBadge game={games[0]} size="xs" />);
+    expect(container.querySelector('img')).toHaveClass('w-3.5');
+  });
+
+  it('applies md size classes', () => {
+    const { container } = render(<GameBadge game={games[0]} size="md" />);
+    expect(container.querySelector('img')).toHaveClass('w-7');
   });
 
   it('renders game icon img when image_url is set', () => {
@@ -67,6 +78,15 @@ describe('GameSelect', () => {
     const placeholderBtn = screen.getAllByRole('button').find(b => b.textContent === 'Select a game…');
     await user.click(placeholderBtn!);
     expect(onChange).toHaveBeenCalledWith('');
+  });
+
+  it('closes dropdown when clicking outside', async () => {
+    const user = userEvent.setup();
+    render(<GameSelect games={games} value="" onChange={() => {}} />);
+    await user.click(screen.getByRole('button'));
+    expect(screen.getByText('Overwatch')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByText('Overwatch')).not.toBeInTheDocument();
   });
 
   it('is disabled when disabled prop is true', () => {

@@ -11,3 +11,4 @@ CREATE TABLE IF NOT EXISTS server_log (
 
 CREATE INDEX IF NOT EXISTS idx_server_log_created ON server_log (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_server_log_level   ON server_log (level);
+
