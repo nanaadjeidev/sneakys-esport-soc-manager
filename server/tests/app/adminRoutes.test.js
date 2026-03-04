@@ -89,7 +89,7 @@ describe('admin routes', () => {
     // UoP should already exist from seed
     const res = await request(authed.app)
       .post('/api/admin/universities')
-      .send({ uni_name: 'Duplicate', email_domain: 'port.ac.uk', url_slug: 'duplicate-test' });
+      .send({ uni_name: 'Duplicate', email_domain: 'myport.ac.uk', url_slug: 'duplicate-test' });
     expect(res.status).toBe(409);
     await authed.pool.end();
   });
