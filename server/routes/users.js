@@ -32,6 +32,33 @@ const profileImageUpload = multer({
 });
 
 /**
+ * GET /api/users/me
+ * Return basic profile for the authenticated user (used by AuthSuccess nudge etc.)
+ */
+router.get('/me', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const result = await req.db.query(
+      `SELECT u.user_id, u.username, u.display_name, u.bio, u.is_premium,
+              COALESCE(
+                (SELECT json_agg(json_build_object('game_id', gp.game_id, 'rank', gp.rank))
+                 FROM user_game_profile gp WHERE gp.user_id = u.user_id),
+                '[]'
+              ) AS game_profiles
+       FROM "User" u WHERE u.user_id = $1`,
+      [req.session.userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    logger.error('user.me.fetch_failed', ctx(req, { event: 'user.me.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
  * GET /api/users/:username
  * Public profile for a user
  */
@@ -245,33 +272,6 @@ router.get('/:username', async (req, res) => {
   } catch (error) {
     logger.error('user.profile.fetch_failed', ctx(req, { event: 'user.profile.fetch_failed', username, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch profile' });
-  }
-});
-
-/**
- * GET /api/users/me
- * Return basic profile for the authenticated user (used by AuthSuccess nudge etc.)
- */
-router.get('/me', async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-  try {
-    const result = await req.db.query(
-      `SELECT u.user_id, u.username, u.display_name, u.bio, u.is_premium,
-              COALESCE(
-                (SELECT json_agg(json_build_object('game_id', gp.game_id, 'rank', gp.rank))
-                 FROM user_game_profile gp WHERE gp.user_id = u.user_id),
-                '[]'
-              ) AS game_profiles
-       FROM "User" u WHERE u.user_id = $1`,
-      [req.session.userId]
-    );
-    if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
-    res.json({ user: result.rows[0] });
-  } catch (error) {
-    logger.error('user.me.fetch_failed', ctx(req, { event: 'user.me.fetch_failed', error: error.message }));
-    res.status(500).json({ error: 'Failed' });
   }
 });
 

@@ -19,7 +19,7 @@ describe('user routes', () => {
   it('returns public profile', async () => {
     const res = await request(ctx.app).get('/api/users/sneaky');
     expect(res.status).toBe(200);
-    expect(res.body.user).toBeDefined();
+    expect(res.body.profile).toBeDefined();
   });
 
   it('returns current user when authenticated', async () => {

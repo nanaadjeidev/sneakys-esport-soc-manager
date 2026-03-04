@@ -22,7 +22,7 @@ describe('scrims routes', () => {
   it('returns scrim board', async () => {
     const res = await request(ctx.app).get('/api/scrims/board');
     expect(res.status).toBe(200);
-    expect(res.body.scrims).toBeDefined();
+    expect(res.body.requests).toBeDefined();
   });
 
   it('returns scrim universities', async () => {
