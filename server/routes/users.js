@@ -43,7 +43,7 @@ router.get('/me', async (req, res) => {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.display_name, u.bio, u.is_premium,
               COALESCE(
-                (SELECT json_agg(json_build_object('game_id', gp.game_id, 'rank', gp.rank))
+                (SELECT json_agg(json_build_object('game_id', gp.game_id, 'rank', gp.rank_label))
                  FROM user_game_profile gp WHERE gp.user_id = u.user_id),
                 '[]'
               ) AS game_profiles
