@@ -11,6 +11,16 @@ import AdminDashboard from './components/admin/AdminDashboard';
 import CommitteeDashboard from './components/committee/CommitteeDashboard';
 import PreTrialPage from './components/committee/PreTrialPage';
 import { TemplateBoardPage } from './components/templates';
+import UniversityProfilePage from './pages/UniversityProfilePage';
+import UniversityPreviewPage from './pages/UniversityPreviewPage';
+import UserProfilePage from './pages/UserProfilePage';
+import ScrimsPage from './pages/ScrimsPage';
+import TeamPage from './pages/TeamPage';
+import DashboardPage from './pages/DashboardPage';
+import AboutPage from './pages/AboutPage';
+import AuthError from './components/AuthError';
+import SettingsPage from './pages/SettingsPage';
+import ErrorPage from './pages/ErrorPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -25,12 +35,26 @@ function App() {
             <Route path="/" element={<Homepage />} />
             <Route path="/universities" element={<UniversitiesPage />} />
             <Route path="/trials" element={<TrialsPage />} />
-            <Route path="/university" element={<TrialsPage />} /> {/* Placeholder for user's university page */}
+            <Route path="/university/:slug/articles/:article_slug" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/articles" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/events" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/teams" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/members" element={<UniversityProfilePage />} />
+            <Route path="/university/:slug/members-only" element={<UniversityProfilePage />} />
+            <Route path="/university-preview/:uni_id" element={<UniversityPreviewPage />} />
             <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
+            <Route path="/university/:slug" element={<UniversityProfilePage />} />
             <Route path="/templates" element={<TemplateBoardPage />} />
+            <Route path="/user/:username" element={<UserProfilePage />} />
+            <Route path="/scrims" element={<ScrimsPage />} />
+            <Route path="/team/:team_id" element={<TeamPage />} />
             <Route path="/auth/verify-email" element={<VerifyEmail />} />
             <Route path="/auth/success" element={<AuthSuccess />} />
+            <Route path="/auth/error" element={<AuthError />} />
             <Route path="/unauthorized" element={<Unauthorized />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
 
             {/* Admin Routes - Protected */}
             <Route
@@ -71,6 +95,12 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* Explicit error routes (e.g. navigated to from auth context or API handlers) */}
+            <Route path="/error/:code" element={<ErrorPage />} />
+
+            {/* 404 catch-all — must be last */}
+            <Route path="*" element={<ErrorPage code={404} />} />
           </Routes>
         </Router>
         </DialogProvider>

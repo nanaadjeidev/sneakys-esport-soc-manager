@@ -25,6 +25,7 @@ interface Template {
   character_role_mappings?: { [role: string]: number[] };
   settings?: { version: number; [key: string]: any };
   is_featured: boolean;
+  is_official?: boolean;
   upvote_count: number;
   usage_count: number;
   created_at: string;
@@ -32,14 +33,14 @@ interface Template {
   creator_name?: string;
   creator_display_name?: string;
   creator_id?: number;
-  has_upvoted?: boolean;
+  has_favourited?: boolean;
 }
 
 interface TemplateDetailModalProps {
   template: Template | null;
   isOpen: boolean;
   onClose: () => void;
-  onUpvote?: (templateId: number) => void;
+  onFavourite?: (templateId: number) => void;
   onUseTemplate?: (template: Template) => void;
   onReport?: (templateId: number, reason: string, description?: string) => void;
   onEdit?: (template: Template) => void;
@@ -53,7 +54,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
   template,
   isOpen,
   onClose,
-  onUpvote,
+  onFavourite,
   onUseTemplate,
   onReport,
   onEdit,
@@ -200,15 +201,18 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
           {/* Stats bar */}
           <div className="flex items-center gap-4 mb-4 pb-4 border-b border-gray-700">
             <button
-              onClick={() => onUpvote?.(template.template_id)}
+              onClick={() => onFavourite?.(template.template_id)}
               className={`flex items-center gap-1 px-3 py-1.5 rounded transition-colors ${
-                template.has_upvoted
-                  ? 'bg-blue-600 text-white'
+                template.has_favourited
+                  ? 'bg-yellow-600 text-white'
                   : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
               }`}
+              title={template.has_favourited ? 'Remove from favourites' : 'Add to favourites'}
             >
-              <span className="text-lg leading-none">↑</span>
-              <span>{template.upvote_count} upvotes</span>
+              <svg viewBox="0 0 24 24" width={14} height={14} fill={template.has_favourited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>{template.upvote_count} favourite{template.upvote_count !== 1 ? 's' : ''}</span>
             </button>
             <span className="text-gray-400">
               {template.usage_count} use{template.usage_count !== 1 ? 's' : ''}

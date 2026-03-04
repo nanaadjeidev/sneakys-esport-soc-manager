@@ -9,6 +9,8 @@ interface User {
   university_email: string | null;
   personal_email: string | null;
   uni_id: number | null;
+  secondary_uni_id: number | null;
+  active_uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
@@ -17,9 +19,12 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
+  /** The university the user is currently operating as — active_uni_id if set, else uni_id */
+  activeUniId: number | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   isPlatformAdmin: boolean;
+  authError: number | null; // HTTP status code when session check fails (e.g. 429, 500)
   login: () => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -42,6 +47,7 @@ interface AuthProviderProps {
 export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authError, setAuthError] = useState<number | null>(null);
 
   // Fetch current user on mount
   useEffect(() => {
@@ -52,17 +58,24 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     setIsLoading(true);
     try {
       const response = await fetch('/api/auth/user', {
-        credentials: 'include', // Important: include cookies
+        credentials: 'include',
       });
 
       if (response.ok) {
+        setAuthError(null);
         const data = await response.json();
         setUser(data.user);
+      } else if (response.status === 401) {
+        setAuthError(null);
+        setUser(null);
       } else {
+        // 429, 500, etc — surface the status so the UI can react
+        setAuthError(response.status);
         setUser(null);
       }
     } catch (error) {
       console.error('Failed to fetch user:', error);
+      setAuthError(null);
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -70,20 +83,29 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   };
 
   const login = async () => {
-    console.log('🔵 Login button clicked - initiating OAuth flow');
     try {
-      // Get Discord OAuth URL from backend
-      console.log('🔵 Fetching OAuth URL from /api/auth/discord');
       const response = await fetch('/api/auth/discord');
-      console.log('🔵 Response status:', response.status);
-      const data = await response.json();
-      console.log('🔵 OAuth URL received:', data.url);
 
-      // Redirect to Discord OAuth
-      console.log('🔵 Redirecting to Discord...');
+      if (response.status === 429) {
+        window.location.href = '/error/429';
+        return;
+      }
+
+      if (!response.ok) {
+        window.location.href = '/error/500';
+        return;
+      }
+
+      const data = await response.json();
+      if (!data.url) {
+        window.location.href = '/error/500';
+        return;
+      }
+
       window.location.href = data.url;
     } catch (error) {
-      console.error('❌ Failed to initiate login:', error);
+      console.error('Failed to initiate login:', error);
+      window.location.href = '/error/500';
     }
   };
 
@@ -106,9 +128,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const value: AuthContextType = {
     user,
+    activeUniId: user?.active_uni_id ?? user?.uni_id ?? null,
     isLoading,
     isAuthenticated: !!user,
     isPlatformAdmin: user?.is_platform_admin || false,
+    authError,
     login,
     logout,
     refreshUser,

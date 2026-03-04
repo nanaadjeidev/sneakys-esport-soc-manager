@@ -132,7 +132,8 @@ export function updateMatch({ winners, losers }) {
   const v = vFunc(t);
   const w = wFunc(t);
 
-  const updated = [];
+  const updatedWinners = [];
+  const updatedLosers = [];
 
   // Update winners
   for (const p of winners) {
@@ -140,7 +141,7 @@ export function updateMatch({ winners, losers }) {
     const newMu = p.mu + (sigmaPriorSq / c) * v;
     const newSigmaSq = sigmaPriorSq * (1 - (sigmaPriorSq / cSquared) * w);
     const newSigma = Math.max(Math.sqrt(Math.max(newSigmaSq, 0)), SIGMA_FLOOR);
-    updated.push({ id: p.id, mu: newMu, sigma: newSigma });
+    updatedWinners.push({ id: p.id, mu: newMu, sigma: newSigma });
   }
 
   // Update losers
@@ -149,10 +150,10 @@ export function updateMatch({ winners, losers }) {
     const newMu = p.mu - (sigmaPriorSq / c) * v;
     const newSigmaSq = sigmaPriorSq * (1 - (sigmaPriorSq / cSquared) * w);
     const newSigma = Math.max(Math.sqrt(Math.max(newSigmaSq, 0)), SIGMA_FLOOR);
-    updated.push({ id: p.id, mu: newMu, sigma: newSigma });
+    updatedLosers.push({ id: p.id, mu: newMu, sigma: newSigma });
   }
 
-  return updated;
+  return { winners: updatedWinners, losers: updatedLosers };
 }
 
 /**

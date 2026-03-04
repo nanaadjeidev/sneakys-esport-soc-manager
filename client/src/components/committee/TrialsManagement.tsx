@@ -39,9 +39,14 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
   const [viewingTrialId, setViewingTrialId] = useState<number | null>(null);
   const [deletingTrialId, setDeletingTrialId] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [uniIsPremium, setUniIsPremium] = useState(false);
 
   useEffect(() => {
     fetchTrials();
+    fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.is_premium) setUniIsPremium(true); })
+      .catch(() => {});
   }, [uniId]);
 
   // If viewing a specific trial's signups, show that view
@@ -51,6 +56,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
         uniId={uniId}
         trialSessionId={viewingTrialId}
         onBack={() => setViewingTrialId(null)}
+        uniIsPremium={uniIsPremium}
       />
     );
   }

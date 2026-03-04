@@ -11,9 +11,12 @@ import TemplatesManagement from './TemplatesManagement';
 import TaskManagement from './TaskManagement';
 import AuditLog from './AuditLog';
 import DiscordSettings from './DiscordSettings';
+import UniversityPageManager from './UniversityPageManager';
+import WelfareTracking from './WelfareTracking';
+import EventsManagement from './EventsManagement';
 
 const CommitteeDashboard = () => {
-  const { user } = useAuth();
+  const { user, activeUniId } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'members');
 
@@ -28,15 +31,25 @@ const CommitteeDashboard = () => {
   const [isActualPresident, setIsActualPresident] = useState(false); // Track if user is actually a president (never changes)
   const [isCommitteeMember, setIsCommitteeMember] = useState(false); // Track if user has at least one role (never changes)
   const [canManageTasks, setCanManageTasks] = useState(false);
+  const [canManageWelfare, setCanManageWelfare] = useState(false);
+  const [canManageEvents, setCanManageEvents] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
-    if (user?.uni_id) {
+    if (activeUniId) {
+      // Reset state when university changes to prevent stale data flash
+      setLoading(true);
+      setIsCommitteeMember(false);
+      setIsPresident(false);
+      setIsActualPresident(false);
+      setRoles([]);
+      setPermissions([]);
+      setSelectedRoleId(null);
       fetchPermissionsAndRoles();
     }
-  }, [user]);
+  }, [activeUniId]);
 
   // Update permissions when role view changes or roles load
   useEffect(() => {
@@ -48,8 +61,8 @@ const CommitteeDashboard = () => {
   const fetchPermissionsAndRoles = async () => {
     try {
       const [permissionsRes, rolesRes] = await Promise.all([
-        fetch(`/api/committee/${user.uni_id}/my-permissions`, { credentials: 'include' }),
-        fetch(`/api/committee/${user.uni_id}/my-roles`, { credentials: 'include' }),
+        fetch(`/api/committee/${activeUniId}/my-permissions`, { credentials: 'include' }),
+        fetch(`/api/committee/${activeUniId}/my-roles`, { credentials: 'include' }),
       ]);
 
       if (permissionsRes.ok) {
@@ -58,8 +71,8 @@ const CommitteeDashboard = () => {
         // which is called in the useEffect that depends on roles
         setPermissions(data.permissions);
 
-        // Check if user has any committee roles
-        setIsCommitteeMember(data.permissions.length > 0);
+        // isCommitteeMember is set later from the roles response (which doesn't
+        // require permissions to be configured, unlike the permissions JOIN)
 
         // Check if user is president (set both states initially)
         const hasPresidentRole = data.permissions.some(
@@ -73,17 +86,26 @@ const CommitteeDashboard = () => {
           (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
         );
         setCanManageTasks(hasManageTasksPerm);
+        const hasManageWelfarePerm = data.permissions.some(
+          (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+        );
+        setCanManageWelfare(hasManageWelfarePerm);
+        const hasManageEventsPerm = data.permissions.some(
+          (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
+        );
+        setCanManageEvents(hasManageEventsPerm);
       }
 
       if (rolesRes.ok) {
         const data = await rolesRes.json();
         setRoles(data.roles);
+        setIsCommitteeMember(data.roles.length > 0);
         setIsActualPresident(data.isPresident); // Set the actual president status from API
 
         // Set default role view for all users with roles
         if (data.roles.length > 0) {
           // Check if there's a saved role view
-          const savedRoleId = localStorage.getItem(`committee_view_role_${user.uni_id}`);
+          const savedRoleId = localStorage.getItem(`committee_view_role_${activeUniId}`);
           if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
             setSelectedRoleId(parseInt(savedRoleId));
           } else {
@@ -122,6 +144,12 @@ const CommitteeDashboard = () => {
           (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
         );
         setCanManageTasks(hasManageTasksPerm);
+        setCanManageWelfare(selectedRole.permissions.some(
+          (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+        ));
+        setCanManageEvents(selectedRole.permissions.some(
+          (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
+        ));
       }
     } else {
       // Non-presidents get combined permissions from all their roles
@@ -138,6 +166,12 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
       );
       setCanManageTasks(hasManageTasksPerm);
+      setCanManageWelfare(uniquePermissions.some(
+        (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+      ));
+      setCanManageEvents(uniquePermissions.some(
+        (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
+      ));
     }
   };
 
@@ -146,18 +180,45 @@ const CommitteeDashboard = () => {
     setSelectedRoleId(newRoleId);
 
     // Save to localStorage
-    localStorage.setItem(`committee_view_role_${user.uni_id}`, newRoleId.toString());
+    localStorage.setItem(`committee_view_role_${activeUniId}`, newRoleId.toString());
   };
 
   const resetToPresidentView = () => {
     const presidentRole = roles.find((r: any) => r.role_name.toLowerCase() === 'president');
     if (presidentRole) {
       setSelectedRoleId(presidentRole.role_id);
-      localStorage.setItem(`committee_view_role_${user.uni_id}`, presidentRole.role_id.toString());
+      localStorage.setItem(`committee_view_role_${activeUniId}`, presidentRole.role_id.toString());
     }
   };
 
-  if (!user?.uni_id) {
+  if (!user?.verified) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div className="text-center max-w-sm">
+          <div className="w-14 h-14 mx-auto mb-5 rounded-full flex items-center justify-center" style={{ backgroundColor: `${homeTheme.accents.primary}22` }}>
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+            Verification Required
+          </h2>
+          <p className="mb-6 text-sm leading-relaxed" style={{ color: homeTheme.text.secondary }}>
+            Verify your university email address to access the committee portal.
+          </p>
+          <a
+            href="/settings"
+            className="inline-block px-6 py-3 rounded-xl font-semibold text-sm text-white"
+            style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+          >
+            Go to Settings to Verify
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeUniId) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
         <div className="text-center">
@@ -224,6 +285,9 @@ const CommitteeDashboard = () => {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         isPresident={isPresident}
+        isAdmin={permissions.some((p: any) => p.permission_type === 'admin')}
+        canManageWelfare={canManageWelfare}
+        canManageEvents={canManageEvents}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -242,7 +306,10 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Trials Management'}
                   {activeTab === 'templates' && 'Trial Templates'}
                   {activeTab === 'tasks' && 'Task Management'}
+                  {activeTab === 'page' && 'Public Page'}
                   {activeTab === 'settings' && 'Settings'}
+                  {activeTab === 'welfare' && 'Welfare Tracking'}
+                  {activeTab === 'events' && 'Events Management'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
@@ -251,7 +318,10 @@ const CommitteeDashboard = () => {
                   {activeTab === 'trials' && 'Manage player trials and sign-ups'}
                   {activeTab === 'templates' && 'Browse, create, and manage trial templates'}
                   {activeTab === 'tasks' && 'Assign and track tasks'}
+                  {activeTab === 'page' && 'Customise your public university profile page'}
                   {activeTab === 'settings' && 'Manage university integrations'}
+                  {activeTab === 'welfare' && 'Track and manage member welfare concerns'}
+                  {activeTab === 'events' && 'Create and manage university events, RSVPs, and reminders'}
                 </p>
               </div>
               {isPresident && (
@@ -416,14 +486,17 @@ const CommitteeDashboard = () => {
 
         {/* Content */}
         <div className="px-4 sm:px-8 py-4 sm:py-8">
-          {activeTab === 'members' && <CommitteeMembers uniId={user.uni_id} isPresident={isPresident} />}
-          {activeTab === 'roles' && <RolesManagement uniId={user.uni_id} isPresident={isActualPresident} />}
-          {activeTab === 'teams' && <TeamManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
-          {activeTab === 'trials' && <TrialsManagement uniId={user.uni_id} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
+          {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
           {activeTab === 'templates' && <TemplatesManagement />}
-          {activeTab === 'tasks' && <TaskManagement uniId={user.uni_id} canManage={canManageTasks} />}
-          {activeTab === 'audit' && <AuditLog uniId={user.uni_id} />}
-          {activeTab === 'settings' && <DiscordSettings uniId={user.uni_id} />}
+          {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
+          {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
+          {activeTab === 'page' && <UniversityPageManager uniId={activeUniId!} />}
+          {activeTab === 'settings' && <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'welfare' && <WelfareTracking uniId={activeUniId!} />}
+          {activeTab === 'events' && <EventsManagement uniId={activeUniId!} canManage={canManageEvents || isPresident} />}
         </div>
       </div>
     </div>

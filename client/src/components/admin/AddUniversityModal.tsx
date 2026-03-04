@@ -12,7 +12,8 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
     uni_name: '',
     email_domain: '',
     logo_url: '',
-    logo_file: null as File | null
+    logo_file: null as File | null,
+    open_enrollment: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +53,9 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
         credentials: 'include',
         body: JSON.stringify({
           uni_name: formData.uni_name,
-          email_domain: formData.email_domain,
-          logo_url: logoUrl
+          email_domain: formData.email_domain || undefined,
+          logo_url: logoUrl,
+          open_enrollment: formData.open_enrollment,
         })
       });
 
@@ -64,7 +66,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
       }
 
       // Reset form and close modal
-      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null });
+      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false });
       onSuccess();
       onClose();
     } catch (err) {
@@ -150,7 +152,31 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               />
             </div>
 
-            {/* Email Domain */}
+            {/* Open Enrollment Toggle */}
+            <div
+              className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer"
+              style={{ borderColor: `${homeTheme.accents.primary}33`, backgroundColor: homeTheme.background.secondary }}
+              onClick={() => setFormData(prev => ({ ...prev, open_enrollment: !prev.open_enrollment }))}
+            >
+              <div
+                className="mt-0.5 w-9 h-5 rounded-full relative flex-shrink-0 transition-colors duration-200"
+                style={{ backgroundColor: formData.open_enrollment ? homeTheme.accents.primary : '#4B5563' }}
+              >
+                <div
+                  className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
+                  style={{ transform: formData.open_enrollment ? 'translateX(17px)' : 'translateX(2px)' }}
+                />
+              </div>
+              <div>
+                <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>Open Enrollment (Test Mode)</p>
+                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                  Anyone can join with any email, no university email verification required
+                </p>
+              </div>
+            </div>
+
+            {/* Email Domain — hidden when open enrollment is on */}
+            {!formData.open_enrollment && (
             <div>
               <label
                 className="block text-sm font-medium mb-2"
@@ -163,7 +189,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                 name="email_domain"
                 value={formData.email_domain}
                 onChange={handleChange}
-                required
+                required={!formData.open_enrollment}
                 className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
                 style={{
                   backgroundColor: homeTheme.background.secondary,
@@ -176,6 +202,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                 The academic email domain (e.g., myport.ac.uk, ox.ac.uk)
               </p>
             </div>
+            )}
 
             {/* Logo Upload */}
             <div>

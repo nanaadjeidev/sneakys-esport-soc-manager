@@ -1,14 +1,20 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 
 interface CommitteeSidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   isPresident: boolean;
+  isAdmin?: boolean;
+  canManageWelfare?: boolean;
+  canManageEvents?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+  const navigate = useNavigate();
   const tabs = [
     {
       id: 'members',
@@ -76,6 +82,36 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
       presidentOnly: true,
     },
     {
+      id: 'page',
+      label: 'Public Page',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+        </svg>
+      ),
+    },
+    {
+      id: 'events',
+      label: 'Events',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      ),
+      eventsOnly: true,
+    },
+    {
+      id: 'welfare',
+      label: 'Welfare',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+        </svg>
+      ),
+      welfareOnly: true,
+    },
+    {
       id: 'settings',
       label: 'Settings',
       icon: (
@@ -84,12 +120,15 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       ),
-      presidentOnly: true,
+      presidentOrAdmin: true,
     },
-  ];
+  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean; eventsOnly?: boolean }>;
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.presidentOnly && !isPresident) return false;
+    if (tab.presidentOrAdmin && !isPresident && !isAdmin) return false;
+    if (tab.welfareOnly && !canManageWelfare && !isPresident && !isAdmin) return false;
+    if (tab.eventsOnly && !canManageEvents && !isPresident && !isAdmin) return false;
     return true;
   });
 
@@ -126,6 +165,30 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
         </p>
       </div>
 
+      {/* Back to Home — top of nav, prominent */}
+      <div className="px-4 pt-4">
+        <button
+          onClick={() => navigate('/')}
+          className="w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition-all duration-200"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}22`,
+            color: homeTheme.accents.primary,
+            border: `1px solid ${homeTheme.accents.primary}44`,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Back to Home
+        </button>
+      </div>
+
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-2">
         {visibleTabs.map((tab) => {
@@ -159,6 +222,11 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isOpen = false,
           );
         })}
       </nav>
+
+      {/* Footer label */}
+      <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Committee Portal</p>
+      </div>
     </div>
     </>
   );

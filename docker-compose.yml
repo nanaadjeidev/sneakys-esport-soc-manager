@@ -10,7 +10,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-esports_admin}:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/${POSTGRES_DB:-esports_manager}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-esports_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-esports_manager}
       SESSION_SECRET: ${SESSION_SECRET}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
@@ -25,6 +25,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      PLATFORM_URL: ${PLATFORM_URL:-https://esportsunihub.com}
+      PLATFORM_OG_IMAGE: ${PLATFORM_OG_IMAGE:-https://esportsunihub.com/favicon.jpg}
     ports:
       - "3000:3000"
     volumes:
@@ -44,7 +46,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-esports_manager}
       POSTGRES_USER: ${POSTGRES_USER:-esports_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "${POSTGRES_PORT:-5432}:5432"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import homeTheme from '../config/homeTheme';
+import { useTheme } from '../contexts/ThemeContext';
 
 const ParticleBackground = ({
   particleCount = 80,
@@ -8,11 +8,33 @@ const ParticleBackground = ({
   particleSize = 2,
   parallaxSpeed = 0.3,
 }) => {
+  const { mode } = useTheme();
   const canvasRef = useRef(null);
   const particlesRef = useRef([]);
   const animationRef = useRef(null);
   const mouseRef = useRef({ x: null, y: null });
+  const themeColorsRef = useRef({});
   const [scrollY, setScrollY] = useState(0);
+
+  // Keep theme colours in a ref so the canvas loop always reads the latest
+  // without needing to restart the animation
+  useEffect(() => {
+    if (mode === 'light') {
+      themeColorsRef.current = {
+        particleColor: '#1e293b',
+        glowColor:     '#475569',
+        lineColor:     '#1e293b',
+        lineOpacity:   0.15,
+      };
+    } else {
+      themeColorsRef.current = {
+        particleColor: '#6366f1',
+        glowColor:     '#6366f1',
+        lineColor:     '#6366f1',
+        lineOpacity:   0.2,
+      };
+    }
+  }, [mode]);
 
   // Scroll effect
   useEffect(() => {
@@ -63,11 +85,10 @@ const ParticleBackground = ({
       }
 
       draw() {
-        // Add glow effect
+        const { particleColor, glowColor } = themeColorsRef.current;
         ctx.shadowBlur = 20;
-        ctx.shadowColor = homeTheme.particles.glowColor;
-
-        ctx.fillStyle = homeTheme.particles.color;
+        ctx.shadowColor = glowColor;
+        ctx.fillStyle = particleColor;
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
         ctx.fill();
@@ -94,8 +115,9 @@ const ParticleBackground = ({
           const distance = Math.sqrt(dx * dx + dy * dy);
 
           if (distance < connectionDistance) {
-            const opacity = (1 - distance / connectionDistance) * homeTheme.particles.lineOpacity * 2.5;
-            ctx.strokeStyle = `${homeTheme.particles.lineColor}${Math.floor(opacity * 255).toString(16).padStart(2, '0')}`;
+            const { lineColor, lineOpacity } = themeColorsRef.current;
+            const opacity = (1 - distance / connectionDistance) * lineOpacity * 2.5;
+            ctx.strokeStyle = `${lineColor}${Math.floor(opacity * 255).toString(16).padStart(2, '0')}`;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(particles[i].x, particles[i].y);
@@ -111,8 +133,9 @@ const ParticleBackground = ({
           const distance = Math.sqrt(dx * dx + dy * dy);
 
           if (distance < connectionDistance * 1.5) {
-            const opacity = (1 - distance / (connectionDistance * 1.5)) * homeTheme.particles.lineOpacity * 3;
-            ctx.strokeStyle = `${homeTheme.particles.lineColor}${Math.floor(opacity * 255).toString(16).padStart(2, '0')}`;
+            const { lineColor, lineOpacity } = themeColorsRef.current;
+            const opacity = (1 - distance / (connectionDistance * 1.5)) * lineOpacity * 3;
+            ctx.strokeStyle = `${lineColor}${Math.floor(opacity * 255).toString(16).padStart(2, '0')}`;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(particles[i].x, particles[i].y);
@@ -174,7 +197,7 @@ const ParticleBackground = ({
         zIndex: 1,
       }}
     >
-      {/* Background gradient - extended for parallax */}
+      {/* Background - extends for parallax, adapts to current theme */}
       <div
         style={{
           position: 'absolute',
@@ -184,7 +207,7 @@ const ParticleBackground = ({
           height: '300vh',
           transform: `translateY(${parallaxOffset}px)`,
           willChange: 'transform',
-          background: `linear-gradient(135deg, ${homeTheme.background.gradient.from} 0%, ${homeTheme.background.gradient.to} 100%)`,
+          backgroundColor: 'var(--bg-primary)',
         }}
       />
 

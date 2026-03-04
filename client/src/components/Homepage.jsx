@@ -1,5 +1,7 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import ParticleBackground from './ParticleBackground';
 import GridBackground from './GridBackground';
 import Navbar from './Navbar';
@@ -7,7 +9,17 @@ import homeTheme from '../config/homeTheme';
 
 const Homepage = () => {
   const navigate = useNavigate();
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, login, user } = useAuth();
+  const { mode } = useTheme();
+
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/stats')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setStats(d); })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -33,17 +45,19 @@ const Homepage = () => {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6">
+      <section className="relative z-10 min-h-screen flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:py-0">
         <div className="max-w-6xl mx-auto text-center">
           {/* Main Heading */}
           <div className="mb-8 animate-fade-in-up">
             <h1
               className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-extrabold mb-6 tracking-tight"
-              style={{
+              style={mode === 'dark' ? {
                 background: `linear-gradient(135deg, ${homeTheme.text.primary} 0%, ${homeTheme.accents.primary} 100%)`,
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
                 backgroundClip: 'text',
+              } : {
+                color: 'var(--text-primary)',
               }}
             >
               Sneaky's Esports
@@ -98,24 +112,46 @@ const Homepage = () => {
                 </button>
               </>
             ) : (
-              <button
-                onClick={() => navigate('/university')}
-                className="group relative px-10 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 hover:shadow-2xl min-w-[260px]"
-                style={{
-                  backgroundColor: homeTheme.buttons.primary.background,
-                  color: homeTheme.buttons.primary.text,
-                }}
-              >
-                Access Dashboard →
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3 items-center">
+                {user?.uni_id && (
+                  <a
+                    href={`/university/${user.uni_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm text-center"
+                    style={{
+                      backgroundColor: `${homeTheme.background.secondary}99`,
+                      borderColor: homeTheme.accents.primary,
+                      color: homeTheme.text.primary,
+                    }}
+                  >
+                    Go to Uni Page →
+                  </a>
+                )}
+                <button
+                  onClick={() => navigate('/committee')}
+                  className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
+                  style={{
+                    backgroundColor: `${homeTheme.background.secondary}99`,
+                    borderColor: homeTheme.accents.primary,
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  Committee Dashboard
+                </button>
+              </div>
             )}
           </div>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-3 gap-4 sm:gap-8 max-w-3xl mx-auto mb-16 animate-fade-in-up-delay-2 px-4">
-            <StatCard number="500+" label="Active Users" />
-            <StatCard number="12" label="Universities" />
-            <StatCard number="80+" label="Teams" />
+          <div className="overflow-x-auto pb-1 mb-16 animate-fade-in-up-delay-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 px-4 min-w-[320px]">
+              <StatCard target={stats?.total_users ?? null} label="Users" />
+              <StatCard target={stats?.total_universities ?? null} label="Universities" />
+              <StatCard target={stats?.total_teams ?? null} label="Teams" />
+              <StatCard target={stats?.total_trials_run ?? null} label="Trials Run" />
+              <StatCard target={stats?.total_matches_played ?? null} label="Matches Played" />
+            </div>
           </div>
         </div>
       </section>
@@ -140,17 +176,30 @@ const Homepage = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <FeatureCard
-              icon="👥"
+              icon={
+                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              }
               title="Committee Management"
               description="Organize roles, track member responsibilities, and streamline society operations with ease"
             />
             <FeatureCard
-              icon="🎮"
+              icon={
+                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+              }
               title="Team Organization"
               description="Create and manage competitive teams across multiple games. Track performance and player stats"
             />
             <FeatureCard
-              icon="⚔️"
+              icon={
+                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              }
               title="Player Trials"
               description="Run structured tryouts, evaluate performance, and build championship-caliber rosters"
             />
@@ -237,15 +286,36 @@ const Homepage = () => {
   );
 };
 
+// Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
+const useCountUp = (target) => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (target == null) return;
+    const duration = 1200;
+    let startTime = null;
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.round(eased * target));
+      if (progress < 1) requestAnimationFrame(animate);
+    };
+    requestAnimationFrame(animate);
+  }, [target]);
+  return target == null ? null : count;
+};
+
 // Stat Card Component
-const StatCard = ({ number, label }) => {
+const StatCard = ({ target, label }) => {
+  const count = useCountUp(target);
   return (
     <div className="text-center">
       <div
         className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2"
         style={{ color: homeTheme.accents.primary }}
       >
-        {number}
+        {count == null ? '—' : count.toLocaleString()}
       </div>
       <div className="text-xs sm:text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
         {label}
@@ -272,7 +342,7 @@ const FeatureCard = ({ icon, title, description }) => {
         e.currentTarget.style.backgroundColor = `${homeTheme.background.secondary}99`;
       }}
     >
-      <div className="text-5xl mb-4 transition-transform group-hover:scale-110">{icon}</div>
+      <div className="mb-4 transition-transform group-hover:scale-110" style={{ color: homeTheme.accents.primary }}>{icon}</div>
       <h3
         className="text-xl font-bold mb-3"
         style={{ color: homeTheme.text.primary }}

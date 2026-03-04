@@ -184,9 +184,17 @@ CREATE TABLE public."User" (
     pending_university_email character varying(255),
     pending_personal_email character varying(255),
     is_platform_admin boolean DEFAULT false,
+    bio text,
+    social_links jsonb DEFAULT '{}'::jsonb,
+    real_name text,
+    show_real_name boolean DEFAULT false NOT NULL,
+    graduation_year smallint,
+    course text,
+    banner_color character varying(50),
+    preferred_playstyle character varying(30),
     CONSTRAINT chk_personal_email_format CHECK (((personal_email IS NULL) OR ((personal_email)::text ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'::text))),
     CONSTRAINT chk_university_email_format CHECK (((university_email)::text ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'::text)),
-    CONSTRAINT chk_username_format CHECK (((username)::text ~ '^[a-zA-Z0-9_-]+$'::text))
+    CONSTRAINT chk_username_format CHECK (((username)::text ~ '^[a-zA-Z0-9._-]+$'::text))
 );
 
 
@@ -453,7 +461,8 @@ CREATE TABLE public.committeerole (
     role_order integer DEFAULT 999 NOT NULL,
     role_description text,
     uni_id integer NOT NULL,
-    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    discord_role_id character varying(30)
 );
 
 
@@ -553,7 +562,8 @@ CREATE TABLE public.game (
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     team_size integer DEFAULT 5,
     role_config jsonb DEFAULT '{}'::jsonb,
-    supports_characters boolean DEFAULT true
+    supports_characters boolean DEFAULT true,
+    image_url character varying(500)
 );
 
 
@@ -1364,7 +1374,10 @@ CREATE TABLE public.university (
     discord_announcements_channel_id character varying(30),
     discord_linked_at timestamp without time zone,
     discord_linked_by integer,
-    CONSTRAINT chk_email_domain_academic CHECK (((email_domain)::text ~ '\.(edu|ac\.uk|edu\.au|ac\.nz|ac\.za|edu\.sg|ac\.jp|edu\.cn|ac\.in|edu\.my|ac\.th|edu\.hk|ac\.kr|edu\.tw|ac\.at|edu\.br|ac\.il|edu\.tr|ac\.id|edu\.ph|ac\.ae|edu\.sa|edu\.eg|ac\.ir|edu\.pk|ac\.lk|edu\.bd|ac\.np|edu\.vn|ac\.mw|edu\.ng|ac\.ug|edu\.gh|ac\.ke|edu\.et|ac\.tz|edu\.zm|ac\.zw|edu\.bw|ac\.mz|ac\.ma|edu\.dz|ac\.tn|edu\.jo|ac\.lb|edu\.sy|ac\.iq|edu\.ye|ac\.om|edu\.kw|ac\.qa|edu\.bh|ac\.cy|edu\.mt|ac\.is|edu\.ee|ac\.lv|edu\.lt|ac\.by|edu\.ua|ac\.md|edu\.ge|ac\.am|edu\.az|ac\.kz|edu\.uz|ac\.tm|edu\.kg|ac\.tj|edu\.mn|ac\.fj|edu\.pg|ac\.ws|edu\.to|ac\.vu|edu\.sb|ac\.ki|edu\.tv|ac\.pw|edu\.mh|ac\.fm|edu\.gu|ac\.mp|edu\.as|ac\.vi|edu\.pr|ac\.do|edu\.jm|ac\.tt|edu\.bb|ac\.gd|edu\.lc|ac\.vc|edu\.ag|ac\.kn|edu\.dm|ac\.ms|edu\.vg|ac\.ky|edu\.bz|ac\.gt|edu\.hn|ac\.sv|edu\.ni|ac\.cr|edu\.pa|ac\.co|edu\.ve|ac\.gy|edu\.sr|ac\.gf|edu\.ec|ac\.pe|edu\.bo|ac\.py|edu\.uy|ac\.ar|edu\.cl|ac\.fk|edu\.gs|ac\.sh|edu\.tc|ac\.bm|edu\.gl|ac\.fo|edu\.ax|edu\.fi|ac\.se|edu\.no|ac\.dk|edu\.de|ac\.pl|edu\.cz|ac\.sk|edu\.hu|ac\.ro|edu\.bg|ac\.gr|edu\.mk|edu\.al|ac\.rs|edu\.hr|ac\.si|edu\.ba|edu\.me|ac\.xk)$'::text)),
+    discord_verified_role_id character varying(30),
+    discord_announcement_channel_ids jsonb DEFAULT '[]'::jsonb,
+    open_enrollment boolean DEFAULT false NOT NULL,
+    CONSTRAINT chk_email_domain_academic CHECK ((open_enrollment = TRUE OR ((email_domain)::text ~ '\.(edu|ac\.uk|edu\.au|ac\.nz|ac\.za|edu\.sg|ac\.jp|edu\.cn|ac\.in|edu\.my|ac\.th|edu\.hk|ac\.kr|edu\.tw|ac\.at|edu\.br|ac\.il|edu\.tr|ac\.id|edu\.ph|ac\.ae|edu\.sa|edu\.eg|ac\.ir|edu\.pk|ac\.lk|edu\.bd|ac\.np|edu\.vn|ac\.mw|edu\.ng|ac\.ug|edu\.gh|ac\.ke|edu\.et|ac\.tz|edu\.zm|ac\.zw|edu\.bw|ac\.mz|ac\.ma|edu\.dz|ac\.tn|edu\.jo|ac\.lb|edu\.sy|ac\.iq|edu\.ye|ac\.om|edu\.kw|ac\.qa|edu\.bh|ac\.cy|edu\.mt|ac\.is|edu\.ee|ac\.lv|edu\.lt|ac\.by|edu\.ua|ac\.md|edu\.ge|ac\.am|edu\.az|ac\.kz|edu\.uz|ac\.tm|edu\.kg|ac\.tj|edu\.mn|ac\.fj|edu\.pg|ac\.ws|edu\.to|ac\.vu|edu\.sb|ac\.ki|edu\.tv|ac\.pw|edu\.mh|ac\.fm|edu\.gu|ac\.mp|edu\.as|ac\.vi|edu\.pr|ac\.do|edu\.jm|ac\.tt|edu\.bb|ac\.gd|edu\.lc|ac\.vc|edu\.ag|ac\.kn|edu\.dm|ac\.ms|edu\.vg|ac\.ky|edu\.bz|ac\.gt|edu\.hn|ac\.sv|edu\.ni|ac\.cr|edu\.pa|ac\.co|edu\.ve|ac\.gy|edu\.sr|ac\.gf|edu\.ec|ac\.pe|edu\.bo|ac\.py|edu\.uy|ac\.ar|edu\.cl|ac\.fk|edu\.gs|ac\.sh|edu\.tc|ac\.bm|edu\.gl|ac\.fo|edu\.ax|edu\.fi|ac\.se|edu\.no|ac\.dk|edu\.de|ac\.pl|edu\.cz|ac\.sk|edu\.hu|ac\.ro|edu\.bg|ac\.gr|edu\.mk|edu\.al|ac\.rs|edu\.hr|ac\.si|edu\.ba|edu\.me|ac\.xk)$'::text))),
     CONSTRAINT chk_url_slug_format CHECK ((((url_slug)::text ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'::text) AND (length((url_slug)::text) >= 3) AND (length((url_slug)::text) <= 100)))
 );
 
@@ -2944,6 +2957,182 @@ ALTER TABLE ONLY public.trialsignup
 ALTER TABLE ONLY public.university
     ADD CONSTRAINT university_discord_linked_by_fkey FOREIGN KEY (discord_linked_by) REFERENCES public."User"(user_id);
 
+
+-- ============================================================================
+-- University Public Profile Tables
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.universitypageconfig (
+  uni_id          INTEGER PRIMARY KEY REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  hero_title      VARCHAR(200),
+  hero_subtitle   VARCHAR(500),
+  hero_image_url  VARCHAR(500),
+  about_text      TEXT,
+  accent_color    VARCHAR(7),
+  bg_color        VARCHAR(7),
+  card_color      VARCHAR(7),
+  text_color      VARCHAR(7),
+  discord_widget_url VARCHAR(500),
+  left_sidebar_width  INT DEFAULT 320,
+  right_sidebar_width INT DEFAULT 320,
+  social_links    JSONB DEFAULT '{}',
+  teams_visibility JSONB DEFAULT '{}',
+  updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.universitypagesection (
+  section_id   SERIAL PRIMARY KEY,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  section_type VARCHAR(50) NOT NULL CHECK (section_type IN ('hero','teams_grid','achievement_list','events_feed','rich_text','custom_image','discord_widget','discord_announcements','committee_grid')),
+  position     INTEGER NOT NULL DEFAULT 0,
+  is_visible   BOOLEAN NOT NULL DEFAULT TRUE,
+  config       JSONB DEFAULT '{}',
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_unipagesection_uni ON public.universitypagesection(uni_id, position);
+
+CREATE TABLE IF NOT EXISTS public.universityachievement (
+  achievement_id SERIAL PRIMARY KEY,
+  uni_id         INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  competition    VARCHAR(100) NOT NULL,
+  game_id        INTEGER REFERENCES public.game(game_id) ON DELETE SET NULL,
+  season         VARCHAR(50),
+  placement      VARCHAR(50) NOT NULL,
+  team_name      VARCHAR(100),
+  team_id        INTEGER REFERENCES public.team(team_id) ON DELETE SET NULL,
+  link_url       VARCHAR(500),
+  display_order  INTEGER NOT NULL DEFAULT 0,
+  is_visible     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.universityevent (
+  event_id    SERIAL PRIMARY KEY,
+  uni_id      INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  title       VARCHAR(200) NOT NULL,
+  description TEXT,
+  event_date  TIMESTAMP NOT NULL,
+  end_date    TIMESTAMP,
+  location    VARCHAR(200),
+  game_id     INTEGER REFERENCES public.game(game_id) ON DELETE SET NULL,
+  event_type  VARCHAR(20) NOT NULL DEFAULT 'event' CHECK (event_type IN ('event','tournament','social','tryout')),
+  link_url    VARCHAR(500),
+  is_visible  BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by  INTEGER REFERENCES public."User"(user_id) ON DELETE SET NULL,
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  discord_event_id   VARCHAR(30),
+  discord_event_sync BOOLEAN DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS public.universityarticle (
+  article_id      SERIAL PRIMARY KEY,
+  uni_id          INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  title           VARCHAR(300) NOT NULL,
+  slug            VARCHAR(300) NOT NULL,
+  content         TEXT,
+  cover_image_url VARCHAR(500),
+  author_id       INTEGER REFERENCES public."User"(user_id) ON DELETE SET NULL,
+  is_published    BOOLEAN NOT NULL DEFAULT FALSE,
+  published_at    TIMESTAMP,
+  created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  CONSTRAINT uq_article_slug_per_uni UNIQUE (uni_id, slug)
+);
+
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = NOW(); RETURN NEW; END; $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_unievent_updated_at') THEN
+    CREATE TRIGGER trg_unievent_updated_at BEFORE UPDATE ON public.universityevent FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_uniarticle_updated_at') THEN
+    CREATE TRIGGER trg_uniarticle_updated_at BEFORE UPDATE ON public.universityarticle FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_unipageconfig_updated_at') THEN
+    CREATE TRIGGER trg_unipageconfig_updated_at BEFORE UPDATE ON public.universitypageconfig FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  END IF;
+END $$;
+
+-- ============================================================================
+-- Discord Advanced Features
+-- ============================================================================
+
+ALTER TABLE public.university
+  ADD COLUMN IF NOT EXISTS discord_verified_role_id   VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS discord_announcement_channel_ids JSONB DEFAULT '[]';
+
+ALTER TABLE public.committeerole
+  ADD COLUMN IF NOT EXISTS discord_role_id VARCHAR(30);
+
+ALTER TABLE public.universityevent
+  ADD COLUMN IF NOT EXISTS discord_event_id   VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS discord_event_sync BOOLEAN DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS public.discord_hidden_message (
+  id           SERIAL PRIMARY KEY,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  channel_id   VARCHAR(30) NOT NULL,
+  message_id   VARCHAR(30) NOT NULL,
+  hidden_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(uni_id, message_id)
+);
+
+-- ============================================================================
+-- Scrims and Exhibition Matches (Migration 045)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.scrim_request (
+  request_id   SERIAL PRIMARY KEY,
+  team_id      INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  uni_id       INTEGER NOT NULL REFERENCES public.university(uni_id) ON DELETE CASCADE,
+  game_id      INTEGER NOT NULL REFERENCES public.game(game_id),
+  match_type   VARCHAR(20) NOT NULL CHECK (match_type IN ('scrim','exhibition')),
+  message      TEXT,
+  scheduled_at TIMESTAMP,
+  status       VARCHAR(20) NOT NULL DEFAULT 'open'
+               CHECK (status IN ('open','accepted','cancelled')),
+  created_by   INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS public.scrim_match (
+  match_id            SERIAL PRIMARY KEY,
+  challenger_team_id  INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  challenged_team_id  INTEGER NOT NULL REFERENCES public.team(team_id) ON DELETE CASCADE,
+  game_id             INTEGER NOT NULL REFERENCES public.game(game_id),
+  match_type          VARCHAR(20) NOT NULL CHECK (match_type IN ('scrim','exhibition')),
+  scheduled_at        TIMESTAMP,
+  status              VARCHAR(20) NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending','accepted','declined','completed','cancelled')),
+  notes               TEXT,
+  request_id          INTEGER REFERENCES public.scrim_request(request_id) ON DELETE SET NULL,
+  created_by          INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS public.scrim_result (
+  result_id      SERIAL PRIMARY KEY,
+  match_id       INTEGER NOT NULL REFERENCES public.scrim_match(match_id) ON DELETE CASCADE,
+  winner_team_id INTEGER REFERENCES public.team(team_id) ON DELETE SET NULL,
+  score          VARCHAR(50),
+  notes          TEXT,
+  recorded_by    INTEGER NOT NULL REFERENCES public."User"(user_id),
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_scrim_request_game    ON public.scrim_request(game_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_request_status  ON public.scrim_request(status);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenger ON public.scrim_match(challenger_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenged ON public.scrim_match(challenged_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_result_match    ON public.scrim_result(match_id);
 
 --
 -- PostgreSQL database dump complete

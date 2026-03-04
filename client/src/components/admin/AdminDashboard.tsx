@@ -7,6 +7,8 @@ import UsersManager from './UsersManager';
 import TeamsManager from './TeamsManager';
 import CommitteeManager from './CommitteeManager';
 import AuditLogs from './AuditLogs';
+import ReportsManager from './ReportsManager';
+import ServerLogs from './ServerLogs';
 import homeTheme from '../../config/homeTheme';
 
 const AdminDashboard = () => {
@@ -39,7 +41,9 @@ const AdminDashboard = () => {
           <Route path="/users" element={<UsersManager />} />
           <Route path="/teams" element={<TeamsManager />} />
           <Route path="/committee" element={<CommitteeManager />} />
+          <Route path="/reports" element={<ReportsManager />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
+          <Route path="/server-logs" element={<ServerLogs />} />
         </Routes>
       </div>
     </div>

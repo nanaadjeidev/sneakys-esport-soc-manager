@@ -6,6 +6,9 @@
  */
 
 import express from 'express';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
+import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -70,7 +73,7 @@ router.get('/games/:game_id/characters', async (req, res) => {
 
     res.json({ characters: result.rows });
   } catch (error) {
-    console.error('Error fetching characters:', error);
+    logger.error('trials.characters.fetch_failed', ctx(req, { event: 'trials.characters.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch characters',
       message: 'An error occurred while retrieving character data'
@@ -102,7 +105,7 @@ router.get('/games/:game_id/ranks', async (req, res) => {
 
     res.json({ ranks });
   } catch (error) {
-    console.error('Error fetching ranks:', error);
+    logger.error('trials.ranks.fetch_failed', ctx(req, { event: 'trials.ranks.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch ranks',
       message: 'An error occurred while retrieving rank data'
@@ -232,7 +235,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching trial info:', error);
+    logger.error('trials.info.fetch_failed', ctx(req, { event: 'trials.info.fetch_failed', error: error.message }));
     res.status(500).json({
       error: 'Failed to fetch trial information',
       message: 'An error occurred while retrieving trial details'
@@ -277,7 +280,7 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     const user_discord_username = user.username;
     // Look up university by url_slug
     const uniResult = await req.db.query(
-      'SELECT uni_id FROM University WHERE url_slug = $1',
+      'SELECT uni_id, uni_name, is_premium FROM University WHERE url_slug = $1',
       [url_slug.toLowerCase()]
     );
 
@@ -286,6 +289,8 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     }
 
     const uni_id = uniResult.rows[0].uni_id;
+    const uni_name = uniResult.rows[0].uni_name;
+    const uni_is_premium = uniResult.rows[0].is_premium;
 
     // Convert URL-formatted game name (with hyphens) back to actual game name (with spaces)
     const actualGameName = game_name.replace(/-/g, ' ');
@@ -343,8 +348,10 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       });
     }
 
-    // Check max signups
-    if (trial.max_signups && parseInt(trial.current_signups) >= trial.max_signups) {
+    // Check max signups — premium unis allow waitlist overflow, free unis block
+    const isFull = trial.max_signups && parseInt(trial.current_signups) >= trial.max_signups;
+    const useWaitlist = isFull && uni_is_premium;
+    if (isFull && !uni_is_premium) {
       return res.status(400).json({
         error: 'Trial is full',
         message: 'This trial has reached the maximum number of signups'
@@ -430,8 +437,8 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
       }
     }
 
-    // Determine signup status based on auto_accept setting
-    const signupStatus = trial.auto_accept ? 'accepted' : 'pending';
+    // Determine signup status: waitlist if full (premium unis only), otherwise auto_accept logic
+    const signupStatus = useWaitlist ? 'waitlist' : (trial.auto_accept ? 'accepted' : 'pending');
 
     // Determine preferred contact (discord if they have a discord username, otherwise email)
     const preferred_contact = user_discord_username ? 'discord' : 'email';
@@ -469,13 +476,38 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     attempts.push(Date.now());
     signupRateLimit.set(ip, attempts);
 
+    logger.info('trial.signup.created', ctx(req, {
+      event: 'trial.signup.created',
+      signupId: signupResult.rows[0].signup_id,
+      trialSessionId: trial.trial_session_id,
+      uniId: trial.uni_id,
+      gameName: actualGameName,
+      status: signupStatus,
+      isWaitlist: signupStatus === 'waitlist',
+      rankId: rank_id ?? null,
+    }));
+
+    sendEmailIfPreferred(req.db, req.session.userId, 'trial_signup_confirmation', () =>
+      buildTrialSignupConfirmationEmail({
+        gameName: actualGameName,
+        uniName: uni_name,
+        trialDate: trial.signup_deadline
+          ? new Date(trial.signup_deadline).toLocaleDateString('en-GB')
+          : null,
+      })
+    );
+
     res.status(201).json({
       success: true,
       signup_id: signupResult.rows[0].signup_id,
-      message: 'Successfully signed up for trials! The committee will review your application.'
+      status: signupStatus,
+      on_waitlist: signupStatus === 'waitlist',
+      message: signupStatus === 'waitlist'
+        ? 'The trial is full. You have been added to the waitlist and will be notified if a spot opens up.'
+        : 'Successfully signed up for trials! The committee will review your application.',
     });
   } catch (error) {
-    console.error('Error creating trial signup:', error);
+    logger.error('trial.signup.create_failed', ctx(req, { error: error.message }));
     res.status(500).json({
       error: 'Failed to submit signup',
       message: 'An error occurred while processing your signup. Please try again.'

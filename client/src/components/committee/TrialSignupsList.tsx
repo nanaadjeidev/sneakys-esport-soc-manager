@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import SignupDetailsModal from './SignupDetailsModal';
+import PremiumBadge from '../shared/PremiumBadge';
 
 interface TrialSignupsListProps {
   uniId: number;
   trialSessionId: number;
   onBack: () => void;
+  uniIsPremium?: boolean;
 }
 
 interface CharacterDetail {
@@ -51,6 +53,8 @@ interface Signup {
   rank_display_name?: string | null;
   rank_order?: number | null;
   custom_responses?: Record<string, any>;
+  no_show?: boolean;
+  no_show_marked_at?: string | null;
 }
 
 interface Stats {
@@ -98,20 +102,24 @@ const getRatingColor = (rating: number): string => {
   return '#22c55e';                       // green
 };
 
-const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack }) => {
+const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack, uniIsPremium = false }) => {
   const navigate = useNavigate();
   const dialog = useDialog();
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterRole, setFilterRole] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('signup_date');
   const [selectedSignup, setSelectedSignup] = useState<number | null>(null);
   const [pendingRatings, setPendingRatings] = useState<Record<number, number>>({});
+  const [exportMsg, setExportMsg] = useState('');
+  const [observerTokens, setObserverTokens] = useState<{ token_id: string; label: string | null; created_at: string; expires_at: string | null; is_revoked: boolean }[]>([]);
+  const [showObserverPanel, setShowObserverPanel] = useState(false);
+  const [observerLabel, setObserverLabel] = useState('');
+  const [observerSaving, setObserverSaving] = useState(false);
 
   useEffect(() => {
     fetchTrial();
@@ -245,7 +253,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       setStats(data.stats);
       setLoading(false);
     } catch (err: any) {
-      setError(err.message);
+      console.error('Error fetching signups:', err.message);
       setLoading(false);
     }
   };
@@ -292,6 +300,46 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     } catch (err) {
       await dialog.alert({ message: 'Failed to close trial', variant: 'danger' });
     }
+  };
+
+  const handleExportCSV = async () => {
+    setExportMsg('');
+    try {
+      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/export`, { credentials: 'include' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setExportMsg(err.premium_required ? 'Trial export is a premium feature. Contact a platform admin to upgrade.' : (err.error || 'Export failed'));
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `trial-${trialSessionId}-export.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportMsg('Export failed');
+    }
+  };
+
+  const fetchObserverTokens = async () => {
+    const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers`, { credentials: 'include' });
+    if (res.ok) setObserverTokens((await res.json()).tokens || []);
+  };
+
+  const handleCreateObserverToken = async () => {
+    setObserverSaving(true);
+    const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ label: observerLabel || null, expires_in_hours: 48 }),
+    });
+    setObserverSaving(false);
+    if (res.ok) { setObserverLabel(''); fetchObserverTokens(); }
+  };
+
+  const handleRevokeObserverToken = async (tokenId: string) => {
+    await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers/${tokenId}`, { method: 'DELETE', credentials: 'include' });
+    fetchObserverTokens();
   };
 
   // Update slider visually while dragging (local only, no API call)
@@ -349,6 +397,36 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       }
     } catch (err) {
       await dialog.alert({ message: 'Failed to update status', variant: 'danger' });
+    }
+  };
+
+  const handleToggleNoShow = async (signupId: number, currentNoShow: boolean) => {
+    const newValue = !currentNoShow;
+    const confirmed = await dialog.confirm({
+      message: newValue
+        ? 'Mark this player as a no-show? They will be excluded from trial recommendations until unmarked.'
+        : 'Remove the no-show mark from this player? They will be included in recommendations again.',
+      confirmLabel: newValue ? 'Mark No-Show' : 'Remove No-Show',
+      variant: newValue ? 'danger' : 'default',
+    });
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/no-show`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ no_show: newValue }),
+      });
+
+      if (response.ok) {
+        fetchSignups();
+      } else {
+        const data = await response.json();
+        await dialog.alert({ message: data.error || 'Failed to update no-show status', variant: 'danger' });
+      }
+    } catch {
+      await dialog.alert({ message: 'Failed to update no-show status', variant: 'danger' });
     }
   };
 
@@ -420,13 +498,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 <>
                   <button
                     onClick={copyPublicUrl}
-                    className="px-4 py-2 rounded-lg font-medium border transition-colors"
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium border transition-colors"
                     style={{
                       borderColor: homeTheme.accents.primary,
                       color: homeTheme.accents.primary,
                     }}
                   >
-                    📋 Copy Public URL
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    Copy Public URL
                   </button>
                   <button
                     onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`)}
@@ -506,6 +587,131 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
             <p className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{stats.average_rating || '-'}</p>
             <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Rating</p>
           </div>
+        </div>
+      )}
+
+      {/* Premium Tools Bar */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button
+          onClick={uniIsPremium ? handleExportCSV : undefined}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          style={{
+            backgroundColor: uniIsPremium ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+            color: uniIsPremium ? homeTheme.accents.primary : homeTheme.text.muted,
+            cursor: uniIsPremium ? 'pointer' : 'default',
+            border: `1px solid ${uniIsPremium ? `${homeTheme.accents.primary}44` : homeTheme.background.tertiary}`,
+          }}
+          title={uniIsPremium ? 'Export signups as CSV' : 'Upgrade to premium to export signups'}
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Export CSV
+          {!uniIsPremium && <PremiumBadge variant="uni" size={11} />}
+        </button>
+
+        <button
+          onClick={uniIsPremium ? () => { const next = !showObserverPanel; setShowObserverPanel(next); if (next) fetchObserverTokens(); } : undefined}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          style={{
+            backgroundColor: showObserverPanel
+              ? `${homeTheme.accents.primary}33`
+              : (uniIsPremium ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary),
+            color: uniIsPremium ? homeTheme.accents.primary : homeTheme.text.muted,
+            cursor: uniIsPremium ? 'pointer' : 'default',
+            border: `1px solid ${uniIsPremium ? `${homeTheme.accents.primary}44` : homeTheme.background.tertiary}`,
+          }}
+          title={uniIsPremium ? 'Manage read-only observer access links' : 'Upgrade to premium for observer links'}
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          Observer Links
+          {!uniIsPremium && <PremiumBadge variant="uni" size={11} />}
+        </button>
+      </div>
+
+      {/* Export message */}
+      {exportMsg && (
+        <div className="mb-4 p-3 rounded-lg border text-sm" style={{ borderColor: '#fbbf24', backgroundColor: '#fbbf2411', color: '#fbbf24' }}>
+          {exportMsg}
+        </div>
+      )}
+
+      {/* Observer Panel */}
+      {showObserverPanel && uniIsPremium && (
+        <div className="mb-6 rounded-xl border p-5" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}>
+          <h3 className="text-base font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Observer Access Links</h3>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.secondary }}>
+            Generate read-only links for coaches or scouts to view trial signups without committee access. Links expire after 48 hours.
+          </p>
+
+          {/* Create new token */}
+          <div className="flex gap-2 mb-4">
+            <input
+              type="text"
+              value={observerLabel}
+              onChange={(e) => setObserverLabel(e.target.value)}
+              placeholder="Label (e.g. Head Coach)"
+              className="flex-1 px-3 py-2 rounded-lg border text-sm"
+              style={{
+                backgroundColor: homeTheme.background.tertiary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+                fontSize: '16px',
+              }}
+            />
+            <button
+              onClick={handleCreateObserverToken}
+              disabled={observerSaving}
+              className="px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+              style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+            >
+              {observerSaving ? 'Creating...' : 'Generate Link'}
+            </button>
+          </div>
+
+          {/* Token list */}
+          {observerTokens.length === 0 ? (
+            <p className="text-sm text-center py-3" style={{ color: homeTheme.text.muted }}>No observer links yet</p>
+          ) : (
+            <div className="space-y-2">
+              {observerTokens.map(token => (
+                <div
+                  key={token.token_id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-lg border text-sm"
+                  style={{
+                    borderColor: token.is_revoked ? '#ef444433' : `${homeTheme.accents.primary}22`,
+                    backgroundColor: token.is_revoked ? '#ef444411' : homeTheme.background.tertiary,
+                    opacity: token.is_revoked ? 0.6 : 1,
+                  }}
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                      {token.label || 'Unnamed link'}
+                      {token.is_revoked && (
+                        <span className="ml-2 text-xs" style={{ color: '#ef4444' }}>Revoked</span>
+                      )}
+                    </p>
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      Created {new Date(token.created_at).toLocaleDateString()}
+                      {token.expires_at && ` · Expires ${new Date(token.expires_at).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                  {!token.is_revoked && (
+                    <button
+                      onClick={() => handleRevokeObserverToken(token.token_id)}
+                      className="px-3 py-1 rounded-lg text-xs font-medium transition-colors flex-shrink-0"
+                      style={{ backgroundColor: '#ef444422', color: '#ef4444' }}
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -591,11 +797,21 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               className="rounded-xl border p-6"
               style={{
                 backgroundColor: homeTheme.background.secondary,
-                borderColor: `${homeTheme.accents.primary}22`,
+                borderColor: signup.no_show ? '#ef444444' : `${homeTheme.accents.primary}22`,
+                opacity: signup.no_show ? 0.75 : 1,
               }}
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
+                  {/* No-show badge */}
+                  {signup.no_show && (
+                    <span
+                      className="px-2 py-1 rounded-full text-xs font-semibold"
+                      style={{ backgroundColor: '#ef444433', color: '#ef4444' }}
+                    >
+                      No-Show
+                    </span>
+                  )}
                   {/* Rank Badge */}
                   {signup.rank_display_name && (
                     <div
@@ -795,30 +1011,35 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 >
                   View Details {signup.comment_count > 0 && `(${signup.comment_count} comments)`}
                 </button>
-                {signup.status === 'pending' && (
+                {signup.status === 'pending' && !signup.no_show && (
                   <>
                     <button
                       onClick={() => handleQuickStatus(signup.signup_id, 'accepted')}
                       className="px-4 py-2 rounded-lg font-medium transition-colors"
-                      style={{
-                        backgroundColor: '#10b981',
-                        color: 'white',
-                      }}
+                      style={{ backgroundColor: '#10b981', color: 'white' }}
                     >
                       Accept
                     </button>
                     <button
                       onClick={() => handleQuickStatus(signup.signup_id, 'rejected')}
                       className="px-4 py-2 rounded-lg font-medium transition-colors"
-                      style={{
-                        backgroundColor: '#ef4444',
-                        color: 'white',
-                      }}
+                      style={{ backgroundColor: '#ef4444', color: 'white' }}
                     >
                       Reject
                     </button>
                   </>
                 )}
+                <button
+                  onClick={() => handleToggleNoShow(signup.signup_id, !!signup.no_show)}
+                  className="px-4 py-2 rounded-lg font-medium border transition-colors text-sm"
+                  style={{
+                    borderColor: signup.no_show ? '#6b7280' : '#ef444466',
+                    color: signup.no_show ? homeTheme.text.secondary : '#ef4444',
+                  }}
+                  title={signup.no_show ? 'Remove no-show mark (player will be recommended again)' : 'Mark as no-show (excludes from recommendations)'}
+                >
+                  {signup.no_show ? 'Unmark No-Show' : 'Mark No-Show'}
+                </button>
               </div>
             </div>
           ))}

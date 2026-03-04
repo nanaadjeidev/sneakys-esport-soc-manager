@@ -6,6 +6,8 @@
  * 2. User has platform admin privileges
  */
 
+import logger from '../utils/logger.js';
+
 /**
  * Middleware to require platform admin access
  * Checks session authentication and admin status from database
@@ -56,7 +58,7 @@ export const requirePlatformAdmin = async (req, res, next) => {
     // Continue to the route handler
     next();
   } catch (error) {
-    console.error('Error in admin auth middleware:', error);
+    logger.error('admin.auth.check_failed', { event: 'admin.auth.check_failed', userId: req.session?.userId, error: error.message });
     return res.status(500).json({
       error: 'Internal server error',
       message: 'Failed to verify admin access'
@@ -101,6 +103,6 @@ export const createAuditLog = async (db, params) => {
     );
   } catch (error) {
     // Log the error but don't fail the request
-    console.error('Failed to create audit log:', error);
+    logger.error('admin.audit_log.write_failed', { event: 'admin.audit_log.write_failed', adminUserId, actionType, error: error.message });
   }
 };

@@ -39,7 +39,7 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
     try {
       const [rolesRes, usersRes] = await Promise.all([
         fetch(`/api/committee/${uniId}/roles`, { credentials: 'include' }),
-        fetch(`/api/admin/university-users/${uniId}`, { credentials: 'include' }),
+        fetch(`/api/committee/${uniId}/all-members`, { credentials: 'include' }),
       ]);
 
       if (rolesRes.ok) {

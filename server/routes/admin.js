@@ -9,7 +9,10 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createAuditLog } from '../middleware/adminAuth.js';
+import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
+import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -66,26 +69,17 @@ const getClientIp = (req) => {
  * Upload a university logo
  */
 router.post('/upload/logo', (req, res, next) => {
-  console.log('[UPLOAD] Upload logo route hit');
-  console.log('[UPLOAD] Request headers:', req.headers['content-type']);
-
   // Use multer middleware
   upload.single('logo')(req, res, async (err) => {
     if (err) {
-      console.error('[UPLOAD] Multer error:', err);
       // Pass error to error handling middleware
       return next(err);
     }
 
     try {
       if (!req.file) {
-        console.log('[UPLOAD] No file in request');
         return res.status(400).json({ error: 'No file uploaded' });
       }
-
-      console.log('[UPLOAD] File received:', req.file.filename);
-      console.log('[UPLOAD] File size:', req.file.size);
-      console.log('[UPLOAD] File type:', req.file.mimetype);
 
       // Return the path that will be stored in the database
       const logoPath = `/public/logos/${req.file.filename}`;
@@ -98,14 +92,13 @@ router.post('/upload/logo', (req, res, next) => {
         ipAddress: getClientIp(req)
       });
 
-      console.log('[UPLOAD] Upload successful, sending response');
       res.json({
         success: true,
         path: logoPath,
         filename: req.file.filename
       });
     } catch (error) {
-      console.error('[UPLOAD] Error in upload handler:', error);
+      logger.error('admin.university.logo_upload_failed', ctx(req, { event: 'admin.university.logo_upload_failed', error: error.message }));
       res.status(500).json({ error: 'Failed to upload logo', message: error.message });
     }
   });
@@ -129,6 +122,9 @@ router.get('/universities', async (req, res) => {
         email_domain,
         logo_url,
         url_slug,
+        open_enrollment,
+        is_premium,
+        premium_since,
         created_at,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         (SELECT COUNT(*) FROM Team WHERE Team.uni_id = University.uni_id) as team_count,
@@ -142,7 +138,7 @@ router.get('/universities', async (req, res) => {
 
     res.json({ universities: result.rows });
   } catch (error) {
-    console.error('Error fetching universities:', error);
+    logger.error('admin.universities.fetch_failed', ctx(req, { event: 'admin.universities.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch universities' });
   }
 });
@@ -152,13 +148,14 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
+  const isOpenEnrollment = open_enrollment === true || open_enrollment === 'true';
 
-  // Validation
-  if (!uni_name || !email_domain) {
+  // Validation: email_domain not required when open_enrollment is true
+  if (!uni_name || (!isOpenEnrollment && !email_domain)) {
     return res.status(400).json({
       error: 'Missing required fields',
-      required: ['uni_name', 'email_domain']
+      required: isOpenEnrollment ? ['uni_name'] : ['uni_name', 'email_domain']
     });
   }
 
@@ -183,10 +180,13 @@ router.post('/universities', async (req, res) => {
       });
     }
 
+    // For open-enrollment unis, auto-generate a unique placeholder domain
+    const finalDomain = isOpenEnrollment ? (email_domain || `open-${finalSlug}`) : email_domain;
+
     // Check if email domain already exists
     const existingDomain = await req.db.query(
       'SELECT email_domain FROM University WHERE email_domain = $1',
-      [email_domain]
+      [finalDomain]
     );
 
     if (existingDomain.rows.length > 0) {
@@ -212,10 +212,10 @@ router.post('/universities', async (req, res) => {
 
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [uni_name, email_domain, logo_url || null, society_name || null, finalSlug]
+      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment]
     );
 
     const newUniversity = result.rows[0];
@@ -231,7 +231,7 @@ router.post('/universities', async (req, res) => {
 
     res.status(201).json({ university: newUniversity });
   } catch (error) {
-    console.error('Error adding university:', error);
+    logger.error('admin.university.create_failed', ctx(req, { event: 'admin.university.create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to add university' });
   }
 });
@@ -242,7 +242,7 @@ router.post('/universities', async (req, res) => {
  */
 router.put('/universities/:uni_id', async (req, res) => {
   const { uni_id } = req.params;
-  const { uni_name, email_domain, logo_url, society_name, url_slug } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
 
   try {
     // Validate url_slug format if provided
@@ -304,6 +304,10 @@ router.put('/universities/:uni_id', async (req, res) => {
       updates.push(`url_slug = $${paramCount++}`);
       values.push(url_slug);
     }
+    if (open_enrollment !== undefined) {
+      updates.push(`open_enrollment = $${paramCount++}`);
+      values.push(open_enrollment === true || open_enrollment === 'true');
+    }
 
     if (updates.length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -326,7 +330,7 @@ router.put('/universities/:uni_id', async (req, res) => {
 
     res.json({ university: result.rows[0] });
   } catch (error) {
-    console.error('Error updating university:', error);
+    logger.error('admin.university.update_failed', ctx(req, { event: 'admin.university.update_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update university' });
   }
 });
@@ -363,7 +367,7 @@ router.delete('/universities/:uni_id', async (req, res) => {
 
     res.json({ message: 'University deleted successfully' });
   } catch (error) {
-    console.error('Error deleting university:', error);
+    logger.error('admin.university.delete_failed', ctx(req, { event: 'admin.university.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to delete university' });
   }
 });
@@ -471,7 +475,7 @@ router.get('/users', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching users:', error);
+    logger.error('admin.users.fetch_failed', ctx(req, { event: 'admin.users.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch users' });
   }
 });
@@ -495,11 +499,15 @@ router.get('/users/:user_id', async (req, res) => {
         university_email,
         personal_email,
         uni_id,
+        secondary_uni_id,
+        active_uni_id,
         verified,
         is_alumni,
         is_platform_admin,
+        is_premium,
         created_at,
-        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".uni_id) as university_name,
+        (SELECT uni_name FROM University WHERE University.uni_id = "User".secondary_uni_id) as secondary_university_name
       FROM "User"
       WHERE user_id = $1`,
       [user_id]
@@ -549,7 +557,7 @@ router.get('/users/:user_id', async (req, res) => {
       user: userWithDetails
     });
   } catch (error) {
-    console.error('Error fetching user details:', error);
+    logger.error('admin.user.detail_failed', ctx(req, { event: 'admin.user.detail_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch user details' });
   }
 });
@@ -585,7 +593,7 @@ router.post('/users/:user_id/promote-admin', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error promoting admin:', error);
+    logger.error('admin.user.promote_failed', ctx(req, { event: 'admin.user.promote_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to promote admin' });
   }
 });
@@ -626,7 +634,7 @@ router.post('/users/:user_id/demote-admin', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error demoting admin:', error);
+    logger.error('admin.user.demote_failed', ctx(req, { event: 'admin.user.demote_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to demote admin' });
   }
 });
@@ -663,8 +671,123 @@ router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
 
     res.json({ user: result.rows[0] });
   } catch (error) {
-    console.error('Error toggling alumni status:', error);
+    logger.error('admin.user.alumni_toggle_failed', ctx(req, { event: 'admin.user.alumni_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update alumni status' });
+  }
+});
+
+/**
+ * DELETE /api/admin/users/:user_id
+ * Delete (unregister) a user from the platform
+ */
+router.delete('/users/:user_id', async (req, res) => {
+  const { user_id } = req.params;
+
+  // Prevent self-deletion
+  if (parseInt(user_id) === req.adminUser.userId) {
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  }
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, is_platform_admin FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const targetUser = userResult.rows[0];
+
+    // Prevent deleting other admins without elevated context
+    if (targetUser.is_platform_admin) {
+      return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
+    }
+
+    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_user',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: targetUser.username, display_name: targetUser.display_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.user.delete_failed', ctx(req, { event: 'admin.user.delete_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:user_id/university
+ * Switch a user's university. Marks them inactive on active teams from the old university.
+ * Pass uni_id: null to remove from all universities.
+ */
+router.patch('/users/:user_id/university', async (req, res) => {
+  const { user_id } = req.params;
+  const { uni_id } = req.body; // null to clear, or a uni_id number
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, uni_id FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const oldUniId = userResult.rows[0].uni_id;
+
+    // If switching to the same university, no-op
+    if ((uni_id || null) === (oldUniId || null)) {
+      return res.status(400).json({ error: 'User is already in this university' });
+    }
+
+    // If user had a previous university, mark them inactive on those teams
+    if (oldUniId) {
+      await req.db.query(
+        `UPDATE TeamUser tu
+         SET is_active = FALSE, left_at = NOW()
+         FROM Team t
+         WHERE tu.team_id = t.team_id
+           AND tu.user_id = $1
+           AND tu.is_active = TRUE
+           AND t.uni_id = $2`,
+        [user_id, oldUniId]
+      );
+    }
+
+    // Update user's university — clear email/verified so they need to re-verify
+    await req.db.query(
+      `UPDATE "User"
+       SET uni_id = $2,
+           university_email = NULL,
+           verified = FALSE
+       WHERE user_id = $1`,
+      [user_id, uni_id || null]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'switch_university',
+      targetUserId: parseInt(user_id),
+      actionDetails: {
+        username: userResult.rows[0].username,
+        old_uni_id: oldUniId,
+        new_uni_id: uni_id || null
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.user.uni_switch_failed', ctx(req, { event: 'admin.user.uni_switch_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to switch university' });
   }
 });
 
@@ -710,7 +833,7 @@ router.post('/users/:user_id/assign-manager', async (req, res) => {
 
     res.status(201).json({ manager: result.rows[0] });
   } catch (error) {
-    console.error('Error assigning manager:', error);
+    logger.error('admin.manager.assign_failed', ctx(req, { event: 'admin.manager.assign_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to assign manager' });
   }
 });
@@ -746,8 +869,154 @@ router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => 
 
     res.json({ message: 'Manager assignment removed' });
   } catch (error) {
-    console.error('Error removing manager:', error);
+    logger.error('admin.manager.remove_failed', ctx(req, { event: 'admin.manager.remove_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to remove manager' });
+  }
+});
+
+// ============================================================================
+// PREMIUM MANAGEMENT
+// ============================================================================
+
+/**
+ * PUT /api/admin/users/:user_id/premium
+ * Grant or revoke premium for a user
+ * body: { grant: boolean }
+ */
+router.put('/users/:user_id/premium', async (req, res) => {
+  const { user_id } = req.params;
+  const { grant } = req.body;
+
+  if (typeof grant !== 'boolean') {
+    return res.status(400).json({ error: 'grant must be a boolean' });
+  }
+
+  try {
+    const userResult = await req.db.query(
+      'SELECT user_id, username, display_name, is_premium FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await req.db.query(
+      `UPDATE "User"
+       SET is_premium = $1,
+           premium_since = CASE WHEN $1 = TRUE AND is_premium = FALSE THEN NOW() ELSE premium_since END
+       WHERE user_id = $2`,
+      [grant, user_id]
+    );
+
+    const actionType = grant ? 'grant_user_premium' : 'revoke_user_premium';
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType,
+      targetUserId: parseInt(user_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_premium: grant });
+  } catch (error) {
+    logger.error('admin.user.premium_toggle_failed', ctx(req, { event: 'admin.user.premium_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update user premium status' });
+  }
+});
+
+/**
+ * PUT /api/admin/users/:user_id/secondary-university
+ * Set or clear a user's secondary university enrollment (dual enrollment).
+ * body: { secondary_uni_id: number | null }
+ */
+router.put('/users/:user_id/secondary-university', async (req, res) => {
+  const { user_id } = req.params;
+  const { secondary_uni_id } = req.body;
+
+  try {
+    const userRes = await req.db.query(
+      'SELECT user_id, username, uni_id FROM "User" WHERE user_id = $1',
+      [user_id]
+    );
+    if (!userRes.rows.length) return res.status(404).json({ error: 'User not found' });
+
+    const user = userRes.rows[0];
+    const newSecondaryId = secondary_uni_id || null;
+
+    if (newSecondaryId !== null) {
+      if (newSecondaryId === user.uni_id) {
+        return res.status(400).json({ error: 'Secondary university cannot be the same as the primary university' });
+      }
+      const uniRes = await req.db.query(
+        'SELECT uni_id FROM University WHERE uni_id = $1',
+        [newSecondaryId]
+      );
+      if (!uniRes.rows.length) return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      `UPDATE "User" SET secondary_uni_id = $1, active_uni_id = NULL WHERE user_id = $2`,
+      [newSecondaryId, user_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'set_secondary_university',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: user.username, secondary_uni_id: newSecondaryId },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, secondary_uni_id: newSecondaryId });
+  } catch (error) {
+    logger.error('admin.user.secondary_uni_failed', ctx(req, { event: 'admin.user.secondary_uni_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update secondary university' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/premium
+ * Grant or revoke premium for a university
+ * body: { grant: boolean }
+ */
+router.put('/universities/:uni_id/premium', async (req, res) => {
+  const { uni_id } = req.params;
+  const { grant } = req.body;
+
+  if (typeof grant !== 'boolean') {
+    return res.status(400).json({ error: 'grant must be a boolean' });
+  }
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name, is_premium FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      `UPDATE University
+       SET is_premium = $1,
+           premium_since = CASE WHEN $1 = TRUE AND is_premium = FALSE THEN NOW() ELSE premium_since END
+       WHERE uni_id = $2`,
+      [grant, uni_id]
+    );
+
+    const actionType = grant ? 'grant_uni_premium' : 'revoke_uni_premium';
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType,
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_premium: grant });
+  } catch (error) {
+    logger.error('admin.university.premium_toggle_failed', ctx(req, { event: 'admin.university.premium_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update university premium status' });
   }
 });
 
@@ -788,7 +1057,7 @@ router.get('/universities/:uni_id/committee', async (req, res) => {
 
     res.json({ committee: result.rows });
   } catch (error) {
-    console.error('Error fetching committee:', error);
+    logger.error('admin.committee.fetch_failed', ctx(req, { event: 'admin.committee.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch committee' });
   }
 });
@@ -843,7 +1112,7 @@ router.post('/committee-roles/end', async (req, res) => {
 
     res.json({ message: 'Role assignment ended successfully' });
   } catch (error) {
-    console.error('Error ending role:', error);
+    logger.error('admin.committee.role_end_failed', ctx(req, { event: 'admin.committee.role_end_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to end role assignment' });
   }
 });
@@ -882,12 +1151,12 @@ router.get('/committee-roles/history', async (req, res) => {
         ucr.role_id,
         u.username,
         u.display_name,
-        cr.role_name,
-        cr.uni_id,
-        uni.uni_name,
-        ucr.assigned_at,
-        ucr.ended_at,
-        ucr.is_active
+        cr.role_name AS committee_role,
+        uni.uni_name AS committee_name,
+        ucr.assigned_at AS start_date,
+        ucr.ended_at AS end_date,
+        ucr.is_active,
+        EXTRACT(DAY FROM (COALESCE(ucr.ended_at, NOW()) - ucr.assigned_at))::int AS days_served
       FROM UserCommitteeRole ucr
       JOIN "User" u ON ucr.user_id = u.user_id
       JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
@@ -900,7 +1169,7 @@ router.get('/committee-roles/history', async (req, res) => {
 
     res.json({ history: result.rows });
   } catch (error) {
-    console.error('Error fetching role history:', error);
+    logger.error('admin.committee.role_history_failed', ctx(req, { event: 'admin.committee.role_history_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch role history' });
   }
 });
@@ -915,22 +1184,36 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT
-        role_id,
-        role_name,
-        role_order,
-        role_description,
-        created_at,
+        cr.role_id,
+        cr.role_name,
+        cr.role_order,
+        cr.role_description,
+        cr.created_at,
         (SELECT COUNT(*) FROM UserCommitteeRole ucr
-         WHERE ucr.role_id = CommitteeRole.role_id AND ucr.is_active = TRUE) as active_members
-      FROM CommitteeRole
-      WHERE uni_id = $1
-      ORDER BY role_order, role_name`,
+         WHERE ucr.role_id = cr.role_id AND ucr.is_active = TRUE) as active_members,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'permission_id', rp.permission_id,
+              'permission_type', rp.permission_type,
+              'game_id', rp.game_id,
+              'game_name', g.game_name
+            )
+          ) FILTER (WHERE rp.permission_id IS NOT NULL),
+          '[]'
+        ) as permissions
+      FROM CommitteeRole cr
+      LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
+      LEFT JOIN game g ON g.game_id = rp.game_id
+      WHERE cr.uni_id = $1
+      GROUP BY cr.role_id, cr.role_name, cr.role_order, cr.role_description, cr.created_at
+      ORDER BY cr.role_order, cr.role_name`,
       [uni_id]
     );
 
     res.json({ roles: result.rows });
   } catch (error) {
-    console.error('Error fetching roles:', error);
+    logger.error('admin.committee.roles_fetch_failed', ctx(req, { event: 'admin.committee.roles_fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch roles' });
   }
 });
@@ -984,8 +1267,157 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
       role: result.rows[0]
     });
   } catch (error) {
-    console.error('Error creating role:', error);
+    logger.error('admin.committee.role_create_failed', ctx(req, { event: 'admin.committee.role_create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to create role' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/roles/:role_id/permissions
+ * Add a permission to a role
+ * Body: { permission_type, game_id }
+ */
+router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res) => {
+  const { uni_id, role_id } = req.params;
+  const { permission_type, game_id } = req.body;
+
+  if (!permission_type) {
+    return res.status(400).json({ error: 'permission_type is required' });
+  }
+
+  try {
+    // Verify role exists and belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_id, role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+
+    if (roleCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    // Check if permission already exists
+    const existingPerm = await req.db.query(
+      `SELECT permission_id FROM rolepermission
+       WHERE role_id = $1 AND permission_type = $2
+       AND (game_id = $3 OR (game_id IS NULL AND $3 IS NULL))`,
+      [role_id, permission_type, game_id || null]
+    );
+
+    if (existingPerm.rows.length > 0) {
+      return res.status(400).json({ error: 'This permission is already assigned to this role' });
+    }
+
+    // Add permission
+    const result = await req.db.query(
+      `INSERT INTO rolepermission (role_id, permission_type, game_id)
+       VALUES ($1, $2, $3)
+       RETURNING permission_id, permission_type, game_id`,
+      [role_id, permission_type, game_id || null]
+    );
+
+    // Get game name for response/audit
+    let gameName = null;
+    if (game_id) {
+      const gameInfo = await req.db.query('SELECT game_name FROM game WHERE game_id = $1', [game_id]);
+      if (gameInfo.rows.length > 0) {
+        gameName = gameInfo.rows[0].game_name;
+      }
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'add_role_permission',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        role_id: parseInt(role_id),
+        role_name: roleCheck.rows[0].role_name,
+        permission_type,
+        game_id: game_id || null,
+        game_name: gameName
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Permission added to role',
+      permission: {
+        ...result.rows[0],
+        game_name: gameName
+      }
+    });
+  } catch (error) {
+    logger.error('admin.committee.permission_add_failed', ctx(req, { event: 'admin.committee.permission_add_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to add permission' });
+  }
+});
+
+/**
+ * DELETE /api/admin/universities/:uni_id/roles/:role_id/permissions/:permission_id
+ * Remove a permission from a role
+ */
+router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', async (req, res) => {
+  const { uni_id, role_id, permission_id } = req.params;
+
+  try {
+    // Verify role belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+
+    if (roleCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+
+    // Prevent removing permissions from President role
+    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+      return res.status(400).json({ error: 'Cannot remove permissions from President role' });
+    }
+
+    // Delete permission
+    const result = await req.db.query(
+      'DELETE FROM rolepermission WHERE permission_id = $1 AND role_id = $2 RETURNING *',
+      [permission_id, role_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Permission not found' });
+    }
+
+    // Get game name for audit log
+    let gameName = null;
+    if (result.rows[0].game_id) {
+      const gameInfo = await req.db.query('SELECT game_name FROM game WHERE game_id = $1', [result.rows[0].game_id]);
+      if (gameInfo.rows.length > 0) {
+        gameName = gameInfo.rows[0].game_name;
+      }
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'remove_role_permission',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        role_id: parseInt(role_id),
+        role_name: roleCheck.rows[0].role_name,
+        permission_type: result.rows[0].permission_type,
+        game_id: result.rows[0].game_id,
+        game_name: gameName
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({
+      success: true,
+      message: 'Permission removed from role'
+    });
+  } catch (error) {
+    logger.error('admin.committee.permission_remove_failed', ctx(req, { event: 'admin.committee.permission_remove_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to remove permission' });
   }
 });
 
@@ -1105,7 +1537,7 @@ router.post('/committee-roles/assign', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error assigning role:', error);
+    logger.error('admin.committee.role_assign_failed', ctx(req, { event: 'admin.committee.role_assign_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to assign role' });
   }
 });
@@ -1120,10 +1552,10 @@ router.post('/committee-roles/assign', async (req, res) => {
  * Query params: uni_id, game_id, team_type, search
  */
 router.get('/teams', async (req, res) => {
-  const { uni_id, game_id, team_type, search } = req.query;
+  const { uni_id, game_id, team_type, search, include_inactive } = req.query;
 
   try {
-    const conditions = ['t.is_active = TRUE'];
+    const conditions = include_inactive === 'true' ? [] : ['t.is_active = TRUE'];
     const values = [];
     let paramCount = 1;
 
@@ -1144,12 +1576,13 @@ router.get('/teams', async (req, res) => {
       values.push(`%${search}%`);
     }
 
-    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await req.db.query(
       `SELECT
         t.team_id,
         t.team_name,
+        t.is_active,
         CASE
           WHEN EXISTS (
             SELECT 1 FROM TeamUser tu
@@ -1161,7 +1594,6 @@ router.get('/teams', async (req, res) => {
         t.team_rating,
         t.nse_link,
         t.nuel_link,
-        t.is_casual,
         t.created_at,
         t.uni_id,
         uni.uni_name,
@@ -1183,7 +1615,7 @@ router.get('/teams', async (req, res) => {
 
     res.json({ teams: result.rows });
   } catch (error) {
-    console.error('Error fetching teams:', error);
+    logger.error('admin.teams.fetch_failed', ctx(req, { event: 'admin.teams.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
 });
@@ -1235,7 +1667,7 @@ router.post('/teams', async (req, res) => {
 
     res.status(201).json({ team: newTeam });
   } catch (error) {
-    console.error('Error creating team:', error);
+    logger.error('admin.team.create_failed', ctx(req, { event: 'admin.team.create_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to create team' });
   }
 });
@@ -1305,7 +1737,7 @@ router.put('/teams/:team_id', async (req, res) => {
 
     res.json({ team: result.rows[0] });
   } catch (error) {
-    console.error('Error updating team:', error);
+    logger.error('admin.team.update_failed', ctx(req, { event: 'admin.team.update_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update team' });
   }
 });
@@ -1353,8 +1785,41 @@ router.delete('/teams/:team_id', async (req, res) => {
 
     res.json({ message: 'Team deleted successfully' });
   } catch (error) {
-    console.error('Error deleting team:', error);
+    logger.error('admin.team.delete_failed', ctx(req, { event: 'admin.team.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to delete team' });
+  }
+});
+
+/**
+ * PATCH /api/admin/teams/:team_id/active
+ * Activate or deactivate a team.
+ */
+router.patch('/teams/:team_id/active', async (req, res) => {
+  const { team_id } = req.params;
+  const { is_active } = req.body;
+
+  if (typeof is_active !== 'boolean') {
+    return res.status(400).json({ error: 'is_active must be a boolean' });
+  }
+
+  try {
+    const result = await req.db.query(
+      'UPDATE team SET is_active = $1 WHERE team_id = $2 RETURNING team_id, team_name, is_active',
+      [is_active, team_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Team not found' });
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: is_active ? 'activate_team' : 'deactivate_team',
+      actionDetails: { team_id: parseInt(team_id), team_name: result.rows[0].team_name },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ team: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.team.active_toggle_failed', ctx(req, { event: 'admin.team.active_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update team' });
   }
 });
 
@@ -1369,7 +1834,7 @@ router.get('/games', async (req, res) => {
     );
     res.json({ games: result.rows });
   } catch (error) {
-    console.error('Error fetching games:', error);
+    logger.error('admin.games.fetch_failed', ctx(req, { event: 'admin.games.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch games' });
   }
 });
@@ -1390,7 +1855,7 @@ router.get('/games/:game_id', async (req, res) => {
     }
     res.json({ game: result.rows[0] });
   } catch (error) {
-    console.error('Error fetching game:', error);
+    logger.error('admin.game.detail_failed', ctx(req, { event: 'admin.game.detail_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch game' });
   }
 });
@@ -1407,7 +1872,8 @@ router.get('/university-users/:uni_id', async (req, res) => {
       `SELECT
         u.user_id,
         u.username,
-        u.display_name
+        u.display_name,
+        u.avatar_url
        FROM "User" u
        WHERE u.uni_id = $1
        ORDER BY u.display_name ASC`,
@@ -1415,7 +1881,7 @@ router.get('/university-users/:uni_id', async (req, res) => {
     );
     res.json({ users: result.rows });
   } catch (error) {
-    console.error('Error fetching university users:', error);
+    logger.error('admin.university_users.fetch_failed', ctx(req, { event: 'admin.university_users.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch university users' });
   }
 });
@@ -1456,9 +1922,16 @@ router.get('/stats', async (req, res) => {
     const committeeCount = await req.db.query('SELECT COUNT(DISTINCT user_id) FROM UserCommitteeRole WHERE is_active = TRUE');
     stats.activeCommitteeMembers = parseInt(committeeCount.rows[0].count);
 
+    // Premium counts
+    const premiumUsersCount = await req.db.query('SELECT COUNT(*) FROM "User" WHERE is_premium = TRUE');
+    stats.premium_users = parseInt(premiumUsersCount.rows[0].count);
+
+    const premiumUnisCount = await req.db.query('SELECT COUNT(*) FROM University WHERE is_premium = TRUE');
+    stats.premium_universities = parseInt(premiumUnisCount.rows[0].count);
+
     res.json({ stats });
   } catch (error) {
-    console.error('Error fetching stats:', error);
+    logger.error('admin.stats.fetch_failed', ctx(req, { event: 'admin.stats.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch statistics' });
   }
 });
@@ -1547,7 +2020,7 @@ router.get('/audit-logs', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching audit logs:', error);
+    logger.error('admin.audit_logs.fetch_failed', ctx(req, { event: 'admin.audit_logs.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to fetch audit logs' });
   }
 });
@@ -1583,7 +2056,7 @@ router.get('/games/:game_id/characters', async (req, res) => {
 
     res.json({ characters: result.rows });
   } catch (error) {
-    console.error('Error fetching characters:', error);
+    logger.error('admin.characters.fetch_failed', ctx(req, { event: 'admin.characters.fetch_failed', error: error?.message || String(error) }));
     res.status(500).json({
       error: 'Failed to fetch characters',
       message: 'An error occurred while retrieving character data'
@@ -1658,7 +2131,7 @@ router.post('/games/:game_id/characters', async (req, res) => {
       character
     });
   } catch (error) {
-    console.error('Error creating character:', error);
+    logger.error('admin.character.create_failed', ctx(req, { event: 'admin.character.create_failed', error: error?.message || String(error) }));
 
     // Handle unique constraint violation
     if (error.code === '23505') {
@@ -1776,7 +2249,7 @@ router.put('/games/:game_id/characters/:character_id', async (req, res) => {
       character: updatedCharacter
     });
   } catch (error) {
-    console.error('Error updating character:', error);
+    logger.error('admin.character.update_failed', ctx(req, { event: 'admin.character.update_failed', error: error?.message || String(error) }));
 
     // Handle unique constraint violation
     if (error.code === '23505') {
@@ -1839,11 +2312,198 @@ router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
       message: 'Character deactivated successfully'
     });
   } catch (error) {
-    console.error('Error deleting character:', error);
+    logger.error('admin.character.delete_failed', ctx(req, { event: 'admin.character.delete_failed', error: error?.message || String(error) }));
     res.status(500).json({
       error: 'Failed to delete character',
       message: 'An error occurred while deleting the character'
     });
+  }
+});
+
+/**
+ * GET /api/admin/reports
+ * Paginated list of platform reports, filterable by status and type.
+ */
+router.get('/reports', requirePlatformAdmin, async (req, res) => {
+  const { status, type, page = '1', limit = '25' } = req.query;
+  const offset = (parseInt(page) - 1) * parseInt(limit);
+
+  const conditions = [];
+  const params = [];
+
+  if (status) {
+    params.push(status);
+    conditions.push(`pr.status = $${params.length}`);
+  }
+  if (type) {
+    params.push(type);
+    conditions.push(`pr.report_type = $${params.length}`);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  try {
+    const countRes = await req.db.query(
+      `SELECT COUNT(*) FROM platform_report pr ${where}`,
+      params
+    );
+    const total = parseInt(countRes.rows[0].count);
+
+    const paramsCopy = [...params];
+    paramsCopy.push(parseInt(limit), offset);
+
+    const result = await req.db.query(
+      `SELECT
+         pr.report_id, pr.report_type, pr.target_id, pr.reason, pr.description,
+         pr.status, pr.created_at, pr.resolved_at, pr.resolution_note,
+         reporter.user_id AS reporter_id, reporter.username AS reporter_username,
+         reporter.display_name AS reporter_display_name,
+         resolver.username AS resolver_username
+       FROM platform_report pr
+       JOIN "User" reporter ON reporter.user_id = pr.reported_by
+       LEFT JOIN "User" resolver ON resolver.user_id = pr.resolved_by
+       ${where}
+       ORDER BY pr.created_at DESC
+       LIMIT $${paramsCopy.length - 1} OFFSET $${paramsCopy.length}`,
+      paramsCopy
+    );
+    res.json({ reports: result.rows, total, page: parseInt(page), limit: parseInt(limit) });
+  } catch (error) {
+    logger.error('admin.reports.fetch_failed', ctx(req, { event: 'admin.reports.fetch_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to fetch reports' });
+  }
+});
+
+/**
+ * PUT /api/admin/reports/:report_id
+ * Update report status / resolution note.
+ */
+router.put('/reports/:report_id', requirePlatformAdmin, async (req, res) => {
+  const { report_id } = req.params;
+  const { status, resolution_note } = req.body;
+
+  const VALID_STATUSES = ['open', 'reviewing', 'resolved', 'dismissed'];
+  if (!status || !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
+
+  try {
+    const isClosing = status === 'resolved' || status === 'dismissed';
+    const result = await req.db.query(
+      `UPDATE platform_report
+       SET status = $1,
+           resolution_note = $2,
+           resolved_by = CASE WHEN $3 THEN $4 ELSE resolved_by END,
+           resolved_at  = CASE WHEN $3 THEN NOW() ELSE resolved_at END
+       WHERE report_id = $5
+       RETURNING *`,
+      [status, resolution_note || null, isClosing, req.session.userId, report_id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Report not found' });
+
+    if (isClosing) {
+      const rep = result.rows[0];
+      sendEmailIfPreferred(req.db, rep.reported_by, 'report_received', () =>
+        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status })
+      );
+    }
+
+    res.json({ report: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.report.update_failed', ctx(req, { event: 'admin.report.update_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update report' });
+  }
+});
+
+/**
+ * GET /api/admin/server-logs
+ * View application-level server logs (warn/error) captured by Winston.
+ * Query params: level, search, start_date, end_date, page, limit
+ */
+router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
+  const {
+    level,
+    search,
+    start_date,
+    end_date,
+    page = 1,
+    limit = 50,
+  } = req.query;
+
+  const safeLimit = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
+  const safePage  = Math.max(parseInt(page) || 1, 1);
+  const offset    = (safePage - 1) * safeLimit;
+
+  try {
+    const conditions = [];
+    const values = [];
+    let p = 1;
+
+    const VALID_LEVELS = ['error', 'warn', 'info', 'http', 'debug'];
+    if (level && VALID_LEVELS.includes(level)) {
+      conditions.push(`level = $${p++}`);
+      values.push(level);
+    }
+    if (search) {
+      conditions.push(`message ILIKE $${p++}`);
+      values.push(`%${search.slice(0, 100)}%`);
+    }
+    if (start_date) {
+      conditions.push(`created_at >= $${p++}`);
+      values.push(start_date);
+    }
+    if (end_date) {
+      conditions.push(`created_at <= $${p++}`);
+      values.push(end_date);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countResult = await req.db.query(
+      `SELECT COUNT(*) FROM server_log ${where}`,
+      values
+    );
+    const total = parseInt(countResult.rows[0].count);
+
+    values.push(safeLimit, offset);
+    const result = await req.db.query(
+      `SELECT id, level, message, meta, created_at
+       FROM server_log
+       ${where}
+       ORDER BY created_at DESC
+       LIMIT $${p} OFFSET $${p + 1}`,
+      values
+    );
+
+    res.json({
+      logs: result.rows,
+      pagination: { page: safePage, limit: safeLimit, total, pages: Math.ceil(total / safeLimit) },
+    });
+  } catch (error) {
+    logger.error('admin.server_logs.fetch_failed', ctx(req, { event: 'admin.server_logs.fetch_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to fetch server logs' });
+  }
+});
+
+/**
+ * DELETE /api/admin/server-logs
+ * Clear all server logs (or logs older than N days via ?older_than_days=7).
+ */
+router.delete('/server-logs', requirePlatformAdmin, async (req, res) => {
+  const days = parseInt(req.query.older_than_days);
+  try {
+    if (days && days > 0) {
+      await req.db.query(
+        `DELETE FROM server_log WHERE created_at < NOW() - ($1 || ' days')::interval`,
+        [days]
+      );
+    } else {
+      await req.db.query('TRUNCATE server_log');
+    }
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.server_logs.clear_failed', ctx(req, { event: 'admin.server_logs.clear_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to clear server logs' });
   }
 });
 

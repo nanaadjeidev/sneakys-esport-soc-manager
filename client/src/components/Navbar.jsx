@@ -1,15 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import homeTheme from '../config/homeTheme';
 
 const Navbar = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
+  const { user, activeUniId, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
+  const { mode, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [isCommitteeMember, setIsCommitteeMember] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [recentNotifs, setRecentNotifs] = useState([]);
 
   // Add scroll effect
   useEffect(() => {
@@ -23,13 +28,13 @@ const Navbar = () => {
   // Check committee status
   useEffect(() => {
     const checkCommitteeStatus = async () => {
-      if (!user?.uni_id || !isAuthenticated) {
+      if (!activeUniId || !isAuthenticated) {
         setIsCommitteeMember(false);
         return;
       }
 
       try {
-        const response = await fetch(`/api/committee/${user.uni_id}/my-permissions`, {
+        const response = await fetch(`/api/committee/${activeUniId}/my-permissions`, {
           credentials: 'include',
         });
 
@@ -43,11 +48,68 @@ const Navbar = () => {
     };
 
     checkCommitteeStatus();
-  }, [user, isAuthenticated]);
+  }, [activeUniId, isAuthenticated]);
+
+  // Poll unread notification count every 60 seconds
+  useEffect(() => {
+    if (!isAuthenticated) { setUnreadCount(0); return; }
+
+    const fetchCount = async () => {
+      try {
+        const res = await fetch('/api/notifications/count', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadCount(data.unread_count || 0);
+        }
+      } catch {}
+    };
+
+    fetchCount();
+    const interval = setInterval(fetchCount, 60000);
+    const handleVisibility = () => { if (!document.hidden) fetchCount(); };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAuthenticated]);
+
+  const fetchRecentNotifs = async () => {
+    try {
+      const res = await fetch('/api/notifications?limit=5', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setRecentNotifs(data.notifications || []);
+        setUnreadCount(data.unread_count || 0);
+      }
+    } catch {}
+  };
+
+  const markAllRead = async () => {
+    try {
+      await fetch('/api/notifications/mark-read', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      setUnreadCount(0);
+      setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+    } catch {}
+  };
+
+  const relativeTime = (iso) => {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
 
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 py-4 transition-all duration-300 ${
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled ? 'backdrop-blur-md' : ''
       }`}
       style={{
@@ -57,20 +119,37 @@ const Navbar = () => {
         borderBottom: scrolled ? `1px solid ${homeTheme.accents.primary}22` : 'none',
       }}
     >
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+      {/* Unverified user banner */}
+      {isAuthenticated && user && !user.verified && (
+        <div
+          className="w-full flex flex-wrap items-center justify-center gap-2 px-4 py-2 text-sm font-medium"
+          style={{ backgroundColor: '#92400e', color: '#fde68a' }}
+        >
+          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <span>Your account is unverified. Verify with your university email to unlock all features.</span>
+          <button
+            onClick={() => navigate('/settings')}
+            className="ml-1 px-4 py-2.5 rounded-md text-xs font-semibold transition-colors flex-shrink-0 min-h-[44px]"
+            style={{ backgroundColor: '#fde68a', color: '#92400e' }}
+          >
+            Verify Now
+          </button>
+        </div>
+      )}
+
+      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
         {/* Logo */}
         <div
           className="flex items-center gap-3 cursor-pointer group"
           onClick={() => navigate('/')}
         >
-          <div
-            className="w-10 h-10 rounded-lg flex items-center justify-center transition-transform group-hover:scale-110"
-            style={{
-              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
-            }}
-          >
-            <span className="text-white font-bold text-xl">S</span>
-          </div>
+          <img
+            src="/favicon.jpg"
+            alt="Sneaky's Esports Uni Hub"
+            className="w-10 h-10 rounded-lg object-cover transition-transform group-hover:scale-110"
+          />
           <span
             className="text-xl font-bold tracking-tight"
             style={{ color: homeTheme.text.primary }}
@@ -84,6 +163,7 @@ const Navbar = () => {
         <div className="hidden md:flex items-center gap-8">
           <NavLink onClick={() => navigate('/')}>Home</NavLink>
           <NavLink onClick={() => navigate('/universities')}>Universities</NavLink>
+          <NavLink onClick={() => navigate('/scrims')}>Scrims Board</NavLink>
           <NavLink onClick={() => navigate('/about')}>About</NavLink>
         </div>
 
@@ -111,8 +191,29 @@ const Navbar = () => {
           </svg>
         </button>
 
-        {/* Auth Button */}
+        {/* Auth + Theme Toggle */}
         <div className="hidden md:flex items-center gap-3">
+          {/* Dark / Light toggle */}
+          <button
+            onClick={toggleTheme}
+            className="w-9 h-9 rounded-lg flex items-center justify-center transition-all duration-300"
+            style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+            onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; e.currentTarget.style.color = homeTheme.text.primary; }}
+            onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}1a`; e.currentTarget.style.color = homeTheme.text.secondary; }}
+            title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label="Toggle theme"
+          >
+            {mode === 'dark' ? (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707M17.657 17.657l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+              </svg>
+            ) : (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+              </svg>
+            )}
+          </button>
+
           {!isAuthenticated ? (
             <button
               onClick={login}
@@ -174,7 +275,7 @@ const Navbar = () => {
               )}
               {!isCommitteeMember && (
                 <button
-                  onClick={() => navigate('/university')}
+                  onClick={() => navigate('/dashboard')}
                   className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300"
                   style={{
                     backgroundColor: `${homeTheme.accents.primary}22`,
@@ -185,10 +286,92 @@ const Navbar = () => {
                 </button>
               )}
 
+              {/* Notification Bell */}
+              <div className="relative">
+                <button
+                  onClick={() => {
+                    const next = !showNotifDropdown;
+                    setShowNotifDropdown(next);
+                    setShowDropdown(false);
+                    if (next) fetchRecentNotifs();
+                  }}
+                  className="relative w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-200"
+                  style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}1a`; e.currentTarget.style.color = homeTheme.text.secondary; }}
+                  aria-label="Notifications"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  {unreadCount > 0 && (
+                    <span
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-xs flex items-center justify-center text-white font-bold"
+                      style={{ backgroundColor: '#ef4444', fontSize: '10px' }}
+                    >
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {showNotifDropdown && (
+                  <div
+                    className="absolute right-0 mt-2 rounded-xl shadow-xl py-2 z-50"
+                    style={{
+                      width: '320px',
+                      backgroundColor: homeTheme.background.secondary,
+                      border: `1px solid ${homeTheme.accents.primary}22`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between px-4 py-2 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <span className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Notifications</span>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={markAllRead}
+                          className="text-xs transition-colors"
+                          style={{ color: homeTheme.accents.primary }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    {recentNotifs.length === 0 ? (
+                      <p className="px-4 py-4 text-sm text-center" style={{ color: homeTheme.text.muted }}>No notifications</p>
+                    ) : (
+                      recentNotifs.map(n => (
+                        <button
+                          key={n.notification_id}
+                          onClick={() => {
+                            setShowNotifDropdown(false);
+                            if (n.link_url) navigate(n.link_url);
+                          }}
+                          className="w-full px-4 py-3 text-left transition-colors"
+                          style={{ backgroundColor: n.is_read ? 'transparent' : `${homeTheme.accents.primary}11` }}
+                          onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+                          onMouseLeave={e => { e.currentTarget.style.backgroundColor = n.is_read ? 'transparent' : `${homeTheme.accents.primary}11`; }}
+                        >
+                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                          <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
+                        </button>
+                      ))
+                    )}
+                    <div className="border-t px-4 py-2" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <button
+                        onClick={() => { setShowNotifDropdown(false); navigate('/dashboard'); }}
+                        className="text-xs w-full text-center transition-colors"
+                        style={{ color: homeTheme.accents.primary }}
+                      >
+                        View all on Dashboard
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* User Profile Dropdown */}
               <div className="relative">
                 <button
-                  onClick={() => setShowDropdown(!showDropdown)}
+                  onClick={() => { setShowDropdown(!showDropdown); setShowNotifDropdown(false); }}
                   className="flex items-center gap-2 px-3 py-2 rounded-lg transition-all duration-300"
                   style={{
                     backgroundColor: `${homeTheme.accents.primary}22`,
@@ -229,6 +412,42 @@ const Navbar = () => {
                   >
                     <button
                       onClick={() => {
+                        navigate(`/user/${user.username}`);
+                        setShowDropdown(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm transition-colors"
+                      style={{ color: homeTheme.text.secondary }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        e.currentTarget.style.color = homeTheme.text.primary;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = homeTheme.text.secondary;
+                      }}
+                    >
+                      My Profile
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigate('/settings');
+                        setShowDropdown(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm transition-colors"
+                      style={{ color: homeTheme.text.secondary }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        e.currentTarget.style.color = homeTheme.text.primary;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = homeTheme.text.secondary;
+                      }}
+                    >
+                      Settings
+                    </button>
+                    <button
+                      onClick={() => {
                         logout();
                         setShowDropdown(false);
                       }}
@@ -263,6 +482,28 @@ const Navbar = () => {
           }}
         >
           <div className="flex flex-col p-4 space-y-3">
+            {/* Theme toggle row */}
+            <div className="flex items-center justify-between px-4 py-2">
+              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                {mode === 'dark' ? 'Dark mode' : 'Light mode'}
+              </span>
+              <button
+                onClick={toggleTheme}
+                className="w-9 h-9 rounded-lg flex items-center justify-center transition-all"
+                style={{ backgroundColor: `${homeTheme.accents.primary}1a`, color: homeTheme.text.secondary }}
+                aria-label="Toggle theme"
+              >
+                {mode === 'dark' ? (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707M17.657 17.657l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+                  </svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                  </svg>
+                )}
+              </button>
+            </div>
             <button
               onClick={() => {
                 navigate('/');
@@ -294,6 +535,22 @@ const Navbar = () => {
               }}
             >
               Universities
+            </button>
+            <button
+              onClick={() => {
+                navigate('/scrims');
+                setShowMobileMenu(false);
+              }}
+              className="text-left px-4 py-3 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.primary }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              Scrims Board
             </button>
             <button
               onClick={() => {
@@ -361,7 +618,7 @@ const Navbar = () => {
                 {!isCommitteeMember && (
                   <button
                     onClick={() => {
-                      navigate('/university');
+                      navigate('/dashboard');
                       setShowMobileMenu(false);
                     }}
                     className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
@@ -373,6 +630,42 @@ const Navbar = () => {
                     Dashboard
                   </button>
                 )}
+                <button
+                  onClick={() => {
+                    navigate(`/user/${user.username}`);
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  My Profile
+                </button>
+                <button
+                  onClick={() => {
+                    navigate('/settings');
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  Settings
+                </button>
                 <button
                   onClick={() => {
                     logout();

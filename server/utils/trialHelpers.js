@@ -24,7 +24,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
      LEFT JOIN "User" u ON ts.user_id = u.user_id
-     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
+     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending') AND ts.no_show = FALSE
      ORDER BY
        CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
        ts.pre_trial_rank NULLS LAST,

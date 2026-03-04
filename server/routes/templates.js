@@ -11,6 +11,8 @@ import {
   validateTemplateDescription,
   containsOffensiveContent
 } from '../utils/contentFilter.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
@@ -64,7 +66,7 @@ const requireTemplateOwner = async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.error('Error checking template ownership:', error);
+    logger.error('templates.ownership.check_failed', ctx(req, { event: 'templates.ownership.check_failed', error: error.message }));
     res.status(500).json({ error: 'Internal server error' });
   }
 };
@@ -80,12 +82,58 @@ const requireTemplateOwner = async (req, res, next) => {
 router.get('/games', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT game_id, game_name, default_team_size, team_size as max_team_size FROM Game ORDER BY game_name`
+      `SELECT game_id, game_name, team_size as max_team_size FROM Game ORDER BY game_name`
     );
     res.json({ games: result.rows });
   } catch (error) {
-    console.error('Error fetching games:', error);
+    logger.error('templates.games.fetch_failed', ctx(req, { event: 'templates.games.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+/**
+ * GET /api/templates/official
+ * Get all official templates, optionally filtered by game_id
+ */
+router.get('/official', async (req, res) => {
+  const { game_id } = req.query;
+
+  try {
+    let query = `
+      SELECT
+        t.template_id,
+        t.template_name,
+        t.template_description,
+        t.game_id,
+        g.game_name,
+        t.custom_fields,
+        t.custom_role_config,
+        t.character_role_mappings,
+        t.settings,
+        t.is_featured,
+        t.is_official,
+        t.upvote_count,
+        t.usage_count,
+        t.created_at
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
+      FROM TrialTemplate t
+      JOIN Game g ON t.game_id = g.game_id
+      WHERE t.is_official = TRUE AND t.is_active = TRUE
+    `;
+    const params = [];
+
+    if (game_id) {
+      query += ` AND t.game_id = $1`;
+      params.push(parseInt(game_id));
+    }
+
+    query += ' ORDER BY t.template_name ASC';
+
+    const result = await req.db.query(query, params);
+    res.json({ templates: result.rows });
+  } catch (error) {
+    logger.error('templates.official.fetch_failed', ctx(req, { event: 'templates.official.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch official templates' });
   }
 });
 
@@ -160,12 +208,13 @@ router.get('/', async (req, res) => {
         t.character_role_mappings,
         t.settings,
         t.is_featured,
+        t.is_official,
         t.upvote_count,
         t.usage_count,
         t.created_at,
         u.username as creator_name,
         u.user_id as creator_id
-        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_upvoted` : ''}
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
       FROM TrialTemplate t
       JOIN Game g ON t.game_id = g.game_id
       LEFT JOIN "User" u ON t.created_by = u.user_id
@@ -185,7 +234,7 @@ router.get('/', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching templates:', error);
+    logger.error('templates.fetch_failed', ctx(req, { event: 'templates.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch templates' });
   }
 });
@@ -204,7 +253,7 @@ router.get('/:id', async (req, res) => {
         g.game_name,
         u.username as creator_name,
         u.display_name as creator_display_name
-        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_upvoted` : ''}
+        ${req.session.userId ? `, EXISTS(SELECT 1 FROM TemplateUpvote WHERE template_id = t.template_id AND user_id = ${req.session.userId}) as has_favourited` : ''}
       FROM TrialTemplate t
       JOIN Game g ON t.game_id = g.game_id
       LEFT JOIN "User" u ON t.created_by = u.user_id
@@ -225,7 +274,7 @@ router.get('/:id', async (req, res) => {
 
     res.json({ template });
   } catch (error) {
-    console.error('Error fetching template:', error);
+    logger.error('templates.detail_failed', ctx(req, { event: 'templates.detail_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch template' });
   }
 });
@@ -274,7 +323,7 @@ router.get('/games/:game_id/character-roles', async (req, res) => {
       roles: roleMap
     });
   } catch (error) {
-    console.error('Error fetching character roles:', error);
+    logger.error('templates.character_roles.fetch_failed', ctx(req, { event: 'templates.character_roles.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch character roles' });
   }
 });
@@ -372,7 +421,7 @@ router.post('/', requireAuth, async (req, res) => {
       message: 'Template created successfully'
     });
   } catch (error) {
-    console.error('Error creating template:', error);
+    logger.error('templates.create_failed', ctx(req, { event: 'templates.create_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to create template' });
   }
 });
@@ -451,36 +500,51 @@ router.put('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
 
     res.json({ success: true, message: 'Template updated successfully' });
   } catch (error) {
-    console.error('Error updating template:', error);
+    logger.error('templates.update_failed', ctx(req, { event: 'templates.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update template' });
   }
 });
 
 /**
  * DELETE /api/templates/:id
- * Delete a template (owner only)
+ * Delete a template (owner only; official templates require admin + confirm_delete_official flag)
  */
 router.delete('/:id', requireAuth, requireTemplateOwner, async (req, res) => {
   const { id } = req.params;
+  const { confirm_delete_official } = req.body;
 
   try {
-    await req.db.query(
-      'DELETE FROM TrialTemplate WHERE template_id = $1',
+    const templateCheck = await req.db.query(
+      'SELECT is_official FROM TrialTemplate WHERE template_id = $1',
       [id]
     );
 
+    if (templateCheck.rows[0]?.is_official) {
+      const adminCheck = await req.db.query(
+        'SELECT is_platform_admin FROM "User" WHERE user_id = $1',
+        [req.session.userId]
+      );
+      if (!adminCheck.rows[0]?.is_platform_admin) {
+        return res.status(403).json({ error: 'Official templates cannot be deleted.' });
+      }
+      if (!confirm_delete_official) {
+        return res.status(403).json({ error: 'Set confirm_delete_official: true to delete an official template.' });
+      }
+    }
+
+    await req.db.query('DELETE FROM TrialTemplate WHERE template_id = $1', [id]);
     res.json({ success: true, message: 'Template deleted successfully' });
   } catch (error) {
-    console.error('Error deleting template:', error);
+    logger.error('templates.delete_failed', ctx(req, { event: 'templates.delete_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to delete template' });
   }
 });
 
 /**
- * POST /api/templates/:id/upvote
- * Toggle upvote on a template
+ * POST /api/templates/:id/favourite
+ * Toggle favourite on a template
  */
-router.post('/:id/upvote', requireAuth, async (req, res) => {
+router.post('/:id/favourite', requireAuth, async (req, res) => {
   const { id } = req.params;
 
   try {
@@ -494,30 +558,30 @@ router.post('/:id/upvote', requireAuth, async (req, res) => {
       return res.status(404).json({ error: 'Template not found' });
     }
 
-    // Check if user already upvoted
-    const existingUpvote = await req.db.query(
+    // Check if user already favourited
+    const existingFavourite = await req.db.query(
       'SELECT upvote_id FROM TemplateUpvote WHERE template_id = $1 AND user_id = $2',
       [id, req.session.userId]
     );
 
-    if (existingUpvote.rows.length > 0) {
-      // Remove upvote
+    if (existingFavourite.rows.length > 0) {
+      // Remove favourite
       await req.db.query(
         'DELETE FROM TemplateUpvote WHERE template_id = $1 AND user_id = $2',
         [id, req.session.userId]
       );
-      res.json({ upvoted: false, message: 'Upvote removed' });
+      res.json({ favourited: false, message: 'Favourite removed' });
     } else {
-      // Add upvote
+      // Add favourite
       await req.db.query(
         'INSERT INTO TemplateUpvote (template_id, user_id) VALUES ($1, $2)',
         [id, req.session.userId]
       );
-      res.json({ upvoted: true, message: 'Template upvoted' });
+      res.json({ favourited: true, message: 'Favourite added' });
     }
   } catch (error) {
-    console.error('Error toggling upvote:', error);
-    res.status(500).json({ error: 'Failed to toggle upvote' });
+    logger.error('templates.favourite.toggle_failed', ctx(req, { event: 'templates.favourite.toggle_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to toggle favourite' });
   }
 });
 
@@ -573,7 +637,7 @@ router.post('/:id/report', requireAuth, async (req, res) => {
       message: 'Report submitted. Thank you for helping keep our community safe.'
     });
   } catch (error) {
-    console.error('Error submitting report:', error);
+    logger.error('templates.report.submit_failed', ctx(req, { event: 'templates.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
   }
 });
@@ -662,7 +726,7 @@ router.post('/from-trial/:trial_id', requireAuth, async (req, res) => {
       message: 'Template created from trial configuration'
     });
   } catch (error) {
-    console.error('Error creating template from trial:', error);
+    logger.error('templates.from_trial.create_failed', ctx(req, { event: 'templates.from_trial.create_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to create template' });
   }
 });

@@ -30,6 +30,9 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
+  const [userMinRoleOrder, setUserMinRoleOrder] = useState<number>(999);
+  const [orderEdits, setOrderEdits] = useState<Record<number, string>>({});
+  const [orderSaving, setOrderSaving] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
     fetchRoles();
@@ -44,11 +47,41 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
       if (response.ok) {
         const data = await response.json();
         setRoles(data.roles);
+        setUserMinRoleOrder(data.user_min_role_order ?? 999);
+        // Initialise order edit inputs from current values
+        const edits: Record<number, string> = {};
+        for (const r of data.roles) edits[r.role_id] = String(r.role_order);
+        setOrderEdits(edits);
       }
     } catch (error) {
       console.error('Error fetching roles:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveOrder = async (roleId: number) => {
+    const newOrder = parseInt(orderEdits[roleId], 10);
+    if (isNaN(newOrder)) return;
+    setOrderSaving(prev => ({ ...prev, [roleId]: true }));
+    try {
+      const res = await fetch(`/api/committee/${uniId}/roles/${roleId}/order`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ role_order: newOrder }),
+      });
+      if (res.ok) {
+        setRoles(prev => prev.map(r => r.role_id === roleId ? { ...r, role_order: newOrder } : r)
+          .sort((a, b) => a.role_order - b.role_order || a.role_name.localeCompare(b.role_name)));
+      } else {
+        const data = await res.json();
+        await dialog.alert({ message: data.error || 'Failed to update order', variant: 'danger' });
+      }
+    } catch {
+      await dialog.alert({ message: 'Failed to update role order', variant: 'danger' });
+    } finally {
+      setOrderSaving(prev => ({ ...prev, [roleId]: false }));
     }
   };
 
@@ -114,6 +147,8 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
       <div className="space-y-4">
         {roles.map((role) => {
           const isCoreRole = coreRoles.includes(role.role_name.toLowerCase());
+          const canEditOrder = role.role_order > userMinRoleOrder;
+          const orderChanged = canEditOrder && orderEdits[role.role_id] !== undefined && parseInt(orderEdits[role.role_id], 10) !== role.role_order;
 
           return (
             <div
@@ -148,9 +183,34 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
                       {role.role_description}
                     </p>
                   )}
-                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    {role.member_count} {role.member_count === 1 ? 'member' : 'members'}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                      {role.member_count} {role.member_count === 1 ? 'member' : 'members'}
+                    </p>
+                    {/* Display order edit (for roles below user's own level) */}
+                    {canEditOrder && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs" style={{ color: homeTheme.text.muted }}>Order:</span>
+                        <input
+                          type="number"
+                          value={orderEdits[role.role_id] ?? role.role_order}
+                          onChange={e => setOrderEdits(prev => ({ ...prev, [role.role_id]: e.target.value }))}
+                          className="w-16 px-2 py-0.5 rounded text-xs text-white border border-white/20 bg-white/10 focus:outline-none focus:border-indigo-400"
+                          min={1}
+                        />
+                        {orderChanged && (
+                          <button
+                            onClick={() => handleSaveOrder(role.role_id)}
+                            disabled={orderSaving[role.role_id]}
+                            className="text-xs px-2 py-0.5 rounded font-medium text-white disabled:opacity-50"
+                            style={{ backgroundColor: homeTheme.accents.primary }}
+                          >
+                            {orderSaving[role.role_id] ? '…' : 'Save'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Actions */}

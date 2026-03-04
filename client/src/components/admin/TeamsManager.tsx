@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
+import { GameSelect, type GameOption } from '../shared/GameBadge';
 
 interface Team {
   team_id: number;
   team_name: string;
   team_type: 'student' | 'alumni';
+  is_active: boolean;
   team_rating: string | null;
   nse_link: string | null;
   nuel_link: string | null;
@@ -37,7 +39,7 @@ interface User {
   user_id: number;
   username: string;
   display_name: string;
-  email: string;
+  avatar_url: string | null;
 }
 
 interface TeamFormData {
@@ -63,6 +65,7 @@ const TeamsManager = () => {
   const [uniFilter, setUniFilter] = useState<number | null>(null);
   const [gameFilter, setGameFilter] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>('');
+  const [showInactive, setShowInactive] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +95,7 @@ const TeamsManager = () => {
 
   useEffect(() => {
     applyFilters();
-  }, [teams, searchQuery, uniFilter, gameFilter, typeFilter]);
+  }, [teams, searchQuery, uniFilter, gameFilter, typeFilter, showInactive]);
 
   const fetchInitialData = async () => {
     try {
@@ -104,9 +107,10 @@ const TeamsManager = () => {
     }
   };
 
-  const fetchTeams = async () => {
+  const fetchTeams = async (includeInactive = showInactive) => {
     try {
-      const response = await fetch('/api/admin/teams', {
+      const url = includeInactive ? '/api/admin/teams?include_inactive=true' : '/api/admin/teams';
+      const response = await fetch(url, {
         credentials: 'include',
       });
 
@@ -176,7 +180,10 @@ const TeamsManager = () => {
   const applyFilters = () => {
     let filtered = [...teams];
 
-    // Search filter
+    if (!showInactive) {
+      filtered = filtered.filter((team) => team.is_active);
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter((team) =>
@@ -186,22 +193,34 @@ const TeamsManager = () => {
       );
     }
 
-    // University filter
     if (uniFilter !== null) {
       filtered = filtered.filter((team) => team.uni_id === uniFilter);
     }
 
-    // Game filter
     if (gameFilter !== null) {
       filtered = filtered.filter((team) => team.game_id === gameFilter);
     }
 
-    // Type filter
     if (typeFilter) {
       filtered = filtered.filter((team) => team.team_type === typeFilter);
     }
 
     setFilteredTeams(filtered);
+  };
+
+  const handleToggleActive = async (team: Team) => {
+    try {
+      const response = await fetch(`/api/admin/teams/${team.team_id}/active`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ is_active: !team.is_active }),
+      });
+      if (!response.ok) throw new Error('Failed to update team');
+      await fetchTeams(showInactive);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update team', variant: 'danger' });
+    }
   };
 
   const validateForm = (): boolean => {
@@ -360,6 +379,13 @@ const TeamsManager = () => {
     setUniFilter(null);
     setGameFilter(null);
     setTypeFilter('');
+    setShowInactive(false);
+  };
+
+  const handleShowInactiveToggle = async () => {
+    const next = !showInactive;
+    setShowInactive(next);
+    await fetchTeams(next);
   };
 
   return (
@@ -431,7 +457,7 @@ const TeamsManager = () => {
         </div>
 
         {/* Filter Dropdowns */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           {/* University Filter */}
           <select
             value={uniFilter || ''}
@@ -452,23 +478,19 @@ const TeamsManager = () => {
           </select>
 
           {/* Game Filter */}
-          <select
-            value={gameFilter || ''}
-            onChange={(e) => setGameFilter(e.target.value ? parseInt(e.target.value) : null)}
-            className="px-4 py-3 rounded-lg border outline-none transition-colors"
+          <GameSelect
+            games={games as GameOption[]}
+            value={gameFilter ?? ''}
+            onChange={id => setGameFilter(id ? parseInt(id) : null)}
+            placeholder="All Games"
+            className="w-48"
             style={{
-              backgroundColor: homeTheme.background.secondary,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-          >
-            <option value="">All Games</option>
-            {games.map((game) => (
-              <option key={game.game_id} value={game.game_id}>
-                {game.game_name}
-              </option>
-            ))}
-          </select>
+              '--gs-bg': homeTheme.background.secondary,
+              '--gs-border': `${homeTheme.accents.primary}33`,
+              '--gs-text': homeTheme.text.primary,
+              '--gs-muted': homeTheme.text.muted,
+            } as React.CSSProperties}
+          />
 
           {/* Type Filter */}
           <select
@@ -488,6 +510,19 @@ const TeamsManager = () => {
             <option value="casual">Casual</option>
             <option value="other">Other</option>
           </select>
+
+          {/* Show Inactive Toggle */}
+          <button
+            onClick={handleShowInactiveToggle}
+            className="px-4 py-3 rounded-lg border font-medium transition-colors"
+            style={{
+              backgroundColor: showInactive ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+              borderColor: showInactive ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+              color: showInactive ? homeTheme.accents.primary : homeTheme.text.secondary,
+            }}
+          >
+            {showInactive ? 'Hiding inactive' : 'Show inactive'}
+          </button>
 
           {/* Clear Filters */}
           <button
@@ -552,6 +587,7 @@ const TeamsManager = () => {
               team={team}
               onEdit={openEditModal}
               onDelete={openDeleteDialog}
+              onToggleActive={handleToggleActive}
             />
           ))}
         </div>
@@ -627,15 +663,16 @@ interface TeamCardProps {
   team: Team;
   onEdit: (team: Team) => void;
   onDelete: (team: Team) => void;
+  onToggleActive: (team: Team) => void;
 }
 
-const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
+const TeamCard = ({ team, onEdit, onDelete, onToggleActive }: TeamCardProps) => {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'student':
-        return '#3b82f6'; // Blue
+        return '#3b82f6';
       case 'alumni':
-        return '#10b981'; // Green
+        return '#10b981';
       default:
         return homeTheme.text.muted;
     }
@@ -646,24 +683,32 @@ const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
       className="p-6 rounded-xl border transition-all duration-200 hover:shadow-lg"
       style={{
         backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
+        borderColor: team.is_active ? `${homeTheme.accents.primary}22` : 'rgba(239,68,68,0.2)',
+        opacity: team.is_active ? 1 : 0.75,
       }}
     >
       {/* Team Header */}
       <div className="mb-4">
-        <div className="flex items-start justify-between mb-2">
+        <div className="flex items-start justify-between mb-2 gap-2">
           <h3 className="text-lg font-bold flex-1" style={{ color: homeTheme.text.primary }}>
             {team.team_name}
           </h3>
-          <span
-            className="text-xs px-2 py-1 rounded font-medium uppercase"
-            style={{
-              backgroundColor: `${getTypeColor(team.team_type)}22`,
-              color: getTypeColor(team.team_type),
-            }}
-          >
-            {team.team_type}
-          </span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <span
+              className="text-xs px-2 py-1 rounded font-medium uppercase"
+              style={{
+                backgroundColor: `${getTypeColor(team.team_type)}22`,
+                color: getTypeColor(team.team_type),
+              }}
+            >
+              {team.team_type}
+            </span>
+            {!team.is_active && (
+              <span className="text-xs px-2 py-1 rounded font-medium uppercase" style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#ef4444' }}>
+                Inactive
+              </span>
+            )}
+          </div>
         </div>
         <p className="text-sm font-medium" style={{ color: homeTheme.accents.primary }}>
           {team.game_name}
@@ -737,36 +782,177 @@ const TeamCard = ({ team, onEdit, onDelete }: TeamCardProps) => {
       <div className="flex gap-2">
         <button
           onClick={() => onEdit(team)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
           style={{
             backgroundColor: `${homeTheme.accents.primary}22`,
             color: homeTheme.accents.primary,
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-          }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
         >
           Edit
         </button>
         <button
+          onClick={() => onToggleActive(team)}
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
+          style={{
+            backgroundColor: team.is_active ? 'rgba(234,179,8,0.15)' : 'rgba(34,197,94,0.15)',
+            color: team.is_active ? '#ca8a04' : '#16a34a',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.8'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
+        >
+          {team.is_active ? 'Deactivate' : 'Activate'}
+        </button>
+        <button
           onClick={() => onDelete(team)}
-          className="flex-1 px-4 py-2 rounded-lg font-medium text-sm transition-colors"
+          className="flex-1 px-3 py-2 rounded-lg font-medium text-sm transition-colors"
           style={{
             backgroundColor: 'rgba(239, 68, 68, 0.2)',
             color: '#ef4444',
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
-          }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.3)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)'; }}
         >
           Delete
         </button>
+      </div>
+    </div>
+  );
+};
+
+// Player Picker Modal
+interface PlayerPickerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  users: User[];
+  selectedId: number | null;
+  onSelect: (user: User | null) => void;
+}
+
+const PlayerPickerModal = ({ isOpen, onClose, users, selectedId, onSelect }: PlayerPickerModalProps) => {
+  const [search, setSearch] = React.useState('');
+
+  if (!isOpen) return null;
+
+  const filtered = users.filter((u) => {
+    const q = search.toLowerCase();
+    return (
+      u.display_name.toLowerCase().includes(q) ||
+      u.username.toLowerCase().includes(q)
+    );
+  });
+
+  const initials = (u: User) =>
+    (u.display_name || u.username).slice(0, 2).toUpperCase();
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+      <div
+        className="w-full max-w-lg rounded-xl shadow-2xl flex flex-col"
+        style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '80vh' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Select Captain</h3>
+          <button onClick={onClose} style={{ color: homeTheme.text.muted }}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="p-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search players..."
+              autoFocus
+              className="w-full px-4 py-2 pl-10 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            />
+            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
+
+        {/* None option */}
+        <div className="px-4 pt-3">
+          <button
+            onClick={() => { onSelect(null); onClose(); }}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors mb-1"
+            style={{
+              backgroundColor: selectedId === null ? `${homeTheme.accents.primary}22` : 'transparent',
+              color: selectedId === null ? homeTheme.accents.primary : homeTheme.text.secondary,
+              border: `1px solid ${selectedId === null ? homeTheme.accents.primary : 'transparent'}`,
+            }}
+          >
+            <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: `${homeTheme.accents.primary}22` }}>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+              </svg>
+            </div>
+            <span className="font-medium">No captain</span>
+          </button>
+        </div>
+
+        {/* Player grid */}
+        <div className="flex-1 overflow-y-auto px-4 pb-4 pt-1">
+          {filtered.length === 0 ? (
+            <p className="text-center py-8 text-sm" style={{ color: homeTheme.text.muted }}>
+              {search ? 'No players match your search' : 'No players in this university'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {filtered.map((u) => {
+                const isSelected = selectedId === u.user_id;
+                return (
+                  <button
+                    key={u.user_id}
+                    onClick={() => { onSelect(u); onClose(); }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors"
+                    style={{
+                      backgroundColor: isSelected ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                      border: `1px solid ${isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`}`,
+                    }}
+                  >
+                    {u.avatar_url ? (
+                      <img src={u.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover shrink-0" />
+                    ) : (
+                      <div
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                      >
+                        {initials(u)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                        {u.display_name || u.username}
+                      </p>
+                      <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>
+                        @{u.username}
+                      </p>
+                    </div>
+                    {isSelected && (
+                      <svg className="w-4 h-4 ml-auto shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: homeTheme.accents.primary }}>
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -802,9 +988,15 @@ const TeamForm = ({
   onUniversityChange,
   isEditing,
 }: TeamFormProps) => {
+  const [pickerOpen, setPickerOpen] = React.useState(false);
+
   const handleChange = (field: keyof TeamFormData, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
+  const selectedCaptain = users.find((u) => u.user_id === formData.captain_id) ?? null;
+
+  const initials = (u: User) => (u.display_name || u.username).slice(0, 2).toUpperCase();
 
   return (
     <div className="space-y-4">
@@ -872,24 +1064,19 @@ const TeamForm = ({
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
           Game *
         </label>
-        <select
-          value={formData.game_id || ''}
-          onChange={(e) => handleChange('game_id', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors"
-          style={{
-            backgroundColor: homeTheme.background.primary,
-            borderColor: formErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
-            color: homeTheme.text.primary,
-          }}
+        <GameSelect
+          games={games as GameOption[]}
+          value={formData.game_id ?? ''}
+          onChange={id => handleChange('game_id', id ? parseInt(id) : null)}
+          placeholder="-- Select Game --"
           disabled={isSubmitting || isEditing}
-        >
-          <option value="">-- Select Game --</option>
-          {games.map((game) => (
-            <option key={game.game_id} value={game.game_id}>
-              {game.game_name}
-            </option>
-          ))}
-        </select>
+          style={{
+            '--gs-bg': homeTheme.background.primary,
+            '--gs-border': formErrors.game_id ? '#ef4444' : `${homeTheme.accents.primary}33`,
+            '--gs-text': homeTheme.text.primary,
+            '--gs-muted': homeTheme.text.muted,
+          } as React.CSSProperties}
+        />
         {formErrors.game_id && (
           <p className="text-xs mt-1" style={{ color: '#ef4444' }}>
             {formErrors.game_id}
@@ -926,30 +1113,60 @@ const TeamForm = ({
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
           Team Captain (Optional)
         </label>
-        <select
-          value={formData.captain_id || ''}
-          onChange={(e) => handleChange('captain_id', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors"
+        <button
+          type="button"
+          onClick={() => formData.uni_id && setPickerOpen(true)}
+          disabled={isSubmitting || !formData.uni_id}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors"
           style={{
             backgroundColor: homeTheme.background.primary,
             borderColor: `${homeTheme.accents.primary}33`,
-            color: homeTheme.text.primary,
+            color: formData.captain_id ? homeTheme.text.primary : homeTheme.text.muted,
+            cursor: formData.uni_id ? 'pointer' : 'not-allowed',
+            opacity: formData.uni_id ? 1 : 0.5,
           }}
-          disabled={isSubmitting || !formData.uni_id}
         >
-          <option value="">-- No Captain --</option>
-          {users.map((user) => (
-            <option key={user.user_id} value={user.user_id}>
-              {user.display_name} ({user.username})
-            </option>
-          ))}
-        </select>
-        {!formData.uni_id && (
-          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-            Select a university first to choose a captain
-          </p>
-        )}
+          {selectedCaptain ? (
+            <>
+              {selectedCaptain.avatar_url ? (
+                <img src={selectedCaptain.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                  style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                >
+                  {initials(selectedCaptain)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">{selectedCaptain.display_name || selectedCaptain.username}</p>
+                <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>@{selectedCaptain.username}</p>
+              </div>
+              <svg className="w-4 h-4 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </>
+          ) : (
+            <>
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <span className="text-sm">{formData.uni_id ? 'Select a captain...' : 'Select a university first'}</span>
+              <svg className="w-4 h-4 ml-auto shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </>
+          )}
+        </button>
       </div>
+
+      <PlayerPickerModal
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        users={users}
+        selectedId={formData.captain_id}
+        onSelect={(u) => handleChange('captain_id', u ? u.user_id : null)}
+      />
 
       {/* NSE Link */}
       <div>
@@ -960,7 +1177,7 @@ const TeamForm = ({
           type="url"
           value={formData.nse_link}
           onChange={(e) => handleChange('nse_link', e.target.value)}
-          placeholder="https://nationalesports.com/..."
+          placeholder="https://nse.gg/..."
           className="w-full px-4 py-2 rounded-lg border outline-none transition-colors"
           style={{
             backgroundColor: homeTheme.background.primary,

@@ -34,7 +34,7 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, ic
 ((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Yoru', 'Agent', '/images/icons/valorant/yoru.png', NULL, 28);
 
 -- ============================================================================
--- Seed Data: Splatoon 3 (141 items)
+-- Seed Data: Splatoon 3 (199 items)
 -- ============================================================================
 
 INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, icon_main_url, display_order) VALUES
@@ -178,7 +178,37 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, ic
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatana Wiper', 'Weapon', '/images/icons/splatoon_3/splatana_wiper.png', '/images/icons/splatoon_3/splatana_wiper_main.png', 166),
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatana Wiper Deco', 'Weapon', '/images/icons/splatoon_3/splatana_wiper_deco.png', '/images/icons/splatoon_3/splatana_wiper_deco_main.png', 167),
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Mint Decavitator', 'Weapon', '/images/icons/splatoon_3/mint_decavitator.png', '/images/icons/splatoon_3/mint_decavitator_main.png', 168),
-((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Charcoal Decavitator', 'Weapon', '/images/icons/splatoon_3/charcoal_decavitator.png', '/images/icons/splatoon_3/charcoal_decavitator_main.png', 169);
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Charcoal Decavitator', 'Weapon', '/images/icons/splatoon_3/charcoal_decavitator.png', '/images/icons/splatoon_3/charcoal_decavitator_main.png', 169),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splash-o-matic GCK-O', 'Weapon', '/images/characters/splatoon3/splash_o_matic_gck_o_badge.png', '/images/characters/splatoon3/splash_o_matic_gck_o_badge_main.png', 170),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splattershot Pro FRZ-N', 'Weapon', '/images/characters/splatoon3/splattershot_pro_frz_n_badge.png', '/images/characters/splatoon3/splattershot_pro_frz_n_badge_main.png', 171),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Jet Squelcher COB-R', 'Weapon', '/images/characters/splatoon3/jet_squelcher_cob_r_badge.png', '/images/characters/splatoon3/jet_squelcher_cob_r_badge_main.png', 172),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'H-3 Nozzlenose VIP-R', 'Weapon', '/images/characters/splatoon3/h_3_nozzlenose_vip_r_badge.png', '/images/characters/splatoon3/h_3_nozzlenose_vip_r_badge_main.png', 173),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Carbon Roller ANG-L', 'Weapon', '/images/characters/splatoon3/carbon_roller_ang_l_badge.png', '/images/characters/splatoon3/carbon_roller_ang_l_badge_main.png', 174),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splat Charger CAM-O', 'Weapon', '/images/characters/splatoon3/splat_charger_cam_o_badge.png', '/images/characters/splatoon3/splat_charger_cam_o_badge_main.png', 175),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatterscope CAM-O', 'Weapon', '/images/characters/splatoon3/splatterscope_cam_o_badge.png', '/images/characters/splatoon3/splatterscope_cam_o_badge_main.png', 176),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Tri-Slosher ASH-N', 'Weapon', '/images/characters/splatoon3/tri_slosher_ash_n_badge.png', '/images/characters/splatoon3/tri_slosher_ash_n_badge_main.png', 177),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Mini Splatling RTL-R', 'Weapon', '/images/characters/splatoon3/mini_splatling_rtl_r_badge.png', '/images/characters/splatoon3/mini_splatling_rtl_r_badge_main.png', 178),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Dapple Dualies NOC-T', 'Weapon', '/images/characters/splatoon3/dapple_dualies_noc_t_badge.png', '/images/characters/splatoon3/dapple_dualies_noc_t_badge_main.png', 179),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Tenta Brella CRE-M', 'Weapon', '/images/characters/splatoon3/tenta_brella_cre_m_badge.png', '/images/characters/splatoon3/tenta_brella_cre_m_badge_main.png', 180),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Rapid Blaster Pro WNT-R', 'Weapon', '/images/characters/splatoon3/rapid_blaster_pro_wnt_r_badge.png', '/images/characters/splatoon3/rapid_blaster_pro_wnt_r_badge_main.png', 181),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Painbrush BRN-Z', 'Weapon', '/images/characters/splatoon3/painbrush_brn_z_badge.png', '/images/characters/splatoon3/painbrush_brn_z_badge_main.png', 182),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'REEF-LUX 450 MIL-K', 'Weapon', '/images/characters/splatoon3/reef_lux_450_mil_k_badge.png', '/images/characters/splatoon3/reef_lux_450_mil_k_badge_main.png', 183),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatana Wiper RUS-T', 'Weapon', '/images/characters/splatoon3/splatana_wiper_rus_t_badge.png', '/images/characters/splatoon3/splatana_wiper_rus_t_badge_main.png', 184),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Colorz Aerospray', 'Weapon', '/images/characters/splatoon3/colorz_aerospray_badge.png', '/images/characters/splatoon3/colorz_aerospray_badge_main.png', 185),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Glamorz Splattershot', 'Weapon', '/images/characters/splatoon3/glamorz_splattershot_badge.png', '/images/characters/splatoon3/glamorz_splattershot_badge_main.png', 186),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Clawz .96 Gal', 'Weapon', '/images/characters/splatoon3/clawz__96_gal_badge.png', '/images/characters/splatoon3/clawz__96_gal_badge_main.png', 187),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Glitterz L-3 Nozzlenose', 'Weapon', '/images/characters/splatoon3/glitterz_l_3_nozzlenose_badge.png', '/images/characters/splatoon3/glitterz_l_3_nozzlenose_badge_main.png', 188),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Starz Dynamo Roller', 'Weapon', '/images/characters/splatoon3/starz_dynamo_roller_badge.png', '/images/characters/splatoon3/starz_dynamo_roller_badge_main.png', 189),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Planetz Big Swig Roller', 'Weapon', '/images/characters/splatoon3/planetz_big_swig_roller_badge.png', '/images/characters/splatoon3/planetz_big_swig_roller_badge_main.png', 190),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Hornz Dread Wringer', 'Weapon', '/images/characters/splatoon3/hornz_dread_wringer_badge.png', '/images/characters/splatoon3/hornz_dread_wringer_badge_main.png', 191),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Torrentz Hydra Splatling', 'Weapon', '/images/characters/splatoon3/torrentz_hydra_splatling_badge.png', '/images/characters/splatoon3/torrentz_hydra_splatling_badge_main.png', 192),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Twinklez Splat Dualies', 'Weapon', '/images/characters/splatoon3/twinklez_splat_dualies_badge.png', '/images/characters/splatoon3/twinklez_splat_dualies_badge_main.png', 193),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Hoofz Dualie Squelchers', 'Weapon', '/images/characters/splatoon3/hoofz_dualie_squelchers_badge.png', '/images/characters/splatoon3/hoofz_dualie_squelchers_badge_main.png', 194),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Patternz Undercover Brella', 'Weapon', '/images/characters/splatoon3/patternz_undercover_brella_badge.png', '/images/characters/splatoon3/patternz_undercover_brella_badge_main.png', 195),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Gleamz Blaster', 'Weapon', '/images/characters/splatoon3/gleamz_blaster_badge.png', '/images/characters/splatoon3/gleamz_blaster_badge_main.png', 196),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Cometz Octobrush', 'Weapon', '/images/characters/splatoon3/cometz_octobrush_badge.png', '/images/characters/splatoon3/cometz_octobrush_badge_main.png', 197),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Bulbz Tri-Stringer', 'Weapon', '/images/characters/splatoon3/bulbz_tri_stringer_badge.png', '/images/characters/splatoon3/bulbz_tri_stringer_badge_main.png', 198),
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Stickerz Splatana Stamper', 'Weapon', '/images/characters/splatoon3/stickerz_splatana_stamper_badge.png', '/images/characters/splatoon3/stickerz_splatana_stamper_badge_main.png', 199);
 
 -- ============================================================================
 -- Seed Data: Overwatch 2 (45 items)
@@ -229,7 +259,12 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, ic
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wrecking Ball', 'Hero', '/images/icons/overwatch/wrecking_ball.png', NULL, 211),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wuyang', 'Hero', '/images/icons/overwatch/wuyang.png', NULL, 212),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zarya', 'Hero', '/images/icons/overwatch/zarya.png', NULL, 213),
-((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', NULL, 214);
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', NULL, 214),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Anran', 'Hero', '/images/icons/overwatch/anran.png', NULL, 457),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Domina', 'Hero', '/images/icons/overwatch/domina.png', NULL, 458),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Emre', 'Hero', '/images/icons/overwatch/emre.png', NULL, 459),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Jetpack Cat', 'Hero', '/images/icons/overwatch/jetpack_cat.png', NULL, 460),
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Mizuki', 'Hero', '/images/icons/overwatch/mizuki.png', NULL, 461);
 
 -- ============================================================================
 -- Seed Data: League of Legends (172 items)

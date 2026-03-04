@@ -21,6 +21,7 @@ interface Template {
   character_role_mappings?: { [role: string]: number[] };
   settings?: { version: number; [key: string]: any };
   is_featured: boolean;
+  is_official?: boolean;
   upvote_count: number;
   usage_count: number;
   created_at: string;
@@ -28,7 +29,7 @@ interface Template {
   creator_name?: string;
   creator_display_name?: string;
   creator_id?: number;
-  has_upvoted?: boolean;
+  has_favourited?: boolean;
 }
 
 interface Game {
@@ -150,27 +151,23 @@ const TemplateBoardPage: React.FC = () => {
     setPage(1);
   }, [selectedGameId, searchQuery, sortBy, showFeaturedOnly]);
 
-  const handleUpvote = async (templateId: number) => {
-    if (!currentUser) {
-      // Could show login prompt here
-      return;
-    }
+  const handleFavourite = async (templateId: number) => {
+    if (!currentUser) return;
 
     try {
-      const response = await fetch(`/api/templates/${templateId}/upvote`, {
+      const response = await fetch(`/api/templates/${templateId}/favourite`, {
         method: 'POST',
         credentials: 'include',
       });
 
       if (response.ok) {
-        // Update local state
         setTemplates((prev) =>
           prev.map((t) => {
             if (t.template_id === templateId) {
               return {
                 ...t,
-                has_upvoted: !t.has_upvoted,
-                upvote_count: t.has_upvoted ? t.upvote_count - 1 : t.upvote_count + 1,
+                has_favourited: !t.has_favourited,
+                upvote_count: t.has_favourited ? t.upvote_count - 1 : t.upvote_count + 1,
               };
             }
             return t;
@@ -178,7 +175,7 @@ const TemplateBoardPage: React.FC = () => {
         );
       }
     } catch (err) {
-      console.error('Failed to upvote:', err);
+      console.error('Failed to toggle favourite:', err);
     }
   };
 
@@ -401,7 +398,7 @@ const TemplateBoardPage: React.FC = () => {
                 key={template.template_id}
                 template={template}
                 onViewDetails={handleViewDetails}
-                onUpvote={handleUpvote}
+                onFavourite={handleFavourite}
               />
             ))}
           </div>
@@ -449,7 +446,7 @@ const TemplateBoardPage: React.FC = () => {
         template={selectedTemplate}
         isOpen={showDetailModal}
         onClose={() => setShowDetailModal(false)}
-        onUpvote={handleUpvote}
+        onFavourite={handleFavourite}
         onReport={handleReport}
         onEdit={handleEdit}
         onDelete={handleDelete}

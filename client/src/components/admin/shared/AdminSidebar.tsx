@@ -43,6 +43,18 @@ const AuditLogsIcon = () => (
   </svg>
 );
 
+const ReportsIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21V4m0 0l9-1 9 1v12l-9-1-9 1" />
+  </svg>
+);
+
+const ServerLogsIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+  </svg>
+);
+
 const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,7 +65,9 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
     { path: '/admin/users', label: 'Users', icon: <UsersIcon /> },
     { path: '/admin/teams', label: 'Teams', icon: <TeamsIcon /> },
     { path: '/admin/committee', label: 'Committee', icon: <CommitteeIcon /> },
+    { path: '/admin/reports', label: 'Reports', icon: <ReportsIcon /> },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: <AuditLogsIcon /> },
+    { path: '/admin/server-logs', label: 'Server Logs', icon: <ServerLogsIcon /> },
   ];
 
   const isActive = (path: string) => {
@@ -111,6 +125,30 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
         </div>
       </div>
 
+      {/* Back to Site — prominent, top of nav */}
+      <div className="px-3 sm:px-4 pt-3 sm:pt-4">
+        <button
+          onClick={() => handleNavClick('/')}
+          className="w-full flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-lg font-semibold text-sm transition-all duration-200"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}22`,
+            color: homeTheme.accents.primary,
+            border: `1px solid ${homeTheme.accents.primary}44`,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Back to Site
+        </button>
+      </div>
+
       {/* Menu Items */}
       <nav className="flex-1 p-3 sm:p-4 overflow-y-auto">
         {menuItems.map((item) => (
@@ -143,26 +181,9 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
         ))}
       </nav>
 
-      {/* Footer */}
+      {/* Footer label */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-        <button
-          onClick={() => handleNavClick('/')}
-          className="w-full px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm transition-colors"
-          style={{
-            backgroundColor: `${homeTheme.accents.primary}11`,
-            color: homeTheme.text.secondary,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-            e.currentTarget.style.color = homeTheme.text.primary;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-            e.currentTarget.style.color = homeTheme.text.secondary;
-          }}
-        >
-          ← Back to Site
-        </button>
+        <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Admin Panel</p>
       </div>
     </div>
     </>

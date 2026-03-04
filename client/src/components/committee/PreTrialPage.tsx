@@ -887,7 +887,7 @@ const PreTrialPage: React.FC = () => {
                 {signups.length - ratedCount}
               </span>
               <span className="ml-2" style={{ color: '#f59e0b' }}>
-                unrated — will be treated as average skill
+                unrated, will be treated as average skill
               </span>
             </div>
           )}
