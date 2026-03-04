@@ -100,7 +100,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
 
   // Discord import
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ imported: number; skipped: number } | null>(null);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; totalFound?: number; debug?: string } | null>(null);
   const [importError, setImportError] = useState('');
 
   // New ticket form
@@ -279,7 +279,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Import failed');
-      setImportResult({ imported: data.imported, skipped: data.skipped });
+      setImportResult({ imported: data.imported, skipped: data.skipped, totalFound: data.total_found, debug: data.debug });
       if (data.imported > 0) fetchTickets();
     } catch (e) {
       setImportError(e instanceof Error ? e.message : 'Import failed');
@@ -338,9 +338,17 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
 
       {/* Discord import feedback */}
       {importResult && (
-        <div className="mb-4 px-4 py-2 rounded-lg text-sm"
-          style={{ backgroundColor: 'rgba(34,197,94,0.1)', color: '#4ade80' }}>
-          Imported {importResult.imported} ticket{importResult.imported !== 1 ? 's' : ''}, {importResult.skipped} already existed.
+        <div className="mb-4 px-4 py-2 rounded-lg text-sm space-y-0.5"
+          style={{ backgroundColor: importResult.imported > 0 ? 'rgba(34,197,94,0.1)' : 'rgba(234,179,8,0.1)', color: importResult.imported > 0 ? '#4ade80' : '#facc15' }}>
+          <div>
+            {importResult.totalFound !== undefined && importResult.totalFound > 0
+              ? `Found ${importResult.totalFound} post${importResult.totalFound !== 1 ? 's' : ''} — imported ${importResult.imported}, ${importResult.skipped} already existed.`
+              : `Imported ${importResult.imported} ticket${importResult.imported !== 1 ? 's' : ''}, ${importResult.skipped} already existed.`
+            }
+          </div>
+          {importResult.debug && (
+            <div className="text-xs opacity-80">{importResult.debug}</div>
+          )}
         </div>
       )}
       {importError && (

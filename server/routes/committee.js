@@ -5783,11 +5783,20 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
     let threads = [];
     if (forumChannel.threads) {
       // Forum channel or text channel with threads
-      const active = await forumChannel.threads.fetchActive().catch(() => null);
+      let activeError = null;
+      let archivedError = null;
+
+      const active = await forumChannel.threads.fetchActive().catch(err => { activeError = err; return null; });
       if (active) threads.push(...active.threads.values());
-      // Also fetch archived threads (up to 50)
-      const archived = await forumChannel.threads.fetchArchived({ limit: 50 }).catch(() => null);
+
+      // Also fetch archived threads (up to 100)
+      const archived = await forumChannel.threads.fetchArchived({ limit: 100 }).catch(err => { archivedError = err; return null; });
       if (archived) threads.push(...archived.threads.values());
+
+      if (!active && !archived) {
+        const errMsg = activeError?.message || archivedError?.message || 'Unknown error';
+        return res.status(503).json({ error: `Failed to fetch threads from Discord: ${errMsg}. Check the bot has View Channel and Read Message History permissions in the forum.` });
+      }
     } else {
       return res.status(400).json({ error: 'The configured channel does not support threads or is not a forum channel.' });
     }
@@ -5795,6 +5804,10 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
     // Deduplicate (a thread might appear in both active and archived briefly)
     const seen = new Set();
     threads = threads.filter(t => { if (seen.has(t.id)) return false; seen.add(t.id); return true; });
+
+    if (threads.length === 0) {
+      return res.json({ imported: 0, skipped: 0, errors: [], debug: 'No threads found in the configured forum channel. Ensure the bot has View Channel and Read Message History permissions, and that the channel contains posts.' });
+    }
 
     // Find which thread IDs are already imported
     const threadIds = threads.map(t => t.id).filter(Boolean);
@@ -5813,10 +5826,17 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
       if (alreadyImported.has(thread.id)) continue;
 
       try {
-        // Fetch the first message from the thread to use as description
-        const msgs = await thread.messages.fetch({ limit: 1, after: '0' }).catch(() => null);
-        const firstMsg = msgs ? [...msgs.values()].at(-1) : null;
-        const description = firstMsg?.content?.slice(0, 2000) || '(No message content — imported from Discord)';
+        // Use fetchStarterMessage for forum posts (more reliable than messages.fetch)
+        let description = '(No message content — imported from Discord)';
+        const starterMsg = await thread.fetchStarterMessage({ cache: false }).catch(() => null);
+        if (starterMsg?.content) {
+          description = starterMsg.content.slice(0, 2000);
+        } else {
+          // Fallback: fetch oldest message manually
+          const msgs = await thread.messages.fetch({ limit: 1, after: '0' }).catch(() => null);
+          const firstMsg = msgs ? [...msgs.values()][0] : null;
+          if (firstMsg?.content) description = firstMsg.content.slice(0, 2000);
+        }
         const subject = thread.name.slice(0, 200) || '(Untitled thread)';
 
         const ticketRef = await generateTicketRef(req.db);
@@ -5827,12 +5847,12 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
         );
         imported++;
       } catch (err) {
-        console.warn(`[WelfareImport] Failed to import thread ${thread.id}:`, err.message);
+        logger.warn('committee.welfare.import_thread_failed', ctx(req, { event: 'committee.welfare.import_thread_failed', threadId: thread.id, threadName: thread.name, error: err.message }));
         errors.push(thread.name);
       }
     }
 
-    res.json({ imported, skipped: alreadyImported.size, errors });
+    res.json({ imported, skipped: alreadyImported.size, errors, total_found: threads.length });
   } catch (error) {
     logger.error('committee.welfare.import_discord_failed', ctx(req, { event: 'committee.welfare.import_discord_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to import from Discord' });
