@@ -254,6 +254,9 @@ const Homepage = () => {
           <p className="text-sm" style={{ color: homeTheme.text.muted }}>
             © 2025 SneakyUniHub. Built for university esports communities.
           </p>
+          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted, opacity: 0.5 }}>
+            v{__APP_VERSION__}
+          </p>
         </div>
       </footer>
 
