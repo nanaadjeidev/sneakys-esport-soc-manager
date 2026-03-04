@@ -49,6 +49,7 @@ export async function initTestDb() {
       '42701', // duplicate_column
       '42P07', // duplicate_table / duplicate_relation
       '42710', // duplicate_object  (index, constraint)
+      '42P10', // invalid_column_reference (ON CONFLICT target has no unique constraint)
       '23505', // unique_violation  (data already seeded)
     ]);
 
