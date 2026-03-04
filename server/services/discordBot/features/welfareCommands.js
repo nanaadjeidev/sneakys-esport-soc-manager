@@ -189,6 +189,61 @@ export function createWelfareCommandsFeature() {
       // Register when bot joins a new guild
       client.on('guildCreate', guild => registerForGuild(guild.id));
 
+      // --------------- auto-import forum posts as welfare tickets ---------------
+
+      client.on('threadCreate', async (thread, newlyCreated) => {
+        // Only handle new forum posts (not thread replies or non-forum threads)
+        if (!newlyCreated) return;
+        if (!thread.parentId) return;
+
+        try {
+          // Find a university that has this channel as its welfare forum
+          const uniRes = await pool.query(
+            `SELECT uni_id, is_premium, discord_guild_id, committee_guild_id
+             FROM University
+             WHERE is_premium = TRUE
+               AND welfare_forum_channel_id = $1
+               AND (discord_guild_id = $2 OR committee_guild_id = $2)
+             LIMIT 1`,
+            [thread.parentId, thread.guildId]
+          );
+          if (!uniRes.rows.length) return; // Not a configured welfare forum
+
+          const uni = uniRes.rows[0];
+
+          // Avoid duplicates
+          const existing = await pool.query(
+            `SELECT ticket_id FROM welfare_ticket WHERE discord_thread_id = $1 AND uni_id = $2`,
+            [thread.id, uni.uni_id]
+          );
+          if (existing.rows.length) return;
+
+          // Fetch the starter message for the post body
+          let description = '(No message content)';
+          const starterMsg = await thread.fetchStarterMessage({ cache: false }).catch(() => null);
+          if (starterMsg?.content) {
+            description = starterMsg.content.slice(0, 2000);
+          }
+
+          const subject = thread.name.slice(0, 200) || '(Untitled post)';
+
+          // Generate ticket ref using the same sequence as the platform
+          const year = new Date().getFullYear();
+          const seqRes = await pool.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
+          const ticketRef = `WLF-${year}-${String(seqRes.rows[0].n).padStart(3, '0')}`;
+
+          await pool.query(
+            `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id)
+             VALUES ($1, $2, $3, $4, 'other', 'medium', $5)`,
+            [ticketRef, uni.uni_id, subject, description, thread.id]
+          );
+
+          console.log(`[welfareCommands] Auto-imported forum post "${subject}" as ${ticketRef}`);
+        } catch (err) {
+          console.warn('[welfareCommands] threadCreate auto-import error:', err.message);
+        }
+      });
+
       // --------------- interaction handler ---------------
 
       client.on('interactionCreate', async (interaction) => {

@@ -229,6 +229,9 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       if (patch.status) {
         setSelected(prev => prev ? { ...prev, status: patch.status as WelfareTicket['status'] } : prev);
       }
+      if (patch.urgency) {
+        setSelected(prev => prev ? { ...prev, urgency: patch.urgency as WelfareTicket['urgency'] } : prev);
+      }
       if (patch.assigned_to !== undefined) {
         const member = committeeMembers.find(m => String(m.user_id) === String(patch.assigned_to));
         setSelected(prev => prev ? {
@@ -717,20 +720,36 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
               {/* Divider */}
               <div style={{ borderTop: `1px solid ${homeTheme.accents.primary}18` }} />
 
-              {/* Assign to */}
-              <div>
-                <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Assign To</label>
-                <select
-                  className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
-                  style={inputStyle}
-                  value={assignTo}
-                  onChange={e => setAssignTo(e.target.value)}
-                >
-                  <option value="">Unassigned</option>
-                  {committeeMembers.map(m => (
-                    <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
-                  ))}
-                </select>
+              {/* Urgency + Assign row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Urgency</label>
+                  <select
+                    className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                    style={inputStyle}
+                    value={selected.urgency}
+                    onChange={e => updateTicket(selected.ticket_id, { urgency: e.target.value })}
+                    disabled={detailSaving}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>Assign To</label>
+                  <select
+                    className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                    style={inputStyle}
+                    value={assignTo}
+                    onChange={e => setAssignTo(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {committeeMembers.map(m => (
+                      <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {detailError && <p className="text-sm" style={{ color: '#f87171' }}>{detailError}</p>}
