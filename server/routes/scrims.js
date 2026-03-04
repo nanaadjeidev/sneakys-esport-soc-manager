@@ -1,0 +1,889 @@
+import express from 'express';
+import { sendEmailIfPreferred, buildScrimResultEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
+
+const router = express.Router();
+
+/**
+ * Check whether userId is the captain of teamId.
+ */
+async function requireCaptain(db, userId, teamId) {
+  const r = await db.query(
+    'SELECT team_id FROM team WHERE team_id = $1 AND captain_id = $2',
+    [teamId, userId]
+  );
+  return r.rows.length > 0;
+}
+
+// ─── Public endpoints ─────────────────────────────────────────────────────────
+
+/**
+ * GET /api/scrims/board
+ * Open board requests with team/uni/game info.
+ */
+router.get('/board', async (req, res) => {
+  const { game_id, match_type } = req.query;
+  const conditions = ["sr.status = 'open'"];
+  const params = [];
+
+  if (game_id) {
+    params.push(Number(game_id));
+    conditions.push(`sr.game_id = $${params.length}`);
+  }
+  if (match_type && ['scrim', 'exhibition'].includes(match_type)) {
+    params.push(match_type);
+    conditions.push(`sr.match_type = $${params.length}`);
+  }
+
+  try {
+    const result = await req.db.query(
+      `SELECT sr.request_id, sr.team_id, sr.uni_id, sr.game_id,
+              sr.match_type, sr.message, sr.scheduled_at, sr.status, sr.created_at,
+              t.team_name, t.captain_id,
+              u.uni_name, u.society_name, u.url_slug AS uni_slug,
+              g.game_name, g.image_url AS game_image_url,
+              uc.username AS created_by_username, uc.display_name AS created_by_name,
+              (SELECT COUNT(*) FROM scrim_application sa
+               WHERE sa.request_id = sr.request_id AND sa.status = 'pending') AS application_count
+       FROM scrim_request sr
+       JOIN team t ON t.team_id = sr.team_id
+       JOIN university u ON u.uni_id = sr.uni_id
+       JOIN game g ON g.game_id = sr.game_id
+       JOIN "User" uc ON uc.user_id = sr.created_by
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY sr.created_at DESC`,
+      params
+    );
+    res.json({ requests: result.rows });
+  } catch (error) {
+    logger.error('scrim.board.fetch_failed', ctx(req, { event: 'scrim.board.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch board' });
+  }
+});
+
+/**
+ * GET /api/scrims/universities?game_id=X
+ * Universities that have teams in a given game (for hierarchical picker).
+ */
+router.get('/universities', async (req, res) => {
+  const { game_id } = req.query;
+  if (!game_id) return res.status(400).json({ error: 'game_id is required' });
+
+  try {
+    const result = await req.db.query(
+      `SELECT DISTINCT u.uni_id, u.uni_name, u.society_name, u.url_slug, u.logo_url
+       FROM university u
+       JOIN team t ON t.uni_id = u.uni_id
+       WHERE t.game_id = $1
+       ORDER BY u.uni_name`,
+      [Number(game_id)]
+    );
+    res.json({ universities: result.rows });
+  } catch (error) {
+    logger.error('scrim.universities.fetch_failed', ctx(req, { event: 'scrim.universities.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch universities' });
+  }
+});
+
+/**
+ * GET /api/scrims/teams?game_id=X&uni_id=Y
+ * Teams for a given game, optionally filtered by university.
+ */
+router.get('/teams', async (req, res) => {
+  const { game_id, uni_id } = req.query;
+  if (!game_id) return res.status(400).json({ error: 'game_id is required' });
+
+  const conditions = ['t.game_id = $1'];
+  const params = [Number(game_id)];
+  if (uni_id) {
+    params.push(Number(uni_id));
+    conditions.push(`t.uni_id = $${params.length}`);
+  }
+
+  try {
+    const result = await req.db.query(
+      `SELECT t.team_id, t.team_name, t.captain_id,
+              u.uni_id, u.uni_name, u.society_name, u.url_slug AS uni_slug,
+              g.game_name, g.image_url AS game_image_url
+       FROM team t
+       JOIN university u ON u.uni_id = t.uni_id
+       JOIN game g ON g.game_id = t.game_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY u.uni_name, t.team_name`,
+      params
+    );
+    res.json({ teams: result.rows });
+  } catch (error) {
+    logger.error('scrim.teams.fetch_failed', ctx(req, { event: 'scrim.teams.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch teams' });
+  }
+});
+
+/**
+ * GET /api/scrims/team/:team_id/results
+ * Public exhibition results for a team (confirmed only).
+ */
+router.get('/team/:team_id/results', async (req, res) => {
+  const teamId = Number(req.params.team_id);
+
+  try {
+    const result = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.scheduled_at, sm.status,
+              sm.challenger_team_id, sm.challenged_team_id,
+              sr.winner_team_id, sr.score, sr.notes AS result_notes,
+              t1.team_name AS challenger_name,
+              t2.team_name AS challenged_name,
+              u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+              g.game_name, g.image_url AS game_image_url
+       FROM scrim_match sm
+       JOIN scrim_result sr ON sr.match_id = sm.match_id AND sr.result_status = 'confirmed'
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+       LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       WHERE sm.match_type = 'exhibition'
+         AND (sm.challenger_team_id = $1 OR sm.challenged_team_id = $1)
+         AND sm.status = 'completed'
+       ORDER BY sm.scheduled_at DESC, sm.created_at DESC`,
+      [teamId]
+    );
+    res.json({ results: result.rows });
+  } catch (error) {
+    logger.error('scrim.team_results.fetch_failed', ctx(req, { event: 'scrim.team_results.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch results' });
+  }
+});
+
+// ─── Authenticated endpoints ───────────────────────────────────────────────────
+
+/**
+ * GET /api/scrims/my-matches
+ * All matches + incoming applications + own pending applications for captain's teams.
+ */
+router.get('/my-matches', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    // Get teams captained by this user
+    const teamsResult = await req.db.query(
+      `SELECT t.team_id, t.team_name, g.game_id, g.game_name, g.image_url AS game_image_url
+       FROM team t
+       JOIN game g ON g.game_id = t.game_id
+       WHERE t.captain_id = $1`,
+      [req.session.userId]
+    );
+
+    if (teamsResult.rows.length === 0) {
+      return res.json({ matches: [], captain_teams: [], incoming_applications: [], my_applications: [] });
+    }
+
+    const teamIds = teamsResult.rows.map(t => t.team_id);
+
+    // Matches involving captain's teams
+    const matchesResult = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.scheduled_at, sm.status, sm.notes,
+              sm.challenger_team_id, sm.challenged_team_id, sm.request_id,
+              t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+              u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+              g.game_id, g.game_name, g.image_url AS game_image_url,
+              sr.result_id, sr.winner_team_id, sr.score, sr.notes AS result_notes,
+              sr.result_status, sr.recorded_by AS result_recorded_by
+       FROM scrim_match sm
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+       LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       LEFT JOIN scrim_result sr ON sr.match_id = sm.match_id
+       WHERE (sm.challenger_team_id = ANY($1) OR sm.challenged_team_id = ANY($1))
+         AND sm.status NOT IN ('declined','cancelled')
+       ORDER BY sm.created_at DESC`,
+      [teamIds]
+    );
+
+    // Incoming applications to the poster's own board posts (pending only)
+    const incomingResult = await req.db.query(
+      `SELECT sa.application_id, sa.request_id, sa.team_id AS applicant_team_id,
+              sa.message, sa.status, sa.created_at,
+              t.team_name AS applicant_team_name,
+              u.uni_name AS applicant_uni, u.society_name AS applicant_society,
+              sr.match_type, sr.scheduled_at, sr.team_id AS poster_team_id,
+              pt.team_name AS poster_team_name,
+              g.game_name, g.image_url AS game_image_url
+       FROM scrim_application sa
+       JOIN scrim_request sr ON sr.request_id = sa.request_id
+       JOIN team t ON t.team_id = sa.team_id
+       JOIN team pt ON pt.team_id = sr.team_id
+       JOIN university u ON u.uni_id = t.uni_id
+       JOIN game g ON g.game_id = sr.game_id
+       WHERE sr.team_id = ANY($1)
+         AND sa.status = 'pending'
+         AND sr.status = 'open'
+       ORDER BY sa.created_at DESC`,
+      [teamIds]
+    );
+
+    // Applications this user sent to others' board posts
+    const myAppsResult = await req.db.query(
+      `SELECT sa.application_id, sa.request_id, sa.team_id, sa.status, sa.created_at,
+              sr.match_type, sr.scheduled_at,
+              poster_t.team_name AS poster_team_name,
+              poster_u.uni_name AS poster_uni
+       FROM scrim_application sa
+       JOIN scrim_request sr ON sr.request_id = sa.request_id
+       JOIN team poster_t ON poster_t.team_id = sr.team_id
+       JOIN university poster_u ON poster_u.uni_id = poster_t.uni_id
+       WHERE sa.created_by = $1
+         AND sa.status = 'pending'
+       ORDER BY sa.created_at DESC`,
+      [req.session.userId]
+    );
+
+    res.json({
+      matches: matchesResult.rows,
+      captain_teams: teamsResult.rows,
+      incoming_applications: incomingResult.rows,
+      my_applications: myAppsResult.rows,
+    });
+  } catch (error) {
+    logger.error('scrim.my_matches.fetch_failed', ctx(req, { event: 'scrim.my_matches.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch matches' });
+  }
+});
+
+/**
+ * POST /api/scrims/request
+ * Captain only — post an open board request.
+ */
+router.post('/request', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { team_id, match_type, message, scheduled_at } = req.body;
+
+  if (!team_id || !match_type) {
+    return res.status(400).json({ error: 'team_id and match_type are required' });
+  }
+  if (!['scrim', 'exhibition'].includes(match_type)) {
+    return res.status(400).json({ error: 'Invalid match_type' });
+  }
+
+  const isCaptain = await requireCaptain(req.db, req.session.userId, team_id);
+  if (!isCaptain) {
+    return res.status(403).json({ error: 'Only the team captain can post requests' });
+  }
+
+  try {
+    const teamResult = await req.db.query(
+      'SELECT uni_id, game_id FROM team WHERE team_id = $1',
+      [team_id]
+    );
+    if (teamResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Team not found' });
+    }
+    const { uni_id, game_id } = teamResult.rows[0];
+
+    const result = await req.db.query(
+      `INSERT INTO scrim_request (team_id, uni_id, game_id, match_type, message, scheduled_at, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING request_id`,
+      [team_id, uni_id, game_id, match_type, message || null, scheduled_at || null, req.session.userId]
+    );
+
+    const requestId = result.rows[0].request_id;
+    logger.info('scrim.request.posted', ctx(req, {
+      event: 'scrim.request.posted',
+      requestId,
+      teamId: team_id,
+      uniId: uni_id,
+      gameId: game_id,
+      matchType: match_type,
+    }));
+    res.json({ success: true, request_id: requestId });
+  } catch (error) {
+    logger.error('scrim.request.post_failed', ctx(req, { teamId: team_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to post request' });
+  }
+});
+
+/**
+ * DELETE /api/scrims/request/:id
+ * Captain (owner) — cancel own board request.
+ */
+router.delete('/request/:id', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const requestId = Number(req.params.id);
+
+  try {
+    const rResult = await req.db.query(
+      'SELECT team_id, created_by FROM scrim_request WHERE request_id = $1',
+      [requestId]
+    );
+    if (rResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Request not found' });
+    }
+
+    const { team_id, created_by } = rResult.rows[0];
+    if (created_by !== req.session.userId) {
+      const isCaptain = await requireCaptain(req.db, req.session.userId, team_id);
+      if (!isCaptain) {
+        return res.status(403).json({ error: 'Not authorised to cancel this request' });
+      }
+    }
+
+    await req.db.query(
+      "UPDATE scrim_request SET status = 'cancelled' WHERE request_id = $1",
+      [requestId]
+    );
+    logger.info('scrim.request.cancelled', ctx(req, { event: 'scrim.request.cancelled', requestId }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.request.cancel_failed', ctx(req, { requestId, error: error.message }));
+    res.status(500).json({ error: 'Failed to cancel request' });
+  }
+});
+
+/**
+ * POST /api/scrims/board/:request_id/apply
+ * Captain — apply to a board post to request a match.
+ */
+router.post('/board/:request_id/apply', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const requestId = Number(req.params.request_id);
+  const { my_team_id, message } = req.body;
+
+  if (!my_team_id) {
+    return res.status(400).json({ error: 'my_team_id is required' });
+  }
+
+  const isCaptain = await requireCaptain(req.db, req.session.userId, my_team_id);
+  if (!isCaptain) {
+    return res.status(403).json({ error: 'Only team captains can apply' });
+  }
+
+  try {
+    const rResult = await req.db.query(
+      "SELECT * FROM scrim_request WHERE request_id = $1 AND status = 'open'",
+      [requestId]
+    );
+    if (rResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Board post not found or no longer open' });
+    }
+
+    const request = rResult.rows[0];
+
+    if (request.team_id === Number(my_team_id)) {
+      return res.status(400).json({ error: 'Cannot apply to your own request' });
+    }
+
+    // Game must match
+    const myTeam = await req.db.query('SELECT game_id FROM team WHERE team_id = $1', [my_team_id]);
+    if (myTeam.rows[0]?.game_id !== request.game_id) {
+      return res.status(400).json({ error: 'Your team must play the same game' });
+    }
+
+    await req.db.query(
+      `INSERT INTO scrim_application (request_id, team_id, message, created_by)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (request_id, team_id) DO UPDATE SET message = EXCLUDED.message`,
+      [requestId, my_team_id, message || null, req.session.userId]
+    );
+
+    logger.info('scrim.application.submitted', ctx(req, {
+      event: 'scrim.application.submitted',
+      requestId,
+      applicantTeamId: my_team_id,
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.application.submit_failed', ctx(req, { requestId, teamId: my_team_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to apply' });
+  }
+});
+
+/**
+ * PUT /api/scrims/application/:id/respond
+ * Poster captain — accept or decline an incoming application.
+ * Accepting creates the match and declines all other pending applications for that request.
+ */
+router.put('/application/:id/respond', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const applicationId = Number(req.params.id);
+  const { response } = req.body; // 'accepted' | 'declined'
+
+  if (!['accepted', 'declined'].includes(response)) {
+    return res.status(400).json({ error: "response must be 'accepted' or 'declined'" });
+  }
+
+  try {
+    const appResult = await req.db.query(
+      `SELECT sa.*, sr.team_id AS poster_team_id, sr.game_id, sr.match_type,
+              sr.scheduled_at AS request_scheduled_at
+       FROM scrim_application sa
+       JOIN scrim_request sr ON sr.request_id = sa.request_id
+       WHERE sa.application_id = $1 AND sa.status = 'pending'`,
+      [applicationId]
+    );
+    if (appResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Application not found or already resolved' });
+    }
+
+    const app = appResult.rows[0];
+
+    // Current user must be captain of the poster's team
+    const isCaptain = await requireCaptain(req.db, req.session.userId, app.poster_team_id);
+    if (!isCaptain) {
+      return res.status(403).json({ error: 'Only the poster team captain can respond to applications' });
+    }
+
+    if (response === 'accepted') {
+      // Create the match
+      await req.db.query(
+        `INSERT INTO scrim_match
+           (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, status, request_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, 'accepted', $6, $7)`,
+        [
+          app.poster_team_id,   // poster is challenger
+          app.team_id,          // applicant is challenged
+          app.game_id,
+          app.match_type,
+          app.request_scheduled_at,
+          app.request_id,
+          req.session.userId,
+        ]
+      );
+
+      // Mark this application accepted
+      await req.db.query(
+        "UPDATE scrim_application SET status = 'accepted' WHERE application_id = $1",
+        [applicationId]
+      );
+
+      // Decline all other pending applications for this request
+      await req.db.query(
+        `UPDATE scrim_application SET status = 'declined'
+         WHERE request_id = $1 AND application_id != $2 AND status = 'pending'`,
+        [app.request_id, applicationId]
+      );
+
+      // Take the request off the board
+      await req.db.query(
+        "UPDATE scrim_request SET status = 'accepted' WHERE request_id = $1",
+        [app.request_id]
+      );
+    } else {
+      // Just decline this one application
+      await req.db.query(
+        "UPDATE scrim_application SET status = 'declined' WHERE application_id = $1",
+        [applicationId]
+      );
+    }
+
+    logger.info('scrim.application.responded', ctx(req, {
+      event: 'scrim.application.responded',
+      applicationId,
+      response,
+      posterTeamId: app.poster_team_id,
+      applicantTeamId: app.team_id,
+      matchType: app.match_type,
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.application.respond_failed', ctx(req, { applicationId, error: error.message }));
+    res.status(500).json({ error: 'Failed to respond to application' });
+  }
+});
+
+/**
+ * POST /api/scrims/invite
+ * Captain — send a direct invite to a specific team.
+ */
+router.post('/invite', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { my_team_id, opponent_team_id, match_type, scheduled_at, notes } = req.body;
+
+  if (!my_team_id || !opponent_team_id || !match_type) {
+    return res.status(400).json({ error: 'my_team_id, opponent_team_id, and match_type are required' });
+  }
+  if (!['scrim', 'exhibition'].includes(match_type)) {
+    return res.status(400).json({ error: 'Invalid match_type' });
+  }
+  if (Number(my_team_id) === Number(opponent_team_id)) {
+    return res.status(400).json({ error: 'Cannot invite your own team' });
+  }
+
+  const isCaptain = await requireCaptain(req.db, req.session.userId, my_team_id);
+  if (!isCaptain) {
+    return res.status(403).json({ error: 'Only team captains can send invites' });
+  }
+
+  try {
+    const teamsResult = await req.db.query(
+      'SELECT team_id, game_id FROM team WHERE team_id = ANY($1)',
+      [[Number(my_team_id), Number(opponent_team_id)]]
+    );
+    if (teamsResult.rows.length !== 2) {
+      return res.status(404).json({ error: 'One or both teams not found' });
+    }
+    const gameIds = [...new Set(teamsResult.rows.map(t => t.game_id))];
+    if (gameIds.length > 1) {
+      return res.status(400).json({ error: 'Teams must play the same game' });
+    }
+
+    const matchResult = await req.db.query(
+      `INSERT INTO scrim_match
+         (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, notes, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)
+       RETURNING match_id`,
+      [my_team_id, opponent_team_id, gameIds[0], match_type, scheduled_at || null, notes || null, req.session.userId]
+    );
+
+    const matchId = matchResult.rows[0].match_id;
+    logger.info('scrim.invite.sent', ctx(req, {
+      event: 'scrim.invite.sent',
+      matchId,
+      challengerTeamId: my_team_id,
+      challengedTeamId: opponent_team_id,
+      matchType: match_type,
+    }));
+    res.json({ success: true, match_id: matchId });
+  } catch (error) {
+    logger.error('scrim.invite.send_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to send invite' });
+  }
+});
+
+/**
+ * PUT /api/scrims/match/:id/respond
+ * Captain (challenged team) — accept or decline a direct invite.
+ */
+router.put('/match/:id/respond', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const matchId = Number(req.params.id);
+  const { response } = req.body;
+
+  if (!['accepted', 'declined'].includes(response)) {
+    return res.status(400).json({ error: "response must be 'accepted' or 'declined'" });
+  }
+
+  try {
+    const mResult = await req.db.query(
+      "SELECT * FROM scrim_match WHERE match_id = $1 AND status = 'pending'",
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found or not pending' });
+    }
+
+    const match = mResult.rows[0];
+    const isCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+    if (!isCaptain) {
+      return res.status(403).json({ error: 'Only the challenged team captain can respond' });
+    }
+
+    await req.db.query(
+      'UPDATE scrim_match SET status = $1 WHERE match_id = $2',
+      [response, matchId]
+    );
+
+    logger.info('scrim.invite.responded', ctx(req, {
+      event: 'scrim.invite.responded',
+      matchId,
+      response,
+      challengedTeamId: match.challenged_team_id,
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.invite.respond_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to respond' });
+  }
+});
+
+/**
+ * PUT /api/scrims/match/:id/cancel
+ * Captain (either team) — cancel a pending or accepted match.
+ */
+router.put('/match/:id/cancel', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const matchId = Number(req.params.id);
+
+  try {
+    const mResult = await req.db.query(
+      "SELECT * FROM scrim_match WHERE match_id = $1 AND status IN ('pending','accepted')",
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found or cannot be cancelled' });
+    }
+
+    const match = mResult.rows[0];
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can cancel' });
+    }
+
+    await req.db.query(
+      "UPDATE scrim_match SET status = 'cancelled' WHERE match_id = $1",
+      [matchId]
+    );
+
+    logger.info('scrim.match.cancelled', ctx(req, {
+      event: 'scrim.match.cancelled',
+      matchId,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+      prevStatus: match.status,
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.match.cancel_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to cancel match' });
+  }
+});
+
+/**
+ * POST /api/scrims/match/:id/result
+ * Captain (either side) — submit a result for confirmation by the other team.
+ * Match stays 'accepted'; result gets result_status='pending' until the other team confirms.
+ */
+router.post('/match/:id/result', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const matchId = Number(req.params.id);
+  const { winner_team_id, score, notes } = req.body;
+
+  try {
+    const mResult = await req.db.query(
+      "SELECT * FROM scrim_match WHERE match_id = $1 AND status = 'accepted'",
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found or not in accepted state' });
+    }
+
+    const match = mResult.rows[0];
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can record results' });
+    }
+
+    if (winner_team_id !== null && winner_team_id !== undefined) {
+      const winnerId = Number(winner_team_id);
+      if (winnerId !== match.challenger_team_id && winnerId !== match.challenged_team_id) {
+        return res.status(400).json({ error: 'Winner must be one of the two teams' });
+      }
+    }
+
+    // Remove any previously disputed result, or reject if already pending/confirmed
+    const existing = await req.db.query(
+      'SELECT result_id, result_status FROM scrim_result WHERE match_id = $1',
+      [matchId]
+    );
+    if (existing.rows.length > 0) {
+      if (existing.rows[0].result_status === 'confirmed') {
+        return res.status(409).json({ error: 'Result already confirmed' });
+      }
+      if (existing.rows[0].result_status === 'pending') {
+        return res.status(409).json({ error: 'Result already submitted; waiting for confirmation' });
+      }
+      // disputed — allow overwrite
+      await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
+    }
+
+    await req.db.query(
+      `INSERT INTO scrim_result (match_id, winner_team_id, score, notes, recorded_by, result_status)
+       VALUES ($1, $2, $3, $4, $5, 'pending')`,
+      [matchId, winner_team_id || null, score || null, notes || null, req.session.userId]
+    );
+
+    logger.info('scrim.result.submitted', ctx(req, {
+      event: 'scrim.result.submitted',
+      matchId,
+      winnerTeamId: winner_team_id ?? null,
+      score: score ?? null,
+    }));
+    res.json({ success: true, message: 'Result submitted. Waiting for the other team to confirm.' });
+  } catch (error) {
+    logger.error('scrim.result.submit_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to record result' });
+  }
+});
+
+/**
+ * PUT /api/scrims/match/:id/confirm-result
+ * Captain of the team that did NOT submit the result — confirm it.
+ * Once confirmed, match becomes 'completed'.
+ */
+router.put('/match/:id/confirm-result', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const matchId = Number(req.params.id);
+
+  try {
+    const mResult = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.challenger_team_id, sm.challenged_team_id,
+              sr.result_id, sr.recorded_by AS result_recorded_by, sr.result_status,
+              sr.winner_team_id, sr.score,
+              t1.team_name AS challenger_name, t1.captain_id AS challenger_captain_id,
+              t2.team_name AS challenged_name, t2.captain_id AS challenged_captain_id,
+              g.game_name
+       FROM scrim_match sm
+       JOIN scrim_result sr ON sr.match_id = sm.match_id
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN game g ON g.game_id = sm.game_id
+       WHERE sm.match_id = $1 AND sm.status = 'accepted' AND sr.result_status = 'pending'`,
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'No pending result found for this match' });
+    }
+
+    const match = mResult.rows[0];
+
+    // The confirmer must be a captain of either team, but NOT the person who submitted
+    if (match.result_recorded_by === req.session.userId) {
+      return res.status(403).json({ error: 'You cannot confirm your own result submission' });
+    }
+
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can confirm' });
+    }
+
+    await req.db.query(
+      `UPDATE scrim_result
+       SET result_status = 'confirmed', confirmed_by = $1, confirmed_at = NOW()
+       WHERE match_id = $2`,
+      [req.session.userId, matchId]
+    );
+
+    await req.db.query(
+      "UPDATE scrim_match SET status = 'completed' WHERE match_id = $1",
+      [matchId]
+    );
+
+    // Fire-and-forget result notification to both team captains
+    const { match_type, challenger_name, challenged_name, winner_team_id: winnerId,
+            score, challenger_captain_id, challenged_captain_id,
+            challenger_team_id, challenged_team_id } = match;
+
+    [
+      { captainId: challenger_captain_id, teamId: challenger_team_id, opponentName: challenged_name },
+      { captainId: challenged_captain_id, teamId: challenged_team_id, opponentName: challenger_name },
+    ].forEach(({ captainId, teamId, opponentName }) => {
+      if (!captainId) return;
+      const isWin = winnerId == null ? null : Number(winnerId) === Number(teamId);
+      sendEmailIfPreferred(req.db, captainId, 'scrim_result', () =>
+        buildScrimResultEmail({
+          matchType: match_type,
+          opponentName,
+          scoreSummary: score || null,
+          isWin,
+        })
+      );
+    });
+
+    logger.info('scrim.result.confirmed', ctx(req, {
+      event: 'scrim.result.confirmed',
+      matchId,
+      matchType: match.match_type,
+      winnerTeamId: match.winner_team_id ?? null,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.result.confirm_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to confirm result' });
+  }
+});
+
+/**
+ * PUT /api/scrims/match/:id/dispute-result
+ * Captain of the team that did NOT submit — dispute and clear the pending result.
+ * Either team can then resubmit.
+ */
+router.put('/match/:id/dispute-result', async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const matchId = Number(req.params.id);
+
+  try {
+    const mResult = await req.db.query(
+      `SELECT sm.*, sr.recorded_by AS result_recorded_by, sr.result_status
+       FROM scrim_match sm
+       JOIN scrim_result sr ON sr.match_id = sm.match_id
+       WHERE sm.match_id = $1 AND sm.status = 'accepted' AND sr.result_status = 'pending'`,
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'No pending result found' });
+    }
+
+    const match = mResult.rows[0];
+
+    if (match.result_recorded_by === req.session.userId) {
+      return res.status(403).json({ error: 'You cannot dispute your own result submission' });
+    }
+
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can dispute' });
+    }
+
+    // Delete the result so either side can resubmit
+    await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
+
+    logger.warn('scrim.result.disputed', ctx(req, {
+      event: 'scrim.result.disputed',
+      matchId,
+      challengerTeamId: match.challenger_team_id,
+      challengedTeamId: match.challenged_team_id,
+      originalSubmittedBy: match.result_recorded_by,
+    }));
+    res.json({ success: true, message: 'Result disputed. Either team can now resubmit.' });
+  } catch (error) {
+    logger.error('scrim.result.dispute_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to dispute result' });
+  }
+});
+
+export default router;

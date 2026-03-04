@@ -1,0 +1,291 @@
+export function createMemberSyncFeature() {
+  return {
+    name: 'memberSync',
+    async init({ client, pool }) {
+
+      // Resolve guild → uni row (cached briefly to avoid hammering DB on mass joins)
+      const guildUniCache = new Map(); // guildId → { uni, fetchedAt }
+      const GUILD_CACHE_TTL = 60_000;
+
+      const getUniForGuild = async (guildId) => {
+        const cached = guildUniCache.get(guildId);
+        if (cached && Date.now() - cached.fetchedAt < GUILD_CACHE_TTL) return cached.uni;
+        try {
+          const res = await pool.query(
+            `SELECT uni_id, discord_verified_role_id, discord_announcement_channel_ids
+             FROM university WHERE discord_guild_id = $1 LIMIT 1`,
+            [guildId]
+          );
+          const uni = res.rows[0] || null;
+          guildUniCache.set(guildId, { uni, fetchedAt: Date.now() });
+          return uni;
+        } catch (err) {
+          console.warn('[memberSync] DB error resolving guild:', err.message);
+          return null;
+        }
+      };
+
+      // Assign a single Discord role to a member, silently ignore if already held
+      const safeAddRole = async (member, roleId) => {
+        if (!roleId) return;
+        if (member.roles.cache.has(roleId)) return;
+        try {
+          await member.roles.add(roleId, 'Assigned by esports manager');
+        } catch (err) {
+          console.warn(`[memberSync] Failed to add role ${roleId} to ${member.id}:`, err.message);
+        }
+      };
+
+      const safeRemoveRole = async (member, roleId) => {
+        if (!roleId) return;
+        if (!member.roles.cache.has(roleId)) return;
+        try {
+          await member.roles.remove(roleId, 'Removed by esports manager');
+        } catch (err) {
+          console.warn(`[memberSync] Failed to remove role ${roleId} from ${member.id}:`, err.message);
+        }
+      };
+
+      // Full sync: verified role + all committee roles for one user in one guild
+      const syncUserRoles = async (guildId, discordUserId) => {
+        const uni = await getUniForGuild(guildId);
+        if (!uni) return;
+
+        const guild = client.guilds.cache.get(guildId);
+        if (!guild) return;
+
+        const member = await guild.members.fetch(discordUserId).catch(() => null);
+        if (!member) return;
+
+        // Only assign roles to users who have signed up and verified their email
+        let userId;
+        try {
+          const userRes = await pool.query(
+            `SELECT u.user_id FROM "User" u WHERE u.discord_id = $1 AND u.uni_id = $2 AND u.verified = TRUE LIMIT 1`,
+            [discordUserId, uni.uni_id]
+          );
+          if (userRes.rows.length === 0) return;
+          userId = userRes.rows[0].user_id;
+        } catch (err) {
+          console.warn('[memberSync] Error looking up user:', err.message);
+          return;
+        }
+
+        // Verified role — only reached if user is registered and email-verified
+        await safeAddRole(member, uni.discord_verified_role_id);
+
+        // Committee roles
+        try {
+          const rolesRes = await pool.query(
+            `SELECT cr.discord_role_id
+             FROM usercommitteerole ucr
+             JOIN committeerole cr ON ucr.role_id = cr.role_id
+             WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+               AND cr.discord_role_id IS NOT NULL`,
+            [userId, uni.uni_id]
+          );
+          for (const row of rolesRes.rows) {
+            await safeAddRole(member, row.discord_role_id);
+          }
+        } catch (err) {
+          console.warn('[memberSync] Error syncing committee roles:', err.message);
+        }
+
+        // Team roles (premium unis only)
+        try {
+          const teamRolesRes = await pool.query(
+            `SELECT t.discord_role_id
+             FROM teamuser tu
+             JOIN team t ON tu.team_id = t.team_id
+             JOIN university u2 ON u2.uni_id = t.uni_id
+             WHERE tu.user_id = $1 AND t.uni_id = $2 AND tu.is_active = TRUE
+               AND t.discord_role_id IS NOT NULL AND u2.is_premium = TRUE`,
+            [userId, uni.uni_id]
+          );
+          for (const row of teamRolesRes.rows) {
+            await safeAddRole(member, row.discord_role_id);
+          }
+        } catch (err) {
+          console.warn('[memberSync] Error syncing team roles:', err.message);
+        }
+      };
+
+      // Assign just the verified role for one user
+      const assignVerifiedRole = async (guildId, discordUserId) => {
+        const uni = await getUniForGuild(guildId);
+        if (!uni?.discord_verified_role_id) return;
+
+        const guild = client.guilds.cache.get(guildId);
+        if (!guild) return;
+
+        const member = await guild.members.fetch(discordUserId).catch(() => null);
+        if (!member) return;
+
+        await safeAddRole(member, uni.discord_verified_role_id);
+      };
+
+      // Propagate app role change → Discord role change for one user
+      const syncCommitteeRoleToDiscord = async (uniId, userId, roleId, action) => {
+        try {
+          // Get discord_role_id for this committee role
+          const crRes = await pool.query(
+            `SELECT discord_role_id FROM committeerole WHERE role_id = $1 AND uni_id = $2`,
+            [roleId, uniId]
+          );
+          const discordRoleId = crRes.rows[0]?.discord_role_id;
+          if (!discordRoleId) return;
+
+          // Get user's discord_id
+          const userRes = await pool.query(
+            `SELECT discord_id FROM "User" WHERE user_id = $1`,
+            [userId]
+          );
+          const discordId = userRes.rows[0]?.discord_id;
+          if (!discordId) return;
+
+          // Get guild for this uni
+          const uniRes = await pool.query(
+            `SELECT discord_guild_id FROM university WHERE uni_id = $1`,
+            [uniId]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (!guildId) return;
+
+          const guild = client.guilds.cache.get(guildId);
+          if (!guild) return;
+
+          const member = await guild.members.fetch(discordId).catch(() => null);
+          if (!member) return;
+
+          if (action === 'add') {
+            await safeAddRole(member, discordRoleId);
+          } else if (action === 'remove') {
+            await safeRemoveRole(member, discordRoleId);
+          }
+        } catch (err) {
+          console.warn('[memberSync] syncCommitteeRoleToDiscord error:', err.message);
+        }
+      };
+
+      // ---- guildMemberAdd: assign verified role + existing committee roles ----
+      client.on('guildMemberAdd', async (member) => {
+        try {
+          await syncUserRoles(member.guild.id, member.id);
+        } catch (err) {
+          console.warn('[memberSync] guildMemberAdd error:', err.message);
+        }
+      });
+
+      // ---- guildMemberUpdate: Discord role → app committee role sync ----
+      client.on('guildMemberUpdate', async (oldMember, newMember) => {
+        try {
+          const uni = await getUniForGuild(newMember.guild.id);
+          if (!uni) return;
+
+          const oldRoles = oldMember.roles.cache;
+          const newRoles = newMember.roles.cache;
+
+          const added = [...newRoles.values()].filter(r => !oldRoles.has(r.id));
+          const removed = [...oldRoles.values()].filter(r => !newRoles.has(r.id));
+
+          if (added.length === 0 && removed.length === 0) return;
+
+          // Look up all committeeroles with discord_role_id for this uni
+          const mappedRolesRes = await pool.query(
+            `SELECT role_id, discord_role_id FROM committeerole
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
+            [uni.uni_id]
+          );
+          if (mappedRolesRes.rows.length === 0) return;
+
+          const roleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
+
+          // Find user by discord_id in this uni
+          const userRes = await pool.query(
+            `SELECT user_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
+            [newMember.id, uni.uni_id]
+          );
+          if (userRes.rows.length === 0) return;
+          const userId = userRes.rows[0].user_id;
+
+          for (const role of added) {
+            const committeeRoleId = roleMap.get(role.id);
+            if (!committeeRoleId) continue;
+            // Check if user already has it
+            const existing = await pool.query(
+              `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
+              [userId, committeeRoleId]
+            );
+            if (existing.rows.length === 0) {
+              await pool.query(
+                `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active)
+                 VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+                 ON CONFLICT DO NOTHING`,
+                [userId, committeeRoleId]
+              );
+              console.log(`[memberSync] Added committee role ${committeeRoleId} to user ${userId} via Discord`);
+            }
+          }
+
+          for (const role of removed) {
+            const committeeRoleId = roleMap.get(role.id);
+            if (!committeeRoleId) continue;
+            await pool.query(
+              `UPDATE usercommitteerole SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
+               WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
+              [userId, committeeRoleId]
+            );
+            console.log(`[memberSync] Removed committee role ${committeeRoleId} from user ${userId} via Discord`);
+          }
+        } catch (err) {
+          console.warn('[memberSync] guildMemberUpdate error:', err.message);
+        }
+      });
+
+      console.log('[memberSync] Listening for guildMemberAdd + guildMemberUpdate');
+
+      // Sync Discord team role for all active members of a team
+      const syncTeamRoles = async (uniId, teamId) => {
+        try {
+          const uniRes = await pool.query(
+            `SELECT discord_guild_id FROM university WHERE uni_id = $1 AND is_premium = TRUE`,
+            [uniId]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (!guildId) return;
+
+          const teamRes = await pool.query(
+            'SELECT discord_role_id FROM team WHERE team_id = $1',
+            [teamId]
+          );
+          const discordRoleId = teamRes.rows[0]?.discord_role_id;
+          if (!discordRoleId) return;
+
+          const membersRes = await pool.query(
+            `SELECT u.discord_id FROM teamuser tu
+             JOIN "User" u ON u.user_id = tu.user_id
+             WHERE tu.team_id = $1 AND tu.is_active = TRUE AND u.discord_id IS NOT NULL`,
+            [teamId]
+          );
+
+          const guild = client.guilds.cache.get(guildId);
+          if (!guild) return;
+
+          for (const row of membersRes.rows) {
+            const member = await guild.members.fetch(row.discord_id).catch(() => null);
+            if (member) await safeAddRole(member, discordRoleId);
+          }
+        } catch (err) {
+          console.warn('[memberSync] syncTeamRoles error:', err.message);
+        }
+      };
+
+      return {
+        assignVerifiedRole,
+        syncUserRoles,
+        syncCommitteeRoleToDiscord,
+        syncTeamRoles,
+      };
+    },
+  };
+}

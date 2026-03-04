@@ -1,0 +1,822 @@
+/**
+ * Discord Integration Routes
+ *
+ * Mounted at /api/committee/:uni_id/discord
+ */
+
+import express from 'express';
+import { getValidDiscordToken, getUserGuilds } from '../utils/discord.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
+
+const router = express.Router({ mergeParams: true });
+
+// Shared auth + committee check
+async function requireCommitteeMember(req, res, next) {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { uni_id } = req.params;
+  const result = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+     ) as is_member`,
+    [req.session.userId, uni_id]
+  );
+  if (!result.rows[0].is_member) {
+    return res.status(403).json({ error: 'Not a committee member' });
+  }
+  next();
+}
+
+async function requirePresidentRole(req, res, next) {
+  const { uni_id } = req.params;
+  const result = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+         AND LOWER(cr.role_name) = 'president'
+     ) as is_president`,
+    [req.session.userId, uni_id]
+  );
+  if (!result.rows[0].is_president) {
+    return res.status(403).json({ error: 'President only' });
+  }
+  next();
+}
+
+async function requirePresidentOrAdmin(req, res, next) {
+  const { uni_id } = req.params;
+  const result = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+         AND (LOWER(cr.role_name) = 'president' OR rp.permission_type = 'admin')
+     ) as has_access`,
+    [req.session.userId, uni_id]
+  );
+  if (!result.rows[0].has_access) {
+    return res.status(403).json({ error: 'President or admin only' });
+  }
+  next();
+}
+
+/**
+ * GET /status
+ * University's Discord link status
+ */
+router.get('/status', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT discord_guild_id, discord_default_category_id,
+              discord_staging_voice_id, discord_announcements_channel_id,
+              discord_linked_at, discord_verified_role_id,
+              discord_announcement_channel_ids, welfare_forum_channel_id,
+              audit_log_channel_id,
+              committee_guild_id, committee_guild_linked_at
+       FROM University WHERE uni_id = $1`,
+      [uni_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    const uni = result.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
+    let guildInfo = null;
+
+    if (uni.discord_guild_id) {
+      const guild = botClient?.guilds?.cache?.get(uni.discord_guild_id);
+      if (guild) {
+        guildInfo = {
+          id: guild.id,
+          name: guild.name,
+          icon: guild.iconURL({ size: 64 }),
+        };
+      } else {
+        guildInfo = { id: uni.discord_guild_id, name: null, icon: null };
+      }
+    }
+
+    // Committee guild info
+    let committeeGuildInfo = null;
+    if (uni.committee_guild_id) {
+      const cGuild = botClient?.guilds?.cache?.get(uni.committee_guild_id);
+      committeeGuildInfo = cGuild
+        ? { id: cGuild.id, name: cGuild.name, icon: cGuild.iconURL({ size: 64 }) }
+        : { id: uni.committee_guild_id, name: null, icon: null };
+    }
+
+    res.json({
+      linked: !!uni.discord_guild_id,
+      guild: guildInfo,
+      committeeGuild: committeeGuildInfo,
+      committeeLinkedAt: uni.committee_guild_linked_at,
+      defaults: {
+        categoryId: uni.discord_default_category_id,
+        stagingVoiceId: uni.discord_staging_voice_id,
+        announcementsId: uni.discord_announcements_channel_id,
+        verifiedRoleId: uni.discord_verified_role_id || null,
+        announcementChannelIds: uni.discord_announcement_channel_ids || [],
+        welfareForum: uni.welfare_forum_channel_id || null,
+        auditLogChannel: uni.audit_log_channel_id || null,
+      },
+      linkedAt: uni.discord_linked_at,
+    });
+  } catch (error) {
+    logger.error('discord.status.fetch_failed', ctx(req, { event: 'discord.status.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch discord status' });
+  }
+});
+
+/**
+ * POST /link
+ * Link a Discord guild to the university
+ */
+router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, res) => {
+  const { uni_id } = req.params;
+  const { guild_id } = req.body;
+
+  if (!guild_id || typeof guild_id !== 'string') {
+    return res.status(400).json({ error: 'guild_id is required' });
+  }
+
+  try {
+    // Check if bot is in the guild first (cheap, no API call)
+    const botClient = req.app.locals.discordBot?.client;
+    const botInGuild = botClient?.guilds?.cache?.has(guild_id);
+
+    if (!botInGuild) {
+      const clientId = process.env.DISCORD_CLIENT_ID;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      return res.status(400).json({
+        error: 'bot_not_in_guild',
+        message: 'The bot is not in that server. Add it first.',
+        inviteUrl,
+      });
+    }
+
+    // Bot is present — now verify user has MANAGE_GUILD permission via Discord API
+    const token = await getValidDiscordToken(req.db, req.session.userId);
+    const guilds = await getUserGuilds(token);
+
+    const userGuild = guilds.find(g => g.id === guild_id);
+    if (!userGuild) {
+      return res.status(400).json({ error: 'You are not a member of that server' });
+    }
+
+    const permissions = parseInt(userGuild.permissions);
+    const MANAGE_GUILD = 0x20;
+    if ((permissions & MANAGE_GUILD) === 0) {
+      return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
+    }
+
+    // Check guild isn't already linked to another university
+    const existingLink = await req.db.query(
+      'SELECT uni_id FROM University WHERE discord_guild_id = $1 AND uni_id != $2',
+      [guild_id, uni_id]
+    );
+    if (existingLink.rows.length > 0) {
+      return res.status(409).json({ error: 'This Discord server is already linked to another university' });
+    }
+
+    // Link
+    await req.db.query(
+      `UPDATE University
+       SET discord_guild_id = $1, discord_linked_at = CURRENT_TIMESTAMP, discord_linked_by = $2
+       WHERE uni_id = $3`,
+      [guild_id, req.session.userId, uni_id]
+    );
+
+    const guild = botClient.guilds.cache.get(guild_id);
+    logger.info('discord.guild.linked', ctx(req, { event: 'discord.guild.linked', uniId: uni_id, guildId: guild_id, guildName: guild.name }));
+    res.json({
+      success: true,
+      guild: {
+        id: guild.id,
+        name: guild.name,
+        icon: guild.iconURL({ size: 64 }),
+      },
+    });
+  } catch (error) {
+    logger.error('discord.guild.link_failed', ctx(req, { event: 'discord.guild.link_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to link Discord server' });
+  }
+});
+
+/**
+ * DELETE /link
+ * Unlink Discord guild (president only)
+ */
+router.delete('/link', requireCommitteeMember, requirePresidentRole, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    await req.db.query(
+      `UPDATE University
+       SET discord_guild_id = NULL, discord_default_category_id = NULL,
+           discord_staging_voice_id = NULL, discord_announcements_channel_id = NULL,
+           discord_linked_at = NULL, discord_linked_by = NULL
+       WHERE uni_id = $1`,
+      [uni_id]
+    );
+    logger.warn('discord.guild.unlinked', ctx(req, { event: 'discord.guild.unlinked', uniId: uni_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.guild.unlink_failed', ctx(req, { event: 'discord.guild.unlink_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to unlink Discord server' });
+  }
+});
+
+/**
+ * POST /committee-link
+ * Link a separate committee Discord server
+ */
+router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { guild_id } = req.body;
+
+  if (!guild_id || typeof guild_id !== 'string') {
+    return res.status(400).json({ error: 'guild_id is required' });
+  }
+
+  try {
+    // Committee server is a premium feature
+    const premiumCheck = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
+    if (!premiumCheck.rows[0]?.is_premium) {
+      return res.status(403).json({ premium_required: true, error: 'Linking a committee server requires a premium university account' });
+    }
+
+    const botClient = req.app.locals.discordBot?.client;
+    const botInGuild = botClient?.guilds?.cache?.has(guild_id);
+    if (!botInGuild) {
+      const clientId = process.env.DISCORD_CLIENT_ID;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      return res.status(400).json({ error: 'bot_not_in_guild', message: 'The bot is not in that server.', inviteUrl });
+    }
+
+    const token = await getValidDiscordToken(req.db, req.session.userId);
+    const guilds = await getUserGuilds(token);
+    const userGuild = guilds.find(g => g.id === guild_id);
+    if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
+    const MANAGE_GUILD = 0x20;
+    if ((parseInt(userGuild.permissions) & MANAGE_GUILD) === 0) {
+      return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
+    }
+
+    await req.db.query(
+      `UPDATE University SET committee_guild_id = $1, committee_guild_linked_at = NOW(), committee_guild_linked_by = $2 WHERE uni_id = $3`,
+      [guild_id, req.session.userId, uni_id]
+    );
+
+    const guild = botClient.guilds.cache.get(guild_id);
+    logger.info('discord.committee_guild.linked', ctx(req, { event: 'discord.committee_guild.linked', uniId: uni_id, guildId: guild_id, guildName: guild.name }));
+    res.json({ success: true, guild: { id: guild.id, name: guild.name, icon: guild.iconURL({ size: 64 }) } });
+  } catch (error) {
+    logger.error('discord.committee_guild.link_failed', ctx(req, { event: 'discord.committee_guild.link_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to link committee server' });
+  }
+});
+
+/**
+ * DELETE /committee-link
+ * Unlink committee Discord server
+ */
+router.delete('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    await req.db.query(
+      `UPDATE University SET committee_guild_id = NULL, committee_guild_linked_at = NULL, committee_guild_linked_by = NULL WHERE uni_id = $1`,
+      [uni_id]
+    );
+    logger.warn('discord.committee_guild.unlinked', ctx(req, { event: 'discord.committee_guild.unlinked', uniId: uni_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.committee_guild.unlink_failed', ctx(req, { event: 'discord.committee_guild.unlink_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to unlink committee server' });
+  }
+});
+
+/**
+ * GET /committee-channels
+ * Fetch channels from the committee guild (if linked), otherwise fall back to main guild
+ */
+router.get('/committee-channels', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT committee_guild_id, discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    const guildId = result.rows[0]?.committee_guild_id || result.rows[0]?.discord_guild_id;
+    if (!guildId) return res.status(400).json({ error: 'No Discord server linked' });
+
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this server' });
+
+    await guild.channels.fetch().catch(() => null);
+
+    const textChannels = [];
+    const forumChannels = [];
+    for (const [, ch] of guild.channels.cache) {
+      if (ch.type === 0 || ch.type === 5) textChannels.push({ id: ch.id, name: ch.name });
+      else if (ch.type === 15) forumChannels.push({ id: ch.id, name: ch.name });
+    }
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    textChannels.sort(byName);
+    forumChannels.sort(byName);
+
+    res.json({ textChannels, forumChannels, guildId, guildName: guild.name });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch committee channels' });
+  }
+});
+
+/**
+ * GET /channels
+ * Fetch categories, voice, and text channels from linked guild
+ */
+router.get('/channels', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (result.rows.length === 0 || !result.rows[0].discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+
+    const guildId = result.rows[0].discord_guild_id;
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+
+    if (!guild) {
+      return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+    }
+
+    // Refresh channel cache
+    await guild.channels.fetch().catch(() => null);
+
+    const categories = [];
+    const voiceChannels = [];
+    const textChannels = [];
+    const forumChannels = [];
+
+    for (const [, channel] of guild.channels.cache) {
+      // ChannelType values: 0=text, 2=voice, 4=category, 5=announcement/news, 15=forum
+      if (channel.type === 4) {
+        categories.push({ id: channel.id, name: channel.name });
+      } else if (channel.type === 2) {
+        voiceChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
+      } else if (channel.type === 0 || channel.type === 5) {
+        textChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
+      } else if (channel.type === 15) {
+        forumChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
+      }
+    }
+
+    // Sort by name
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    categories.sort(byName);
+    voiceChannels.sort(byName);
+    textChannels.sort(byName);
+    forumChannels.sort(byName);
+
+    // Find category IDs already used by active trials
+    const usedResult = await req.db.query(
+      `SELECT discord_category_id FROM TrialSession
+       WHERE uni_id = $1 AND status NOT IN ('closed') AND discord_category_id IS NOT NULL`,
+      [uni_id]
+    );
+    const usedCategoryIds = usedResult.rows.map(r => r.discord_category_id);
+
+    res.json({ categories, voiceChannels, textChannels, forumChannels, usedCategoryIds });
+  } catch (error) {
+    logger.error('discord.channels.fetch_failed', ctx(req, { event: 'discord.channels.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch Discord channels' });
+  }
+});
+
+/**
+ * PUT /defaults
+ * Save default category/staging/announcements channel IDs + verified role + announcement channels
+ */
+router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const {
+    categoryId,
+    stagingVoiceId,
+    announcementsId,
+    verified_role_id,
+    announcement_channel_ids,
+    welfare_forum_channel_id,
+    audit_log_channel_id,
+  } = req.body;
+
+  const sanitizeChannelId = (v) => v ? String(v).replace(/\D/g, '') || null : null;
+  const welfareForumChannelId = sanitizeChannelId(welfare_forum_channel_id);
+  const auditLogChannelId     = sanitizeChannelId(audit_log_channel_id);
+
+  try {
+    await req.db.query(
+      `UPDATE University
+       SET discord_default_category_id = $1,
+           discord_staging_voice_id = $2,
+           discord_announcements_channel_id = $3,
+           discord_verified_role_id = $4,
+           discord_announcement_channel_ids = $5,
+           welfare_forum_channel_id = $6,
+           audit_log_channel_id = $7
+       WHERE uni_id = $8`,
+      [
+        categoryId || null,
+        stagingVoiceId || null,
+        announcementsId || null,
+        verified_role_id || null,
+        JSON.stringify(announcement_channel_ids || []),
+        welfareForumChannelId,
+        auditLogChannelId,
+        uni_id,
+      ]
+    );
+    logger.info('discord.defaults.saved', ctx(req, { event: 'discord.defaults.saved', uniId: uni_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.defaults.save_failed', ctx(req, { event: 'discord.defaults.save_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to save defaults' });
+  }
+});
+
+/**
+ * GET /bot-invite-url
+ * Return OAuth2 bot invite URL
+ */
+router.get('/bot-invite-url', requireCommitteeMember, async (_req, res) => {
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  if (!clientId) {
+    return res.status(500).json({ error: 'Bot client ID not configured' });
+  }
+  const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+  res.json({ inviteUrl });
+});
+
+/**
+ * GET /roles
+ * Fetch guild roles (excluding @everyone and bot-managed roles)
+ */
+router.get('/roles', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!result.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const guildId = result.rows[0].discord_guild_id;
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+
+    await guild.roles.fetch().catch(() => null);
+
+    const roles = [];
+    for (const [, role] of guild.roles.cache) {
+      if (role.name === '@everyone') continue;
+      if (role.managed) continue; // bot-managed roles
+      roles.push({ id: role.id, name: role.name, color: role.hexColor, position: role.position });
+    }
+    roles.sort((a, b) => b.position - a.position);
+
+    res.json({ roles });
+  } catch (error) {
+    logger.error('discord.roles.fetch_failed', ctx(req, { event: 'discord.roles.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch Discord roles' });
+  }
+});
+
+/**
+ * GET /events
+ * Fetch Discord scheduled events from linked guild
+ */
+router.get('/events', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!result.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const guildId = result.rows[0].discord_guild_id;
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+
+    const scheduled = await guild.scheduledEvents.fetch().catch(() => null);
+    if (!scheduled) return res.json({ events: [] });
+
+    // Filter out events already imported into the DB
+    const importedRes = await req.db.query(
+      `SELECT discord_event_id FROM universityevent WHERE uni_id = $1 AND discord_event_id IS NOT NULL`,
+      [uni_id]
+    );
+    const importedIds = new Set(importedRes.rows.map((r) => r.discord_event_id));
+
+    const events = [...scheduled.values()]
+      .filter((e) => !importedIds.has(e.id))
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        description: e.description || null,
+        start_time: e.scheduledStartAt?.toISOString() || null,
+        end_time: e.scheduledEndAt?.toISOString() || null,
+        status: e.status,
+        location: e.entityMetadata?.location || null,
+        user_count: e.userCount || 0,
+      }));
+
+    res.json({ events });
+  } catch (error) {
+    logger.error('discord.events.fetch_failed', ctx(req, { event: 'discord.events.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch Discord events' });
+  }
+});
+
+/**
+ * POST /events/:discord_event_id/import
+ * Import a Discord scheduled event as a universityevent
+ */
+router.post('/events/:discord_event_id/import', requireCommitteeMember, async (req, res) => {
+  const { uni_id, discord_event_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!result.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const guildId = result.rows[0].discord_guild_id;
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+
+    const discordEvent = await guild.scheduledEvents.fetch(discord_event_id).catch(() => null);
+    if (!discordEvent) return res.status(404).json({ error: 'Discord event not found' });
+
+    // Check for duplicate
+    const existing = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE uni_id = $1 AND discord_event_id = $2',
+      [uni_id, discord_event_id]
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'This Discord event has already been imported' });
+    }
+
+    const insertResult = await req.db.query(
+      `INSERT INTO universityevent
+         (uni_id, title, description, event_date, end_date, location, event_type,
+          is_visible, created_by, discord_event_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'event', TRUE, $7, $8)
+       RETURNING *`,
+      [
+        uni_id,
+        discordEvent.name,
+        discordEvent.description || null,
+        discordEvent.scheduledStartAt?.toISOString(),
+        discordEvent.scheduledEndAt?.toISOString() || null,
+        discordEvent.entityMetadata?.location || null,
+        req.session.userId,
+        discord_event_id,
+      ]
+    );
+
+    logger.info('discord.event.imported', ctx(req, { event: 'discord.event.imported', uniId: uni_id, discordEventId: discord_event_id, title: discordEvent.name }));
+    res.json({ event: insertResult.rows[0] });
+  } catch (error) {
+    logger.error('discord.event.import_failed', ctx(req, { event: 'discord.event.import_failed', uniId: uni_id, discordEventId: discord_event_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to import Discord event' });
+  }
+});
+
+/**
+ * GET /announcement-messages
+ * For each configured announcement channel, return recent messages (with hidden flags)
+ */
+router.get('/announcement-messages', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const uniResult = await req.db.query(
+      `SELECT discord_guild_id, discord_announcement_channel_ids FROM University WHERE uni_id = $1`,
+      [uni_id]
+    );
+    if (!uniResult.rows[0]?.discord_guild_id) {
+      return res.json({ channels: [] });
+    }
+    const channelIds = uniResult.rows[0].discord_announcement_channel_ids || [];
+    if (channelIds.length === 0) return res.json({ channels: [] });
+
+    const botClient = req.app.locals.discordBot?.client;
+    const announcementFeed = req.app.locals.discordBot?.getFeature?.('announcementFeed');
+    if (!announcementFeed) return res.json({ channels: [] });
+
+    // Fetch hidden message IDs for this uni
+    const hiddenRes = await req.db.query(
+      'SELECT message_id FROM discord_hidden_message WHERE uni_id = $1',
+      [uni_id]
+    );
+    const hiddenIds = new Set(hiddenRes.rows.map((r) => r.message_id));
+
+    const channels = [];
+    for (const channelId of channelIds) {
+      const messages = await announcementFeed.getMessages(channelId, 20);
+      // Fetch channel name
+      const channel = await botClient?.channels?.fetch(channelId).catch(() => null);
+      const channelName = channel?.name || channelId;
+
+      const enriched = messages.map((m) => ({ ...m, is_hidden: hiddenIds.has(m.id) }));
+      channels.push({ channel_id: channelId, channel_name: channelName, messages: enriched });
+    }
+
+    res.json({ channels });
+  } catch (error) {
+    logger.error('discord.announcements.fetch_failed', ctx(req, { event: 'discord.announcements.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch announcement messages' });
+  }
+});
+
+/**
+ * POST /hide-message
+ * Hide a specific Discord message from the public page
+ */
+router.post('/hide-message', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { channel_id, message_id } = req.body;
+  if (!channel_id || !message_id) {
+    return res.status(400).json({ error: 'channel_id and message_id are required' });
+  }
+  try {
+    await req.db.query(
+      `INSERT INTO discord_hidden_message (uni_id, channel_id, message_id)
+       VALUES ($1, $2, $3) ON CONFLICT (uni_id, message_id) DO NOTHING`,
+      [uni_id, channel_id, message_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.message.hide_failed', ctx(req, { event: 'discord.message.hide_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to hide message' });
+  }
+});
+
+/**
+ * DELETE /hide-message/:message_id
+ * Unhide a message
+ */
+router.delete('/hide-message/:message_id', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id, message_id } = req.params;
+  try {
+    await req.db.query(
+      'DELETE FROM discord_hidden_message WHERE uni_id = $1 AND message_id = $2',
+      [uni_id, message_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.message.unhide_failed', ctx(req, { event: 'discord.message.unhide_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to unhide message' });
+  }
+});
+
+/**
+ * POST /users/sync-all
+ * Sync all active committee members' Discord roles for this university
+ */
+router.post('/users/sync-all', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const uniResult = await req.db.query(
+      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!uniResult.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const guildId = uniResult.rows[0].discord_guild_id;
+    const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+    if (!memberSync) return res.status(503).json({ error: 'Bot not available' });
+
+    // Get all active committee members with a discord_id
+    const usersRes = await req.db.query(
+      `SELECT DISTINCT u.discord_id
+       FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       JOIN "User" u ON ucr.user_id = u.user_id
+       WHERE cr.uni_id = $1 AND ucr.is_active = TRUE AND u.discord_id IS NOT NULL`,
+      [uni_id]
+    );
+
+    let synced = 0;
+    for (const row of usersRes.rows) {
+      await memberSync.syncUserRoles(guildId, row.discord_id).catch(() => null);
+      synced++;
+    }
+
+    logger.info('discord.users.sync_all', ctx(req, { event: 'discord.users.sync_all', uniId: uni_id, synced }));
+    res.json({ success: true, synced });
+  } catch (error) {
+    logger.error('discord.users.sync_all_failed', ctx(req, { event: 'discord.users.sync_all_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to sync users' });
+  }
+});
+
+/**
+ * POST /notify-unsigned
+ * DM any guild member who holds a mapped committee role but has no platform account.
+ * President-only.
+ */
+router.post('/notify-unsigned', requirePresidentRole, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    // 1. Get all mapped Discord role IDs for this university
+    const rolesRes = await req.db.query(
+      `SELECT cr.discord_role_id, cr.role_name
+       FROM committeerole cr
+       WHERE cr.uni_id = $1 AND cr.discord_role_id IS NOT NULL`,
+      [uni_id]
+    );
+    if (rolesRes.rows.length === 0) {
+      return res.json({ notified: 0, already_registered: 0, dm_failed: 0 });
+    }
+
+    const mappedRoleIds = new Set(rolesRes.rows.map((r) => r.discord_role_id));
+    const roleNames = Object.fromEntries(rolesRes.rows.map((r) => [r.discord_role_id, r.role_name]));
+
+    // 2. Fetch guild
+    const uniRes = await req.db.query(
+      'SELECT discord_guild_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!uniRes.rows[0]?.discord_guild_id) {
+      return res.status(400).json({ error: 'No Discord server linked' });
+    }
+    const { discord_guild_id: guildId, uni_name: uniName } = uniRes.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guildId);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+
+    // 3. Fetch all guild members
+    const members = await guild.members.fetch().catch(() => null);
+    if (!members) return res.status(400).json({ error: 'Failed to fetch guild members' });
+
+    const siteUrl = process.env.SITE_URL || 'https://esports-hub.com';
+    let notified = 0;
+    let already_registered = 0;
+    let dm_failed = 0;
+
+    for (const [memberId, member] of members) {
+      if (member.user.bot) continue;
+      const memberRoleIds = [...member.roles.cache.keys()];
+      const matchedRoleId = memberRoleIds.find((id) => mappedRoleIds.has(id));
+      if (!matchedRoleId) continue;
+
+      // Check if they have a platform account
+      const userRes = await req.db.query(
+        `SELECT 1 FROM "User" WHERE discord_id = $1`,
+        [memberId]
+      );
+      if (userRes.rows.length > 0) {
+        already_registered++;
+        continue;
+      }
+
+      const roleName = roleNames[matchedRoleId] || 'committee';
+      try {
+        await member.send(
+          `Hi! You have a **${roleName}** role at **${uniName}** on Discord. To access the committee management platform, sign up at ${siteUrl}.`
+        );
+        notified++;
+      } catch {
+        dm_failed++;
+      }
+    }
+
+    logger.info('discord.notify_unsigned', ctx(req, { event: 'discord.notify_unsigned', uniId: uni_id, notified, already_registered, dm_failed }));
+    res.json({ notified, already_registered, dm_failed });
+  } catch (error) {
+    logger.error('discord.notify_unsigned.failed', ctx(req, { event: 'discord.notify_unsigned.failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to notify members' });
+  }
+});
+
+export default router;

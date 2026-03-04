@@ -1,0 +1,738 @@
+/**
+ * Public University Profile Routes
+ * Unauthenticated endpoints for public-facing university pages
+ */
+
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
+import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
+import logger from '../utils/logger.js';
+import { ctx } from '../utils/logContext.js';
+
+const router = express.Router();
+
+const reportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many reports submitted, please try again later.' },
+});
+
+/**
+ * Resolve a university by url_slug or numeric uni_id
+ */
+async function resolveUni(db, slug) {
+  const r = await db.query(
+    `SELECT * FROM university WHERE url_slug = $1 OR uni_id::text = $1 LIMIT 1`,
+    [slug]
+  );
+  return r.rows[0] || null;
+}
+
+/**
+ * GET /api/university/:slug
+ * Get university profile: uni info + page config + visible sections
+ */
+router.get('/:slug', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const [configRes, sectionsRes] = await Promise.all([
+      req.db.query(
+        `SELECT * FROM universitypageconfig WHERE uni_id = $1`,
+        [uni.uni_id]
+      ),
+      req.db.query(
+        `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
+          AND (config->>'audience' IS NULL OR config->>'audience' = 'external')
+         ORDER BY position ASC`,
+        [uni.uni_id]
+      ),
+    ]);
+
+    res.json({
+      uni_id: uni.uni_id,
+      uni_name: uni.uni_name,
+      society_name: uni.society_name,
+      email_domain: uni.email_domain,
+      logo_url: uni.logo_url,
+      url_slug: uni.url_slug,
+      is_premium: uni.is_premium || false,
+      config: configRes.rows[0] || null,
+      sections: sectionsRes.rows,
+    });
+  } catch (error) {
+    logger.error('public.university.fetch_failed', ctx(req, { event: 'public.university.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch university profile' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/teams
+ * Get public team list, respecting visibility settings
+ */
+router.get('/:slug/teams', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const configRes = await req.db.query(
+      `SELECT teams_visibility FROM universitypageconfig WHERE uni_id = $1`,
+      [uni.uni_id]
+    );
+    const teamsVisibility = configRes.rows[0]?.teams_visibility || {};
+    const hiddenIds = teamsVisibility.hidden_team_ids || [];
+    const anonymousIds = teamsVisibility.anonymous_team_ids || [];
+    const hiddenMemberIds = teamsVisibility.hidden_member_ids || {};
+
+    const result = await req.db.query(
+      `SELECT
+        t.team_id,
+        t.team_name,
+        t.team_type,
+        t.team_rating,
+        t.captain_id,
+        t.nse_link,
+        t.nuel_link,
+        t.logo_url,
+        t.category_id,
+        tc.name AS category_name,
+        t.category_rank,
+        g.game_id,
+        g.game_name,
+        g.image_url AS game_image_url,
+        u.display_name AS captain_name,
+        u.username AS captain_username,
+        u.avatar_url AS captain_avatar,
+        (SELECT COUNT(*) FROM teamuser tu2 WHERE tu2.team_id = t.team_id AND tu2.is_active = TRUE) AS member_count,
+        COALESCE(
+          JSON_AGG(
+            JSON_BUILD_OBJECT(
+              'user_id', tu.user_id,
+              'username', mu.username,
+              'display_name', mu.display_name,
+              'avatar_url', mu.avatar_url,
+              'player_role', tu.player_role,
+              'is_captain', (tu.user_id = t.captain_id)
+            ) ORDER BY
+              CASE WHEN tu.user_id = t.captain_id THEN 0 ELSE 1 END,
+              tu.joined_at ASC
+          ) FILTER (WHERE tu.user_id IS NOT NULL),
+          '[]'
+        ) AS members
+      FROM team t
+      JOIN game g ON t.game_id = g.game_id
+      LEFT JOIN "User" u ON t.captain_id = u.user_id
+      LEFT JOIN teamuser tu ON t.team_id = tu.team_id AND tu.is_active = TRUE
+      LEFT JOIN "User" mu ON tu.user_id = mu.user_id
+      LEFT JOIN team_category tc ON tc.category_id = t.category_id
+      WHERE t.uni_id = $1
+      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+               t.nse_link, t.nuel_link, t.logo_url, t.category_id, tc.name, t.category_rank,
+               g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
+      ORDER BY g.game_name, t.team_name`,
+      [uni.uni_id]
+    );
+
+    const teams = result.rows
+      .filter((t) => !hiddenIds.includes(t.team_id))
+      .map((t) => {
+        const hiddenForTeam = hiddenMemberIds[String(t.team_id)] || [];
+        const filteredMembers = (t.members || []).filter((m) => !hiddenForTeam.includes(m.user_id));
+        if (anonymousIds.includes(t.team_id)) {
+          return {
+            ...t,
+            captain_name: null,
+            captain_avatar: null,
+            members: filteredMembers.map((m) => ({ ...m, display_name: 'Anonymous', avatar_url: null })),
+          };
+        }
+        return { ...t, members: filteredMembers };
+      });
+
+    res.json({ teams });
+  } catch (error) {
+    logger.error('public.teams.fetch_failed', ctx(req, { event: 'public.teams.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch teams' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/events
+ * Get merged events (manual + open trial sessions), upcoming first
+ */
+router.get('/:slug/events', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const sessionUserId = req.session?.userId || null;
+
+    const [eventsRes, trialsRes] = await Promise.all([
+      req.db.query(
+        `SELECT
+          e.event_id,
+          e.uni_id,
+          e.title,
+          e.description,
+          e.event_date,
+          e.end_date,
+          e.location,
+          e.game_id,
+          g.game_name,
+          e.event_type,
+          e.link_url,
+          FALSE AS is_trial,
+          NULL AS game_slug,
+          (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
+          (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'tentative')::int AS rsvp_tentative_count,
+          (SELECT er2.status FROM event_rsvp er2 WHERE er2.event_id = e.event_id AND er2.user_id = $2) AS my_rsvp_status
+        FROM universityevent e
+        LEFT JOIN game g ON e.game_id = g.game_id
+        WHERE e.uni_id = $1 AND e.is_visible = TRUE AND e.event_date >= NOW() - INTERVAL '1 day'
+        ORDER BY e.event_date ASC`,
+        [uni.uni_id, sessionUserId]
+      ),
+      req.db.query(
+        `SELECT
+          ts.trial_session_id AS event_id,
+          ts.uni_id,
+          COALESCE(g.game_name, 'Unknown') || ' Tryouts' AS title,
+          NULL AS description,
+          ts.created_at AS event_date,
+          NULL AS end_date,
+          NULL AS location,
+          ts.game_id,
+          g.game_name,
+          'trial' AS event_type,
+          NULL AS link_url,
+          TRUE AS is_trial,
+          LOWER(REPLACE(g.game_name, ' ', '-')) AS game_slug,
+          0 AS rsvp_going_count,
+          0 AS rsvp_tentative_count,
+          NULL AS my_rsvp_status
+        FROM trialsession ts
+        LEFT JOIN game g ON ts.game_id = g.game_id
+        WHERE ts.uni_id = $1 AND ts.status = 'open'
+        ORDER BY ts.created_at DESC`,
+        [uni.uni_id]
+      ),
+    ]);
+
+    const allEvents = [...eventsRes.rows, ...trialsRes.rows].sort(
+      (a, b) => new Date(a.event_date).getTime() - new Date(b.event_date).getTime()
+    );
+
+    res.json({ events: allEvents });
+  } catch (error) {
+    logger.error('public.events.fetch_failed', ctx(req, { event: 'public.events.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch events' });
+  }
+});
+
+// ─── RSVP endpoints ───────────────────────────────────────────────────────────
+
+/**
+ * GET /api/university/:slug/events/:event_id/rsvp
+ * Returns the authenticated user's RSVP status for an event
+ */
+router.get('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT status FROM event_rsvp
+       WHERE event_id = $1 AND user_id = $2`,
+      [event_id, req.session.userId]
+    );
+    res.json({ status: result.rows[0]?.status || null });
+  } catch (err) {
+    logger.error('public.rsvp.get_failed', ctx(req, { event: 'public.rsvp.get_failed', error: err.message }));
+    res.status(500).json({ error: 'Failed to fetch RSVP status' });
+  }
+});
+
+/**
+ * POST /api/university/:slug/events/:event_id/rsvp
+ * Upsert the authenticated user's RSVP for an event
+ * Body: { status: 'going' | 'tentative' }
+ */
+router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  const { status } = req.body;
+
+  if (!['going', 'tentative'].includes(status)) {
+    return res.status(400).json({ error: 'status must be "going" or "tentative"' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Verify event belongs to this university
+    const evRes = await req.db.query(
+      `SELECT event_id, title, event_date, location FROM universityevent WHERE event_id = $1 AND uni_id = $2`,
+      [event_id, uni.uni_id]
+    );
+    if (!evRes.rows[0]) return res.status(404).json({ error: 'Event not found' });
+    const ev = evRes.rows[0];
+
+    await req.db.query(
+      `INSERT INTO event_rsvp (event_id, user_id, status, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (event_id, user_id) DO UPDATE
+         SET status = EXCLUDED.status, updated_at = NOW()`,
+      [event_id, req.session.userId, status]
+    );
+
+    // In-app notification
+    await req.db.query(
+      `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+       VALUES ($1, $2, 'event_rsvp_update', $3, $4, $5)`,
+      [req.session.userId, uni.uni_id,
+       `RSVP confirmed — ${ev.title}`,
+       `You are marked as "${status}" for ${ev.title}.`,
+       `/university/${slug}/events`]
+    );
+
+    logCommitteeAction(req.db, uni.uni_id, req.session.userId,
+      ACTION_TYPES.RSVP_EVENT, TARGET_TYPES.EVENT, parseInt(event_id), { status });
+
+    sendEmailIfPreferred(req.db, req.session.userId, 'event_rsvp_update', () =>
+      buildEventRsvpEmail({
+        eventTitle: ev.title,
+        rsvpStatus: status,
+        eventDate: ev.event_date,
+        location: ev.location,
+      })
+    );
+
+    res.json({ success: true, status });
+  } catch (err) {
+    logger.error('public.rsvp.save_failed', ctx(req, { event: 'public.rsvp.save_failed', error: err.message }));
+    res.status(500).json({ error: 'Failed to save RSVP' });
+  }
+});
+
+/**
+ * DELETE /api/university/:slug/events/:event_id/rsvp
+ * Removes the authenticated user's RSVP for an event
+ */
+router.delete('/:slug/events/:event_id/rsvp', async (req, res) => {
+  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { slug, event_id } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    await req.db.query(
+      `DELETE FROM event_rsvp WHERE event_id = $1 AND user_id = $2`,
+      [event_id, req.session.userId]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('public.rsvp.remove_failed', ctx(req, { event: 'public.rsvp.remove_failed', error: err.message }));
+    res.status(500).json({ error: 'Failed to remove RSVP' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/achievements
+ * Get visible achievements ordered by display_order
+ */
+router.get('/:slug/achievements', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.achievement_id,
+        a.uni_id,
+        a.competition,
+        a.game_id,
+        g.game_name,
+        g.image_url AS game_image_url,
+        a.season,
+        a.placement,
+        a.team_name,
+        a.team_id,
+        a.link_url,
+        a.display_order
+      FROM universityachievement a
+      LEFT JOIN game g ON a.game_id = g.game_id
+      WHERE a.uni_id = $1 AND a.is_visible = TRUE
+      ORDER BY a.display_order ASC, a.achievement_id DESC`,
+      [uni.uni_id]
+    );
+
+    res.json({ achievements: result.rows });
+  } catch (error) {
+    logger.error('public.achievements.fetch_failed', ctx(req, { event: 'public.achievements.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch achievements' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/articles
+ * Get published articles (summary only, no content)
+ */
+router.get('/:slug/articles', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.article_id,
+        a.uni_id,
+        a.title,
+        a.slug,
+        a.cover_image_url,
+        a.author_id,
+        u.display_name AS author_name,
+        a.is_published,
+        a.published_at,
+        a.created_at
+      FROM universityarticle a
+      LEFT JOIN "User" u ON a.author_id = u.user_id
+      WHERE a.uni_id = $1 AND a.is_published = TRUE
+      ORDER BY a.published_at DESC`,
+      [uni.uni_id]
+    );
+
+    res.json({ articles: result.rows });
+  } catch (error) {
+    logger.error('public.articles.fetch_failed', ctx(req, { event: 'public.articles.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch articles' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/articles/:article_slug
+ * Get full article with content
+ */
+router.get('/:slug/articles/:article_slug', async (req, res) => {
+  const { slug, article_slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT
+        a.article_id,
+        a.uni_id,
+        a.title,
+        a.slug,
+        a.content,
+        a.cover_image_url,
+        a.author_id,
+        u.display_name AS author_name,
+        a.is_published,
+        a.published_at,
+        a.created_at,
+        a.updated_at
+      FROM universityarticle a
+      LEFT JOIN "User" u ON a.author_id = u.user_id
+      WHERE a.uni_id = $1 AND a.slug = $2 AND a.is_published = TRUE`,
+      [uni.uni_id, article_slug]
+    );
+
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    logger.error('public.article.fetch_failed', ctx(req, { event: 'public.article.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch article' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/internal-sections
+ * Returns internal (members-only) sections for authenticated uni members
+ */
+router.get('/:slug/internal-sections', async (req, res) => {
+  const { slug } = req.params;
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Check that the requesting user belongs to this university (primary or secondary) and is verified
+    const userRes = await req.db.query(
+      `SELECT uni_id, secondary_uni_id, verified FROM "User" WHERE user_id = $1`,
+      [req.session.userId]
+    );
+    const userUniId = userRes.rows[0]?.uni_id;
+    const userSecondaryUniId = userRes.rows[0]?.secondary_uni_id;
+    const userVerified = userRes.rows[0]?.verified;
+    if (!userUniId || (userUniId !== uni.uni_id && userSecondaryUniId !== uni.uni_id)) {
+      return res.status(403).json({ error: 'Not a member of this university' });
+    }
+    if (!userVerified) {
+      return res.status(403).json({ error: 'Email verification required to view member content' });
+    }
+
+    const result = await req.db.query(
+      `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
+        AND config->>'audience' = 'internal'
+       ORDER BY position ASC`,
+      [uni.uni_id]
+    );
+    res.json({ sections: result.rows });
+  } catch (error) {
+    logger.error('public.internal_sections.fetch_failed', ctx(req, { event: 'public.internal_sections.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch internal sections' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/announcements
+ * Returns recent Discord messages from configured announcement channels,
+ * filtered by hidden list.
+ */
+router.get('/:slug/announcements', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const channelIds = uni.discord_announcement_channel_ids || [];
+    if (channelIds.length === 0) return res.json({ channels: [] });
+
+    const announcementFeed = req.app.locals.discordBot?.getFeature?.('announcementFeed');
+    if (!announcementFeed) return res.json({ channels: [] });
+
+    const botClient = req.app.locals.discordBot?.client;
+
+    // Fetch hidden message IDs for this uni
+    const hiddenRes = await req.db.query(
+      'SELECT message_id FROM discord_hidden_message WHERE uni_id = $1',
+      [uni.uni_id]
+    );
+    const hiddenIds = new Set(hiddenRes.rows.map((r) => r.message_id));
+
+    const channels = [];
+    for (const channelId of channelIds) {
+      const messages = await announcementFeed.getMessages(channelId, 10);
+      const visible = messages.filter((m) => !hiddenIds.has(m.id)).slice(0, 5);
+      const channel = await botClient?.channels?.fetch(channelId).catch(() => null);
+      const channelName = channel?.name || channelId;
+      channels.push({ channel_id: channelId, channel_name: channelName, guild_id: uni.discord_guild_id || null, messages: visible });
+    }
+
+    res.json({ channels });
+  } catch (error) {
+    logger.error('public.announcements.fetch_failed', ctx(req, { event: 'public.announcements.fetch_failed', error: error.message }));
+    res.json({ channels: [] });
+  }
+});
+
+/**
+ * GET /api/university/:slug/committee
+ * Public committee roster (active roles only)
+ */
+router.get('/:slug/committee', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    const result = await req.db.query(
+      `SELECT cr.role_id, cr.role_name, cr.role_order,
+              u.user_id, u.username, u.display_name, u.avatar_url
+       FROM committeerole cr
+       JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
+       JOIN "User" u ON u.user_id = ucr.user_id
+       WHERE cr.uni_id = $1
+       ORDER BY cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
+      [uni.uni_id]
+    );
+
+    res.json({ committee: result.rows });
+  } catch (error) {
+    logger.error('public.committee.fetch_failed', ctx(req, { event: 'public.committee.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch committee' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/members
+ * Public: returns public member list for this university.
+ * Respects:
+ *   - universitypageconfig.show_public_member_list (committee can disable entirely)
+ *   - User.hide_from_member_list (individual opt-out)
+ */
+router.get('/:slug/members', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Check if the committee has disabled the public member list
+    const configRes = await req.db.query(
+      'SELECT show_public_member_list FROM universitypageconfig WHERE uni_id = $1',
+      [uni.uni_id]
+    );
+    const showList = configRes.rows[0]?.show_public_member_list ?? true;
+
+    if (!showList) {
+      return res.json({ members: [], disabled: true });
+    }
+
+    const result = await req.db.query(
+      `SELECT username, display_name, avatar_url
+       FROM "User"
+       WHERE uni_id = $1
+         AND verified = TRUE
+         AND COALESCE(hide_from_member_list, FALSE) = FALSE
+       ORDER BY display_name ASC`,
+      [uni.uni_id]
+    );
+
+    res.json({ members: result.rows, disabled: false });
+  } catch (error) {
+    logger.error('public.members.fetch_failed', ctx(req, { event: 'public.members.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch members' });
+  }
+});
+
+/**
+ * POST /api/university/:slug/report-player
+ * Auth required. Submit an anonymous or named welfare report about a member.
+ * Inserts into welfare_ticket. Identity is stored in anonymous_reporter_id
+ * when is_anonymous = TRUE so committee never see the reporter.
+ */
+router.post('/:slug/report-player', reportLimiter, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { slug } = req.params;
+  const {
+    subject_username,
+    subject,
+    description,
+    category = 'other',
+    urgency = 'medium',
+    is_anonymous = false,
+  } = req.body;
+
+  if (!subject || typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 200) {
+    return res.status(400).json({ error: 'subject is required and must be 200 characters or fewer' });
+  }
+  if (!description || typeof description !== 'string' || description.trim().length === 0 || description.length > 3000) {
+    return res.status(400).json({ error: 'description is required and must be 3000 characters or fewer' });
+  }
+  const VALID_CATS = ['mental_health', 'conflict', 'attendance', 'academic', 'other'];
+  if (!VALID_CATS.includes(category)) {
+    return res.status(400).json({ error: 'Invalid category' });
+  }
+  const VALID_URGENCY = ['low', 'medium', 'high'];
+  if (!VALID_URGENCY.includes(urgency)) {
+    return res.status(400).json({ error: 'Invalid urgency' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    // Verify reporter is a member of this university
+    const reporterRes = await req.db.query(
+      `SELECT uni_id FROM "User" WHERE user_id = $1`, [req.session.userId]
+    );
+    if (!reporterRes.rows[0] || reporterRes.rows[0].uni_id !== uni.uni_id) {
+      return res.status(403).json({ error: 'You must be a member of this university to submit a welfare report' });
+    }
+
+    let subjectUserId = null;
+    if (subject_username) {
+      const subjectRes = await req.db.query(
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 LIMIT 1`,
+        [subject_username.trim(), uni.uni_id]
+      );
+      subjectUserId = subjectRes.rows[0]?.user_id || null;
+    }
+
+    // Generate ticket ref
+    const year = new Date().getFullYear();
+    const seqRes = await req.db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
+    const n = String(seqRes.rows[0].n).padStart(3, '0');
+    const ticketRef = `WLF-${year}-${n}`;
+
+    const anonFlag = Boolean(is_anonymous);
+    await req.db.query(
+      `INSERT INTO welfare_ticket
+         (ticket_ref, uni_id, subject, description, category, urgency,
+          subject_user_id, reporter_id, anonymous_reporter_id, is_anonymous)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
+        subjectUserId,
+        anonFlag ? null : req.session.userId,          // reporter_id — null when anonymous
+        anonFlag ? req.session.userId : null,           // anonymous_reporter_id — stored but never exposed
+        anonFlag,
+      ]
+    );
+    logger.info('public.welfare.ticket_submitted', ctx(req, { event: 'public.welfare.ticket_submitted', ticketRef, uniId: uni.uni_id, category, urgency, anonymous: anonFlag }));
+    res.json({ success: true, ticket_ref: ticketRef });
+  } catch (error) {
+    logger.error('public.welfare.ticket_submit_failed', ctx(req, { event: 'public.welfare.ticket_submit_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+/**
+ * POST /api/university/:slug/report
+ * Auth required. Submit a report for a university page.
+ */
+router.post('/:slug/report', reportLimiter, async (req, res) => {
+  if (!req.session?.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { slug } = req.params;
+  const { reason, description } = req.body;
+
+  const VALID_REASONS = ['harassment', 'spam', 'inappropriate_content', 'impersonation', 'other'];
+  if (!reason || !VALID_REASONS.includes(reason)) {
+    return res.status(400).json({ error: 'Invalid reason' });
+  }
+  if (description && typeof description === 'string' && description.length > 1000) {
+    return res.status(400).json({ error: 'Description must be 1000 characters or fewer' });
+  }
+
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+
+    await req.db.query(
+      `INSERT INTO platform_report (report_type, target_id, reported_by, reason, description)
+       VALUES ('uni_page', $1, $2, $3, $4)`,
+      [uni.uni_id, req.session.userId, reason, description || null]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'You have already reported this page' });
+    }
+    logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+export default router;

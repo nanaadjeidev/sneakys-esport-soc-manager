@@ -1,0 +1,464 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import homeTheme from '../../config/homeTheme';
+import CreateTrialModal from './CreateTrialModal';
+import TrialSignupsList from './TrialSignupsList';
+
+interface TrialsManagementProps {
+  uniId: number;
+  selectedRoleId?: number | null;
+}
+
+interface Trial {
+  trial_session_id: number;
+  game_id: number;
+  game_name: string;
+  url_slug: string;
+  title: string;
+  description: string;
+  status: string;
+  max_signups: number | null;
+  signup_deadline: string | null;
+  created_at: string;
+  started_at: string | null;
+  closed_at: string | null;
+  signup_count: number;
+  pending_count: number;
+  accepted_count: number;
+  rejected_count: number;
+  can_manage: boolean;
+}
+
+const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
+  const navigate = useNavigate();
+  const [trials, setTrials] = useState<Trial[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [copiedTrialId, setCopiedTrialId] = useState<number | null>(null);
+  const [viewingTrialId, setViewingTrialId] = useState<number | null>(null);
+  const [deletingTrialId, setDeletingTrialId] = useState<number | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [uniIsPremium, setUniIsPremium] = useState(false);
+
+  useEffect(() => {
+    fetchTrials();
+    fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.is_premium) setUniIsPremium(true); })
+      .catch(() => {});
+  }, [uniId]);
+
+  // If viewing a specific trial's signups, show that view
+  if (viewingTrialId) {
+    return (
+      <TrialSignupsList
+        uniId={uniId}
+        trialSessionId={viewingTrialId}
+        onBack={() => setViewingTrialId(null)}
+        uniIsPremium={uniIsPremium}
+      />
+    );
+  }
+
+  const fetchTrials = async () => {
+    try {
+      const response = await fetch(`/api/committee/${uniId}/trials`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch trials');
+      }
+
+      const data = await response.json();
+      setTrials(data.trials);
+      setLoading(false);
+    } catch (err: any) {
+      setError(err.message);
+      setLoading(false);
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
+    const colors = {
+      open: { bg: '#10b981', text: '#ffffff' },
+      in_progress: { bg: '#f59e0b', text: '#ffffff' },
+      closed: { bg: '#6b7280', text: '#ffffff' },
+    };
+
+    const statusText = {
+      open: 'Open',
+      in_progress: 'In Progress',
+      closed: 'Closed',
+    };
+
+    const color = colors[status as keyof typeof colors] || colors.closed;
+
+    return (
+      <span
+        className="px-3 py-1 rounded-full text-sm font-medium"
+        style={{ backgroundColor: color.bg, color: color.text }}
+      >
+        {statusText[status as keyof typeof statusText] || status}
+      </span>
+    );
+  };
+
+  const handleCopyLink = async (trial: Trial) => {
+    const publicUrl = `/university/${trial.url_slug}/${trial.game_name.toLowerCase().replace(/\s+/g, '-')}/trials`;
+    const fullUrl = `${window.location.origin}${publicUrl}`;
+
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedTrialId(trial.trial_session_id);
+      setTimeout(() => setCopiedTrialId(null), 2000);
+    } catch (err) {
+      console.error('Failed to copy:', err);
+    }
+  };
+
+  const handleDeleteClick = (trialId: number) => {
+    setDeletingTrialId(trialId);
+    setShowDeleteConfirm(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deletingTrialId) return;
+
+    try {
+      const response = await fetch(`/api/committee/${uniId}/trials/${deletingTrialId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Failed to delete trial');
+      }
+
+      // Refresh trials list
+      await fetchTrials();
+      setShowDeleteConfirm(false);
+      setDeletingTrialId(null);
+    } catch (err: any) {
+      setError(err.message);
+      setShowDeleteConfirm(false);
+      setDeletingTrialId(null);
+    }
+  };
+
+  const handleDeleteCancel = () => {
+    setShowDeleteConfirm(false);
+    setDeletingTrialId(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
+        <p className="mt-4" style={{ color: homeTheme.text.secondary }}>Loading trials...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center py-12">
+        <p style={{ color: '#ef4444' }}>{error}</p>
+      </div>
+    );
+  }
+
+  const activeTrials = trials.filter(t => t.status !== 'closed');
+  const closedTrials = trials.filter(t => t.status === 'closed');
+
+  return (
+    <div>
+      {/* Header Actions */}
+      <div className="mb-6 flex justify-between items-center">
+        <div>
+          <p style={{ color: homeTheme.text.secondary }}>
+            Manage trial sign-ups for your competitive teams
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="px-4 py-2 rounded-lg font-medium transition-colors"
+          style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+        >
+          + Create New Trial
+        </button>
+      </div>
+
+      {/* Active Trials */}
+      {activeTrials.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+            Active Trials
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {activeTrials.map((trial) => (
+              <div
+                key={trial.trial_session_id}
+                className="rounded-xl border p-6"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}22`,
+                }}
+              >
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+                      {trial.title}
+                    </h3>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      {trial.game_name}
+                    </p>
+                  </div>
+                  {getStatusBadge(trial.status)}
+                </div>
+
+                {trial.description && (
+                  <p className="text-sm mb-4" style={{ color: homeTheme.text.secondary }}>
+                    {trial.description}
+                  </p>
+                )}
+
+                {/* Stats */}
+                <div className="grid grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <p className="text-2xl font-bold" style={{ color: homeTheme.accents.primary }}>
+                      {trial.signup_count}
+                    </p>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      Total Signups
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold" style={{ color: '#f59e0b' }}>
+                      {trial.pending_count}
+                    </p>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      Pending Review
+                    </p>
+                  </div>
+                </div>
+
+                {trial.signup_deadline && (
+                  <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+                    Deadline: {new Date(trial.signup_deadline).toLocaleDateString()}
+                  </p>
+                )}
+
+                {/* Actions */}
+                {trial.can_manage && (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setViewingTrialId(trial.trial_session_id)}
+                        className="flex-1 px-4 py-2 rounded-lg font-medium border transition-colors"
+                        style={{
+                          borderColor: homeTheme.accents.primary,
+                          color: homeTheme.accents.primary,
+                        }}
+                      >
+                        View Signups ({trial.signup_count})
+                      </button>
+                      {trial.status === 'in_progress' && (
+                        <button
+                          onClick={() => navigate(`/committee/${uniId}/trials/${trial.trial_session_id}/organise`)}
+                          className="px-4 py-2 rounded-lg font-medium transition-colors"
+                          style={{
+                            backgroundColor: homeTheme.accents.primary,
+                            color: 'white',
+                          }}
+                        >
+                          Organise
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleCopyLink(trial)}
+                        className="px-4 py-2 rounded-lg font-medium transition-colors"
+                        style={{
+                          backgroundColor: copiedTrialId === trial.trial_session_id ? '#10b981' : `${homeTheme.accents.primary}22`,
+                          color: copiedTrialId === trial.trial_session_id ? 'white' : homeTheme.accents.primary,
+                        }}
+                        title="Copy signup link"
+                      >
+                        {copiedTrialId === trial.trial_session_id ? (
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                        ) : (
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteClick(trial.trial_session_id)}
+                      className="w-full px-4 py-2 rounded-lg font-medium transition-colors hover:opacity-80"
+                      style={{
+                        backgroundColor: '#fee2e2',
+                        color: '#dc2626',
+                      }}
+                    >
+                      Delete Trial
+                    </button>
+                  </div>
+                )}
+
+                {!trial.can_manage && (
+                  <p className="text-sm text-center p-2 rounded" style={{
+                    backgroundColor: `${homeTheme.accents.primary}11`,
+                    color: homeTheme.text.muted
+                  }}>
+                    You don't have permission to manage this trial
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Closed Trials */}
+      {closedTrials.length > 0 && (
+        <div>
+          <h2 className="text-xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+            Closed Trials
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {closedTrials.map((trial) => (
+              <div
+                key={trial.trial_session_id}
+                className="rounded-xl border p-6 opacity-75"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}22`,
+                }}
+              >
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+                      {trial.title}
+                    </h3>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      {trial.game_name}
+                    </p>
+                  </div>
+                  {getStatusBadge(trial.status)}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-sm">
+                  <div>
+                    <p className="font-bold" style={{ color: homeTheme.text.primary }}>
+                      {trial.signup_count}
+                    </p>
+                    <p style={{ color: homeTheme.text.muted }}>Total</p>
+                  </div>
+                  <div>
+                    <p className="font-bold" style={{ color: '#10b981' }}>
+                      {trial.accepted_count}
+                    </p>
+                    <p style={{ color: homeTheme.text.muted }}>Accepted</p>
+                  </div>
+                  <div>
+                    <p className="font-bold" style={{ color: '#ef4444' }}>
+                      {trial.rejected_count}
+                    </p>
+                    <p style={{ color: homeTheme.text.muted }}>Rejected</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {trials.length === 0 && (
+        <div className="text-center py-12">
+          <svg
+            className="mx-auto h-12 w-12 mb-4"
+            style={{ color: homeTheme.text.muted }}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
+            />
+          </svg>
+          <h3 className="text-xl font-semibold mb-2" style={{ color: homeTheme.text.primary }}>
+            No Trials Yet
+          </h3>
+          <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
+            Create your first trial to start recruiting new players for your teams
+          </p>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-6 py-2 rounded-lg font-medium transition-colors"
+            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+          >
+            Create Your First Trial
+          </button>
+        </div>
+      )}
+
+      {/* Create Trial Modal */}
+      <CreateTrialModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        uniId={uniId}
+        onTrialCreated={fetchTrials}
+      />
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div
+            className="rounded-xl max-w-md w-full p-6"
+            style={{ backgroundColor: homeTheme.background.secondary }}
+          >
+            <h2 className="text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+              Delete Trial?
+            </h2>
+            <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
+              Are you sure you want to delete this trial? This will permanently delete the trial and all associated signups. This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={handleDeleteCancel}
+                className="px-6 py-2 rounded-lg font-medium transition-colors"
+                style={{
+                  backgroundColor: homeTheme.background.tertiary,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteConfirm}
+                className="px-6 py-2 rounded-lg font-medium transition-colors"
+                style={{
+                  backgroundColor: '#dc2626',
+                  color: 'white',
+                }}
+              >
+                Delete Trial
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default TrialsManagement;
