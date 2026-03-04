@@ -41,8 +41,17 @@ export async function initTestDb() {
     await client.query('SET search_path TO public;');
     await client.query(seedSql);
 
-    // Apply all migrations in sorted order so the test schema stays up to date
-    // with schema.sql. All migrations use IF NOT EXISTS guards and are safe to re-run.
+    // Apply all numbered migrations in sorted order so the test schema stays
+    // current with the live codebase. Early migrations predate the IF NOT EXISTS
+    // convention; if one fails because schema.sql already has that object, skip it.
+    // Any other error (e.g. bad SQL, FK violation) is re-thrown.
+    const SCHEMA_ALREADY_EXISTS_CODES = new Set([
+      '42701', // duplicate_column
+      '42P07', // duplicate_table / duplicate_relation
+      '42710', // duplicate_object  (index, constraint)
+      '23505', // unique_violation  (data already seeded)
+    ]);
+
     const migrationsDir = path.resolve(__dirname, '../../../database/migrations');
     const migrationFiles = readdirSync(migrationsDir)
       .filter(f => f.endsWith('.sql') && /^\d+/.test(f))
@@ -51,7 +60,15 @@ export async function initTestDb() {
 
     for (const mFile of migrationFiles) {
       const sql = loadSqlFile(mFile);
-      await client.query(sql);
+      try {
+        await client.query(sql);
+      } catch (err) {
+        if (SCHEMA_ALREADY_EXISTS_CODES.has(err.code)) {
+          // Object already present from schema.sql — safe to skip
+          continue;
+        }
+        throw err;
+      }
     }
   } finally {
     client.release();
