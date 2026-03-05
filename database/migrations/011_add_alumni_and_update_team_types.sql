@@ -35,9 +35,11 @@ SET team_type = 'student'
 WHERE team_type IN ('trial', 'main', 'academy', 'casual', 'other');
 
 -- Add new check constraint for team_type
-ALTER TABLE Team
-ADD CONSTRAINT team_team_type_check
-CHECK (team_type IN ('student', 'alumni'));
+DO $$ BEGIN
+  ALTER TABLE Team ADD CONSTRAINT team_team_type_check
+    CHECK (team_type IN ('student', 'alumni'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Update comment
 COMMENT ON COLUMN Team.team_type IS 'Team type: student (all students) or alumni (contains at least one alumni member)';

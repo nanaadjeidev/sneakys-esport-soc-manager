@@ -4,16 +4,19 @@
 ALTER TABLE public.universitypagesection
   DROP CONSTRAINT IF EXISTS universitypagesection_section_type_check;
 
-ALTER TABLE public.universitypagesection
-  ADD CONSTRAINT universitypagesection_section_type_check
-  CHECK (section_type IN (
-    'hero',
-    'teams_grid',
-    'achievement_list',
-    'events_feed',
-    'rich_text',
-    'custom_image',
-    'discord_widget',
-    'discord_announcements',
-    'committee_grid'
-  ));
+DO $$ BEGIN
+  ALTER TABLE public.universitypagesection
+    ADD CONSTRAINT universitypagesection_section_type_check
+    CHECK (section_type IN (
+      'hero',
+      'teams_grid',
+      'achievement_list',
+      'events_feed',
+      'rich_text',
+      'custom_image',
+      'discord_widget',
+      'discord_announcements',
+      'committee_grid'
+    ));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

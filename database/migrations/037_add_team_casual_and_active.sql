@@ -10,8 +10,11 @@ ALTER TABLE Team ADD COLUMN IF NOT EXISTS is_casual BOOLEAN NOT NULL DEFAULT FAL
 ALTER TABLE Team ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 
 ALTER TABLE Team ADD COLUMN IF NOT EXISTS trial_session_id INTEGER;
-ALTER TABLE Team ADD CONSTRAINT fk_team_trial
-    FOREIGN KEY (trial_session_id) REFERENCES TrialSession(trial_session_id) ON DELETE SET NULL;
+DO $$ BEGIN
+  ALTER TABLE Team ADD CONSTRAINT fk_team_trial
+      FOREIGN KEY (trial_session_id) REFERENCES TrialSession(trial_session_id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Replace unique constraint: only enforce uniqueness among active teams
 ALTER TABLE Team DROP CONSTRAINT IF EXISTS uq_team_name_per_uni_game;
