@@ -16,9 +16,9 @@ CREATE TABLE IF NOT EXISTS rolepermission (
     CONSTRAINT uq_role_permission UNIQUE(role_id, permission_type, game_id)
 );
 
-CREATE INDEX idx_rolepermission_role ON rolepermission(role_id);
-CREATE INDEX idx_rolepermission_type ON rolepermission(permission_type);
-CREATE INDEX idx_rolepermission_game ON rolepermission(game_id) WHERE game_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_rolepermission_role ON rolepermission(role_id);
+CREATE INDEX IF NOT EXISTS idx_rolepermission_type ON rolepermission(permission_type);
+CREATE INDEX IF NOT EXISTS idx_rolepermission_game ON rolepermission(game_id) WHERE game_id IS NOT NULL;
 
 -- ============================================================================
 -- TASKS SYSTEM
@@ -47,10 +47,10 @@ CREATE TABLE IF NOT EXISTS committeetask (
     )
 );
 
-CREATE INDEX idx_committeetask_uni ON committeetask(uni_id);
-CREATE INDEX idx_committeetask_assigned_to ON committeetask(assigned_to) WHERE assigned_to IS NOT NULL;
-CREATE INDEX idx_committeetask_status ON committeetask(status);
-CREATE INDEX idx_committeetask_due_date ON committeetask(due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_committeetask_uni ON committeetask(uni_id);
+CREATE INDEX IF NOT EXISTS idx_committeetask_assigned_to ON committeetask(assigned_to) WHERE assigned_to IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_committeetask_status ON committeetask(status);
+CREATE INDEX IF NOT EXISTS idx_committeetask_due_date ON committeetask(due_date) WHERE due_date IS NOT NULL;
 
 -- Task comments for discussions
 CREATE TABLE IF NOT EXISTS taskcomment (
@@ -62,8 +62,8 @@ CREATE TABLE IF NOT EXISTS taskcomment (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_taskcomment_task ON taskcomment(task_id);
-CREATE INDEX idx_taskcomment_created ON taskcomment(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_taskcomment_task ON taskcomment(task_id);
+CREATE INDEX IF NOT EXISTS idx_taskcomment_created ON taskcomment(created_at DESC);
 
 -- ============================================================================
 -- SEED DEFAULT PERMISSIONS
@@ -74,51 +74,51 @@ INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_committee'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_teams'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_events'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'view_analytics'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_tasks'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- Events Coordinator permissions
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_events'
 FROM committeerole
 WHERE LOWER(role_name) = 'events coordinator'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- Secretary permissions
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE LOWER(role_name) = 'secretary'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- ============================================================================
 -- ADD GAME REPRESENTATIVE ROLES FOR EACH UNIVERSITY
@@ -150,7 +150,7 @@ SELECT
 FROM committeerole cr
 JOIN university u ON cr.uni_id = u.uni_id
 JOIN game g ON cr.role_name = g.game_name || ' Representative'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- ============================================================================
 -- ADD SOCIAL MEDIA ROLE FOR EACH UNIVERSITY
@@ -174,4 +174,4 @@ INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE role_name = 'Social Media Manager'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;

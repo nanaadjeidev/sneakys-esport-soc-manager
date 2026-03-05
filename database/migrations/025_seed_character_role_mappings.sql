@@ -12,7 +12,8 @@ SELECT g.game_id, gc.character_id, 'Controller', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Valorant'
-AND gc.character_name IN ('Astra', 'Brimstone', 'Harbor', 'Omen', 'Viper', 'Clove');
+AND gc.character_name IN ('Astra', 'Brimstone', 'Harbor', 'Omen', 'Viper', 'Clove')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Duelists
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -20,7 +21,8 @@ SELECT g.game_id, gc.character_id, 'Duelist', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Valorant'
-AND gc.character_name IN ('Jett', 'Phoenix', 'Raze', 'Reyna', 'Yoru', 'Neon', 'Iso', 'Waylay');
+AND gc.character_name IN ('Jett', 'Phoenix', 'Raze', 'Reyna', 'Yoru', 'Neon', 'Iso', 'Waylay')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Initiators
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -28,7 +30,8 @@ SELECT g.game_id, gc.character_id, 'Initiator', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Valorant'
-AND gc.character_name IN ('Breach', 'Fade', 'Gekko', 'KAY/O', 'Skye', 'Sova', 'Tejo', 'Veto');
+AND gc.character_name IN ('Breach', 'Fade', 'Gekko', 'KAY/O', 'Skye', 'Sova', 'Tejo', 'Veto')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Sentinels
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -36,7 +39,8 @@ SELECT g.game_id, gc.character_id, 'Sentinel', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Valorant'
-AND gc.character_name IN ('Chamber', 'Cypher', 'Deadlock', 'Killjoy', 'Sage', 'Vyse');
+AND gc.character_name IN ('Chamber', 'Cypher', 'Deadlock', 'Killjoy', 'Sage', 'Vyse')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- ============================================================================
 -- Overwatch 2 Hero Roles
@@ -52,7 +56,8 @@ WHERE g.game_name = 'Overwatch 2'
 AND gc.character_name IN (
     'D.Va', 'Doomfist', 'Junker Queen', 'Mauga', 'Orisa', 'Ramattra',
     'Reinhardt', 'Roadhog', 'Sigma', 'Winston', 'Wrecking Ball', 'Zarya', 'Hazard'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Damage
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -64,7 +69,8 @@ AND gc.character_name IN (
     'Ashe', 'Bastion', 'Cassidy', 'Echo', 'Genji', 'Hanzo', 'Junkrat',
     'Mei', 'Pharah', 'Reaper', 'Sojourn', 'Soldier: 76', 'Sombra',
     'Symmetra', 'Torbjörn', 'Tracer', 'Venture', 'Widowmaker', 'Freja', 'Vendetta'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Support
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -75,7 +81,8 @@ WHERE g.game_name = 'Overwatch 2'
 AND gc.character_name IN (
     'Ana', 'Baptiste', 'Brigitte', 'Illari', 'Juno', 'Kiriko',
     'Lifeweaver', 'Lúcio', 'Mercy', 'Moira', 'Zenyatta'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- ============================================================================
 -- League of Legends Champion Roles
@@ -95,7 +102,8 @@ AND gc.character_name IN (
     'Nasus', 'Ornn', 'Pantheon', 'Poppy', 'Quinn', 'Renekton', 'Riven',
     'Rumble', 'Sett', 'Shen', 'Singed', 'Sion', 'Teemo', 'Trundle',
     'Tryndamere', 'Urgot', 'Volibear', 'Yorick'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Junglers
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -110,7 +118,8 @@ AND gc.character_name IN (
     'Nidalee', 'Nocturne', 'Nunu & Willump', 'Olaf', 'Rammus', 'Rek''Sai',
     'Rengar', 'Sejuani', 'Shaco', 'Shyvana', 'Skarner', 'Udyr', 'Vi',
     'Viego', 'Warwick', 'Wukong', 'Xin Zhao', 'Zac'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Mid laners
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -125,7 +134,8 @@ AND gc.character_name IN (
     'Neeko', 'Orianna', 'Qiyana', 'Ryze', 'Sylas', 'Syndra', 'Taliyah',
     'Talon', 'Twisted Fate', 'Veigar', 'Vel''Koz', 'Vex', 'Viktor',
     'Vladimir', 'Xerath', 'Yasuo', 'Yone', 'Zed', 'Ziggs', 'Zoe', 'Zyra'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- ADC/Bot laners
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -138,7 +148,8 @@ AND gc.character_name IN (
     'Kai''Sa', 'Kalista', 'Kog''Maw', 'Lucian', 'Miss Fortune', 'Nilah',
     'Samira', 'Senna', 'Sivir', 'Smolder', 'Tristana', 'Twitch', 'Varus',
     'Vayne', 'Xayah', 'Zeri'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Support
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -151,7 +162,8 @@ AND gc.character_name IN (
     'Lulu', 'Milio', 'Morgana', 'Nami', 'Nautilus', 'Pyke', 'Rakan',
     'Rell', 'Renata Glasc', 'Seraphine', 'Sona', 'Soraka', 'Taric',
     'Thresh', 'Yuumi', 'Zilean'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- ============================================================================
 -- Splatoon 3 Weapon Roles
@@ -172,7 +184,8 @@ AND gc.character_name IN (
     'Carbon Roller', 'Carbon Roller Deco', 'Inkbrush', 'Inkbrush Nouveau',
     'Octobrush', 'Octobrush Nouveau', 'Painbrush', 'Painbrush Nouveau',
     'Splatana Wiper', 'Splatana Wiper Deco'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Support (backline support weapons)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -185,7 +198,8 @@ AND gc.character_name IN (
     'N-ZAP ''85', 'N-ZAP ''89', 'Mini Splatling', 'Zink Mini Splatling',
     'Tri-Slosher', 'Tri-Slosher Nouveau', 'Splat Brella', 'Sorella Brella',
     'Undercover Brella', 'Undercover Sorella Brella', 'REEF-LUX 450', 'REEF-LUX 450 Deco'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Anchors (backline weapons)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -203,7 +217,8 @@ AND gc.character_name IN (
     'Ballpoint Splatling', 'Ballpoint Splatling Nouveau',
     'Tri-Stringer', 'Inkline Tri-Stringer', 'Splatana Stamper', 'Splatana Stamper Nouveau',
     'Explosher', 'Custom Explosher'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Skirmishers (midline flex)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -226,7 +241,8 @@ AND gc.character_name IN (
     'Dark Tetra Dualies', 'Light Tetra Dualies', 'Douser Dualies FF', 'Custom Douser Dualies FF',
     'Tenta Brella', 'Tenta Sorella Brella', 'Recycled Brella 24 Mk I', 'Recycled Brella 24 Mk II',
     'Wellstring V', 'Custom Wellstring V', 'Mint Decavitator', 'Charcoal Decavitator'
-);
+)
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- ============================================================================
 -- Rainbow Six Siege Operator Roles
@@ -239,7 +255,8 @@ SELECT g.game_id, gc.character_id, 'Hard Breach', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Thermite', 'Hibana', 'Ace', 'Maverick');
+AND gc.character_name IN ('Thermite', 'Hibana', 'Ace', 'Maverick')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Soft Breach
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -247,7 +264,8 @@ SELECT g.game_id, gc.character_id, 'Soft Breach', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Sledge', 'Buck', 'Ash', 'Zofia');
+AND gc.character_name IN ('Sledge', 'Buck', 'Ash', 'Zofia')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Intel Gathering
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -255,7 +273,8 @@ SELECT g.game_id, gc.character_id, 'Intel', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('IQ', 'Jackal', 'Dokkaebi', 'Lion', 'Zero', 'Grim', 'Brava');
+AND gc.character_name IN ('IQ', 'Jackal', 'Dokkaebi', 'Lion', 'Zero', 'Grim', 'Brava')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Support (Attack)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -263,7 +282,8 @@ SELECT g.game_id, gc.character_id, 'Support', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Thatcher', 'Twitch', 'Montagne', 'Finka', 'Osa', 'Sens');
+AND gc.character_name IN ('Thatcher', 'Twitch', 'Montagne', 'Finka', 'Osa', 'Sens')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Anchor (Defence)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -271,7 +291,8 @@ SELECT g.game_id, gc.character_id, 'Anchor', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Doc', 'Rook', 'Echo', 'Maestro', 'Kaid', 'Warden', 'Melusi', 'Thunderbird', 'Azami', 'Solis');
+AND gc.character_name IN ('Doc', 'Rook', 'Echo', 'Maestro', 'Kaid', 'Warden', 'Melusi', 'Thunderbird', 'Azami', 'Solis')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Roamer (Defence)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -279,7 +300,8 @@ SELECT g.game_id, gc.character_id, 'Roamer', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Jager', 'Bandit', 'Caveira', 'Vigil', 'Ela', 'Alibi', 'Oryx');
+AND gc.character_name IN ('Jager', 'Bandit', 'Caveira', 'Vigil', 'Ela', 'Alibi', 'Oryx')
+ON CONFLICT (game_id, character_id) DO NOTHING;
 
 -- Trap/Denial (Defence)
 INSERT INTO GameCharacterRole (game_id, character_id, role_name, is_primary)
@@ -287,4 +309,5 @@ SELECT g.game_id, gc.character_id, 'Denial', TRUE
 FROM Game g
 JOIN GameCharacter gc ON gc.game_id = g.game_id
 WHERE g.game_name = 'Rainbow Six Siege'
-AND gc.character_name IN ('Smoke', 'Mute', 'Castle', 'Frost', 'Lesion', 'Goyo', 'Wamai', 'Aruni', 'Thorn', 'Fenrir', 'Tubarao');
+AND gc.character_name IN ('Smoke', 'Mute', 'Castle', 'Frost', 'Lesion', 'Goyo', 'Wamai', 'Aruni', 'Thorn', 'Fenrir', 'Tubarao')
+ON CONFLICT (game_id, character_id) DO NOTHING;

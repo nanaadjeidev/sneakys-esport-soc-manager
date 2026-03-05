@@ -6,7 +6,7 @@
 -- 1. Add pre_trial_rank to TrialSignup for manual ordering
 -- ============================================================================
 
-ALTER TABLE TrialSignup ADD COLUMN pre_trial_rank INTEGER;
+ALTER TABLE TrialSignup ADD COLUMN IF NOT EXISTS pre_trial_rank INTEGER;
 
 COMMENT ON COLUMN TrialSignup.pre_trial_rank IS 'Manual ranking set during pre-trial phase (lower number = higher priority)';
 
@@ -14,7 +14,7 @@ COMMENT ON COLUMN TrialSignup.pre_trial_rank IS 'Manual ranking set during pre-t
 -- 2. Add custom_role_config to TrialSession for per-trial role customization
 -- ============================================================================
 
-ALTER TABLE TrialSession ADD COLUMN custom_role_config JSONB;
+ALTER TABLE TrialSession ADD COLUMN IF NOT EXISTS custom_role_config JSONB;
 
 COMMENT ON COLUMN TrialSession.custom_role_config IS 'Per-trial role configuration overriding game default. Format: {"RoleName": count}';
 
@@ -29,12 +29,15 @@ ALTER TABLE TrialSignup DROP CONSTRAINT IF EXISTS chk_signup_rating;
 ALTER TABLE TrialSignup ALTER COLUMN rating TYPE NUMERIC(3,1) USING rating::NUMERIC(3,1);
 
 -- Add new constraint for 1-10 range
-ALTER TABLE TrialSignup ADD CONSTRAINT chk_signup_rating
-  CHECK (rating IS NULL OR (rating >= 1 AND rating <= 10));
+DO $$ BEGIN
+  ALTER TABLE TrialSignup ADD CONSTRAINT chk_signup_rating
+    CHECK (rating IS NULL OR (rating >= 1 AND rating <= 10));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- ============================================================================
 -- 4. Add index for efficient sorting by pre_trial_rank
 -- ============================================================================
 
-CREATE INDEX idx_signup_pre_trial_rank ON TrialSignup(trial_session_id, pre_trial_rank)
+CREATE INDEX IF NOT EXISTS idx_signup_pre_trial_rank ON TrialSignup(trial_session_id, pre_trial_rank)
   WHERE pre_trial_rank IS NOT NULL;

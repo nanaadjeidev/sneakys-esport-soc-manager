@@ -6,7 +6,10 @@ ALTER TABLE rolepermission ADD COLUMN IF NOT EXISTS team_id INTEGER REFERENCES t
 
 -- Drop the old unique constraint and create a new one that includes team_id
 ALTER TABLE rolepermission DROP CONSTRAINT IF EXISTS uq_role_permission;
-ALTER TABLE rolepermission ADD CONSTRAINT uq_role_permission UNIQUE(role_id, permission_type, game_id, team_id);
+DO $$ BEGIN
+  ALTER TABLE rolepermission ADD CONSTRAINT uq_role_permission UNIQUE(role_id, permission_type, game_id, team_id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Add index for team-specific permissions
 CREATE INDEX IF NOT EXISTS idx_rolepermission_team ON rolepermission(team_id) WHERE team_id IS NOT NULL;

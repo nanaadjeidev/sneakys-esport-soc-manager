@@ -20,6 +20,7 @@ COPY server ./server
 COPY --from=client-build /app/client/dist ./client/dist
 COPY data ./data
 COPY images ./images
+COPY database ./database
 
 RUN addgroup -S app && adduser -S app -G app \
   && chown -R app:app /app

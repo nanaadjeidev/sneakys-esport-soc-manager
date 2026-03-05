@@ -29,6 +29,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
 import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
+import { runMigrations } from './utils/runMigrations.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -289,6 +290,11 @@ export async function createApp({
   const pool = new Pool({ connectionString: databaseUrl });
 
   logger.add(new DbLogTransport(pool, { level: 'warn' }));
+
+  // Run pending migrations before accepting any traffic
+  if (process.env.NODE_ENV !== 'test') {
+    await runMigrations(pool);
+  }
 
   const PgSession = connectPgSimple(session);
 

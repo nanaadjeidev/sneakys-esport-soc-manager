@@ -12,12 +12,12 @@ CREATE TABLE IF NOT EXISTS GameRank (
     CONSTRAINT uq_game_rank UNIQUE(game_id, rank_name, rank_tier)
 );
 
-CREATE INDEX idx_gamerank_game ON GameRank(game_id);
-CREATE INDEX idx_gamerank_order ON GameRank(game_id, rank_order);
+CREATE INDEX IF NOT EXISTS idx_gamerank_game ON GameRank(game_id);
+CREATE INDEX IF NOT EXISTS idx_gamerank_order ON GameRank(game_id, rank_order);
 
 -- Add rank_id to TrialSignup
 ALTER TABLE TrialSignup ADD COLUMN IF NOT EXISTS rank_id INTEGER REFERENCES GameRank(rank_id);
-CREATE INDEX idx_trialsignup_rank ON TrialSignup(rank_id) WHERE rank_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_trialsignup_rank ON TrialSignup(rank_id) WHERE rank_id IS NOT NULL;
 
 COMMENT ON TABLE GameRank IS 'Competitive ranks for each game';
 COMMENT ON COLUMN GameRank.rank_order IS 'Numeric order for sorting - higher numbers = higher ranks';

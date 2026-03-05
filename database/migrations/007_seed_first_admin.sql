@@ -58,6 +58,7 @@ SELECT
     CURRENT_TIMESTAMP
 FROM "User"
 WHERE is_platform_admin = TRUE
-LIMIT 1;
+LIMIT 1
+ON CONFLICT DO NOTHING;
 
 SELECT 'Migration 007 completed - First admin seeded' as status;

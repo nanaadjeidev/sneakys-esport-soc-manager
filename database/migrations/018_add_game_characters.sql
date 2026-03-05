@@ -7,7 +7,7 @@
 -- Stores platform-wide character/weapon/agent lists for each game
 -- ============================================================================
 
-CREATE TABLE GameCharacter (
+CREATE TABLE IF NOT EXISTS GameCharacter (
     character_id SERIAL PRIMARY KEY,
     game_id INTEGER NOT NULL,
     character_name VARCHAR(100) NOT NULL,
@@ -26,8 +26,8 @@ CREATE TABLE GameCharacter (
 );
 
 -- Indexes for performance
-CREATE INDEX idx_gamechar_game ON GameCharacter(game_id);
-CREATE INDEX idx_gamechar_active ON GameCharacter(game_id, is_active)
+CREATE INDEX IF NOT EXISTS idx_gamechar_game ON GameCharacter(game_id);
+CREATE INDEX IF NOT EXISTS idx_gamechar_active ON GameCharacter(game_id, is_active)
     WHERE is_active = TRUE;
 
 -- ============================================================================
@@ -66,7 +66,8 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, di
 ((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Viper', 'Agent', '/images/icons/valorant/viper.png', 25),
 ((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Vyse', 'Agent', '/images/icons/valorant/vyse.png', 26),
 ((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Waylay', 'Agent', '/images/icons/valorant/waylay.png', 27),
-((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Yoru', 'Agent', '/images/icons/valorant/yoru.png', 28);
+((SELECT game_id FROM Game WHERE game_name = 'Valorant'), 'Yoru', 'Agent', '/images/icons/valorant/yoru.png', 28)
+ON CONFLICT (game_id, character_name) DO NOTHING;
 
 -- ============================================================================
 -- Seed Data: Splatoon 3 (141 items)
@@ -213,7 +214,8 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, di
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatana Wiper', 'Weapon', '/images/icons/splatoon_3/splatana_wiper.png', 166),
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Splatana Wiper Deco', 'Weapon', '/images/icons/splatoon_3/splatana_wiper_deco.png', 167),
 ((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Mint Decavitator', 'Weapon', '/images/icons/splatoon_3/mint_decavitator.png', 168),
-((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Charcoal Decavitator', 'Weapon', '/images/icons/splatoon_3/charcoal_decavitator.png', 169);
+((SELECT game_id FROM Game WHERE game_name = 'Splatoon 3'), 'Charcoal Decavitator', 'Weapon', '/images/icons/splatoon_3/charcoal_decavitator.png', 169)
+ON CONFLICT (game_id, character_name) DO NOTHING;
 
 -- ============================================================================
 -- Seed Data: Overwatch 2 (45 items)
@@ -264,7 +266,8 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, di
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wrecking Ball', 'Hero', '/images/icons/overwatch/wrecking_ball.png', 211),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Wuyang', 'Hero', '/images/icons/overwatch/wuyang.png', 212),
 ((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zarya', 'Hero', '/images/icons/overwatch/zarya.png', 213),
-((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', 214);
+((SELECT game_id FROM Game WHERE game_name = 'Overwatch 2'), 'Zenyatta', 'Hero', '/images/icons/overwatch/zenyatta.png', 214)
+ON CONFLICT (game_id, character_name) DO NOTHING;
 
 -- ============================================================================
 -- Seed Data: League of Legends (172 items)
@@ -442,7 +445,8 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, di
 ((SELECT game_id FROM Game WHERE game_name = 'League of Legends'), 'Ziggs', 'Champion', '/images/icons/league/ziggs.png', 383),
 ((SELECT game_id FROM Game WHERE game_name = 'League of Legends'), 'Zilean', 'Champion', '/images/icons/league/zilean.png', 384),
 ((SELECT game_id FROM Game WHERE game_name = 'League of Legends'), 'Zoe', 'Champion', '/images/icons/league/zoe.png', 385),
-((SELECT game_id FROM Game WHERE game_name = 'League of Legends'), 'Zyra', 'Champion', '/images/icons/league/zyra.png', 386);
+((SELECT game_id FROM Game WHERE game_name = 'League of Legends'), 'Zyra', 'Champion', '/images/icons/league/zyra.png', 386)
+ON CONFLICT (game_id, character_name) DO NOTHING;
 
 -- ============================================================================
 -- Seed Data: Rainbow Six Siege (70 items)
@@ -518,4 +522,5 @@ INSERT INTO GameCharacter (game_id, character_name, character_type, icon_url, di
 ((SELECT game_id FROM Game WHERE game_name = 'Rainbow Six Siege'), 'Azami', 'Operator', '/images/icons/siege/azami.png', 453),
 ((SELECT game_id FROM Game WHERE game_name = 'Rainbow Six Siege'), 'Solis', 'Operator', '/images/icons/siege/solis.png', 454),
 ((SELECT game_id FROM Game WHERE game_name = 'Rainbow Six Siege'), 'Fenrir', 'Operator', '/images/icons/siege/fenrir.png', 455),
-((SELECT game_id FROM Game WHERE game_name = 'Rainbow Six Siege'), 'Tubarao', 'Operator', '/images/icons/siege/tubarao.png', 456);
+((SELECT game_id FROM Game WHERE game_name = 'Rainbow Six Siege'), 'Tubarao', 'Operator', '/images/icons/siege/tubarao.png', 456)
+ON CONFLICT (game_id, character_name) DO NOTHING;
