@@ -6338,7 +6338,7 @@ router.get('/:uni_id/events', async (req, res) => {
 
     const [eventsRes, trialsRes] = await Promise.all([
       req.db.query(
-        `SELECT e.*, g.game_name, FALSE AS is_trial,
+        `SELECT e.*, g.game_name, g.image_url AS game_image_url, FALSE AS is_trial,
                 (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
                 (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'tentative')::int AS rsvp_tentative_count
          FROM universityevent e
@@ -6501,6 +6501,62 @@ router.delete('/:uni_id/events/:id', async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete event' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/events/:id/banner
+ * Upload a banner image for an event
+ */
+router.post('/:uni_id/events/:id/banner', (req, res, next) => {
+  imageUpload.single('banner')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    const evCheck = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evCheck.rows[0]) return res.status(404).json({ error: 'Event not found' });
+
+    const url = `/public/uploads/${req.file.filename}`;
+    await req.db.query('UPDATE universityevent SET banner_image_url = $1 WHERE event_id = $2', [url, id]);
+    logger.info('committee.event.banner.uploaded', ctx(req, { event: 'committee.event.banner.uploaded', uniId: uni_id, eventId: id }));
+    res.json({ success: true, banner_image_url: url });
+  } catch (error) {
+    logger.error('committee.event.banner.upload_failed', ctx(req, { event: 'committee.event.banner.upload_failed', uniId: uni_id, eventId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to upload banner' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/events/:id/banner
+ * Remove the banner image from an event
+ */
+router.delete('/:uni_id/events/:id/banner', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const evCheck = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evCheck.rows[0]) return res.status(404).json({ error: 'Event not found' });
+
+    await req.db.query('UPDATE universityevent SET banner_image_url = NULL WHERE event_id = $1', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.event.banner.remove_failed', ctx(req, { event: 'committee.event.banner.remove_failed', uniId: uni_id, eventId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to remove banner' });
   }
 });
 

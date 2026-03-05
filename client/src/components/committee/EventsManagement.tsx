@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { GameBadge, GameSelect } from '../shared/GameBadge';
+import type { GameOption } from '../shared/GameBadge';
 
 interface DiscordScheduledEvent {
   id: string;
@@ -26,6 +28,8 @@ interface Event {
   location?: string;
   game_id?: number;
   game_name?: string;
+  game_image_url?: string;
+  banner_image_url?: string;
   event_type: string;
   link_url?: string;
   is_visible: boolean;
@@ -55,6 +59,7 @@ interface EventFormState {
   event_date: string;
   end_date: string;
   location: string;
+  game_id: string; // stored as string for GameSelect compatibility
   event_type: string;
   link_url: string;
   is_visible: boolean;
@@ -68,6 +73,7 @@ const BLANK_FORM: EventFormState = {
   event_date: '',
   end_date: '',
   location: '',
+  game_id: '',
   event_type: 'event',
   link_url: '',
   is_visible: true,
@@ -96,6 +102,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [games, setGames] = useState<GameOption[]>([]);
 
   // Form modal
   const [showForm, setShowForm] = useState(false);
@@ -119,6 +126,10 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   // Reminders
   const [reminderSaving, setReminderSaving] = useState(false);
 
+  // Banner image
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
   // Discord import
   const [guildLinked, setGuildLinked] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -133,6 +144,10 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       .then(r => r.ok ? r.json() : { linked: false })
       .catch(() => ({ linked: false }))
       .then(ds => setGuildLinked(!!ds.linked));
+    fetch('/api/games')
+      .then(r => r.ok ? r.json() : { games: [] })
+      .catch(() => ({ games: [] }))
+      .then(d => setGames(d.games || []));
   }, [uniId]);
 
   const fetchEvents = async () => {
@@ -201,6 +216,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_date: toDatetimeLocal(ev.event_date),
       end_date: ev.end_date ? toDatetimeLocal(ev.end_date) : '',
       location: ev.location || '',
+      game_id: ev.game_id ? String(ev.game_id) : '',
       event_type: ev.event_type,
       link_url: ev.link_url || '',
       is_visible: ev.is_visible,
@@ -221,6 +237,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_date: '',
       end_date: '',
       location: ev.location || '',
+      game_id: ev.game_id ? String(ev.game_id) : '',
       event_type: ev.event_type,
       link_url: ev.link_url || '',
       is_visible: ev.is_visible,
@@ -243,6 +260,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_date: new Date(form.event_date).toISOString(),
       end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
       location: form.location.trim() || null,
+      game_id: form.game_id ? parseInt(form.game_id) : null,
       event_type: form.event_type,
       link_url: form.link_url.trim() || null,
       is_visible: form.is_visible,
@@ -348,6 +366,47 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setForm(f => ({ ...f, reminders: f.reminders.filter(r => r.hours_before !== hours) }));
   };
 
+  const uploadBanner = async (file: File) => {
+    if (!editingEvent) return;
+    setBannerUploading(true);
+    setBannerError(null);
+    const fd = new FormData();
+    fd.append('banner', file);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/events/${editingEvent.event_id}/banner`, {
+        method: 'POST', credentials: 'include', body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) { setBannerError(data.error || 'Upload failed'); return; }
+      const updated = { ...editingEvent, banner_image_url: data.banner_image_url };
+      setEditingEvent(updated);
+      setEvents(evs => evs.map(e => e.event_id === updated.event_id ? updated : e));
+    } catch {
+      setBannerError('Upload failed');
+    } finally {
+      setBannerUploading(false);
+    }
+  };
+
+  const removeBanner = async () => {
+    if (!editingEvent) return;
+    setBannerUploading(true);
+    setBannerError(null);
+    try {
+      const res = await fetch(`/api/committee/${uniId}/events/${editingEvent.event_id}/banner`, {
+        method: 'DELETE', credentials: 'include',
+      });
+      if (!res.ok) { setBannerError('Failed to remove banner'); return; }
+      const updated = { ...editingEvent, banner_image_url: undefined };
+      setEditingEvent(updated);
+      setEvents(evs => evs.map(e => e.event_id === updated.event_id ? updated : e));
+    } catch {
+      setBannerError('Failed to remove banner');
+    } finally {
+      setBannerUploading(false);
+    }
+  };
+
   if (loading) return (
     <div className="p-6 text-center" style={{ color: homeTheme.text.muted }}>Loading events...</div>
   );
@@ -396,7 +455,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ backgroundColor: `${homeTheme.accents.primary}11`, borderBottom: `1px solid ${homeTheme.accents.primary}22` }}>
-                  {['Title', 'Date', 'Type', 'RSVPs', 'Visible', 'Actions'].map(h => (
+                  {['Title', 'Game', 'Date', 'Type', 'RSVPs', 'Visible', 'Actions'].map(h => (
                     <th key={h} className="px-4 py-3 text-left font-semibold" style={{ color: homeTheme.text.secondary }}>{h}</th>
                   ))}
                 </tr>
@@ -405,6 +464,16 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                 {events.map(ev => (
                   <tr key={ev.event_id} style={{ borderBottom: `1px solid ${homeTheme.accents.primary}11` }}>
                     <td className="px-4 py-3 font-medium" style={{ color: homeTheme.text.primary }}>{ev.title}</td>
+                    <td className="px-4 py-3">
+                      {ev.game_name ? (
+                        <GameBadge
+                          game={{ game_id: ev.game_id!, game_name: ev.game_name, image_url: ev.game_image_url }}
+                          size="xs"
+                        />
+                      ) : (
+                        <span style={{ color: homeTheme.text.muted }}>—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3" style={{ color: homeTheme.text.secondary }}>{formatDateDisplay(ev.event_date)}</td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
@@ -518,6 +587,23 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                   </div>
                 </div>
 
+                {/* Game */}
+                <div>
+                  <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Game (optional)</label>
+                  <GameSelect
+                    games={games}
+                    value={form.game_id}
+                    onChange={v => setForm(f => ({ ...f, game_id: v }))}
+                    placeholder="No specific game"
+                    style={{
+                      '--gs-bg': homeTheme.background.primary,
+                      '--gs-border': `${homeTheme.accents.primary}33`,
+                      '--gs-text': homeTheme.text.primary,
+                      '--gs-muted': homeTheme.text.muted,
+                    } as React.CSSProperties}
+                  />
+                </div>
+
                 {/* Location + type */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -613,6 +699,58 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                         );
                       })}
                     </div>
+                  </div>
+                )}
+
+                {/* Banner Image — only available when editing an existing event */}
+                {editingEvent && (
+                  <div>
+                    <label className="block text-xs font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Event Banner Image</label>
+                    {editingEvent.banner_image_url ? (
+                      <div className="relative rounded-lg overflow-hidden mb-2" style={{ height: '120px' }}>
+                        <img
+                          src={editingEvent.banner_image_url}
+                          alt="Event banner"
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={removeBanner}
+                          disabled={bannerUploading}
+                          className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-all"
+                          style={{ backgroundColor: 'rgba(239,68,68,0.85)', color: 'white' }}
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <label
+                        className="flex flex-col items-center justify-center w-full rounded-lg border-2 border-dashed cursor-pointer transition-all"
+                        style={{ borderColor: `${homeTheme.accents.primary}44`, backgroundColor: `${homeTheme.accents.primary}08`, height: '80px' }}
+                      >
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/jpg,image/png,image/webp"
+                          className="hidden"
+                          onChange={e => { const f = e.target.files?.[0]; if (f) uploadBanner(f); e.target.value = ''; }}
+                          disabled={bannerUploading}
+                        />
+                        {bannerUploading ? (
+                          <span className="text-xs" style={{ color: homeTheme.text.muted }}>Uploading...</span>
+                        ) : (
+                          <>
+                            <svg className="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Click to upload banner (jpg, png, webp — max 5MB)</span>
+                          </>
+                        )}
+                      </label>
+                    )}
+                    {bannerError && <p className="text-xs mt-1" style={{ color: '#f87171' }}>{bannerError}</p>}
                   </div>
                 )}
 
