@@ -74,51 +74,51 @@ INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_committee'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_teams'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_events'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'view_analytics'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_tasks'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- Events Coordinator permissions
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'manage_events'
 FROM committeerole
 WHERE LOWER(role_name) = 'events coordinator'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- Secretary permissions
 INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE LOWER(role_name) = 'secretary'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- ============================================================================
 -- ADD GAME REPRESENTATIVE ROLES FOR EACH UNIVERSITY
@@ -150,7 +150,7 @@ SELECT
 FROM committeerole cr
 JOIN university u ON cr.uni_id = u.uni_id
 JOIN game g ON cr.role_name = g.game_name || ' Representative'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- ============================================================================
 -- ADD SOCIAL MEDIA ROLE FOR EACH UNIVERSITY
@@ -174,4 +174,4 @@ INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'edit_public_page'
 FROM committeerole
 WHERE role_name = 'Social Media Manager'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
