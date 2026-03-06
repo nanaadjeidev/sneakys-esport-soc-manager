@@ -380,10 +380,19 @@ const VerifyEmail = () => {
           </form>
         )}
 
-        <div className="mt-6 text-center">
+        <div className="mt-6 text-center space-y-3">
           <p className="text-xs text-gray-400">
             By verifying your email, you agree to join your university's esports community
           </p>
+          {step === 1 && (
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="text-xs text-gray-500 hover:text-gray-300 transition-colors underline underline-offset-2"
+            >
+              Skip for now — I'll verify my university later in Settings
+            </button>
+          )}
         </div>
 
         {/* Tester / open enrollment section — only shown when there are open-enrollment universities */}

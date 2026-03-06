@@ -1,8 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { homeTheme } from '../config/homeTheme';
 import { MultiSelectCharacters } from './shared/MultiSelectCharacters';
 import { useAuth } from '../contexts/AuthContext';
+
+interface Character {
+  character_id: number;
+  character_name: string;
+  character_type: string;
+  icon_url?: string;
+}
 
 interface CustomField {
   field_id: string;
@@ -30,7 +37,7 @@ interface TrialInfo {
   signup_deadline: string | null;
   spots_remaining: number | null;
   custom_fields: CustomField[];
-  custom_role_config?: Record<string, { count: number; displayName?: string }>;
+  custom_role_config?: Record<string, { count: number; displayName?: string; description?: string }>;
   character_role_mappings?: Record<string, number[]> | null;
 }
 
@@ -57,7 +64,16 @@ const TrialSignupPage: React.FC = () => {
   const [needsLogin, setNeedsLogin] = useState(false);
   const [needsEmailSetup, setNeedsEmailSetup] = useState(false);
 
-  const [customResponses, setCustomResponses] = useState<Record<string, any>>({});
+  const [roleInfoOpen, setRoleInfoOpen] = useState<string | null>(null); // role name being previewed
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const roleInfoRef = useRef<HTMLDivElement>(null);
+  const storageKey = `trial_form_${url_slug}_${gamename}`;
+  const [customResponses, setCustomResponses] = useState<Record<string, any>>(() => {
+    try {
+      const saved = sessionStorage.getItem(`trial_form_${url_slug}_${gamename}`);
+      return saved ? JSON.parse(saved) : {};
+    } catch { return {}; }
+  });
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [ranks, setRanks] = useState<GameRank[]>([]);
 
@@ -72,8 +88,36 @@ const TrialSignupPage: React.FC = () => {
       if (hasRankSelector) {
         fetchRanks(trial.game_id);
       }
+      // Pre-fetch characters if there are role mappings (for info popover)
+      if (trial.character_role_mappings && Object.keys(trial.character_role_mappings).length > 0) {
+        fetchCharacters(trial.game_id);
+      }
     }
   }, [trial?.game_id, trial?.custom_fields]);
+
+  // Close role info popover on outside click / Escape
+  useEffect(() => {
+    if (!roleInfoOpen) return;
+    const handleClick = (e: MouseEvent) => {
+      if (roleInfoRef.current && !roleInfoRef.current.contains(e.target as Node)) {
+        setRoleInfoOpen(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setRoleInfoOpen(null); };
+    document.addEventListener('mousedown', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => { document.removeEventListener('mousedown', handleClick); document.removeEventListener('keydown', handleKey); };
+  }, [roleInfoOpen]);
+
+  const fetchCharacters = async (gameId: number) => {
+    try {
+      const response = await fetch(`/api/trials/games/${gameId}/characters`, { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        setCharacters(data.characters || []);
+      }
+    } catch { /* ignore */ }
+  };
 
   const fetchRanks = async (gameId: number) => {
     try {
@@ -215,6 +259,7 @@ const TrialSignupPage: React.FC = () => {
 
       setOnWaitlist(data.on_waitlist || false);
       setSuccess(true);
+      try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ }
       window.scrollTo(0, 0);
     } catch (err: any) {
       setError(err.message);
@@ -223,7 +268,11 @@ const TrialSignupPage: React.FC = () => {
   };
 
   const handleFieldChange = (fieldId: string, value: any) => {
-    setCustomResponses(prev => ({ ...prev, [fieldId]: value }));
+    setCustomResponses(prev => {
+      const next = { ...prev, [fieldId]: value };
+      try { sessionStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* ignore quota errors */ }
+      return next;
+    });
     // Clear validation error for this field
     const errorKey = `custom_${fieldId}`;
     if (validationErrors[errorKey]) {
@@ -538,29 +587,94 @@ const TrialSignupPage: React.FC = () => {
 
                   {field.type === 'role_selector' && trial.custom_role_config && (
                     <div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2" ref={roleInfoRef}>
                         {Object.entries(trial.custom_role_config).map(([roleName, config]) => {
                           const isSelected = customResponses[field.field_id] === roleName;
+                          const roleCharIds = trial.character_role_mappings?.[roleName] || [];
+                          const roleChars = characters.filter(c => roleCharIds.includes(c.character_id));
+                          const hasInfo = config.description || roleChars.length > 0;
+                          const isInfoOpen = roleInfoOpen === roleName;
                           return (
-                            <button
-                              key={roleName}
-                              type="button"
-                              onClick={() => handleFieldChange(field.field_id, isSelected ? null : roleName)}
-                              className={`px-4 py-2 rounded-lg border-2 transition-all font-medium ${
-                                isSelected ? 'ring-2' : 'hover:border-gray-600'
-                              }`}
-                              style={{
-                                backgroundColor: isSelected
-                                  ? `${homeTheme.accents.primary}22`
-                                  : homeTheme.background.primary,
-                                borderColor: isSelected
-                                  ? homeTheme.accents.primary
-                                  : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
-                                color: isSelected ? homeTheme.accents.primary : homeTheme.text.primary,
-                              }}
-                            >
-                              {config.displayName || roleName}
-                            </button>
+                            <div key={roleName} className="relative">
+                              <div className="flex items-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleFieldChange(field.field_id, isSelected ? null : roleName)}
+                                  className={`px-4 py-2 rounded-lg border-2 transition-all font-medium ${
+                                    hasInfo ? 'rounded-r-none border-r-0' : ''
+                                  } ${isSelected ? 'ring-2' : 'hover:border-gray-600'}`}
+                                  style={{
+                                    backgroundColor: isSelected
+                                      ? `${homeTheme.accents.primary}22`
+                                      : homeTheme.background.primary,
+                                    borderColor: isSelected
+                                      ? homeTheme.accents.primary
+                                      : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                                    color: isSelected ? homeTheme.accents.primary : homeTheme.text.primary,
+                                  }}
+                                >
+                                  {config.displayName || roleName}
+                                </button>
+                                {hasInfo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRoleInfoOpen(isInfoOpen ? null : roleName)}
+                                    className="px-2 py-2 border-2 border-l-0 rounded-r-lg transition-all"
+                                    style={{
+                                      backgroundColor: isInfoOpen ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                                      borderColor: isSelected
+                                        ? homeTheme.accents.primary
+                                        : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                                      color: homeTheme.accents.primary,
+                                    }}
+                                    aria-label={`Info about ${config.displayName || roleName}`}
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                  </button>
+                                )}
+                              </div>
+                              {isInfoOpen && hasInfo && (
+                                <div
+                                  className="absolute left-0 top-full mt-1 z-50 rounded-xl border shadow-lg p-4 min-w-[220px] max-w-xs"
+                                  style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}
+                                >
+                                  <p className="font-semibold text-sm mb-2" style={{ color: homeTheme.text.primary }}>
+                                    {config.displayName || roleName}
+                                  </p>
+                                  {config.description && (
+                                    <p className="text-xs mb-3" style={{ color: homeTheme.text.secondary }}>
+                                      {config.description}
+                                    </p>
+                                  )}
+                                  {roleChars.length > 0 && (
+                                    <>
+                                      <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
+                                        Characters in this role:
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {roleChars.map(c => (
+                                          <div key={c.character_id} className="flex items-center gap-1" title={c.character_name}>
+                                            {c.icon_url ? (
+                                              <img src={c.icon_url} alt={c.character_name} className="w-6 h-6 object-contain rounded" />
+                                            ) : (
+                                              <div className="w-6 h-6 rounded flex items-center justify-center text-xs font-bold"
+                                                style={{ backgroundColor: homeTheme.background.tertiary, color: homeTheme.text.primary }}>
+                                                {c.character_name.charAt(0)}
+                                              </div>
+                                            )}
+                                            <span className="text-xs" style={{ color: homeTheme.text.secondary }}>
+                                              {c.character_name}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>

@@ -30,6 +30,7 @@ interface RoleEntry {
   id: string;
   name: string;
   count: number;
+  description?: string;
 }
 
 interface CustomField {
@@ -212,14 +213,23 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   // Convert role entries array to role config object
-  const entriesToRoleConfig = (entries: RoleEntry[]): RoleConfig => {
-    const config: RoleConfig = {};
+  const entriesToRoleConfig = (entries: RoleEntry[]): Record<string, { count: number; description?: string }> => {
+    const config: Record<string, { count: number; description?: string }> = {};
     entries.forEach(entry => {
       if (entry.name.trim()) {
-        config[entry.name.trim()] = entry.count;
+        config[entry.name.trim()] = {
+          count: entry.count,
+          ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
+        };
       }
     });
     return config;
+  };
+
+  const updateRoleDescription = (id: string, description: string) => {
+    setRoleEntries(prev => prev.map(role =>
+      role.id === id ? { ...role, description } : role
+    ));
   };
 
   // Fetch game configuration (team size, default roles)
@@ -499,6 +509,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
           id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
           name: role,
           count: config.count,
+          description: (config as any).description,
         }));
         setRoleEntries(entries);
         setUseCustomRoles(true);
@@ -551,6 +562,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         custom_fields: customFields,
         auto_accept: formData.auto_accept,
         custom_role_config: useCustomRoles ? entriesToRoleConfig(roleEntries) : undefined,
+        character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
         template_id: selectedTemplate?.template_id || undefined,
         create_discord_scheduled_event: formData.create_discord_scheduled_event,
       };
@@ -927,73 +939,92 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       No roles defined. All players will be "Flex".
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {roleEntries.map((role) => (
                         <div
                           key={role.id}
-                          className="flex items-center gap-3"
-                          style={{ opacity: role.count === 0 ? 0.7 : 1 }}
+                          className="rounded-lg p-3 border space-y-2"
+                          style={{
+                            opacity: role.count === 0 ? 0.8 : 1,
+                            borderColor: `${homeTheme.accents.primary}22`,
+                            backgroundColor: homeTheme.background.secondary,
+                          }}
                         >
-                          <input
-                            type="text"
-                            value={role.name}
-                            onChange={(e) => updateRoleName(role.id, e.target.value)}
-                            disabled={!useCustomRoles}
-                            className="flex-1 px-3 py-2 rounded border text-sm"
-                            style={{
-                              backgroundColor: homeTheme.background.secondary,
-                              borderColor: `${homeTheme.accents.primary}33`,
-                              color: homeTheme.text.primary,
-                            }}
-                            placeholder="Role name"
-                          />
-                          {role.count === 0 && (
-                            <span
-                              className="text-xs px-2 py-0.5 rounded"
-                              style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
-                            >
-                              preference only
-                            </span>
-                          )}
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="text"
+                              value={role.name}
+                              onChange={(e) => updateRoleName(role.id, e.target.value)}
+                              disabled={!useCustomRoles}
+                              className="flex-1 px-3 py-2 rounded border text-sm"
+                              style={{
+                                backgroundColor: homeTheme.background.primary,
+                                borderColor: `${homeTheme.accents.primary}33`,
+                                color: homeTheme.text.primary,
+                              }}
+                              placeholder="Role name"
+                            />
+                            {role.count === 0 && (
+                              <span
+                                className="text-xs px-2 py-0.5 rounded shrink-0"
+                                style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                              >
+                                pref. only
+                              </span>
+                            )}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateRoleCount(role.id, role.count - 1)}
+                                disabled={!useCustomRoles || role.count <= 0}
+                                className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
+                              >
+                                -
+                              </button>
+                              <span
+                                className="w-8 text-center font-medium"
+                                style={{ color: homeTheme.text.primary }}
+                              >
+                                {role.count}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateRoleCount(role.id, role.count + 1)}
+                                disabled={!useCustomRoles || !canAddMorePlayers()}
+                                className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
+                              >
+                                +
+                              </button>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => updateRoleCount(role.id, role.count - 1)}
-                              disabled={!useCustomRoles || role.count <= 0}
-                              className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                              onClick={() => removeRole(role.id)}
+                              disabled={!useCustomRoles}
+                              className="text-sm px-2 disabled:opacity-40 shrink-0"
+                              style={{ color: '#ef4444' }}
                             >
-                              -
-                            </button>
-                            <span
-                              className="w-8 text-center font-medium"
-                              style={{ color: homeTheme.text.primary }}
-                            >
-                              {role.count}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateRoleCount(role.id, role.count + 1)}
-                              disabled={!useCustomRoles || !canAddMorePlayers()}
-                              className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
-                            >
-                              +
+                              Remove
                             </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => removeRole(role.id)}
+                          <input
+                            type="text"
+                            value={role.description || ''}
+                            onChange={(e) => updateRoleDescription(role.id, e.target.value)}
                             disabled={!useCustomRoles}
-                            className="text-sm px-2 disabled:opacity-40"
-                            style={{ color: '#ef4444' }}
-                          >
-                            Remove
-                          </button>
+                            className="w-full px-3 py-1.5 rounded border text-xs"
+                            style={{
+                              backgroundColor: homeTheme.background.primary,
+                              borderColor: `${homeTheme.accents.primary}22`,
+                              color: homeTheme.text.secondary,
+                            }}
+                            placeholder="Role description shown to applicants (optional) — e.g. 'Entry fraggers who open up sites'"
+                          />
                         </div>
                       ))}
                       <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
-                        Set count to 0 to make a role selectable as a preference without requiring team slots.
+                        Set count to 0 to make a role selectable as a preference without requiring team slots. Descriptions appear as a tooltip on the signup form.
                       </p>
                     </div>
                   )}

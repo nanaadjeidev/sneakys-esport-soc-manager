@@ -177,7 +177,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
         ts.custom_fields,
         ts.custom_role_config,
         ts.template_id,
-        tt.character_role_mappings,
+        COALESCE(ts.character_role_mappings, tt.character_role_mappings) AS character_role_mappings,
         (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = ts.trial_session_id) as current_signups
       FROM TrialSession ts
       LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id

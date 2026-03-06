@@ -210,10 +210,16 @@ const SettingsPage = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ university_email: uniEmail }),
+        body: JSON.stringify({ universityEmail: uniEmail }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send code');
+      if (!res.ok) {
+        if (data.errorType === 'UNIVERSITY_NOT_FOUND') {
+          const domain = uniEmail.split('@')[1] || uniEmail;
+          throw new Error(`No university with the email domain "@${domain}" is registered on this platform. If your university should be here, contact the platform administrators to get it added.`);
+        }
+        throw new Error(data.error || 'Failed to send code');
+      }
       setVerifyStage('code_sent');
       setUniFeedback({ ok: true, msg: `Code sent to ${uniEmail}. Check your inbox (and spam folder).` });
     } catch (e) {

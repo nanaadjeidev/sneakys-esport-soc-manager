@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import CreateTrialModal from './CreateTrialModal';
+import EditTrialModal from './EditTrialModal';
 import TrialSignupsList from './TrialSignupsList';
 
 interface TrialsManagementProps {
@@ -35,6 +36,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingTrialId, setEditingTrialId] = useState<number | null>(null);
   const [copiedTrialId, setCopiedTrialId] = useState<number | null>(null);
   const [viewingTrialId, setViewingTrialId] = useState<number | null>(null);
   const [deletingTrialId, setDeletingTrialId] = useState<number | null>(null);
@@ -265,6 +267,19 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
                       >
                         View Signups ({trial.signup_count})
                       </button>
+                      <button
+                        onClick={() => setEditingTrialId(trial.trial_session_id)}
+                        className="px-4 py-2 rounded-lg font-medium border transition-colors"
+                        style={{
+                          borderColor: `${homeTheme.accents.primary}55`,
+                          color: homeTheme.text.secondary,
+                        }}
+                        title="Edit trial settings"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        </svg>
+                      </button>
                       {trial.status === 'in_progress' && (
                         <button
                           onClick={() => navigate(`/committee/${uniId}/trials/${trial.trial_session_id}/organise`)}
@@ -418,6 +433,17 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
         uniId={uniId}
         onTrialCreated={fetchTrials}
       />
+
+      {/* Edit Trial Modal */}
+      {editingTrialId !== null && (
+        <EditTrialModal
+          isOpen={true}
+          onClose={() => setEditingTrialId(null)}
+          uniId={uniId}
+          trialSessionId={editingTrialId}
+          onTrialUpdated={fetchTrials}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (
