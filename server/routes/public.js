@@ -325,7 +325,7 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
       title: `RSVP confirmed — ${ev.title}`,
       body: `You are marked as "${status}" for ${ev.title}.`,
       url: `/university/${slug}/events`,
-    });
+    }, 'event_rsvp_update');
 
     res.json({ success: true, status });
   } catch (err) {

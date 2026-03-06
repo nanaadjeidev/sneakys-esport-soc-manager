@@ -255,7 +255,7 @@ function setupCron(pool) {
             title: `Reminder: ${r.event_title}`,
             body: `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
             url: '/dashboard',
-          });
+          }, 'event_reminder');
         }
         await pool.query(
           `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,

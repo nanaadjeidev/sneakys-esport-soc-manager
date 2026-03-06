@@ -115,6 +115,9 @@ const SettingsPage = () => {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [pushFeedback, setPushFeedback] = useState({ ok: false, msg: '' });
+  const [pushPrefs, setPushPrefs] = useState(DEFAULT_NOTIF);
+  const [pushPrefsSaving, setPushPrefsSaving] = useState(false);
+  const [pushPrefsFeedback, setPushPrefsFeedback] = useState({ ok: false, msg: '' });
 
   const uniSectionRef = useRef(null);
 
@@ -130,6 +133,7 @@ const SettingsPage = () => {
         setSettings(d);
         setPersonalEmail(d.personal_email || '');
         setNotif({ ...DEFAULT_NOTIF, ...(d.notification_preferences || {}) });
+        setPushPrefs({ ...DEFAULT_NOTIF, ...(d.push_preferences || {}) });
         setHideFromMemberList(!!d.hide_from_member_list);
         // Auto-scroll to university section when user has no university
         if (!d.uni_id) {
@@ -197,6 +201,27 @@ const SettingsPage = () => {
       setNotifFeedback({ ok: false, msg: e.message });
     } finally {
       setNotifSaving(false);
+    }
+  };
+
+  // ── Save push preferences ──
+  const savePushPrefs = async () => {
+    setPushPrefsSaving(true);
+    setPushPrefsFeedback({ ok: false, msg: '' });
+    try {
+      const res = await fetch('/api/settings/push-preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ push_preferences: pushPrefs }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setPushPrefsFeedback({ ok: true, msg: 'Push preferences saved.' });
+    } catch (e) {
+      setPushPrefsFeedback({ ok: false, msg: e.message });
+    } finally {
+      setPushPrefsSaving(false);
     }
   };
 
@@ -483,6 +508,8 @@ const SettingsPage = () => {
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
               Receive notifications directly in your browser or on your device, even when the tab is closed.
             </p>
+
+            {/* Master enable/disable */}
             <div className="flex items-center justify-between gap-4 pt-1">
               <div>
                 <p className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
@@ -500,6 +527,35 @@ const SettingsPage = () => {
               <p className="text-xs" style={{ color: homeTheme.text.muted }}>Working…</p>
             )}
             <Feedback {...pushFeedback} />
+
+            {/* Per-type push preferences — only shown when push is enabled */}
+            {pushEnabled && (
+              <div className="pt-3 border-t space-y-3" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+                <p className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>
+                  Choose which events trigger a push notification:
+                </p>
+                {Object.entries(NOTIF_LABELS).map(([key, label]) => (
+                  <div key={key} className="flex items-center justify-between gap-4">
+                    <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                    <Toggle
+                      checked={pushPrefs[key] !== false}
+                      onChange={(val) => setPushPrefs(p => ({ ...p, [key]: val }))}
+                    />
+                  </div>
+                ))}
+                <div className="pt-2">
+                  <button
+                    onClick={savePushPrefs}
+                    disabled={pushPrefsSaving}
+                    className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                    style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
+                  >
+                    {pushPrefsSaving ? 'Saving…' : 'Save Push Preferences'}
+                  </button>
+                  <Feedback {...pushPrefsFeedback} />
+                </div>
+              </div>
+            )}
           </Card>
         )}
 

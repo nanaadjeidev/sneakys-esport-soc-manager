@@ -240,7 +240,7 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
             title: `Committee role assigned`,
             body: `You are now ${roleName} at ${uniName}.`,
             url: '/dashboard',
-          });
+          }, 'committee_position');
         } catch (_) { /* ignore */ }
       })();
     })();
@@ -329,7 +329,7 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
             title: `Committee role updated`,
             body: `Your ${removedRoleName} role at ${uniName} has been removed.`,
             url: '/dashboard',
-          });
+          }, 'committee_position');
         } catch (_) { /* ignore */ }
       })();
     })();
@@ -2084,7 +2084,7 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
             title: `Task assigned: ${title.trim()}`,
             body: `A new task has been assigned to you.`,
             url: '/dashboard',
-          });
+          }, 'task_assigned');
         } catch (_) { /* ignore */ }
       })();
     }
@@ -4487,7 +4487,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
                 title: `Added to ${teamName}`,
                 body: `You are now a member of ${teamName} (${gameName}).`,
                 url: '/dashboard',
-              });
+              }, 'team_added');
             }
           } catch (_) { /* ignore */ }
         })();
@@ -6004,7 +6004,7 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
             title: `New welfare ticket`,
             body: `${ticketRef}: "${subject.trim()}" — ${urgency} urgency.`,
             url: '/dashboard',
-          });
+          }, 'welfare_ticket_assigned');
         }
       } catch (_) { /* ignore */ }
     })();
@@ -6239,7 +6239,7 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
             title: `Welfare ticket assigned`,
             body: `Ticket ${ticketRef}: "${ticketSubject}" has been assigned to you.`,
             url: '/dashboard',
-          });
+          }, 'welfare_ticket_assigned');
         } catch (_) { /* ignore */ }
       })();
     }
@@ -6934,7 +6934,7 @@ router.post('/:uni_id/events/:id/blast', async (req, res) => {
         title: `Update: ${ev.title}`,
         body: message.trim(),
         url: `/university/events`,
-      });
+      }, 'event_rsvp_update');
     }
 
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
