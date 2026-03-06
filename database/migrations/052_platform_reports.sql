@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS platform_report (
   resolved_at     TIMESTAMP,
   resolution_note TEXT,
   created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (report_type, target_id, reported_by)
+  CONSTRAINT uq_platform_report_unique UNIQUE (report_type, target_id, reported_by)
 );
 
 CREATE INDEX IF NOT EXISTS idx_platform_report_status  ON platform_report(status);

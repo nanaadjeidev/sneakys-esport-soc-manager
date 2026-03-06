@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS TrialTemplate (
 
     -- Foreign Keys
     CONSTRAINT fk_template_game FOREIGN KEY (game_id) REFERENCES Game(game_id) ON DELETE CASCADE,
-    CONSTRAINT fk_template_creator FOREIGN KEY (created_by) REFERENCES "User"(user_id) ON DELETE SET NULL,
+    CONSTRAINT fk_template_creator FOREIGN KEY (created_by) REFERENCES "User"(user_id) ON DELETE RESTRICT,
 
     -- Constraints
     CONSTRAINT chk_template_name_length CHECK (LENGTH(template_name) >= 3 AND LENGTH(template_name) <= 200)

@@ -10,8 +10,14 @@ const MIGRATIONS_DIR = path.resolve(__dirname, '../../database/migrations');
  * Runs all pending numbered migrations (0*.sql) in order.
  * Tracks applied migrations in the schema_migrations table so each file
  * is only ever executed once, even across restarts.
+ *
+ * Set SKIP_MIGRATIONS=true to bypass migration execution entirely (emergency use only).
  */
 export async function runMigrations(pool) {
+  if (process.env.SKIP_MIGRATIONS === 'true') {
+    logger.warn('migrations.skipped', { event: 'migrations.skipped', reason: 'SKIP_MIGRATIONS=true' });
+    return;
+  }
   // Create the tracking table if it doesn't exist
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

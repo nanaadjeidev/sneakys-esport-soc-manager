@@ -53,4 +53,4 @@ SELECT
 FROM items
 CROSS JOIN sp3
 CROSS JOIN base
-ON CONFLICT (game_id, character_name) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_game_character_name DO NOTHING;

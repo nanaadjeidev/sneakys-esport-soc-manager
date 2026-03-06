@@ -16,6 +16,7 @@ interface RoleConfig {
   name: string;
   displayName: string;
   count: number;
+  description?: string;
 }
 
 interface EditableTemplate {
@@ -23,7 +24,7 @@ interface EditableTemplate {
   template_name: string;
   template_description?: string;
   game_id: number;
-  custom_role_config: { [key: string]: { count: number; displayName?: string } };
+  custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string } };
   character_role_mappings?: CharacterRoleMappings;
 }
 
@@ -40,7 +41,7 @@ interface TemplateFormData {
   template_name: string;
   template_description: string;
   game_id: number;
-  custom_role_config: { [key: string]: { count: number; displayName?: string } };
+  custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string } };
   character_role_mappings?: CharacterRoleMappings;
 }
 
@@ -82,9 +83,10 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
             name,
             displayName: config.displayName || '',
             count: config.count,
+            description: (config as any).description || '',
           })
         );
-        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', displayName: '', count: 1 }]);
+        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', displayName: '', count: 1, description: '' }]);
 
         setCharacterMappings(editingTemplate.character_role_mappings || {});
         setError(null);
@@ -93,7 +95,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         setTemplateName('');
         setTemplateDescription('');
         setSelectedGameId(initialGameId || 0);
-        setRoles([{ name: '', displayName: '', count: 1 }]);
+        setRoles([{ name: '', displayName: '', count: 1, description: '' }]);
         setError(null);
         setCharacterMappings({});
       }
@@ -101,7 +103,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   }, [isOpen, initialGameId, editingTemplate]);
 
   const handleAddRole = () => {
-    setRoles([...roles, { name: '', displayName: '', count: 1 }]);
+    setRoles([...roles, { name: '', displayName: '', count: 1, description: '' }]);
   };
 
   const handleRemoveRole = (index: number) => {
@@ -151,12 +153,13 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     }
 
     // Build role config
-    const customRoleConfig: { [key: string]: { count: number; displayName?: string } } = {};
+    const customRoleConfig: { [key: string]: { count: number; displayName?: string; description?: string } } = {};
     for (const role of validRoles) {
       const roleName = role.name.trim();
       customRoleConfig[roleName] = {
         count: role.count,
         ...(role.displayName.trim() && { displayName: role.displayName.trim() }),
+        ...(role.description?.trim() && { description: role.description.trim() }),
       };
     }
 
@@ -285,40 +288,52 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                   );
                 })()}
               </div>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {roles.map((role, index) => (
-                  <div key={index} className="flex items-center gap-2">
+                  <div key={index} className="rounded-lg border border-gray-600 p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={role.name}
+                        onChange={(e) => handleRoleChange(index, 'name', e.target.value)}
+                        className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+                        placeholder="Role name (e.g., Duelist)"
+                      />
+                      <input
+                        type="text"
+                        value={role.displayName}
+                        onChange={(e) => handleRoleChange(index, 'displayName', e.target.value)}
+                        className="w-24 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+                        placeholder="Display"
+                        title="Display name (optional)"
+                      />
+                      <input
+                        type="number"
+                        value={role.count}
+                        onChange={(e) => handleRoleChange(index, 'count', Math.max(1, parseInt(e.target.value) || 1))}
+                        className="w-16 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center"
+                        min={1}
+                        max={10}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRole(index)}
+                        className="px-2 py-2 text-gray-400 hover:text-red-400 transition-colors"
+                        disabled={roles.length === 1}
+                        aria-label="Remove role"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
                     <input
                       type="text"
-                      value={role.name}
-                      onChange={(e) => handleRoleChange(index, 'name', e.target.value)}
-                      className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                      placeholder="Role name (e.g., Duelist)"
+                      value={role.description || ''}
+                      onChange={(e) => handleRoleChange(index, 'description', e.target.value)}
+                      className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded text-sm text-gray-300 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                      placeholder="Role description shown to applicants (optional)"
                     />
-                    <input
-                      type="text"
-                      value={role.displayName}
-                      onChange={(e) => handleRoleChange(index, 'displayName', e.target.value)}
-                      className="w-24 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                      placeholder="Display"
-                      title="Display name (optional)"
-                    />
-                    <input
-                      type="number"
-                      value={role.count}
-                      onChange={(e) => handleRoleChange(index, 'count', Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-16 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center"
-                      min={1}
-                      max={10}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRole(index)}
-                      className="px-2 py-2 text-gray-400 hover:text-red-400 transition-colors"
-                      disabled={roles.length === 1}
-                    >
-                      ✕
-                    </button>
                   </div>
                 ))}
               </div>

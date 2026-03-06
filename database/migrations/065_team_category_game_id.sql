@@ -4,7 +4,7 @@
 
 -- Drop the existing global unique constraint
 ALTER TABLE team_category
-  DROP CONSTRAINT IF EXISTS team_category_uni_id_name_key;
+  DROP CONSTRAINT IF EXISTS uq_team_category_name;
 
 -- Add optional game_id
 ALTER TABLE team_category

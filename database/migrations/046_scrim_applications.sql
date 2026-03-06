@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS scrim_application (
                  CHECK (status IN ('pending','accepted','declined')),
   created_by     INTEGER NOT NULL REFERENCES "User"(user_id),
   created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (request_id, team_id)
+  CONSTRAINT uq_scrim_application UNIQUE (request_id, team_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_scrim_application_request ON scrim_application(request_id);

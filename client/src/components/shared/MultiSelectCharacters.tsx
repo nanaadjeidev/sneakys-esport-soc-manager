@@ -51,18 +51,29 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
     }
   }, [gameId]);
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking/touching outside or pressing Escape
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
+        setSearchTerm('');
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        setSearchTerm('');
       }
     };
 
     if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('mousedown', handleOutside);
+      document.addEventListener('touchstart', handleOutside);
+      document.addEventListener('keydown', handleKeyDown);
       return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('mousedown', handleOutside);
+        document.removeEventListener('touchstart', handleOutside);
+        document.removeEventListener('keydown', handleKeyDown);
       };
     }
   }, [isOpen]);
@@ -276,6 +287,27 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
             borderColor: `${homeTheme.accents.primary}33`
           }}
         >
+          {/* Dropdown header with close button */}
+          <div
+            className="flex items-center justify-between px-4 py-2 sticky top-0 z-20 border-b"
+            style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22` }}
+          >
+            <span className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>
+              {selectedIds.length}/{maxSelections} selected
+            </span>
+            <button
+              type="button"
+              onClick={() => { setIsOpen(false); setSearchTerm(''); }}
+              className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-opacity hover:opacity-70"
+              style={{ color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}15` }}
+              aria-label="Close selector"
+            >
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              Done
+            </button>
+          </div>
           {loading ? (
             <div className="p-4 text-center" style={{ color: homeTheme.text.muted }}>
               Loading characters...
