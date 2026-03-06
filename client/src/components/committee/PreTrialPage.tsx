@@ -195,6 +195,7 @@ const PreTrialPage: React.FC = () => {
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [totalTimeMins, setTotalTimeMins] = useState<number | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
+  const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
   const [metricWeight, setMetricWeight] = useState<number>(0);
   const [metricsExpanded, setMetricsExpanded] = useState(false);
@@ -336,6 +337,7 @@ const PreTrialPage: React.FC = () => {
             discord_category_id: discordCategoryId || null,
             discord_staging_voice_id: discordStagingVoiceId || null,
             discord_announcements_channel_id: discordAnnouncementsId || null,
+            lobby_mode: lobbyMode,
           }),
         }
       );
@@ -435,6 +437,30 @@ const PreTrialPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              {/* Lobby Mode Toggle */}
+              {trial?.status !== 'in_progress' && (
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <div className="relative">
+                    <input
+                      type="checkbox"
+                      className="sr-only"
+                      checked={lobbyMode}
+                      onChange={(e) => setLobbyMode(e.target.checked)}
+                    />
+                    <div
+                      className={`w-10 h-5 rounded-full transition-colors ${lobbyMode ? '' : ''}`}
+                      style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
+                    />
+                    <div
+                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-5' : ''}`}
+                    />
+                  </div>
+                  <span className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                    Lobby Mode
+                  </span>
+                </label>
+              )}
 
               {trial?.status === 'in_progress' ? (
                 <button

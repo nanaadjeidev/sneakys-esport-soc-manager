@@ -2977,7 +2977,8 @@ router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
-          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id } = req.body;
+          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id,
+          lobby_mode } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -3004,6 +3005,8 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   if (isNaN(rankBias) || rankBias < 0 || rankBias > 100) {
     return res.status(400).json({ error: 'Rank bias must be between 0 and 100' });
   }
+
+  const lobbyMode = lobby_mode === true || lobby_mode === 'true';
 
   try {
     // Get trial info and check permissions
@@ -3049,10 +3052,11 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       `UPDATE TrialSession
        SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6,
            lobby_state = COALESCE(lobby_state, '{}'::jsonb) || $7::jsonb,
-           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10
+           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10,
+           lobby_mode = $11
        WHERE trial_session_id = $1`,
       [trial_session_id, lobbyCount, req.session.userId, maxRounds, matchMode, rankBias, JSON.stringify(initialLobbyState),
-       discCategoryId, discStagingVoiceId, discAnnouncementsId]
+       discCategoryId, discStagingVoiceId, discAnnouncementsId, lobbyMode]
     );
 
     // Clear Discord category channels if a category was selected
@@ -3675,7 +3679,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
               ts.custom_fields, ts.template_id, ts.lobby_count, ts.started_by,
-              ts.max_rounds, ts.match_mode, ts.rank_bias,
+              ts.max_rounds, ts.match_mode, ts.rank_bias, ts.lobby_mode,
               ts.discord_category_id, ts.discord_staging_voice_id,
               g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters,
               u.discord_guild_id AS uni_discord_guild_id,
@@ -3757,6 +3761,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         maxRounds: trial.max_rounds || null,
         matchMode: trial.match_mode || null,
         rankBias: trial.rank_bias || 0,
+        lobbyMode: trial.lobby_mode || false,
       },
       discordConfig: {
         guildId: trial.uni_discord_guild_id || null,

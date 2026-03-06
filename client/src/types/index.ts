@@ -146,6 +146,9 @@ export interface TeamClaim {
 // matchKey (e.g. "0_1" for lobbyIndex_matchIndex) -> { teamA?: TeamClaim, teamB?: TeamClaim }
 export type MatchClaimMap = Record<string, { teamA?: TeamClaim; teamB?: TeamClaim }>;
 
+// lobbyIndex -> TeamClaim — used in lobby mode where one operator claims a whole lobby
+export type LobbyClaimMap = Record<number, TeamClaim>;
+
 export interface PlayerRatingDelta {
   muDelta: number;     // change in trialRating (0-100 scale)
   sigmaDelta: number;  // change in average sigma

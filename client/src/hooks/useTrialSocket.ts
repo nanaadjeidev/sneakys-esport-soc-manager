@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap, MatchClaimMap } from '../types';
+import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap, MatchClaimMap, LobbyClaimMap } from '../types';
 
 interface UseTrialSocketOptions {
   uniId: string | undefined;
@@ -15,6 +15,7 @@ interface UseTrialSocketReturn {
   connectedUsers: ConnectedUser[];
   lobbyLocks: LobbyLockMap;
   matchClaims: MatchClaimMap;
+  lobbyClaims: LobbyClaimMap;
   voicePresenceIds: Set<string>;
   discordError: string | null;
   clearDiscordError: () => void;
@@ -25,6 +26,8 @@ interface UseTrialSocketReturn {
   releaseLobbyLock: (lobbyId: number) => void;
   claimTeam: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => Promise<{ granted: boolean; reason?: string }>;
   releaseTeam: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => void;
+  claimLobby: (lobbyIndex: number) => Promise<{ granted: boolean; reason?: string }>;
+  releaseLobby: (lobbyIndex: number) => void;
 }
 
 export function useTrialSocket({
@@ -38,6 +41,7 @@ export function useTrialSocket({
   const [connectedUsers, setConnectedUsers] = useState<ConnectedUser[]>([]);
   const [lobbyLocks, setLobbyLocks] = useState<LobbyLockMap>({});
   const [matchClaims, setMatchClaims] = useState<MatchClaimMap>({});
+  const [lobbyClaims, setLobbyClaims] = useState<LobbyClaimMap>({});
   const [voicePresenceIds, setVoicePresenceIds] = useState<Set<string>>(new Set());
   const [discordError, setDiscordError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -108,6 +112,10 @@ export function useTrialSocket({
 
     socket.on('match-claims-update', (claims: MatchClaimMap) => {
       setMatchClaims(claims);
+    });
+
+    socket.on('lobby-claims-update', (claims: LobbyClaimMap) => {
+      setLobbyClaims(claims);
     });
 
     socket.on('voice-presence', ({ discordUserIds }: { discordUserIds: string[] }) => {
@@ -206,6 +214,29 @@ export function useTrialSocket({
     });
   }, [trialSessionId]);
 
+  const claimLobby = useCallback((lobbyIndex: number): Promise<{ granted: boolean; reason?: string }> => {
+    return new Promise((resolve) => {
+      if (!socketRef.current || !trialSessionId) {
+        resolve({ granted: false, reason: 'Not connected' });
+        return;
+      }
+      socketRef.current.emit('claim-lobby', {
+        trialSessionId: parseInt(trialSessionId),
+        lobbyIndex,
+      }, (response: any) => {
+        resolve(response || { granted: false, reason: 'No response' });
+      });
+    });
+  }, [trialSessionId]);
+
+  const releaseLobby = useCallback((lobbyIndex: number) => {
+    if (!socketRef.current || !trialSessionId) return;
+    socketRef.current.emit('release-lobby', {
+      trialSessionId: parseInt(trialSessionId),
+      lobbyIndex,
+    });
+  }, [trialSessionId]);
+
   const clearDiscordError = useCallback(() => setDiscordError(null), []);
 
   return {
@@ -213,6 +244,7 @@ export function useTrialSocket({
     connectedUsers,
     lobbyLocks,
     matchClaims,
+    lobbyClaims,
     voicePresenceIds,
     discordError,
     clearDiscordError,
@@ -223,5 +255,7 @@ export function useTrialSocket({
     releaseLobbyLock,
     claimTeam,
     releaseTeam,
+    claimLobby,
+    releaseLobby,
   };
 }

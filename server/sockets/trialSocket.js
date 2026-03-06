@@ -9,6 +9,9 @@ const sessionPresence = new Map();
 // Map<trialSessionId, Map<matchKey, { teamA?: claim, teamB?: claim }>>
 // matchKey = "lobbyIndex_matchIndex"
 const matchClaims = new Map();
+// Map<trialSessionId, Map<lobbyIndex, { userId, displayName, avatarUrl, socketId }>>
+// Used in lobby mode: one operator claims an entire lobby
+const lobbyClaims = new Map();
 
 const LOCK_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -57,6 +60,29 @@ function getMatchClaimState(trialSessionId) {
     }
   }
   return result;
+}
+
+function getLobbyClaimState(trialSessionId) {
+  const claims = lobbyClaims.get(trialSessionId);
+  if (!claims) return {};
+  const result = {};
+  for (const [lobbyIndex, claim] of claims.entries()) {
+    result[lobbyIndex] = claim;
+  }
+  return result;
+}
+
+function releaseLobbyClainsForSocket(trialSessionId, socketId) {
+  const claims = lobbyClaims.get(trialSessionId);
+  if (!claims) return false;
+  let released = false;
+  for (const [lobbyIndex, claim] of claims.entries()) {
+    if (claim.socketId === socketId) {
+      claims.delete(lobbyIndex);
+      released = true;
+    }
+  }
+  return released;
 }
 
 function releaseMatchClaimsForSocket(trialSessionId, socketId) {
@@ -191,10 +217,11 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
           avatarUrl
         });
 
-        // Broadcast presence and send lock state + match claims
+        // Broadcast presence and send lock state + claims
         trialsNsp.to(roomName).emit('presence-update', getPresenceList(trialSessionId));
         socket.emit('lock-state', getLockState(trialSessionId));
         socket.emit('match-claims-update', getMatchClaimState(trialSessionId));
+        socket.emit('lobby-claims-update', getLobbyClaimState(trialSessionId));
 
         // Register trial's staging VC for voice presence tracking, then send snapshot
         await discordTrialBot?.registerTrial?.(trialSessionId, uniId);
@@ -456,16 +483,67 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
       }
     });
 
+    socket.on('claim-lobby', ({ trialSessionId, lobbyIndex }, callback) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) {
+        return callback?.({ granted: false, reason: 'Not in this trial session' });
+      }
+
+      if (!lobbyClaims.has(trialSessionId)) {
+        lobbyClaims.set(trialSessionId, new Map());
+      }
+
+      const claims = lobbyClaims.get(trialSessionId);
+      const existing = claims.get(lobbyIndex);
+
+      if (existing && existing.socketId !== socket.id) {
+        return callback?.({
+          granted: false,
+          reason: `Already claimed by ${existing.displayName}`,
+          claimedBy: existing.displayName,
+        });
+      }
+
+      const presence = sessionPresence.get(trialSessionId);
+      const userInfo = presence?.get(socket.id);
+
+      claims.set(lobbyIndex, {
+        userId,
+        displayName: userInfo?.displayName || `User ${userId}`,
+        avatarUrl: userInfo?.avatarUrl || null,
+        socketId: socket.id,
+      });
+
+      callback?.({ granted: true });
+      trialsNsp.to(`trial:${trialSessionId}`).emit('lobby-claims-update', getLobbyClaimState(trialSessionId));
+    });
+
+    socket.on('release-lobby', ({ trialSessionId, lobbyIndex }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+
+      const claims = lobbyClaims.get(trialSessionId);
+      if (!claims) return;
+
+      const existing = claims.get(lobbyIndex);
+      if (existing && existing.socketId === socket.id) {
+        claims.delete(lobbyIndex);
+        trialsNsp.to(`trial:${trialSessionId}`).emit('lobby-claims-update', getLobbyClaimState(trialSessionId));
+      }
+    });
+
     socket.on('disconnect', () => {
       if (currentTrialSessionId) {
         releaseLocksForSocket(currentTrialSessionId, socket.id);
         const claimsReleased = releaseMatchClaimsForSocket(currentTrialSessionId, socket.id);
+        const lobbyClaimsReleased = releaseLobbyClainsForSocket(currentTrialSessionId, socket.id);
         removePresence(currentTrialSessionId, socket.id);
 
         trialsNsp.to(`trial:${currentTrialSessionId}`).emit('presence-update', getPresenceList(currentTrialSessionId));
         trialsNsp.to(`trial:${currentTrialSessionId}`).emit('lock-state', getLockState(currentTrialSessionId));
         if (claimsReleased) {
           trialsNsp.to(`trial:${currentTrialSessionId}`).emit('match-claims-update', getMatchClaimState(currentTrialSessionId));
+        }
+        if (lobbyClaimsReleased) {
+          trialsNsp.to(`trial:${currentTrialSessionId}`).emit('lobby-claims-update', getLobbyClaimState(currentTrialSessionId));
         }
       }
     });

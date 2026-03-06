@@ -163,6 +163,7 @@ const TrialsPage: React.FC = () => {
   // Settings panel state
   const [showSettings, setShowSettings] = useState(true);
   const [matchMode, setMatchMode] = useState<string | null>(null);
+  const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [rankBias, setRankBias] = useState<number>(0);
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
   const [createChannelsState, setCreateChannelsState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
@@ -307,6 +308,7 @@ const TrialsPage: React.FC = () => {
     connectedUsers,
     lobbyLocks,
     matchClaims,
+    lobbyClaims,
     voicePresenceIds,
     discordError,
     clearDiscordError,
@@ -317,6 +319,8 @@ const TrialsPage: React.FC = () => {
     releaseLobbyLock,
     claimTeam,
     releaseTeam,
+    claimLobby,
+    releaseLobby,
   } = useTrialSocket({
     uniId: uni_id,
     trialSessionId: trial_session_id,
@@ -383,6 +387,7 @@ const TrialsPage: React.FC = () => {
       setMaxRounds(data.trial.maxRounds ?? null);
       setMatchMode(data.trial.matchMode ?? null);
       setRankBias(data.trial.rankBias ?? 0);
+      setLobbyMode(data.trial.lobbyMode ?? false);
       setDiscordConfig(data.discordConfig ?? null);
 
       // Load game characters for character picker
@@ -1803,6 +1808,13 @@ const TrialsPage: React.FC = () => {
               <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Rank Bias</span>
               <span className={`text-xs font-medium ${theme.textPrimary}`}>{rankBias}% Rank / {100 - rankBias}% Trial</span>
             </div>
+            {/* Lobby Mode */}
+            {lobbyMode && (
+              <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 border border-cyan-500/30`}>
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-cyan-400">Lobby Mode</span>
+                <span className="text-xs font-medium text-cyan-300">On</span>
+              </div>
+            )}
             {/* Metrics */}
             <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${theme.bgTertiary} ${theme.border}`}>
               <span className={`text-[10px] uppercase tracking-wider font-semibold ${theme.textMuted}`}>Metrics</span>
@@ -2285,6 +2297,56 @@ const TrialsPage: React.FC = () => {
                         </p>
                       </div>
                     </div>
+                    {/* Lobby claim badge (lobby mode) */}
+                    {lobbyMode && (() => {
+                      const lobbyClaim = lobbyClaims[lobbyIndex];
+                      const isMyLobbyClaim = lobbyClaim?.userId === user?.user_id;
+                      return (
+                        <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                          {lobbyClaim ? (
+                            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${
+                              isMyLobbyClaim
+                                ? 'bg-cyan-500/20 border-cyan-500/30'
+                                : 'bg-slate-600/40 border-slate-500/30'
+                            }`}>
+                              {lobbyClaim.avatarUrl ? (
+                                <img src={lobbyClaim.avatarUrl} alt="" className="w-5 h-5 rounded-full" />
+                              ) : (
+                                <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold text-white ${isMyLobbyClaim ? 'bg-cyan-500/60' : 'bg-slate-500/60'}`}>
+                                  {lobbyClaim.displayName.charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <span className={`text-xs font-medium ${isMyLobbyClaim ? 'text-cyan-300' : 'text-slate-300'}`}>
+                                {isMyLobbyClaim ? 'Your lobby' : `${lobbyClaim.displayName}`}
+                              </span>
+                              {isMyLobbyClaim && !isViewingHistory && (
+                                <button
+                                  onClick={() => releaseLobby(lobbyIndex)}
+                                  className="text-[10px] text-cyan-400/70 hover:text-red-400 transition-colors ml-0.5"
+                                  title="Release lobby claim"
+                                >
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          ) : !isViewingHistory && isConnected && (
+                            <button
+                              onClick={async () => {
+                                const result = await claimLobby(lobbyIndex);
+                                if (!result.granted) {
+                                  await dialog.alert({ message: result.reason || 'Could not claim lobby', variant: 'warning' });
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 transition-colors"
+                            >
+                              Claim Lobby
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {/* Lock indicator */}
                     {lobbyLocks[lobby.id] && (
                       <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/20 border border-amber-500/30 rounded-lg">
