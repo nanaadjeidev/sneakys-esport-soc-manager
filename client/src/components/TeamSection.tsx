@@ -32,6 +32,10 @@ interface TeamSectionProps {
   isClaimedByMe?: boolean;
   onClaimTeam?: () => void;
   onReleaseTeam?: () => void;
+  hasMetrics?: boolean;
+  hasTeamRatings?: boolean;
+  onRateTeam?: () => void;
+  onViewTeamRatings?: () => void;
 }
 
 export const TeamSection: React.FC<TeamSectionProps> = ({
@@ -63,7 +67,11 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   claimedBy,
   isClaimedByMe,
   onClaimTeam,
-  onReleaseTeam
+  onReleaseTeam,
+  hasMetrics,
+  hasTeamRatings,
+  onRateTeam,
+  onViewTeamRatings,
 }) => {
   // Group slots by role
   const slotsByRole = useMemo(() => {
@@ -135,8 +143,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Release
             </button>
           )}
-          {/* Report Win - show if claimed by me, or if no claims exist (backward compat) */}
-          {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && (
+          {/* Report Win - available to everyone regardless of claims */}
+          {matchStatus === 'in_progress' && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -145,6 +153,24 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               className={`${bgColor} ${hoverColor} px-2 py-1 rounded text-xs font-medium transition-colors`}
             >
               Report Win
+            </button>
+          )}
+          {/* Rate - only for this team's claimer (or anyone if unclaimed) */}
+          {matchStatus === 'completed' && hasMetrics && (isClaimedByMe || !claimedBy) && onRateTeam && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onRateTeam(); }}
+              className="px-2 py-1 rounded text-[10px] font-medium bg-amber-600/80 hover:bg-amber-500/80 text-white transition-colors"
+            >
+              {hasTeamRatings ? 'Re-rate' : 'Rate'}
+            </button>
+          )}
+          {/* View Ratings - for non-claimers when team has been rated */}
+          {matchStatus === 'completed' && hasMetrics && hasTeamRatings && !isClaimedByMe && claimedBy && onViewTeamRatings && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
+              className="px-2 py-1 rounded text-[10px] font-medium bg-slate-600/60 hover:bg-slate-500/60 text-slate-300 transition-colors border border-slate-500/30"
+            >
+              View Ratings
             </button>
           )}
         </div>

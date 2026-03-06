@@ -819,4 +819,217 @@ router.post('/notify-unsigned', requirePresidentRole, async (req, res) => {
   }
 });
 
+/**
+ * PUT /trials/:trial_session_id/set-category
+ * Set (or change) the Discord category for an in-progress trial session.
+ */
+router.put('/trials/:trial_session_id/set-category', requireCommitteeMember, async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { categoryId } = req.body;
+
+  if (!categoryId || typeof categoryId !== 'string') {
+    return res.status(400).json({ error: 'categoryId is required' });
+  }
+
+  try {
+    const trialResult = await req.db.query(
+      'SELECT status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialResult.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    if (trialResult.rows[0].status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    await req.db.query(
+      'UPDATE TrialSession SET discord_category_id = $1 WHERE trial_session_id = $2',
+      [categoryId.slice(0, 30), trial_session_id]
+    );
+
+    logger.info('discord.trial.set_category', ctx(req, { event: 'discord.trial.set_category', uniId: uni_id, sessionId: trial_session_id, categoryId }));
+    res.json({ success: true, categoryId });
+  } catch (error) {
+    logger.error('discord.trial.set_category_failed', ctx(req, { event: 'discord.trial.set_category_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update category' });
+  }
+});
+
+/**
+ * PUT /trials/:trial_session_id/set-staging
+ * Link an existing voice channel as the staging channel for an in-progress trial.
+ */
+router.put('/trials/:trial_session_id/set-staging', requireCommitteeMember, async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { stagingVoiceId } = req.body;
+
+  if (!stagingVoiceId || typeof stagingVoiceId !== 'string') {
+    return res.status(400).json({ error: 'stagingVoiceId is required' });
+  }
+
+  try {
+    const trialResult = await req.db.query(
+      'SELECT status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialResult.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    if (trialResult.rows[0].status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    await req.db.query(
+      'UPDATE TrialSession SET discord_staging_voice_id = $1 WHERE trial_session_id = $2',
+      [stagingVoiceId.slice(0, 30), trial_session_id]
+    );
+
+    // Register in bot so voice presence tracking picks it up
+    const discordTrialBot = req.app.locals.discordTrialBot;
+    if (discordTrialBot) {
+      await discordTrialBot.registerTrial(parseInt(trial_session_id), parseInt(uni_id)).catch(() => null);
+    }
+
+    logger.info('discord.trial.set_staging', ctx(req, { event: 'discord.trial.set_staging', uniId: uni_id, sessionId: trial_session_id, stagingVoiceId }));
+    res.json({ success: true, stagingVoiceId });
+  } catch (error) {
+    logger.error('discord.trial.set_staging_failed', ctx(req, { event: 'discord.trial.set_staging_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update staging channel' });
+  }
+});
+
+/**
+ * POST /trials/:trial_session_id/create-channels
+ * Create all voice channels for every lobby in the given trial session.
+ */
+router.post('/trials/:trial_session_id/create-channels', requireCommitteeMember, async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  try {
+    // Fetch trial + lobby state
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.uni_id, ts.game_id, ts.status, ts.lobby_state, ts.lobby_count
+       FROM TrialSession ts
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    const discordTrialBot = req.app.locals.discordTrialBot;
+    if (!discordTrialBot) {
+      return res.status(503).json({ error: 'Discord bot is not configured' });
+    }
+
+    // Build lobby list from saved state, or generate defaults
+    const lobbyState = trial.lobby_state || {};
+    let lobbies = lobbyState.lobbies;
+    if (!lobbies || lobbies.length === 0) {
+      const lobbyNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
+      const count = trial.lobby_count || 3;
+      lobbies = Array.from({ length: count }, (_, i) => ({
+        id: i + 1,
+        name: `Lobby ${lobbyNames[i] || i + 1}`,
+        matches: [],
+      }));
+    }
+
+    const result = await discordTrialBot.createAllChannels({
+      trialSessionId: parseInt(trial_session_id),
+      uniId: parseInt(uni_id),
+      lobbies,
+    });
+
+    logger.info('discord.trial.create_all_channels', ctx(req, {
+      event: 'discord.trial.create_all_channels',
+      uniId: uni_id,
+      sessionId: trial_session_id,
+      channelCount: result.channels.length,
+    }));
+
+    res.json({ success: true, channels: result.channels, categoryId: result.categoryId });
+  } catch (error) {
+    logger.error('discord.trial.create_all_channels_failed', ctx(req, {
+      event: 'discord.trial.create_all_channels_failed',
+      uniId: uni_id,
+      sessionId: trial_session_id,
+      error: error.message,
+    }));
+    res.status(500).json({ error: error.message || 'Failed to create Discord channels' });
+  }
+});
+
+/**
+ * POST /trials/:trial_session_id/create-staging
+ * Create a new Staging voice channel inside the trial's Discord category.
+ * Only allowed when no staging channel is already linked to this trial session.
+ */
+router.post('/trials/:trial_session_id/create-staging', requireCommitteeMember, async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  try {
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.uni_id, ts.status,
+              ts.discord_category_id, ts.discord_staging_voice_id,
+              u.discord_default_category_id, u.discord_staging_voice_id AS uni_staging_voice_id
+       FROM TrialSession ts
+       JOIN University u ON u.uni_id = ts.uni_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (trialResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = trialResult.rows[0];
+    if (trial.status !== 'in_progress') {
+      return res.status(400).json({ error: 'Trial is not in progress' });
+    }
+
+    // Block if a staging channel is already linked (trial-level or university-level)
+    const existingStagingId = trial.discord_staging_voice_id || trial.uni_staging_voice_id;
+    if (existingStagingId) {
+      return res.status(409).json({ error: 'A staging channel is already linked to this trial' });
+    }
+
+    const discordTrialBot = req.app.locals.discordTrialBot;
+    if (!discordTrialBot) {
+      return res.status(503).json({ error: 'Discord bot is not configured' });
+    }
+
+    const result = await discordTrialBot.createStagingChannel({
+      trialSessionId: parseInt(trial_session_id),
+      uniId: parseInt(uni_id),
+    });
+
+    // Save the new staging voice ID on the trial session
+    await req.db.query(
+      `UPDATE TrialSession SET discord_staging_voice_id = $1 WHERE trial_session_id = $2`,
+      [result.stagingVoiceId, trial_session_id]
+    );
+
+    logger.info('discord.trial.create_staging', ctx(req, {
+      event: 'discord.trial.create_staging',
+      uniId: uni_id,
+      sessionId: trial_session_id,
+      stagingVoiceId: result.stagingVoiceId,
+    }));
+
+    res.json({ success: true, stagingVoiceId: result.stagingVoiceId, channelName: result.channelName });
+  } catch (error) {
+    logger.error('discord.trial.create_staging_failed', ctx(req, {
+      event: 'discord.trial.create_staging_failed',
+      uniId: uni_id,
+      sessionId: trial_session_id,
+      error: error.message,
+    }));
+    res.status(500).json({ error: error.message || 'Failed to create staging channel' });
+  }
+});
+
 export default router;

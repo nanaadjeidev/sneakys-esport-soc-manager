@@ -373,9 +373,80 @@ export function createTrialAutomationFeature() {
         }
       };
 
+      // Create all lobby voice channels at once (called from HTTP endpoint)
+      const createAllChannels = async ({ trialSessionId, uniId, lobbies }) => {
+        const config = await resolveConfig(uniId, trialSessionId);
+        if (!config.guildId) throw new Error('No Discord guild configured for this university');
+        if (!config.categoryId) throw new Error('No Discord category configured for trials');
+
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) throw new Error('Discord guild not found or bot has no access');
+
+        await guild.channels.fetch().catch(() => null);
+
+        const allVoiceIds = new Set();
+        const createdChannels = [];
+
+        for (let i = 0; i < lobbies.length; i++) {
+          const lobby = lobbies[i];
+          const { teamVoiceChannels, voiceIds } = await ensureLobbyVoiceChannels(
+            guild, config, trialSessionId, i, lobby
+          );
+          for (const id of voiceIds) allVoiceIds.add(id);
+          const lobbyNum = i + 1;
+          createdChannels.push({
+            lobby: lobby.name || `Lobby ${lobbyNum}`,
+            teamAId: teamVoiceChannels.get(`${lobbyNum}:teamA`)?.id || null,
+            teamBId: teamVoiceChannels.get(`${lobbyNum}:teamB`)?.id || null,
+          });
+        }
+
+        // Update managed voice IDs so voice presence tracks them
+        const existing = trialChannelMap.get(String(trialSessionId)) || {};
+        const managedVoiceIds = new Set([...(existing.managedVoiceIds || []), ...allVoiceIds]);
+        trialChannelMap.set(String(trialSessionId), {
+          guildId: config.guildId,
+          managedVoiceIds,
+          stagingVoiceId: config.stagingVoiceId,
+        });
+
+        return { channels: createdChannels, categoryId: config.categoryId };
+      };
+
+      // Create a new Staging voice channel within the trial's category
+      const createStagingChannel = async ({ trialSessionId, uniId }) => {
+        const config = await resolveConfig(uniId, trialSessionId);
+        if (!config.guildId) throw new Error('No Discord guild configured for this university');
+        if (!config.categoryId) throw new Error('No Discord category configured for trials');
+
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) throw new Error('Discord guild not found or bot has no access');
+        await guild.channels.fetch().catch(() => null);
+
+        const stagingChannel = await guild.channels.create({
+          name: 'Staging',
+          type: ChannelType.GuildVoice,
+          parent: config.categoryId,
+        });
+
+        // Register in trialChannelMap so voice presence tracks it immediately
+        const existing = trialChannelMap.get(String(trialSessionId)) || {};
+        const managedVoiceIds = new Set([...(existing.managedVoiceIds || []), stagingChannel.id]);
+        trialChannelMap.set(String(trialSessionId), {
+          ...existing,
+          guildId: config.guildId,
+          managedVoiceIds,
+          stagingVoiceId: stagingChannel.id,
+        });
+
+        return { stagingVoiceId: stagingChannel.id, channelName: stagingChannel.name };
+      };
+
       return {
         requestMatchStart,
         registerTrial,
+        createAllChannels,
+        createStagingChannel,
         getTrialChannels(trialSessionId) {
           return trialChannelMap.get(String(trialSessionId)) || null;
         },

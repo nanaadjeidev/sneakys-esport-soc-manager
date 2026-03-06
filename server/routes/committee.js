@@ -3069,9 +3069,23 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
         const guild = guildId ? botClient?.guilds?.cache?.get(guildId) : null;
 
         if (guild) {
+          // Fetch university-level protected channel IDs to avoid deleting them
+          const uniChResult = await req.db.query(
+            'SELECT discord_staging_voice_id, discord_announcements_channel_id FROM University WHERE uni_id = $1',
+            [uni_id]
+          );
+          const uniProtected = uniChResult.rows[0] || {};
+          // Protect: the staging voice and announcements channels (both uni-level and trial-level overrides)
+          const protectedIds = new Set([
+            uniProtected.discord_staging_voice_id,
+            uniProtected.discord_announcements_channel_id,
+            discStagingVoiceId,
+            discAnnouncementsId,
+          ].filter(Boolean));
+
           await guild.channels.fetch().catch(() => null);
           const childChannels = guild.channels.cache.filter(
-            ch => ch.parentId === discCategoryId && ch.id !== discCategoryId
+            ch => ch.parentId === discCategoryId && ch.id !== discCategoryId && !protectedIds.has(ch.id)
           );
           for (const [, channel] of childChannels) {
             try {

@@ -14,6 +14,7 @@ import {
 import { getPlayersFromTeam } from '../utils/matchUtils';
 import { TeamSection } from './TeamSection';
 import { MetricsRatingModal } from './MetricsRatingModal';
+import { DiscordChannelPickerModal } from './DiscordChannelPickerModal';
 import { LiveRatingPanel } from './LiveRatingPanel';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
@@ -164,6 +165,9 @@ const TrialsPage: React.FC = () => {
   const [matchMode, setMatchMode] = useState<string | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
+  const [createChannelsState, setCreateChannelsState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [createChannelsError, setCreateChannelsError] = useState<string | null>(null);
+  const [showDiscordPicker, setShowDiscordPicker] = useState(false);
 
   // Metrics state
   const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
@@ -175,6 +179,8 @@ const TrialsPage: React.FC = () => {
     matchIndex: number;
     winningTeam: 'teamA' | 'teamB';
     round: number;
+    filterTeam?: 'teamA' | 'teamB';
+    readOnly?: boolean;
   } | null>(null);
   const [liveRatingPanel, setLiveRatingPanel] = useState<{
     lobbyIndex: number;
@@ -453,6 +459,30 @@ const TrialsPage: React.FC = () => {
   };
 
   // Save lobby state to backend
+  const handleCreateDiscordChannels = async () => {
+    if (!trial_session_id || !uni_id) return;
+    setCreateChannelsState('loading');
+    setCreateChannelsError(null);
+    try {
+      const res = await fetch(
+        `/api/committee/${uni_id}/discord/trials/${trial_session_id}/create-channels`,
+        { method: 'POST', credentials: 'include' }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateChannelsState('error');
+        setCreateChannelsError(data.error || 'Failed to create channels');
+      } else {
+        setCreateChannelsState('success');
+        setTimeout(() => setCreateChannelsState('idle'), 3000);
+      }
+    } catch {
+      setCreateChannelsState('error');
+      setCreateChannelsError('Network error — could not reach server');
+    }
+  };
+
+
   const saveLobbyState = async () => {
     if (!trial_session_id || !uni_id) return;
 
@@ -851,18 +881,23 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleReportWin = (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): void => {
-    // If metrics are configured, open the rating modal first
-    if (metricsConfig.length > 0) {
-      setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam, round: currentRound });
-      return;
-    }
-    // No metrics configured — complete immediately
+    // Always complete immediately — rating is done separately via per-team Rate buttons
     completeMatch(lobbyIndex, matchIndex, winningTeam);
   };
 
   const isMatchRated = (round: number, lobbyIndex: number, matchIndex: number): boolean => {
     const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
     return metricScores[matchKey] != null;
+  };
+
+  const isTeamRated = (round: number, lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB'): boolean => {
+    const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
+    const matchScores = metricScores[matchKey];
+    if (!matchScores) return false;
+    const srcLobbies = round === currentRound ? lobbies : (roundSnapshotsRef.current.get(round)?.lobbies ?? lobbies);
+    const team = srcLobbies[lobbyIndex]?.matches[matchIndex]?.[teamId];
+    if (!team) return false;
+    return team.slots.some(s => s.player && matchScores[s.player.id]);
   };
 
   const handleRateMatch = (lobbyIndex: number, matchIndex: number): void => {
@@ -902,9 +937,9 @@ const TrialsPage: React.FC = () => {
     if (!metricsModal) return;
     const { lobbyIndex, matchIndex, winningTeam, round } = metricsModal;
 
-    // Always store scores (defaults are 5)
+    // Merge with existing scores (preserves ratings from other team's claimer)
     const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
-    const updatedScores = { ...metricScores, [matchKey]: scores };
+    const updatedScores = { ...metricScores, [matchKey]: { ...(metricScores[matchKey] || {}), ...scores } };
     setMetricScores(updatedScores);
 
     // Determine match source based on round
@@ -1483,6 +1518,10 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleNextRound = async (): Promise<void> => {
+    if (metricsModal) {
+      await dialog.alert({ message: 'Please close the active rating modal before starting the next round.', variant: 'warning' });
+      return;
+    }
     if (!allMatchesCompleted) {
       await dialog.alert({ message: 'All matches must be completed before starting the next round.', variant: 'warning' });
       return;
@@ -1782,7 +1821,62 @@ const TrialsPage: React.FC = () => {
               ) : (
                 <span className={`text-xs font-medium ${theme.textMuted}`}>Not configured</span>
               )}
+              {discordConfig?.guildId && (
+                <button
+                  onClick={() => setShowDiscordPicker(true)}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-slate-600/60 hover:bg-slate-500/60 text-slate-300 border border-slate-500/30 transition-colors"
+                  title="Configure category and staging channel"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                  Configure
+                </button>
+              )}
             </div>
+            {discordConfig?.guildId && (
+              <div className="flex flex-col gap-1">
+                <button
+                  onClick={handleCreateDiscordChannels}
+                  disabled={createChannelsState === 'loading'}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
+                    createChannelsState === 'success'
+                      ? 'bg-green-600/20 border-green-500/40 text-green-400'
+                      : createChannelsState === 'error'
+                      ? 'bg-red-600/20 border-red-500/40 text-red-400'
+                      : 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600/30'
+                  }`}
+                  title="Create voice channels for all lobbies in Discord"
+                >
+                  {createChannelsState === 'loading' ? (
+                    <>
+                      <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                      </svg>
+                      Creating...
+                    </>
+                  ) : createChannelsState === 'success' ? (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                      Channels Ready
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                      </svg>
+                      Create Channels
+                    </>
+                  )}
+                </button>
+                {createChannelsState === 'error' && createChannelsError && (
+                  <p className="text-[10px] text-red-400 max-w-xs">{createChannelsError}</p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2325,6 +2419,10 @@ const TrialsPage: React.FC = () => {
                           isClaimedByMe={teamAClaim?.userId === user?.user_id}
                           onClaimTeam={() => claimTeam(lobbyIndex, matchIndex, 'teamA')}
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamA')}
+                          hasMetrics={metricsConfig.length > 0}
+                          hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamA')}
+                          onRateTeam={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' }) : undefined}
+                          onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA', readOnly: true }) : undefined}
                         />
                         <TeamSection
                           team={match.teamB}
@@ -2356,6 +2454,10 @@ const TrialsPage: React.FC = () => {
                           isClaimedByMe={teamBClaim?.userId === user?.user_id}
                           onClaimTeam={() => claimTeam(lobbyIndex, matchIndex, 'teamB')}
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamB')}
+                          hasMetrics={metricsConfig.length > 0}
+                          hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamB')}
+                          onRateTeam={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' }) : undefined}
+                          onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB', readOnly: true }) : undefined}
                         />
                       </div>
                         );
@@ -2655,9 +2757,28 @@ const TrialsPage: React.FC = () => {
           matchName={modalLobbies[metricsModal.lobbyIndex].matches[metricsModal.matchIndex].name}
           theme={theme}
           initialScores={metricScores[`round${metricsModal.round}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`]}
+          filterTeam={metricsModal.filterTeam}
+          readOnly={metricsModal.readOnly}
         />
       );
     })()}
+
+    {/* Discord Channel Picker Modal */}
+    {showDiscordPicker && trial_session_id && uni_id && discordConfig && (
+      <DiscordChannelPickerModal
+        isOpen={showDiscordPicker}
+        onClose={() => setShowDiscordPicker(false)}
+        uniId={uni_id}
+        trialSessionId={trial_session_id}
+        currentCategoryId={discordConfig.categoryId}
+        currentStagingVoiceId={discordConfig.stagingVoiceId}
+        canCreateStaging={!discordConfig.stagingVoiceId}
+        onUpdated={(update) => {
+          setDiscordConfig(prev => prev ? { ...prev, ...update } : prev);
+          setShowDiscordPicker(false);
+        }}
+      />
+    )}
 
     {/* Live Rating Panel (mid-match) */}
     {liveRatingPanel && lobbies[liveRatingPanel.lobbyIndex]?.matches[liveRatingPanel.matchIndex] && (

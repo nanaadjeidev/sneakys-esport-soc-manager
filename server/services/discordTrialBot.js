@@ -33,6 +33,12 @@ export async function initDiscordTrialBot(pool) {
     registerTrial(trialSessionId, uniId) {
       return trialAutomation?.registerTrial?.(trialSessionId, uniId);
     },
+    createAllChannels(payload) {
+      return trialAutomation?.createAllChannels?.(payload);
+    },
+    createStagingChannel(payload) {
+      return trialAutomation?.createStagingChannel?.(payload);
+    },
     getTrialChannels(trialSessionId) {
       return trialAutomation?.getTrialChannels?.(trialSessionId) || null;
     },

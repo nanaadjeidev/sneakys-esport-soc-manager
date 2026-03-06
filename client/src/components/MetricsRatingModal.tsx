@@ -12,6 +12,8 @@ interface MetricsRatingModalProps {
   matchName: string;
   theme: any;
   initialScores?: Record<number, Record<string, number>>;
+  readOnly?: boolean;
+  filterTeam?: 'teamA' | 'teamB';
 }
 
 export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
@@ -25,6 +27,8 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   matchName,
   theme,
   initialScores,
+  readOnly = false,
+  filterTeam,
 }) => {
   // Build default scores (5) for every player/metric combo, overlaid with initialScores
   const defaultScores = useMemo(() => {
@@ -96,6 +100,9 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   const teamBPlayers = getTeamPlayers(match.teamB);
   const losingTeam = winningTeam === 'teamA' ? 'teamB' : 'teamA';
 
+  const showTeamA = !filterTeam || filterTeam === 'teamA';
+  const showTeamB = !filterTeam || filterTeam === 'teamB';
+
   const renderTeamSection = (
     teamPlayers: ReturnType<typeof getTeamPlayers>,
     teamId: 'teamA' | 'teamB',
@@ -159,11 +166,12 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                           return (
                             <button
                               key={n}
-                              onClick={() => setScore(player.id, metric.id, n)}
+                              onClick={readOnly ? undefined : () => setScore(player.id, metric.id, n)}
+                              disabled={readOnly}
                               className={`w-7 h-7 rounded text-xs font-medium transition-all ${
                                 currentScore === n
                                   ? 'bg-amber-500 text-white'
-                                  : `${theme.bgTertiary} ${theme.textMuted} hover:bg-slate-600`
+                                  : `${theme.bgTertiary} ${theme.textMuted} ${readOnly ? 'cursor-default' : 'hover:bg-slate-600'}`
                               }`}
                             >
                               {n}
@@ -190,37 +198,50 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
         {/* Header */}
         <div className={`px-6 py-4 border-b ${theme.border}`}>
           <h2 className={`text-lg font-bold ${theme.textPrimary}`}>
-            Rate Players: {lobbyName} {matchName}
+            {readOnly ? 'View Ratings' : 'Rate Players'}: {lobbyName} {matchName}
           </h2>
           <p className={`text-sm mt-1 ${theme.textMuted}`}>
-            Rate each player on the metrics below. Unmodified scores default to 5.
+            {readOnly
+              ? 'Ratings submitted by the team organiser.'
+              : 'Rate each player on the metrics below. Unmodified scores default to 5.'}
           </p>
         </div>
 
         {/* Body */}
         <div className="p-6">
           <div className="flex flex-col lg:flex-row gap-6">
-            {renderTeamSection(teamAPlayers, 'teamA', 'Team A')}
-            <div className="hidden lg:block w-px bg-slate-600 self-stretch" />
-            <div className="lg:hidden h-px bg-slate-600" />
-            {renderTeamSection(teamBPlayers, 'teamB', 'Team B')}
+            {showTeamA && renderTeamSection(teamAPlayers, 'teamA', 'Team A')}
+            {showTeamA && showTeamB && <div className="hidden lg:block w-px bg-slate-600 self-stretch" />}
+            {showTeamA && showTeamB && <div className="lg:hidden h-px bg-slate-600" />}
+            {showTeamB && renderTeamSection(teamBPlayers, 'teamB', 'Team B')}
           </div>
         </div>
 
         {/* Footer */}
         <div className={`px-6 py-4 border-t ${theme.border} flex justify-end gap-3`}>
-          <button
-            onClick={() => onSubmit(scores)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
-          >
-            Use Defaults
-          </button>
-          <button
-            onClick={() => onSubmit(scores)}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-400 transition-colors"
-          >
-            Submit Ratings
-          </button>
+          {readOnly ? (
+            <button
+              onClick={onClose}
+              className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
+            >
+              Close
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => onSubmit(scores)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
+              >
+                Use Defaults
+              </button>
+              <button
+                onClick={() => onSubmit(scores)}
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-400 transition-colors"
+              >
+                Submit Ratings
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
