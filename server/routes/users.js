@@ -220,6 +220,7 @@ router.get('/:username', async (req, res) => {
         course: user.course,
         banner_color: user.banner_color,
         preferred_playstyle: user.preferred_playstyle,
+        pronouns: user.pronouns,
         is_alumni: user.is_alumni,
         created_at: user.created_at,
         is_premium: user.is_premium,
