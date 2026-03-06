@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { homeTheme } from '../config/homeTheme';
 import { MultiSelectCharacters } from './shared/MultiSelectCharacters';
+import { useAuth } from '../contexts/AuthContext';
 
 interface CustomField {
   field_id: string;
@@ -45,6 +46,7 @@ interface GameRank {
 const TrialSignupPage: React.FC = () => {
   const { url_slug, gamename } = useParams<{ url_slug: string; gamename: string }>();
   const navigate = useNavigate();
+  const { login } = useAuth();
 
   const [trial, setTrial] = useState<TrialInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +54,7 @@ const TrialSignupPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [onWaitlist, setOnWaitlist] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
 
   const [customResponses, setCustomResponses] = useState<Record<string, any>>({});
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -92,9 +95,8 @@ const TrialSignupPage: React.FC = () => {
       });
 
       if (response.status === 401) {
-        // Not authenticated - redirect to login
-        const returnUrl = encodeURIComponent(window.location.pathname);
-        window.location.href = `/auth/discord?returnTo=${returnUrl}`;
+        setNeedsLogin(true);
+        setLoading(false);
         return;
       }
 
@@ -104,8 +106,6 @@ const TrialSignupPage: React.FC = () => {
       }
 
       const data = await response.json();
-      console.log('Trial data loaded:', data.trial);
-      console.log('Custom fields:', data.trial.custom_fields);
       setTrial(data.trial);
       setLoading(false);
     } catch (err: any) {
@@ -196,6 +196,12 @@ const TrialSignupPage: React.FC = () => {
 
       const data = await response.json();
 
+      if (response.status === 401) {
+        setNeedsLogin(true);
+        setSubmitting(false);
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(data.message || 'Failed to submit signup');
       }
@@ -221,6 +227,38 @@ const TrialSignupPage: React.FC = () => {
       });
     }
   };
+
+  if (needsLogin) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div className="max-w-md mx-auto p-8 rounded-xl border text-center" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ backgroundColor: `${homeTheme.accents.primary}22` }}>
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold mb-3" style={{ color: homeTheme.text.primary }}>Login Required</h2>
+          <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
+            You need to be logged in to view and sign up for trials. Please log in with Discord to continue.
+          </p>
+          <button
+            onClick={login}
+            className="w-full px-6 py-3 rounded-lg font-medium transition-colors mb-3"
+            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+          >
+            Login with Discord
+          </button>
+          <button
+            onClick={() => navigate('/')}
+            className="w-full px-6 py-2 rounded-lg font-medium transition-colors text-sm"
+            style={{ backgroundColor: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+          >
+            Return Home
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
