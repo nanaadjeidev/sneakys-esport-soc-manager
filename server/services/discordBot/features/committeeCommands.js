@@ -26,12 +26,12 @@ export function createCommitteeCommandsFeature() {
 
       let REST, Routes, SlashCommandBuilder, ContextMenuCommandBuilder, ApplicationCommandType,
           ApplicationIntegrationType, InteractionContextType,
-          ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle;
+          ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder;
       try {
         ({
           REST, Routes, SlashCommandBuilder, ContextMenuCommandBuilder, ApplicationCommandType,
           ApplicationIntegrationType, InteractionContextType,
-          ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle,
+          ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder,
         } = await import('discord.js'));
       } catch (err) {
         console.error('[committeeCommands] Failed to import discord.js:', err.message);
@@ -209,6 +209,179 @@ export function createCommitteeCommandsFeature() {
         }
       };
 
+      // --------------- buildProfileEmbed helper ---------------
+
+      /**
+       * Build a rich embed for a platform user looked up by their Discord ID.
+       * @param {object} discordUser - Discord.js User object (for fallback avatar)
+       * @param {number|null} uniId  - Optional university filter (null = search globally)
+       * @returns {EmbedBuilder|null}
+       */
+      const buildProfileEmbed = async (discordUser, uniId = null) => {
+        const params = uniId ? [discordUser.id, uniId] : [discordUser.id];
+        const uniFilter = uniId ? 'AND u.uni_id = $2' : '';
+
+        const userRes = await pool.query(
+          `SELECT u.user_id, u.display_name, u.username, u.bio, u.pronouns,
+                  u.preferred_playstyle, u.course, u.graduation_year,
+                  u.real_name, u.show_real_name, u.is_premium, u.created_at,
+                  u.avatar_url, u.accent_color,
+                  uni.uni_name, uni.society_name
+           FROM "User" u
+           JOIN University uni ON uni.uni_id = u.uni_id
+           WHERE u.discord_id = $1 AND u.verified = TRUE ${uniFilter}
+           LIMIT 1`,
+          params
+        );
+        if (!userRes.rows.length) return null;
+        const u = userRes.rows[0];
+
+        const [committeeRes, teamsRes, gameProfilesRes, exhibitionRes] = await Promise.all([
+          pool.query(
+            `SELECT cr.role_name
+             FROM usercommitteerole ucr
+             JOIN committeerole cr ON cr.role_id = ucr.role_id
+             WHERE ucr.user_id = $1 AND ucr.is_active = TRUE
+             ORDER BY cr.role_name`,
+            [u.user_id]
+          ),
+          pool.query(
+            `SELECT t.team_id, t.team_name, g.game_name,
+                    tu.player_role, (t.captain_id = $1) AS is_captain
+             FROM teamuser tu
+             JOIN team t ON t.team_id = tu.team_id
+             JOIN game g ON g.game_id = t.game_id
+             WHERE tu.user_id = $1 AND tu.is_active = TRUE AND t.is_active = TRUE
+             ORDER BY g.game_name, t.team_name`,
+            [u.user_id]
+          ),
+          pool.query(
+            `SELECT g.game_name, ugp.rank_label, ugp.role_label
+             FROM user_game_profile ugp
+             JOIN game g ON g.game_id = ugp.game_id
+             WHERE ugp.user_id = $1
+             ORDER BY g.game_name`,
+            [u.user_id]
+          ),
+          pool.query(
+            `SELECT
+               SUM(CASE WHEN sr.result_status = 'confirmed' AND sr.winner_team_id = tu.team_id THEN 1 ELSE 0 END) AS wins,
+               SUM(CASE WHEN sr.result_status = 'confirmed' AND sr.winner_team_id IS NOT NULL
+                        AND sr.winner_team_id != tu.team_id
+                        AND (sm.challenger_team_id = tu.team_id OR sm.challenged_team_id = tu.team_id) THEN 1 ELSE 0 END) AS losses,
+               SUM(CASE WHEN sr.result_status = 'confirmed' AND sr.winner_team_id IS NULL
+                        AND (sm.challenger_team_id = tu.team_id OR sm.challenged_team_id = tu.team_id) THEN 1 ELSE 0 END) AS draws
+             FROM teamuser tu
+             JOIN scrim_match sm ON (sm.challenger_team_id = tu.team_id OR sm.challenged_team_id = tu.team_id)
+             LEFT JOIN scrim_result sr ON sr.match_id = sm.match_id
+             WHERE tu.user_id = $1 AND sm.match_type = 'exhibition'`,
+            [u.user_id]
+          ),
+        ]);
+
+        const displayName = u.display_name || u.username;
+        let colorInt = 0x5865F2; // Discord blurple default
+        if (u.accent_color) {
+          const hex = u.accent_color.replace('#', '');
+          const parsed = parseInt(hex, 16);
+          if (!isNaN(parsed)) colorInt = parsed;
+        } else if (u.is_premium) {
+          colorInt = 0xF59E0B; // amber for premium
+        }
+
+        const embed = new EmbedBuilder()
+          .setColor(colorInt)
+          .setTitle(`${u.is_premium ? '\u2605 ' : ''}${displayName}`)
+          .setTimestamp();
+
+        // Thumbnail: platform avatar or Discord avatar
+        const thumbnail = u.avatar_url || discordUser.displayAvatarURL({ size: 256 });
+        embed.setThumbnail(thumbnail);
+
+        // Description: pronouns, playstyle, bio
+        const descParts = [];
+        if (u.pronouns) descParts.push(`*${u.pronouns}*`);
+        if (u.preferred_playstyle) {
+          const label = u.preferred_playstyle.charAt(0).toUpperCase() + u.preferred_playstyle.slice(1);
+          descParts.push(`Playstyle: **${label}**`);
+        }
+        if (u.bio) {
+          const bioText = u.bio.length > 280 ? u.bio.slice(0, 280) + '…' : u.bio;
+          descParts.push(`\n${bioText}`);
+        }
+        if (descParts.length) embed.setDescription(descParts.join(' · ').replace(' · \n', '\n'));
+
+        // University
+        const uniText = u.uni_name + (u.society_name ? ` — ${u.society_name}` : '');
+        embed.addFields({ name: 'University', value: uniText, inline: true });
+
+        // Course
+        if (u.course || u.graduation_year) {
+          const parts = [u.course, u.graduation_year ? `Class of ${u.graduation_year}` : null].filter(Boolean);
+          embed.addFields({ name: 'Course', value: parts.join(' · '), inline: true });
+        }
+
+        // Member since
+        embed.addFields({
+          name: 'Member Since',
+          value: new Date(u.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+          inline: true,
+        });
+
+        // Committee roles
+        if (committeeRes.rows.length) {
+          embed.addFields({
+            name: 'Committee',
+            value: committeeRes.rows.map(r => r.role_name).join(', '),
+            inline: false,
+          });
+        }
+
+        // Teams
+        if (teamsRes.rows.length) {
+          const teamLines = teamsRes.rows.map(t => {
+            const cap = t.is_captain ? ' **(C)**' : '';
+            const role = t.player_role ? ` — ${t.player_role}` : '';
+            return `**${t.team_name}**${cap} · ${t.game_name}${role}`;
+          });
+          embed.addFields({
+            name: `Teams (${teamsRes.rows.length})`,
+            value: teamLines.join('\n'),
+            inline: false,
+          });
+        }
+
+        // Game profiles
+        if (gameProfilesRes.rows.length) {
+          const gpLines = gameProfilesRes.rows.map(gp => {
+            const rank = gp.rank_label ? ` · ${gp.rank_label}` : '';
+            const role = gp.role_label ? ` · ${gp.role_label}` : '';
+            return `**${gp.game_name}**${rank}${role}`;
+          });
+          embed.addFields({ name: 'Game Profiles', value: gpLines.join('\n'), inline: false });
+        }
+
+        // Exhibition record
+        const ex = exhibitionRes.rows[0];
+        const w = parseInt(ex?.wins || 0);
+        const l = parseInt(ex?.losses || 0);
+        const d = parseInt(ex?.draws || 0);
+        if (w + l + d > 0) {
+          embed.addFields({
+            name: 'Exhibition Record',
+            value: `${w}W / ${l}L / ${d}D`,
+            inline: true,
+          });
+        }
+
+        // Footer
+        const footerParts = [`@${u.username}`];
+        if (u.is_premium) footerParts.push('Premium Member');
+        embed.setFooter({ text: footerParts.join(' · ') });
+
+        return embed;
+      };
+
       // --------------- register commands ---------------
 
       const registerForGuild = async (guildId) => {
@@ -222,11 +395,11 @@ export function createCommitteeCommandsFeature() {
         }
       };
 
-      // Register "View Profile" globally so it works with user-install (DMs, private channels)
+      // Register "View Profile" context menu + /profile slash command globally
       const registerGlobal = async () => {
         try {
-          await rest.put(Routes.applicationCommands(clientId), { body: [viewProfileCtx] });
-          console.log('[committeeCommands] Global "View Profile" context menu registered');
+          await rest.put(Routes.applicationCommands(clientId), { body: [viewProfileCtx, profileCommand] });
+          console.log('[committeeCommands] Global "View Profile" + /profile registered');
         } catch (err) {
           console.warn('[committeeCommands] Global registration failed:', err.message);
         }
@@ -260,6 +433,26 @@ export function createCommitteeCommandsFeature() {
         const cmd = interaction.commandName;
         if (!['uni', 'team', 'profile', 'task'].includes(cmd)) return;
 
+        // /profile can run globally (no guild required)
+        if (cmd === 'profile') {
+          const targetUser = interaction.options.getUser('member');
+          const wantsPrivate = interaction.options.getBoolean('private') ?? false;
+          await interaction.deferReply({ ephemeral: wantsPrivate });
+          try {
+            // If in a guild, scope to that university; otherwise search globally
+            const uniId = interaction.guildId ? (await getUniForGuild(interaction.guildId))?.uni_id ?? null : null;
+            const embed = await buildProfileEmbed(targetUser, uniId);
+            if (!embed) {
+              const scope = uniId ? 'linked to this university' : 'on the platform';
+              return interaction.editReply(`${targetUser.username} doesn't have a platform account ${scope}.`);
+            }
+            return interaction.editReply({ embeds: [embed] });
+          } catch (err) {
+            console.error('[committeeCommands] /profile error:', err.message);
+            return interaction.editReply('An error occurred. Please try again.');
+          }
+        }
+
         const uni = await getUniForGuild(interaction.guildId);
         if (!uni) {
           return interaction.reply({
@@ -273,8 +466,7 @@ export function createCommitteeCommandsFeature() {
         // Read-only commands are public by default; pass private:true to make them ephemeral
         const isReadOnly = (
           cmd === 'uni' ||
-          (cmd === 'team' && sub === 'info') ||
-          cmd === 'profile'
+          (cmd === 'team' && sub === 'info')
         );
         const wantsPrivate = interaction.options.getBoolean('private') ?? false;
         await interaction.deferReply({ ephemeral: !isReadOnly || wantsPrivate });
@@ -478,31 +670,6 @@ export function createCommitteeCommandsFeature() {
             }
           }
 
-          // ==================== /profile ====================
-          if (cmd === 'profile') {
-            const targetUser = interaction.options.getUser('member');
-            const res = await pool.query(
-              `SELECT u.display_name, u.username, u.bio, u.course, u.graduation_year,
-                      u.is_premium, u.created_at,
-                      (SELECT COUNT(*) FROM teamuser tu WHERE tu.user_id = u.user_id AND tu.is_active = TRUE) AS team_count
-               FROM "User" u
-               WHERE u.discord_id = $1 AND u.uni_id = $2 LIMIT 1`,
-              [targetUser.id, uni.uni_id]
-            );
-            if (!res.rows.length) {
-              return interaction.editReply(`${targetUser.username} doesn't have a platform account linked to this university.`);
-            }
-            const u = res.rows[0];
-            const lines = [
-              `**${u.display_name || u.username}** (@${u.username})`,
-              u.course ? `Course: ${u.course}${u.graduation_year ? ` (${u.graduation_year})` : ''}` : '',
-              `Teams: ${u.team_count}`,
-              u.is_premium ? 'Premium member' : '',
-              u.bio ? `\n${u.bio.slice(0, 200)}${u.bio.length > 200 ? '...' : ''}` : '',
-            ].filter(Boolean);
-            return interaction.editReply(lines.join('\n'));
-          }
-
           // ==================== /task ====================
           if (cmd === 'task') {
             if (!await hasPerm(interaction.user.id, uni.uni_id, 'manage_tasks')) {
@@ -563,31 +730,12 @@ export function createCommitteeCommandsFeature() {
         if (cmd === 'View Profile') {
           await interaction.deferReply({ ephemeral: true });
           try {
-            // Look across all universities — works in DMs/user-install context with no guild
-            const res = await pool.query(
-              `SELECT u.display_name, u.username, u.bio, u.course, u.graduation_year,
-                      u.is_premium, u.created_at,
-                      uni.uni_name, uni.society_name,
-                      (SELECT COUNT(*) FROM teamuser tu WHERE tu.user_id = u.user_id AND tu.is_active = TRUE) AS team_count
-               FROM "User" u
-               JOIN University uni ON uni.uni_id = u.uni_id
-               WHERE u.discord_id = $1 AND u.verified = TRUE
-               LIMIT 1`,
-              [targetUser.id]
-            );
-            if (!res.rows.length) {
+            // No guild filter — works in DMs / user-install context
+            const embed = await buildProfileEmbed(targetUser, null);
+            if (!embed) {
               return interaction.editReply(`${targetUser.username} doesn't have a linked platform account.`);
             }
-            const u = res.rows[0];
-            const lines = [
-              `**${u.display_name || u.username}** (@${u.username})`,
-              `University: ${u.uni_name}${u.society_name ? ` — ${u.society_name}` : ''}`,
-              u.course ? `Course: ${u.course}${u.graduation_year ? ` (${u.graduation_year})` : ''}` : '',
-              `Teams: ${u.team_count}`,
-              u.is_premium ? 'Premium member' : '',
-              u.bio ? `\n${u.bio.slice(0, 200)}${u.bio.length > 200 ? '...' : ''}` : '',
-            ].filter(Boolean);
-            return interaction.editReply(lines.join('\n'));
+            return interaction.editReply({ embeds: [embed] });
           } catch (err) {
             console.error('[committeeCommands] View Profile ctx error:', err.message);
             return interaction.editReply('An error occurred. Please try again.');

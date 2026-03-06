@@ -1,6 +1,6 @@
 /**
  * Notifications Routes
- * In-app notification fetch and mark-read endpoints
+ * In-app notification fetch, mark-read, and push subscription endpoints
  */
 
 import express from 'express';
@@ -93,6 +93,60 @@ router.post('/mark-read', requireAuth, async (req, res) => {
   } catch (err) {
     logger.error('notifications.mark_read_failed', ctx(req, { event: 'notifications.mark_read_failed', error: err.message }));
     res.status(500).json({ error: 'Failed to mark notifications as read' });
+  }
+});
+
+/**
+ * GET /api/notifications/push-subscription/key
+ * Returns the VAPID public key so the client can subscribe
+ */
+router.get('/push-subscription/key', (req, res) => {
+  const key = process.env.VAPID_PUBLIC_KEY;
+  if (!key) return res.status(503).json({ error: 'Push notifications not configured' });
+  res.json({ public_key: key });
+});
+
+/**
+ * POST /api/notifications/push-subscription
+ * Body: { endpoint, keys: { p256dh, auth } }
+ * Saves or replaces a push subscription for the authenticated user
+ */
+router.post('/push-subscription', requireAuth, async (req, res) => {
+  const { endpoint, keys } = req.body || {};
+  if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    return res.status(400).json({ error: 'Invalid subscription object' });
+  }
+  try {
+    await req.db.query(
+      `INSERT INTO push_subscription (user_id, endpoint, p256dh, auth)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
+      [req.session.userId, endpoint, keys.p256dh, keys.auth]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('push.subscribe_failed', ctx(req, { event: 'push.subscribe_failed', error: err.message }));
+    res.status(500).json({ error: 'Failed to save push subscription' });
+  }
+});
+
+/**
+ * DELETE /api/notifications/push-subscription
+ * Body: { endpoint }
+ * Removes a push subscription for the authenticated user
+ */
+router.delete('/push-subscription', requireAuth, async (req, res) => {
+  const { endpoint } = req.body || {};
+  if (!endpoint) return res.status(400).json({ error: 'endpoint required' });
+  try {
+    await req.db.query(
+      `DELETE FROM push_subscription WHERE user_id = $1 AND endpoint = $2`,
+      [req.session.userId, endpoint]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('push.unsubscribe_failed', ctx(req, { event: 'push.unsubscribe_failed', error: err.message }));
+    res.status(500).json({ error: 'Failed to remove push subscription' });
   }
 });
 

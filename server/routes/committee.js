@@ -15,6 +15,7 @@ import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, we
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail, buildEventBlastEmail, buildEventReminderEmail } from '../utils/email.js';
+import { sendPushToUser } from '../utils/push.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -216,7 +217,7 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'add');
 
-    // Fire-and-forget email notification to the newly assigned committee member
+    // Fire-and-forget email + in-app + push notification to the newly assigned committee member
     (() => {
       (async () => {
         try {
@@ -227,6 +228,19 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
           sendEmailIfPreferred(req.db, parseInt(user_id), 'committee_position', () =>
             buildCommitteeRoleEmail({ recipientName, roleName, uniName })
           );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_position', $3, $4, $5)`,
+            [parseInt(user_id), parseInt(uni_id),
+             `You've been added to the committee`,
+             `You have been assigned the role of ${roleName} at ${uniName}.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(user_id), {
+            title: `Committee role assigned`,
+            body: `You are now ${roleName} at ${uniName}.`,
+            url: '/dashboard',
+          });
         } catch (_) { /* ignore */ }
       })();
     })();
@@ -295,6 +309,30 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
     // Fire-and-forget Discord role removal sync
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'remove');
+
+    // Fire-and-forget in-app + push notification for role removal
+    (() => {
+      (async () => {
+        try {
+          const removedRoleName = roleCheck.rows[0].role_name;
+          const uniResult = await req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]);
+          const uniName = uniResult.rows[0]?.uni_name || 'your university';
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_position', $3, $4, $5)`,
+            [parseInt(user_id), parseInt(uni_id),
+             `Committee role updated`,
+             `Your ${removedRoleName} role at ${uniName} has been removed.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(user_id), {
+            title: `Committee role updated`,
+            body: `Your ${removedRoleName} role at ${uniName} has been removed.`,
+            url: '/dashboard',
+          });
+        } catch (_) { /* ignore */ }
+      })();
+    })();
 
     // Log the action
     await logCommitteeAction(
@@ -2030,6 +2068,27 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
       taskAuditEmbed('Task Created', { taskTitle: title.trim(), priority: priority || 'medium', assignee: assignedRoleName || null })
     );
 
+    // Notify assigned user if task is assigned to a specific user
+    if (assigned_to) {
+      (async () => {
+        try {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'task_assigned', $3, $4, $5)`,
+            [parseInt(assigned_to), parseInt(uni_id),
+             `New task assigned to you`,
+             `"${title.trim()}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(assigned_to), {
+            title: `Task assigned: ${title.trim()}`,
+            body: `A new task has been assigned to you.`,
+            url: '/dashboard',
+          });
+        } catch (_) { /* ignore */ }
+      })();
+    }
+
     res.status(201).json({
       success: true,
       task_id: taskId,
@@ -2056,7 +2115,7 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
   try {
     // Get the task
     const taskCheck = await req.db.query(
-      'SELECT assigned_to, assigned_to_role, assigned_by, status FROM committeetask WHERE task_id = $1 AND uni_id = $2',
+      'SELECT assigned_to, assigned_to_role, assigned_by, status, title FROM committeetask WHERE task_id = $1 AND uni_id = $2',
       [task_id, uni_id]
     );
 
@@ -2189,6 +2248,28 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
       sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
         taskAuditEmbed('Task Completed', { taskTitle: task.title, priority: task.priority })
       );
+    }
+
+    // Notify new assignee if task was reassigned to a different user
+    if (assigned_to !== undefined && assigned_to && assigned_to !== task.assigned_to) {
+      (async () => {
+        try {
+          const taskTitle = title?.trim() || task.title;
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'task_assigned', $3, $4, $5)`,
+            [parseInt(assigned_to), parseInt(uni_id),
+             `Task assigned to you`,
+             `"${taskTitle}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(assigned_to), {
+            title: `Task assigned: ${taskTitle}`,
+            body: `A task has been assigned to you.`,
+            url: '/dashboard',
+          });
+        } catch (_) { /* ignore */ }
+      })();
     }
 
     res.json({
@@ -4324,6 +4405,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
       }
 
       const createdTeams = [];
+      const teamMemberNotifs = []; // collect for post-commit notifications
 
       for (const teamData of enabledTeams) {
         // Determine team_type based on members
@@ -4372,6 +4454,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
                ON CONFLICT (user_id, team_id, joined_at) DO NOTHING`,
               [signup.user_id, newTeam.team_id, playerRole]
             );
+            teamMemberNotifs.push({ userId: signup.user_id, teamName: newTeam.team_name, gameName: trial.game_name || 'your game' });
             addedCount++;
           }
         }
@@ -4386,6 +4469,29 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
       }
 
       await client.query('COMMIT');
+
+      // Fire-and-forget: notify each new team member
+      if (teamMemberNotifs.length > 0) {
+        (async () => {
+          try {
+            for (const { userId, teamName, gameName } of teamMemberNotifs) {
+              await req.db.query(
+                `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+                 VALUES ($1, $2, 'team_added', $3, $4, $5)`,
+                [userId, parseInt(uni_id),
+                 `You've been added to a team`,
+                 `You have been added to ${teamName} (${gameName}).`,
+                 '/dashboard']
+              );
+              sendPushToUser(req.db, userId, {
+                title: `Added to ${teamName}`,
+                body: `You are now a member of ${teamName} (${gameName}).`,
+                url: '/dashboard',
+              });
+            }
+          } catch (_) { /* ignore */ }
+        })();
+      }
 
       // Update lobby_state to mark teams as saved
       const updatedLobbyState = {
@@ -5872,6 +5978,37 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
       welfareAuditEmbed('Ticket Created', { ref: ticketRef, subject: subject.trim(), detail: `Urgency: ${urgency} | Category: ${category}` })
     );
 
+    // Notify all committee members with manage_welfare permission (fire-and-forget)
+    (async () => {
+      try {
+        const welfareManagers = await req.db.query(
+          `SELECT DISTINCT ucr.user_id
+           FROM usercommitteerole ucr
+           JOIN committeerole cr ON ucr.role_id = cr.role_id
+           JOIN committeerolespermission crp ON crp.role_id = cr.role_id
+           WHERE cr.uni_id = $1 AND ucr.is_active = TRUE
+             AND crp.permission_key = 'manage_welfare'
+             AND ucr.user_id != $2`,
+          [parseInt(uni_id), req.session.userId]
+        );
+        for (const { user_id } of welfareManagers.rows) {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'welfare_ticket_assigned', $3, $4, $5)`,
+            [user_id, parseInt(uni_id),
+             `New welfare ticket`,
+             `Ticket ${ticketRef}: "${subject.trim()}" — ${urgency} urgency.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, user_id, {
+            title: `New welfare ticket`,
+            body: `${ticketRef}: "${subject.trim()}" — ${urgency} urgency.`,
+            url: '/dashboard',
+          });
+        }
+      } catch (_) { /* ignore */ }
+    })();
+
     logger.info('committee.welfare.ticket_created', ctx(req, { event: 'committee.welfare.ticket_created', uniId: uni_id, ticketId: ticket.ticket_id }));
     res.status(201).json({ ticket });
   } catch (error) {
@@ -6078,6 +6215,7 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
 
     if (assigned_to) {
       const ticketRef = result.rows[0].ticket_ref;
+      const ticketSubject = result.rows[0].subject;
       const assigneeId = parseInt(assigned_to);
       (async () => {
         try {
@@ -6089,6 +6227,19 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
           sendEmailIfPreferred(req.db, assigneeId, 'welfare_ticket_assigned', () =>
             buildWelfareAssignedEmail({ ticketRef, assigneeName })
           );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'welfare_ticket_assigned', $3, $4, $5)`,
+            [assigneeId, parseInt(uni_id),
+             `Welfare ticket assigned to you`,
+             `Ticket ${ticketRef}: "${ticketSubject}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, assigneeId, {
+            title: `Welfare ticket assigned`,
+            body: `Ticket ${ticketRef}: "${ticketSubject}" has been assigned to you.`,
+            url: '/dashboard',
+          });
         } catch (_) { /* ignore */ }
       })();
     }
@@ -6779,6 +6930,11 @@ router.post('/:uni_id/events/:id/blast', async (req, res) => {
           location: ev.location,
         })
       );
+      sendPushToUser(req.db, user_id, {
+        title: `Update: ${ev.title}`,
+        body: message.trim(),
+        url: `/university/events`,
+      });
     }
 
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,

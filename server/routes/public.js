@@ -7,6 +7,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
+import { sendPushToUser } from '../utils/push.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
@@ -320,6 +321,11 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
         location: ev.location,
       })
     );
+    sendPushToUser(req.db, req.session.userId, {
+      title: `RSVP confirmed — ${ev.title}`,
+      body: `You are marked as "${status}" for ${ev.title}.`,
+      url: `/university/${slug}/events`,
+    });
 
     res.json({ success: true, status });
   } catch (err) {

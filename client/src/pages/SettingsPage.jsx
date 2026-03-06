@@ -5,6 +5,7 @@ import homeTheme from '../config/homeTheme';
 
 const DEFAULT_NOTIF = {
   team_invites:                true,
+  team_added:                  true,
   match_results:               true,
   announcements:               true,
   trial_updates:               true,
@@ -13,12 +14,14 @@ const DEFAULT_NOTIF = {
   scrim_result:                true,
   report_received:             true,
   committee_position:          true,
+  task_assigned:               true,
   event_rsvp_update:           true,
   event_reminder:              true,
 };
 
 const NOTIF_LABELS = {
   team_invites:                'Team invitations',
+  team_added:                  'Added to a team',
   match_results:               'Match results',
   announcements:               'University announcements',
   trial_updates:               'Trial session updates',
@@ -26,7 +29,8 @@ const NOTIF_LABELS = {
   welfare_ticket_assigned:     'Welfare ticket assigned to you',
   scrim_result:                'Scrim / exhibition match results',
   report_received:             'Report submission confirmation',
-  committee_position:          'Committee role assignments',
+  committee_position:          'Committee role changes',
+  task_assigned:               'Task assigned to you',
   event_rsvp_update:           'Event RSVP confirmations',
   event_reminder:              'Event reminders',
 };
@@ -106,6 +110,12 @@ const SettingsPage = () => {
   const [testerSaving, setTesterSaving] = useState(false);
   const [testerFeedback, setTesterFeedback] = useState({ ok: false, msg: '' });
 
+  // Push notifications
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState({ ok: false, msg: '' });
+
   const uniSectionRef = useRef(null);
 
   useEffect(() => {
@@ -136,6 +146,17 @@ const SettingsPage = () => {
       .then(d => setOpenUniversities(d.universities || []))
       .catch(() => {});
   }, []);
+
+  // Detect push support and current subscription state
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    setPushSupported(true);
+    navigator.serviceWorker.register('/sw.js').then(async (reg) => {
+      const existing = await reg.pushManager.getSubscription();
+      setPushEnabled(!!existing);
+    }).catch(() => {});
+  }, [isAuthenticated]);
 
   // ── Save personal email ──
   const savePersonalEmail = async () => {
@@ -176,6 +197,54 @@ const SettingsPage = () => {
       setNotifFeedback({ ok: false, msg: e.message });
     } finally {
       setNotifSaving(false);
+    }
+  };
+
+  // ── Toggle push notifications ──
+  const togglePush = async () => {
+    setPushLoading(true);
+    setPushFeedback({ ok: false, msg: '' });
+    try {
+      const reg = await navigator.serviceWorker.ready;
+
+      if (pushEnabled) {
+        // Unsubscribe
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await fetch('/api/notifications/push-subscription', {
+            method: 'DELETE', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+          await sub.unsubscribe();
+        }
+        setPushEnabled(false);
+        setPushFeedback({ ok: true, msg: 'Push notifications disabled.' });
+      } else {
+        // Subscribe
+        const keyRes = await fetch('/api/notifications/push-subscription/key', { credentials: 'include' });
+        if (!keyRes.ok) throw new Error('Push not configured on server');
+        const { public_key } = await keyRes.json();
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error('Notification permission denied');
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: public_key,
+        });
+        const json = sub.toJSON();
+        const res = await fetch('/api/notifications/push-subscription', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+        });
+        if (!res.ok) throw new Error((await res.json()).error || 'Failed to save subscription');
+        setPushEnabled(true);
+        setPushFeedback({ ok: true, msg: 'Push notifications enabled.' });
+      }
+    } catch (e) {
+      setPushFeedback({ ok: false, msg: e.message });
+    } finally {
+      setPushLoading(false);
     }
   };
 
@@ -407,6 +476,32 @@ const SettingsPage = () => {
             <Feedback {...notifFeedback} />
           </div>
         </Card>
+
+        {/* ── Push Notifications ── */}
+        {pushSupported && (
+          <Card title="Push Notifications">
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Receive notifications directly in your browser or on your device, even when the tab is closed.
+            </p>
+            <div className="flex items-center justify-between gap-4 pt-1">
+              <div>
+                <p className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                  {pushEnabled ? 'Push notifications are enabled' : 'Push notifications are disabled'}
+                </p>
+                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                  {pushEnabled
+                    ? 'You will receive browser push notifications for new activity.'
+                    : 'Enable to get notified instantly without checking the site.'}
+                </p>
+              </div>
+              <Toggle checked={pushEnabled} onChange={togglePush} />
+            </div>
+            {pushLoading && (
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>Working…</p>
+            )}
+            <Feedback {...pushFeedback} />
+          </Card>
+        )}
 
         {/* ── Privacy ── */}
         <Card title="Privacy">

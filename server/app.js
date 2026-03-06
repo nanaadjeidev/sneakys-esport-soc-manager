@@ -28,6 +28,7 @@ import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
 import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
+import { sendPushToUser } from './utils/push.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
 import { runMigrations } from './utils/runMigrations.js';
 
@@ -250,6 +251,11 @@ function setupCron(pool) {
               offsetLabel: r.offset_label,
             })
           );
+          sendPushToUser(pool, user_id, {
+            title: `Reminder: ${r.event_title}`,
+            body: `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
+            url: '/dashboard',
+          });
         }
         await pool.query(
           `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,

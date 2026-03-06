@@ -81,8 +81,34 @@ const Navbar = () => {
         const data = await res.json();
         setRecentNotifs(data.notifications || []);
         setUnreadCount(data.unread_count || 0);
+        // Mark all fetched notifications as read
+        const unreadIds = (data.notifications || [])
+          .filter(n => !n.is_read)
+          .map(n => n.notification_id);
+        if (unreadIds.length > 0) {
+          fetch('/api/notifications/mark-read', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notification_ids: unreadIds }),
+          }).then(() => {
+            setUnreadCount(prev => Math.max(0, prev - unreadIds.length));
+            setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+          }).catch(() => {});
+        }
       }
     } catch {}
+  };
+
+  const markOneRead = (notifId) => {
+    setRecentNotifs(prev => prev.map(n =>
+      n.notification_id === notifId ? { ...n, is_read: true } : n
+    ));
+    setUnreadCount(prev => Math.max(0, prev - 1));
+    fetch('/api/notifications/mark-read', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notification_ids: [notifId] }),
+    }).catch(() => {});
   };
 
   const markAllRead = async () => {
@@ -342,6 +368,7 @@ const Navbar = () => {
                         <button
                           key={n.notification_id}
                           onClick={() => {
+                            if (!n.is_read) markOneRead(n.notification_id);
                             setShowNotifDropdown(false);
                             if (n.link_url) navigate(n.link_url);
                           }}
