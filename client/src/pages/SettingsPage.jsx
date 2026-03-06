@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
@@ -100,6 +100,14 @@ const SettingsPage = () => {
   const [activeUniSaving, setActiveUniSaving] = useState(false);
   const [activeUniFeedback, setActiveUniFeedback] = useState({ ok: false, msg: '' });
 
+  // Open enrollment / tester
+  const [openUniversities, setOpenUniversities] = useState([]);
+  const [testerEmail, setTesterEmail] = useState('');
+  const [testerSaving, setTesterSaving] = useState(false);
+  const [testerFeedback, setTesterFeedback] = useState({ ok: false, msg: '' });
+
+  const uniSectionRef = useRef(null);
+
   useEffect(() => {
     if (!isAuthenticated) {
       navigate('/');
@@ -113,10 +121,21 @@ const SettingsPage = () => {
         setPersonalEmail(d.personal_email || '');
         setNotif({ ...DEFAULT_NOTIF, ...(d.notification_preferences || {}) });
         setHideFromMemberList(!!d.hide_from_member_list);
+        // Auto-scroll to university section when user has no university
+        if (!d.uni_id) {
+          setTimeout(() => uniSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [isAuthenticated, navigate]);
+
+  useEffect(() => {
+    fetch('/api/auth/open-universities')
+      .then(r => r.ok ? r.json() : { universities: [] })
+      .then(d => setOpenUniversities(d.universities || []))
+      .catch(() => {});
+  }, []);
 
   // ── Save personal email ──
   const savePersonalEmail = async () => {
@@ -233,6 +252,30 @@ const SettingsPage = () => {
       setUniFeedback({ ok: false, msg: e.message });
     } finally {
       setUniSaving(false);
+    }
+  };
+
+  // ── Join open-enrollment university as tester ──
+  const joinAsTester = async () => {
+    if (!openUniversities.length) return;
+    setTesterSaving(true);
+    setTesterFeedback({ ok: false, msg: '' });
+    try {
+      const res = await fetch('/api/auth/join-open-university', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ uni_id: openUniversities[0].uni_id, personal_email: testerEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to join');
+      await refreshUser();
+      setSettings(prev => ({ ...prev, uni_id: openUniversities[0].uni_id, uni_name: openUniversities[0].uni_name, verified: true }));
+      setTesterFeedback({ ok: true, msg: `Joined ${openUniversities[0].uni_name} as a tester!` });
+    } catch (e) {
+      setTesterFeedback({ ok: false, msg: e.message });
+    } finally {
+      setTesterSaving(false);
     }
   };
 
@@ -382,6 +425,7 @@ const SettingsPage = () => {
         </Card>
 
         {/* ── University verification ── */}
+        <div ref={uniSectionRef}>
         <Card title="University Verification">
           {/* Current status */}
           <div className="rounded-lg px-4 py-3 space-y-1"
@@ -503,7 +547,45 @@ const SettingsPage = () => {
               <p className="text-sm" style={{ color: '#4ade80' }}>{uniFeedback.msg}</p>
             </div>
           )}
+
+          {/* Open enrollment — shown only when user has no university and open unis exist */}
+          {!settings?.uni_id && openUniversities.length > 0 && (
+            <div className="border-t border-white/10 pt-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-px" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
+                <span className="text-xs uppercase tracking-wider" style={{ color: homeTheme.text.muted }}>or</span>
+                <div className="flex-1 h-px" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
+              </div>
+              <div>
+                <p className="text-xs font-medium text-white/50 mb-1">Join as a Tester</p>
+                <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing — no university email required.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  className={inputCls}
+                  style={{ fontSize: 16 }}
+                  type="email"
+                  value={testerEmail}
+                  onChange={e => setTesterEmail(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && joinAsTester()}
+                  placeholder="your@email.com (optional)"
+                />
+                <button
+                  onClick={joinAsTester}
+                  disabled={testerSaving}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}
+                >
+                  {testerSaving ? 'Joining…' : 'Join'}
+                </button>
+              </div>
+              <Feedback {...testerFeedback} />
+            </div>
+          )}
         </Card>
+        </div>
 
         {/* ── Active University (dual enrollment) ── */}
         {settings?.secondary_uni_id && (
