@@ -28,6 +28,9 @@ ALTER TABLE TrialSignup DROP CONSTRAINT IF EXISTS chk_signup_rating;
 -- Change column type to NUMERIC(3,1) to support decimals like 7.5
 ALTER TABLE TrialSignup ALTER COLUMN rating TYPE NUMERIC(3,1) USING rating::NUMERIC(3,1);
 
+-- Null out any ratings outside the new 1-10 range (e.g. legacy 0 defaults)
+UPDATE TrialSignup SET rating = NULL WHERE rating IS NOT NULL AND (rating < 1 OR rating > 10);
+
 -- Add new constraint for 1-10 range
 DO $$ BEGIN
   ALTER TABLE TrialSignup ADD CONSTRAINT chk_signup_rating
