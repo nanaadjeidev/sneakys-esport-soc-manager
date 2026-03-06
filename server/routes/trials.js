@@ -278,6 +278,14 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
     const player_name = user.display_name || user.username;
     const player_email = user.email;
     const user_discord_username = user.username;
+
+    if (!player_email) {
+      return res.status(403).json({
+        error: 'Email required',
+        code: 'email_required',
+        message: 'You need to add an email to your account before signing up for trials. Please go to Settings to complete your profile.',
+      });
+    }
     // Look up university by url_slug
     const uniResult = await req.db.query(
       'SELECT uni_id, uni_name, is_premium FROM University WHERE url_slug = $1',

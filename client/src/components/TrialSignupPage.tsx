@@ -55,6 +55,7 @@ const TrialSignupPage: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [onWaitlist, setOnWaitlist] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [needsEmailSetup, setNeedsEmailSetup] = useState(false);
 
   const [customResponses, setCustomResponses] = useState<Record<string, any>>({});
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -202,6 +203,12 @@ const TrialSignupPage: React.FC = () => {
         return;
       }
 
+      if (response.status === 403 && data.code === 'email_required') {
+        setNeedsEmailSetup(true);
+        setSubmitting(false);
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(data.message || 'Failed to submit signup');
       }
@@ -247,6 +254,37 @@ const TrialSignupPage: React.FC = () => {
             style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
           >
             Login with Discord
+          </button>
+          <button
+            onClick={() => navigate('/')}
+            className="w-full px-6 py-2 rounded-lg font-medium transition-colors text-sm"
+            style={{ backgroundColor: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+          >
+            Return Home
+          </button>
+        </div>
+      </div>
+    );
+
+  if (needsEmailSetup)
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
+        <div className="max-w-md mx-auto p-8 rounded-xl border text-center" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <div className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ backgroundColor: `${homeTheme.accents.primary}22` }}>
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold mb-3" style={{ color: homeTheme.text.primary }}>Email Required</h2>
+          <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
+            You need to add an email address to your account before signing up for trials. Go to Settings to complete your profile, then come back and try again.
+          </p>
+          <button
+            onClick={() => navigate('/settings')}
+            className="w-full px-6 py-3 rounded-lg font-medium transition-colors mb-3"
+            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+          >
+            Go to Settings
           </button>
           <button
             onClick={() => navigate('/')}

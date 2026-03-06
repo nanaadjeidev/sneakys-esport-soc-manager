@@ -258,6 +258,10 @@ const SettingsPage = () => {
   // ── Join open-enrollment university as tester ──
   const joinAsTester = async () => {
     if (!openUniversities.length) return;
+    if (!testerEmail.trim()) {
+      setTesterFeedback({ ok: false, msg: 'Please enter an email address to join.' });
+      return;
+    }
     setTesterSaving(true);
     setTesterFeedback({ ok: false, msg: '' });
     try {
@@ -559,7 +563,7 @@ const SettingsPage = () => {
               <div>
                 <p className="text-xs font-medium text-white/50 mb-1">Join as a Tester</p>
                 <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                  <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing — no university email required.
+                  <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing. Enter any email address — no university email required.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -570,7 +574,7 @@ const SettingsPage = () => {
                   value={testerEmail}
                   onChange={e => setTesterEmail(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && joinAsTester()}
-                  placeholder="your@email.com (optional)"
+                  placeholder="your@email.com"
                 />
                 <button
                   onClick={joinAsTester}
