@@ -3105,6 +3105,106 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       discordCategoryCleared: discordCleared,
       discordChannelsDeleted: discordClearCount,
     });
+
+    // Fire-and-forget: notify signed-up players + Discord announcement
+    (async () => {
+      try {
+        // Fetch game name + university info in one query
+        const infoRes = await req.db.query(
+          `SELECT g.game_name, u.uni_name, u.discord_guild_id, u.url_slug,
+                  u.discord_announcements_channel_id AS default_announcements_channel
+           FROM trialsession ts
+           JOIN game g ON g.game_id = ts.game_id
+           JOIN university u ON u.uni_id = ts.uni_id
+           WHERE ts.trial_session_id = $1`,
+          [trial_session_id]
+        );
+        if (!infoRes.rows.length) return;
+        const { game_name, uni_name, discord_guild_id, url_slug, default_announcements_channel } = infoRes.rows[0];
+
+        // All signed-up players who weren't no-shows — include discord_id for DMs
+        const signupsRes = await req.db.query(
+          `SELECT DISTINCT sig.user_id, u.discord_id
+           FROM trialsignup sig
+           JOIN "User" u ON u.user_id = sig.user_id
+           WHERE sig.session_id = $1 AND (sig.no_show IS NULL OR sig.no_show = FALSE)`,
+          [trial_session_id]
+        );
+
+        const trialUrl = url_slug ? `/university/${url_slug}/trials` : '/dashboard';
+        const notifTitle = `${game_name} trials are starting!`;
+        const notifBody  = `${uni_name} ${game_name} trials are now underway — good luck!`;
+
+        // In-app notification + push for each signed-up player
+        for (const { user_id } of signupsRes.rows) {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'trial_updates', $3, $4, $5)`,
+            [user_id, parseInt(uni_id), notifTitle, notifBody, trialUrl]
+          );
+          sendPushToUser(req.db, user_id, { title: notifTitle, body: notifBody, url: trialUrl }, 'trial_updates');
+        }
+
+        // Discord: channel announcement + DM each signed-up player
+        const botClient = req.app.locals.discordBot?.client;
+        if (botClient) {
+          const trialEmbed = {
+            title: `${game_name} Trials Have Started!`,
+            description: `The **${game_name}** trial session for **${uni_name}** is now **in progress**.\n\nSign-ups are now closed — good luck!`,
+            color: 0x6366f1,
+            fields: [
+              { name: 'Players', value: String(signupsRes.rows.length), inline: true },
+              { name: 'Lobbies', value: String(lobbyCount), inline: true },
+              ...(maxRounds ? [{ name: 'Max Rounds', value: String(maxRounds), inline: true }] : []),
+              ...(matchMode ? [{ name: 'Match Mode', value: matchMode, inline: true }] : []),
+            ],
+            timestamp: new Date().toISOString(),
+            footer: { text: `${uni_name} · EsportsUniHub` },
+          };
+
+          // Announce in channel if one is configured
+          const announcementsChannelId = discAnnouncementsId || default_announcements_channel;
+          if (announcementsChannelId && discord_guild_id) {
+            try {
+              const guild = botClient.guilds.cache.get(discord_guild_id);
+              const channel = guild ? await guild.channels.fetch(announcementsChannelId).catch(() => null) : null;
+              if (channel?.isTextBased()) {
+                await channel.send({ embeds: [trialEmbed] });
+              }
+            } catch (discErr) {
+              logger.warn('committee.trial.start_discord_announce_failed', {
+                event: 'committee.trial.start_discord_announce_failed',
+                sessionId: trial_session_id,
+                error: discErr.message,
+              });
+            }
+          }
+
+          // DM each signed-up player who has a Discord account linked
+          const dmEmbed = {
+            ...trialEmbed,
+            description: `Your **${game_name}** trial at **${uni_name}** has started!\n\nSign-ups are now closed. Head to the server and get ready — good luck!`,
+          };
+          for (const { discord_id } of signupsRes.rows) {
+            if (!discord_id) continue;
+            try {
+              const discordUser = await botClient.users.fetch(discord_id).catch(() => null);
+              if (discordUser) {
+                await discordUser.send({ embeds: [dmEmbed] }).catch(() => null);
+              }
+            } catch {
+              // DM failed (user has DMs disabled etc.) — silently skip
+            }
+          }
+        }
+      } catch (notifErr) {
+        logger.warn('committee.trial.start_notify_failed', {
+          event: 'committee.trial.start_notify_failed',
+          sessionId: trial_session_id,
+          error: notifErr.message,
+        });
+      }
+    })();
   } catch (error) {
     logger.error('committee.trial.start_failed', ctx(req, { event: 'committee.trial.start_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to start trial' });
