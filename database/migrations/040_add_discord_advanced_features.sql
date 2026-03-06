@@ -22,5 +22,5 @@ CREATE TABLE IF NOT EXISTS discord_hidden_message (
   channel_id VARCHAR(30) NOT NULL,
   message_id VARCHAR(30) NOT NULL,
   hidden_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(uni_id, message_id)
+  CONSTRAINT uq_discord_hidden_message UNIQUE(uni_id, message_id)
 );

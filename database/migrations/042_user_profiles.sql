@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS user_game_profile (
   role_label   VARCHAR(100),
   main_character_ids JSONB DEFAULT '[]',
   updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(user_id, game_id)
+  CONSTRAINT uq_user_game_profile UNIQUE(user_id, game_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_game_profile_user ON user_game_profile(user_id);

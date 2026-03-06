@@ -60,7 +60,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (3, 'Immortal', '3', 24, 'https://trackercdn.com/cdn/tracker.gg/valorant/icons/tiersv2/26.png'),
 -- Radiant
 (3, 'Radiant', NULL, 25, 'https://trackercdn.com/cdn/tracker.gg/valorant/icons/tiersv2/27.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- OVERWATCH 2 RANKS (game_id = 2)
@@ -114,7 +114,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (2, 'Champion', '3', 38, 'https://static.wikia.nocookie.net/overwatch_gamepedia/images/6/69/Badge_8_Champion.png'),
 (2, 'Champion', '2', 39, 'https://static.wikia.nocookie.net/overwatch_gamepedia/images/6/69/Badge_8_Champion.png'),
 (2, 'Champion', '1', 40, 'https://static.wikia.nocookie.net/overwatch_gamepedia/images/6/69/Badge_8_Champion.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- LEAGUE OF LEGENDS RANKS (game_id = 4)
@@ -161,7 +161,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (4, 'Grandmaster', NULL, 30, 'https://static.wikia.nocookie.net/leagueoflegends/images/6/64/Season_2023_-_Grandmaster.png'),
 -- Challenger
 (4, 'Challenger', NULL, 31, 'https://static.wikia.nocookie.net/leagueoflegends/images/5/5f/Season_2023_-_Challenger.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- ROCKET LEAGUE RANKS (game_id = 7)
@@ -199,7 +199,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (7, 'Grand Champion', 'III', 21, 'https://trackercdn.com/cdn/tracker.gg/rocket-league/ranks/s4-21.png'),
 -- Supersonic Legend
 (7, 'Supersonic Legend', NULL, 22, 'https://trackercdn.com/cdn/tracker.gg/rocket-league/ranks/s4-22.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- COUNTER-STRIKE 2 RANKS (game_id = 5) - Premier Rating System
@@ -214,7 +214,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (5, 'Red', NULL, 6, 'https://static.wikia.nocookie.net/counterstrike/images/5/5c/Cs2_Premier_24999.png'),
 (5, 'Orange', NULL, 7, 'https://static.wikia.nocookie.net/counterstrike/images/b/b2/Cs2_Premier_29999.png'),
 (5, 'Yellow', NULL, 8, 'https://static.wikia.nocookie.net/counterstrike/images/3/3e/Cs2_Premier_30000.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- RAINBOW SIX SIEGE RANKS (game_id = 6)
@@ -264,7 +264,7 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (6, 'Diamond', 'I', 35, 'https://staticctf.ubisoft.com/J3yJr34U2pZ2Ieem48Dwy9uqj5PNUQTn/r6s-rank-diamond-01.png'),
 -- Champion
 (6, 'Champion', NULL, 36, 'https://staticctf.ubisoft.com/J3yJr34U2pZ2Ieem48Dwy9uqj5PNUQTn/r6s-rank-champion.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;
 
 -- ============================================================================
 -- SPLATOON 3 RANKS (game_id = 1) - Anarchy Battle
@@ -287,4 +287,4 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (1, 'S+', '40', 15, 'https://cdn.wikimg.net/en/splatoonwiki/images/e/e4/S3_icon_S%2B.png'),
 (1, 'S+', '50', 16, 'https://cdn.wikimg.net/en/splatoonwiki/images/e/e4/S3_icon_S%2B.png'),
 (1, 'X', NULL, 17, 'https://cdn.wikimg.net/en/splatoonwiki/images/a/a8/S3_icon_X.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET icon_url = EXCLUDED.icon_url;
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET icon_url = EXCLUDED.icon_url;

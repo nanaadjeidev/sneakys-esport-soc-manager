@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS team_category (
   name          VARCHAR(100) NOT NULL,
   display_order INT NOT NULL DEFAULT 0,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (uni_id, name)
+  CONSTRAINT uq_team_category_name UNIQUE (uni_id, name)
 );
 
 ALTER TABLE team

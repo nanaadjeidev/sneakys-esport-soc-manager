@@ -35,6 +35,6 @@ INSERT INTO GameRank (game_id, rank_name, rank_tier, rank_order, icon_url) VALUE
 (5, 'Legendary Eagle Master', NULL, 16, '/images/ranks/cs2/legendary-eagle-master.png'),
 (5, 'Supreme Master First Class', NULL, 17, '/images/ranks/cs2/supreme-master-first-class.png'),
 (5, 'Global Elite', NULL, 18, '/images/ranks/cs2/global-elite.png')
-ON CONFLICT (game_id, rank_name, rank_tier) DO UPDATE SET
+ON CONFLICT ON CONSTRAINT uq_game_rank DO UPDATE SET
     icon_url = EXCLUDED.icon_url,
     rank_order = EXCLUDED.rank_order;

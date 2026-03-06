@@ -5,7 +5,7 @@ CREATE SEQUENCE IF NOT EXISTS welfare_ticket_ref_seq START 1;
 
 CREATE TABLE IF NOT EXISTS welfare_ticket (
   ticket_id             SERIAL PRIMARY KEY,
-  ticket_ref            VARCHAR(20)  NOT NULL UNIQUE,
+  ticket_ref            VARCHAR(20)  NOT NULL CONSTRAINT uq_welfare_ticket_ref UNIQUE,
   uni_id                INTEGER      NOT NULL REFERENCES university(uni_id) ON DELETE CASCADE,
   subject               VARCHAR(200) NOT NULL,
   description           TEXT         NOT NULL,
