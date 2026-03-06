@@ -16,7 +16,8 @@ const AuthSuccess = () => {
       await refreshUser();
 
       try {
-        const res = await fetch('/api/users/me', { credentials: 'include' });
+        // Use /api/auth/user — returns uni_id and verified which /api/users/me does not
+        const res = await fetch('/api/auth/user', { credentials: 'include' });
         if (res.ok && !cancelled) {
           const data = await res.json();
           const user = data.user || data;
@@ -26,15 +27,23 @@ const AuthSuccess = () => {
           if (!user.uni_id && !user.verified) {
             if (!cancelled) {
               setRedirecting(true);
-              setTimeout(() => navigate('/verify-email'), 1500);
+              setTimeout(() => navigate('/auth/verify-email'), 1500);
               return;
             }
           }
 
-          if (!user.bio && (user.game_profiles || []).length === 0 && user.username) {
-            setProfileUsername(user.username);
-            setShowNudge(true);
-          }
+          // Check for sparse profile nudge (needs a separate call)
+          try {
+            const profileRes = await fetch('/api/users/me', { credentials: 'include' });
+            if (profileRes.ok && !cancelled) {
+              const profileData = await profileRes.json();
+              const profile = profileData.user || profileData;
+              if (!profile.bio && (profile.game_profiles || []).length === 0 && user.username) {
+                setProfileUsername(user.username);
+                setShowNudge(true);
+              }
+            }
+          } catch { /* ignore */ }
         }
       } catch {
         // ignore — proceed with redirect
@@ -89,8 +98,8 @@ const AuthSuccess = () => {
 
         <p className="text-gray-400 text-sm">
           {redirecting
-            ? 'Taking you to verify your university email...'
-            : 'Redirecting you to the home page...'}
+          ? 'Taking you to verify your university email...'
+          : 'Redirecting you to the home page...'}
         </p>
       </div>
     </div>
