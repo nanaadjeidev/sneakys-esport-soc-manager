@@ -3111,8 +3111,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       try {
         // Fetch game name + university info in one query
         const infoRes = await req.db.query(
-          `SELECT g.game_name, u.uni_name, u.discord_guild_id, u.url_slug,
-                  u.discord_announcements_channel_id AS default_announcements_channel
+          `SELECT g.game_name, u.uni_name, u.discord_guild_id, u.url_slug
            FROM trialsession ts
            JOIN game g ON g.game_id = ts.game_id
            JOIN university u ON u.uni_id = ts.uni_id
@@ -3120,7 +3119,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
           [trial_session_id]
         );
         if (!infoRes.rows.length) return;
-        const { game_name, uni_name, discord_guild_id, url_slug, default_announcements_channel } = infoRes.rows[0];
+        const { game_name, uni_name, discord_guild_id, url_slug } = infoRes.rows[0];
 
         // All signed-up players who weren't no-shows — include discord_id for DMs
         const signupsRes = await req.db.query(
@@ -3161,24 +3160,6 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
             timestamp: new Date().toISOString(),
             footer: { text: `${uni_name} · EsportsUniHub` },
           };
-
-          // Announce in channel if one is configured
-          const announcementsChannelId = discAnnouncementsId || default_announcements_channel;
-          if (announcementsChannelId && discord_guild_id) {
-            try {
-              const guild = botClient.guilds.cache.get(discord_guild_id);
-              const channel = guild ? await guild.channels.fetch(announcementsChannelId).catch(() => null) : null;
-              if (channel?.isTextBased()) {
-                await channel.send({ embeds: [trialEmbed] });
-              }
-            } catch (discErr) {
-              logger.warn('committee.trial.start_discord_announce_failed', {
-                event: 'committee.trial.start_discord_announce_failed',
-                sessionId: trial_session_id,
-                error: discErr.message,
-              });
-            }
-          }
 
           // DM each signed-up player who has a Discord account linked
           const dmEmbed = {
