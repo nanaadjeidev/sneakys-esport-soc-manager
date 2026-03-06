@@ -67,6 +67,7 @@ const TrialSignupPage: React.FC = () => {
   const [roleInfoOpen, setRoleInfoOpen] = useState<string | null>(null); // role name being previewed
   const [roleModalOpen, setRoleModalOpen] = useState<string | null>(null); // role name shown in full modal
   const [characters, setCharacters] = useState<Character[]>([]);
+  const [rolePreviewChars, setRolePreviewChars] = useState<Character[]>([]); // shuffled 5-preview for open role
   const roleInfoRef = useRef<HTMLDivElement>(null);
   const storageKey = `trial_form_${url_slug}_${gamename}`;
   const [customResponses, setCustomResponses] = useState<Record<string, any>>(() => {
@@ -95,6 +96,18 @@ const TrialSignupPage: React.FC = () => {
       }
     }
   }, [trial?.game_id, trial?.custom_fields]);
+
+  // Shuffle 5 random preview characters whenever a role popover opens
+  useEffect(() => {
+    if (!roleInfoOpen || !trial?.character_role_mappings) {
+      setRolePreviewChars([]);
+      return;
+    }
+    const ids = trial.character_role_mappings[roleInfoOpen] || [];
+    const pool = characters.filter(c => ids.includes(c.character_id));
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 5);
+    setRolePreviewChars(shuffled);
+  }, [roleInfoOpen]);
 
   // Close role info popover on outside click / Escape
   useEffect(() => {
@@ -603,8 +616,8 @@ const TrialSignupPage: React.FC = () => {
                             ? roleChars[0].character_type.toLowerCase().replace(/s$/, '')
                             : 'character';
                           const charTypeLabel = roleChars.length === 1 ? charTypeSingular : `${charTypeSingular}s`;
-                          const previewChars = roleChars.slice(0, 4);
-                          const extraCount = roleChars.length - previewChars.length;
+                          const previewChars = isInfoOpen ? rolePreviewChars : roleChars.slice(0, 5);
+                          const extraCount = Math.max(0, roleChars.length - previewChars.length);
                           return (
                             <div key={roleName} className="relative">
                               <div className="flex items-stretch">
