@@ -4980,7 +4980,7 @@ router.put('/:uni_id/trials/signups/:signup_id/no-show', async (req, res) => {
       `UPDATE TrialSignup
        SET no_show = $1,
            no_show_marked_at = CASE WHEN $1 THEN NOW() ELSE NULL END,
-           no_show_marked_by = CASE WHEN $1 THEN $2 ELSE NULL END
+           no_show_marked_by = CASE WHEN $1 THEN $2::int ELSE NULL END
        WHERE signup_id = $3`,
       [no_show, req.session.userId, signup_id]
     );
