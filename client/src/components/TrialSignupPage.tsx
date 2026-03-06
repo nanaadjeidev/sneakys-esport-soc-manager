@@ -65,6 +65,7 @@ const TrialSignupPage: React.FC = () => {
   const [needsEmailSetup, setNeedsEmailSetup] = useState(false);
 
   const [roleInfoOpen, setRoleInfoOpen] = useState<string | null>(null); // role name being previewed
+  const [roleModalOpen, setRoleModalOpen] = useState<string | null>(null); // role name shown in full modal
   const [characters, setCharacters] = useState<Character[]>([]);
   const roleInfoRef = useRef<HTMLDivElement>(null);
   const storageKey = `trial_form_${url_slug}_${gamename}`;
@@ -594,22 +595,30 @@ const TrialSignupPage: React.FC = () => {
                           const roleChars = characters.filter(c => roleCharIds.includes(c.character_id));
                           const hasInfo = config.description || roleChars.length > 0;
                           const isInfoOpen = roleInfoOpen === roleName;
+                          const borderColor = isSelected
+                            ? homeTheme.accents.primary
+                            : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`;
+                          // Derive character type label for this role (e.g. "agent", "weapon")
+                          const charTypeSingular = roleChars[0]?.character_type
+                            ? roleChars[0].character_type.toLowerCase().replace(/s$/, '')
+                            : 'character';
+                          const charTypeLabel = roleChars.length === 1 ? charTypeSingular : `${charTypeSingular}s`;
+                          const previewChars = roleChars.slice(0, 4);
+                          const extraCount = roleChars.length - previewChars.length;
                           return (
                             <div key={roleName} className="relative">
-                              <div className="flex items-center">
+                              <div className="flex items-stretch">
                                 <button
                                   type="button"
                                   onClick={() => handleFieldChange(field.field_id, isSelected ? null : roleName)}
-                                  className={`px-4 py-2 rounded-lg border-2 transition-all font-medium ${
-                                    hasInfo ? 'rounded-r-none border-r-0' : ''
-                                  } ${isSelected ? 'ring-2' : 'hover:border-gray-600'}`}
+                                  className={`px-4 py-2.5 border-2 transition-all font-medium ${
+                                    hasInfo ? 'rounded-l-lg border-r-0' : 'rounded-lg'
+                                  } ${isSelected ? 'ring-2' : ''}`}
                                   style={{
                                     backgroundColor: isSelected
                                       ? `${homeTheme.accents.primary}22`
                                       : homeTheme.background.primary,
-                                    borderColor: isSelected
-                                      ? homeTheme.accents.primary
-                                      : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                                    borderColor,
                                     color: isSelected ? homeTheme.accents.primary : homeTheme.text.primary,
                                   }}
                                 >
@@ -619,12 +628,10 @@ const TrialSignupPage: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setRoleInfoOpen(isInfoOpen ? null : roleName)}
-                                    className="px-2 py-2 border-2 border-l-0 rounded-r-lg transition-all"
+                                    className="flex items-center px-2.5 border-2 border-l-0 rounded-r-lg transition-all"
                                     style={{
                                       backgroundColor: isInfoOpen ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
-                                      borderColor: isSelected
-                                        ? homeTheme.accents.primary
-                                        : validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                                      borderColor,
                                       color: homeTheme.accents.primary,
                                     }}
                                     aria-label={`Info about ${config.displayName || roleName}`}
@@ -637,39 +644,60 @@ const TrialSignupPage: React.FC = () => {
                               </div>
                               {isInfoOpen && hasInfo && (
                                 <div
-                                  className="absolute left-0 top-full mt-1 z-50 rounded-xl border shadow-lg p-4 min-w-[220px] max-w-xs"
+                                  className="absolute left-0 top-full mt-1 z-50 rounded-xl border shadow-lg p-4 min-w-[240px] max-w-xs"
                                   style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}
                                 >
                                   <p className="font-semibold text-sm mb-2" style={{ color: homeTheme.text.primary }}>
                                     {config.displayName || roleName}
                                   </p>
                                   {config.description && (
-                                    <p className="text-xs mb-3" style={{ color: homeTheme.text.secondary }}>
+                                    <p className="text-xs mb-3 leading-relaxed" style={{ color: homeTheme.text.secondary }}>
                                       {config.description}
                                     </p>
                                   )}
                                   {roleChars.length > 0 && (
                                     <>
-                                      <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
-                                        Characters in this role:
-                                      </p>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {roleChars.map(c => (
-                                          <div key={c.character_id} className="flex items-center gap-1" title={c.character_name}>
-                                            {c.icon_url ? (
-                                              <img src={c.icon_url} alt={c.character_name} className="w-6 h-6 object-contain rounded" />
-                                            ) : (
-                                              <div className="w-6 h-6 rounded flex items-center justify-center text-xs font-bold"
-                                                style={{ backgroundColor: homeTheme.background.tertiary, color: homeTheme.text.primary }}>
-                                                {c.character_name.charAt(0)}
-                                              </div>
-                                            )}
-                                            <span className="text-xs" style={{ color: homeTheme.text.secondary }}>
-                                              {c.character_name}
-                                            </span>
-                                          </div>
+                                      <div className="flex items-center gap-1.5 mb-2">
+                                        {previewChars.map(c => (
+                                          c.icon_url ? (
+                                            <img
+                                              key={c.character_id}
+                                              src={c.icon_url}
+                                              alt={c.character_name}
+                                              title={c.character_name}
+                                              className="w-8 h-8 object-contain rounded"
+                                            />
+                                          ) : (
+                                            <div
+                                              key={c.character_id}
+                                              className="w-8 h-8 rounded flex items-center justify-center text-xs font-bold flex-shrink-0"
+                                              title={c.character_name}
+                                              style={{ backgroundColor: homeTheme.background.tertiary, color: homeTheme.text.primary }}
+                                            >
+                                              {c.character_name.charAt(0)}
+                                            </div>
+                                          )
                                         ))}
+                                        {extraCount > 0 && (
+                                          <div
+                                            className="w-8 h-8 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0"
+                                            style={{ backgroundColor: homeTheme.background.tertiary, color: homeTheme.text.muted }}
+                                          >
+                                            +{extraCount}
+                                          </div>
+                                        )}
                                       </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => { setRoleInfoOpen(null); setRoleModalOpen(roleName); }}
+                                        className="flex items-center gap-1 text-xs font-medium mt-1 transition-opacity hover:opacity-75"
+                                        style={{ color: homeTheme.accents.primary }}
+                                      >
+                                        View all {roleChars.length} {charTypeLabel} for this role
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                        </svg>
+                                      </button>
                                     </>
                                   )}
                                 </div>
@@ -716,6 +744,92 @@ const TrialSignupPage: React.FC = () => {
           </div>
         </form>
       </div>
+
+      {/* Full character modal for a role */}
+      {roleModalOpen && trial?.character_role_mappings && (() => {
+        const roleCharIds = trial.character_role_mappings[roleModalOpen] || [];
+        const roleChars = characters.filter(c => roleCharIds.includes(c.character_id));
+        const config = trial.custom_role_config?.[roleModalOpen];
+        const charTypeSingular = roleChars[0]?.character_type
+          ? roleChars[0].character_type.toLowerCase().replace(/s$/, '')
+          : 'character';
+        const charTypeLabel = roleChars.length === 1 ? charTypeSingular : `${charTypeSingular}s`;
+        return (
+          <div
+            className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}
+            onClick={() => setRoleModalOpen(null)}
+          >
+            <div
+              className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+              style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '85vh' }}
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div
+                className="flex items-center justify-between px-5 py-4 border-b"
+                style={{ borderColor: `${homeTheme.accents.primary}22` }}
+              >
+                <div>
+                  <p className="font-semibold text-base" style={{ color: homeTheme.text.primary }}>
+                    {config?.displayName || roleModalOpen}
+                  </p>
+                  <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                    {roleChars.length} {charTypeLabel}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen(null)}
+                  className="p-1.5 rounded-lg transition-opacity hover:opacity-75"
+                  style={{ color: homeTheme.text.muted }}
+                  aria-label="Close"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Description */}
+              {config?.description && (
+                <div className="px-5 pt-4 pb-2">
+                  <p className="text-sm leading-relaxed" style={{ color: homeTheme.text.secondary }}>
+                    {config.description}
+                  </p>
+                </div>
+              )}
+
+              {/* Character grid */}
+              <div className="overflow-y-auto px-5 py-4" style={{ maxHeight: '60vh' }}>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                  {roleChars.map(c => (
+                    <div
+                      key={c.character_id}
+                      className="flex flex-col items-center gap-2 rounded-xl p-3"
+                      style={{ backgroundColor: homeTheme.background.primary }}
+                    >
+                      {c.icon_url ? (
+                        <img src={c.icon_url} alt={c.character_name} className="w-12 h-12 object-contain" />
+                      ) : (
+                        <div
+                          className="w-12 h-12 rounded-lg flex items-center justify-center text-lg font-bold"
+                          style={{ backgroundColor: homeTheme.background.tertiary, color: homeTheme.text.primary }}
+                        >
+                          {c.character_name.charAt(0)}
+                        </div>
+                      )}
+                      <span className="text-xs text-center font-medium leading-tight" style={{ color: homeTheme.text.secondary }}>
+                        {c.character_name}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
