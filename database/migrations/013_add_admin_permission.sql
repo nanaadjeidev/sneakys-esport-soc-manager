@@ -7,7 +7,7 @@ INSERT INTO rolepermission (role_id, permission_type)
 SELECT role_id, 'admin'
 FROM committeerole
 WHERE LOWER(role_name) = 'president'
-ON CONFLICT (role_id, permission_type, game_id) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_role_permission DO NOTHING;
 
 -- Note: The permission middleware will check for 'admin' permission
 -- and grant access to everything if present
