@@ -121,7 +121,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     },
     {
       field_id: 'roles_positions',
-      label: 'Preferred Roles/Positions',
+      label: 'Preferred Role',
       type: 'text',
       required: false,
       options: []
@@ -1509,10 +1509,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
                           >
                             <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
-                              Players will select their preferred team role. "Flex" is always available as a special option meaning they can play any position.
+                              Players select one preferred team role. "Flex" is always available as a special option meaning they can play any role.
                             </p>
                             <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
-                              This allows you to filter and organise players by their preferred position when reviewing signups.
+                              This allows you to filter and organise players by their preferred role when reviewing signups.
                             </p>
                             <div>
                               <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
