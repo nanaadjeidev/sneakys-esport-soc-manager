@@ -3,9 +3,12 @@
 
 ALTER TABLE team DROP CONSTRAINT IF EXISTS chk_nse_link_url;
 
-ALTER TABLE team ADD CONSTRAINT chk_nse_link_url
-  CHECK (
-    nse_link IS NULL
-    OR nse_link ~* '^https?://(www\.)?nse\.gg/.*$'
-    OR nse_link ~* '^https?://(www\.)?nationalesports\.com/.*$'
-  );
+DO $$ BEGIN
+  ALTER TABLE team ADD CONSTRAINT chk_nse_link_url
+    CHECK (
+      nse_link IS NULL
+      OR nse_link ~* '^https?://(www\.)?nse\.gg/.*$'
+      OR nse_link ~* '^https?://(www\.)?nationalesports\.com/.*$'
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

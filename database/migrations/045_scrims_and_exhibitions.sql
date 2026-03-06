@@ -2,7 +2,7 @@
 -- Creates tables for practice matches (scrims) and formal exhibition matches between university teams
 
 -- Board posts: open requests seeking opponents
-CREATE TABLE scrim_request (
+CREATE TABLE IF NOT EXISTS scrim_request (
   request_id   SERIAL PRIMARY KEY,
   team_id      INTEGER NOT NULL REFERENCES team(team_id) ON DELETE CASCADE,
   uni_id       INTEGER NOT NULL REFERENCES university(uni_id) ON DELETE CASCADE,
@@ -17,7 +17,7 @@ CREATE TABLE scrim_request (
 );
 
 -- Actual matches: from board acceptance OR direct invite
-CREATE TABLE scrim_match (
+CREATE TABLE IF NOT EXISTS scrim_match (
   match_id            SERIAL PRIMARY KEY,
   challenger_team_id  INTEGER NOT NULL REFERENCES team(team_id) ON DELETE CASCADE,
   challenged_team_id  INTEGER NOT NULL REFERENCES team(team_id) ON DELETE CASCADE,
@@ -33,7 +33,7 @@ CREATE TABLE scrim_match (
 );
 
 -- Results for completed matches
-CREATE TABLE scrim_result (
+CREATE TABLE IF NOT EXISTS scrim_result (
   result_id      SERIAL PRIMARY KEY,
   match_id       INTEGER NOT NULL REFERENCES scrim_match(match_id) ON DELETE CASCADE,
   winner_team_id INTEGER REFERENCES team(team_id) ON DELETE SET NULL,
@@ -43,8 +43,8 @@ CREATE TABLE scrim_result (
   created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_scrim_request_game    ON scrim_request(game_id);
-CREATE INDEX idx_scrim_request_status  ON scrim_request(status);
-CREATE INDEX idx_scrim_match_challenger ON scrim_match(challenger_team_id);
-CREATE INDEX idx_scrim_match_challenged ON scrim_match(challenged_team_id);
-CREATE INDEX idx_scrim_result_match    ON scrim_result(match_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_request_game    ON scrim_request(game_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_request_status  ON scrim_request(status);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenger ON scrim_match(challenger_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_match_challenged ON scrim_match(challenged_team_id);
+CREATE INDEX IF NOT EXISTS idx_scrim_result_match    ON scrim_result(match_id);

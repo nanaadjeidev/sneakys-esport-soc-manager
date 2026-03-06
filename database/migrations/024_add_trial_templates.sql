@@ -7,7 +7,7 @@
 -- Stores reusable trial configurations that can be applied to new trials
 -- ============================================================================
 
-CREATE TABLE TrialTemplate (
+CREATE TABLE IF NOT EXISTS TrialTemplate (
     template_id SERIAL PRIMARY KEY,
     template_name VARCHAR(200) NOT NULL,
     template_description TEXT,
@@ -38,27 +38,27 @@ CREATE TABLE TrialTemplate (
 
     -- Foreign Keys
     CONSTRAINT fk_template_game FOREIGN KEY (game_id) REFERENCES Game(game_id) ON DELETE CASCADE,
-    CONSTRAINT fk_template_creator FOREIGN KEY (created_by) REFERENCES "User"(user_id) ON DELETE SET NULL,
+    CONSTRAINT fk_template_creator FOREIGN KEY (created_by) REFERENCES "User"(user_id) ON DELETE RESTRICT,
 
     -- Constraints
     CONSTRAINT chk_template_name_length CHECK (LENGTH(template_name) >= 3 AND LENGTH(template_name) <= 200)
 );
 
 -- Indexes for performance
-CREATE INDEX idx_template_game ON TrialTemplate(game_id);
-CREATE INDEX idx_template_creator ON TrialTemplate(created_by);
-CREATE INDEX idx_template_active ON TrialTemplate(is_active) WHERE is_active = TRUE;
-CREATE INDEX idx_template_featured ON TrialTemplate(is_featured) WHERE is_featured = TRUE;
-CREATE INDEX idx_template_upvotes ON TrialTemplate(upvote_count DESC);
-CREATE INDEX idx_template_usage ON TrialTemplate(usage_count DESC);
-CREATE INDEX idx_template_created ON TrialTemplate(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_template_game ON TrialTemplate(game_id);
+CREATE INDEX IF NOT EXISTS idx_template_creator ON TrialTemplate(created_by);
+CREATE INDEX IF NOT EXISTS idx_template_active ON TrialTemplate(is_active) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_template_featured ON TrialTemplate(is_featured) WHERE is_featured = TRUE;
+CREATE INDEX IF NOT EXISTS idx_template_upvotes ON TrialTemplate(upvote_count DESC);
+CREATE INDEX IF NOT EXISTS idx_template_usage ON TrialTemplate(usage_count DESC);
+CREATE INDEX IF NOT EXISTS idx_template_created ON TrialTemplate(created_at DESC);
 
 -- ============================================================================
 -- TemplateUpvote Table
 -- Tracks user upvotes (one per user per template)
 -- ============================================================================
 
-CREATE TABLE TemplateUpvote (
+CREATE TABLE IF NOT EXISTS TemplateUpvote (
     upvote_id SERIAL PRIMARY KEY,
     template_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -73,14 +73,14 @@ CREATE TABLE TemplateUpvote (
 );
 
 -- Index for checking user's upvotes
-CREATE INDEX idx_upvote_user ON TemplateUpvote(user_id);
+CREATE INDEX IF NOT EXISTS idx_upvote_user ON TemplateUpvote(user_id);
 
 -- ============================================================================
 -- TemplateReport Table
 -- For users to report inappropriate templates
 -- ============================================================================
 
-CREATE TABLE TemplateReport (
+CREATE TABLE IF NOT EXISTS TemplateReport (
     report_id SERIAL PRIMARY KEY,
     template_id INTEGER NOT NULL,
     reported_by INTEGER NOT NULL,
@@ -106,16 +106,16 @@ CREATE TABLE TemplateReport (
 );
 
 -- Indexes for admin moderation
-CREATE INDEX idx_report_status ON TemplateReport(status) WHERE status = 'pending';
-CREATE INDEX idx_report_template ON TemplateReport(template_id);
-CREATE INDEX idx_report_created ON TemplateReport(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_report_status ON TemplateReport(status) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_report_template ON TemplateReport(template_id);
+CREATE INDEX IF NOT EXISTS idx_report_created ON TemplateReport(created_at DESC);
 
 -- ============================================================================
 -- GameCharacterRole Table
 -- Global character-role mappings (defaults for each game)
 -- ============================================================================
 
-CREATE TABLE GameCharacterRole (
+CREATE TABLE IF NOT EXISTS GameCharacterRole (
     mapping_id SERIAL PRIMARY KEY,
     game_id INTEGER NOT NULL,
     character_id INTEGER NOT NULL,
@@ -132,21 +132,24 @@ CREATE TABLE GameCharacterRole (
 );
 
 -- Indexes for lookups
-CREATE INDEX idx_charrole_game ON GameCharacterRole(game_id);
-CREATE INDEX idx_charrole_character ON GameCharacterRole(character_id);
-CREATE INDEX idx_charrole_role ON GameCharacterRole(game_id, role_name);
-CREATE INDEX idx_charrole_primary ON GameCharacterRole(game_id, is_primary) WHERE is_primary = TRUE;
+CREATE INDEX IF NOT EXISTS idx_charrole_game ON GameCharacterRole(game_id);
+CREATE INDEX IF NOT EXISTS idx_charrole_character ON GameCharacterRole(character_id);
+CREATE INDEX IF NOT EXISTS idx_charrole_role ON GameCharacterRole(game_id, role_name);
+CREATE INDEX IF NOT EXISTS idx_charrole_primary ON GameCharacterRole(game_id, is_primary) WHERE is_primary = TRUE;
 
 -- ============================================================================
 -- Add template_id to TrialSession
 -- Tracks which template was used to create a trial
 -- ============================================================================
 
-ALTER TABLE TrialSession ADD COLUMN template_id INTEGER;
-ALTER TABLE TrialSession ADD CONSTRAINT fk_trial_template
+ALTER TABLE TrialSession ADD COLUMN IF NOT EXISTS template_id INTEGER;
+DO $$ BEGIN
+  ALTER TABLE TrialSession ADD CONSTRAINT fk_trial_template
     FOREIGN KEY (template_id) REFERENCES TrialTemplate(template_id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE INDEX idx_trial_template ON TrialSession(template_id) WHERE template_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_trial_template ON TrialSession(template_id) WHERE template_id IS NOT NULL;
 
 -- ============================================================================
 -- Triggers for automatic counter updates
@@ -165,6 +168,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_update_template_upvote_count ON TemplateUpvote;
 CREATE TRIGGER trg_update_template_upvote_count
     AFTER INSERT OR DELETE ON TemplateUpvote
     FOR EACH ROW
@@ -181,6 +185,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_update_template_usage_count ON TrialSession;
 CREATE TRIGGER trg_update_template_usage_count
     AFTER INSERT OR UPDATE OF template_id ON TrialSession
     FOR EACH ROW
@@ -195,6 +200,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_update_template_timestamp ON TrialTemplate;
 CREATE TRIGGER trg_update_template_timestamp
     BEFORE UPDATE ON TrialTemplate
     FOR EACH ROW

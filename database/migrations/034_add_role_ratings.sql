@@ -15,5 +15,8 @@ ALTER TABLE TrialSignup DROP CONSTRAINT IF EXISTS chk_signup_rating;
 UPDATE TrialSignup SET rating = rating * 10 WHERE rating IS NOT NULL AND rating <= 10;
 
 -- 5. Add new constraint for the 0-100 range
-ALTER TABLE TrialSignup ADD CONSTRAINT chk_signup_rating
-  CHECK (rating IS NULL OR (rating >= 0 AND rating <= 100));
+DO $$ BEGIN
+  ALTER TABLE TrialSignup ADD CONSTRAINT chk_signup_rating
+    CHECK (rating IS NULL OR (rating >= 0 AND rating <= 100));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;

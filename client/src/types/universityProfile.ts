@@ -122,6 +122,8 @@ export interface PublicEvent {
   location: string | null;
   game_id: number | null;
   game_name: string | null;
+  game_image_url: string | null;
+  banner_image_url: string | null;
   event_type: 'event' | 'tournament' | 'social' | 'tryout' | 'trial';
   link_url: string | null;
   is_trial?: boolean;

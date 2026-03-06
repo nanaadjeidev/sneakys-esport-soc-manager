@@ -3,9 +3,9 @@
 -- Date: 2026-01-28
 
 -- Add new columns to Game table
-ALTER TABLE Game ADD COLUMN team_size INTEGER DEFAULT 5;
-ALTER TABLE Game ADD COLUMN role_config JSONB DEFAULT '{}';
-ALTER TABLE Game ADD COLUMN supports_characters BOOLEAN DEFAULT TRUE;
+ALTER TABLE Game ADD COLUMN IF NOT EXISTS team_size INTEGER DEFAULT 5;
+ALTER TABLE Game ADD COLUMN IF NOT EXISTS role_config JSONB DEFAULT '{}';
+ALTER TABLE Game ADD COLUMN IF NOT EXISTS supports_characters BOOLEAN DEFAULT TRUE;
 
 -- Update existing games with appropriate configurations
 

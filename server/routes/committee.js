@@ -2574,7 +2574,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
  */
 router.post('/:uni_id/trials', async (req, res) => {
   const { uni_id } = req.params;
-  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, template_id, create_discord_scheduled_event } = req.body;
+  const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, character_role_mappings, template_id, create_discord_scheduled_event } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2664,8 +2664,8 @@ router.post('/:uni_id/trials', async (req, res) => {
     // Create the trial
     const result = await req.db.query(
       `INSERT INTO TrialSession (
-        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept, custom_role_config, template_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, $11)
+        uni_id, game_id, title, description, max_signups, signup_deadline, created_by, status, custom_fields, auto_accept, custom_role_config, template_id, character_role_mappings
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, $11, $12)
       RETURNING *, (SELECT url_slug FROM University WHERE uni_id = $1) as url_slug,
                   (SELECT game_name FROM Game WHERE game_id = $2) as game_name`,
       [
@@ -2679,7 +2679,10 @@ router.post('/:uni_id/trials', async (req, res) => {
         custom_fields ? JSON.stringify(custom_fields) : '[]',
         auto_accept || false,
         custom_role_config ? JSON.stringify(custom_role_config) : null,
-        template_id || null
+        template_id || null,
+        character_role_mappings && Object.keys(character_role_mappings).length > 0
+          ? JSON.stringify(character_role_mappings)
+          : null,
       ]
     );
 
@@ -2746,6 +2749,143 @@ router.post('/:uni_id/trials', async (req, res) => {
   } catch (error) {
     logger.error('committee.trial.create_failed', ctx(req, { event: 'committee.trial.create_failed', uniId: uni_id, gameId: game_id, error: error.message }));
     res.status(500).json({ error: 'Failed to create trial' });
+  }
+});
+
+/**
+ * PUT /:uni_id/trials/:trial_session_id
+ * Edit an existing trial's settings (title, description, limits, roles, custom fields, character mappings)
+ */
+router.put('/:uni_id/trials/:trial_session_id', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { title, description, max_signups, signup_deadline, custom_role_config, custom_fields, character_role_mappings } = req.body;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  if (!title || !title.trim()) {
+    return res.status(400).json({ error: 'Title is required' });
+  }
+
+  try {
+    // Verify the trial belongs to this university and fetch game info
+    const trialCheck = await req.db.query(
+      'SELECT trial_session_id, game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+
+    if (trialCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const { game_id, status } = trialCheck.rows[0];
+
+    // Check permission
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'You do not have permission to manage this trial' });
+    }
+
+    // Validate role config doesn't exceed game team size
+    if (custom_role_config && typeof custom_role_config === 'object') {
+      const gameInfo = await req.db.query('SELECT team_size FROM Game WHERE game_id = $1', [game_id]);
+      if (gameInfo.rows.length > 0) {
+        const totalSlots = Object.values(custom_role_config).reduce((sum, role) => {
+          const count = typeof role === 'number' ? role : (role.count || 0);
+          return sum + count;
+        }, 0);
+        if (totalSlots > gameInfo.rows[0].team_size) {
+          return res.status(400).json({ error: `Team composition exceeds maximum team size (max ${gameInfo.rows[0].team_size})` });
+        }
+      }
+    }
+
+    const result = await req.db.query(
+      `UPDATE TrialSession
+       SET title = $1,
+           description = $2,
+           max_signups = $3,
+           signup_deadline = $4,
+           custom_role_config = $5,
+           custom_fields = $6,
+           character_role_mappings = $7
+       WHERE trial_session_id = $8 AND uni_id = $9
+       RETURNING *`,
+      [
+        title.trim(),
+        description?.trim() || null,
+        max_signups || null,
+        signup_deadline || null,
+        custom_role_config ? JSON.stringify(custom_role_config) : null,
+        custom_fields ? JSON.stringify(custom_fields) : '[]',
+        character_role_mappings && Object.keys(character_role_mappings).length > 0
+          ? JSON.stringify(character_role_mappings)
+          : null,
+        trial_session_id,
+        uni_id,
+      ]
+    );
+
+    logger.info('committee.trial.updated', ctx(req, {
+      event: 'committee.trial.updated',
+      uniId: uni_id,
+      trialId: trial_session_id,
+      title: title.trim(),
+      status,
+    }));
+
+    await logCommitteeAction(
+      req.db,
+      parseInt(uni_id),
+      req.session.userId,
+      ACTION_TYPES.CREATE_TRIAL, // reuse closest available type
+      TARGET_TYPES.TRIAL,
+      parseInt(trial_session_id),
+      { action: 'updated', title: title.trim() }
+    );
+
+    res.json({ trial: result.rows[0], message: 'Trial updated successfully' });
+  } catch (error) {
+    logger.error('committee.trial.update_failed', ctx(req, { event: 'committee.trial.update_failed', uniId: uni_id, trialId: trial_session_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update trial' });
+  }
+});
+
+/**
+ * GET /:uni_id/trials/:trial_session_id/detail
+ * Get full trial detail (for editing)
+ */
+router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  try {
+    const result = await req.db.query(
+      `SELECT ts.*, g.game_name, g.team_size, g.role_config
+       FROM TrialSession ts
+       JOIN Game g ON g.game_id = ts.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Trial not found' });
+    }
+
+    const trial = result.rows[0];
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) {
+      return res.status(403).json({ error: 'Permission denied' });
+    }
+
+    res.json({ trial });
+  } catch (error) {
+    logger.error('committee.trial.detail_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch trial detail' });
   }
 });
 
@@ -4980,7 +5120,7 @@ router.put('/:uni_id/trials/signups/:signup_id/no-show', async (req, res) => {
       `UPDATE TrialSignup
        SET no_show = $1,
            no_show_marked_at = CASE WHEN $1 THEN NOW() ELSE NULL END,
-           no_show_marked_by = CASE WHEN $1 THEN $2 ELSE NULL END
+           no_show_marked_by = CASE WHEN $1 THEN $2::int ELSE NULL END
        WHERE signup_id = $3`,
       [no_show, req.session.userId, signup_id]
     );
@@ -6338,7 +6478,7 @@ router.get('/:uni_id/events', async (req, res) => {
 
     const [eventsRes, trialsRes] = await Promise.all([
       req.db.query(
-        `SELECT e.*, g.game_name, FALSE AS is_trial,
+        `SELECT e.*, g.game_name, g.image_url AS game_image_url, FALSE AS is_trial,
                 (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
                 (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'tentative')::int AS rsvp_tentative_count
          FROM universityevent e
@@ -6501,6 +6641,62 @@ router.delete('/:uni_id/events/:id', async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete event' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/events/:id/banner
+ * Upload a banner image for an event
+ */
+router.post('/:uni_id/events/:id/banner', (req, res, next) => {
+  imageUpload.single('banner')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    const evCheck = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evCheck.rows[0]) return res.status(404).json({ error: 'Event not found' });
+
+    const url = `/public/uploads/${req.file.filename}`;
+    await req.db.query('UPDATE universityevent SET banner_image_url = $1 WHERE event_id = $2', [url, id]);
+    logger.info('committee.event.banner.uploaded', ctx(req, { event: 'committee.event.banner.uploaded', uniId: uni_id, eventId: id }));
+    res.json({ success: true, banner_image_url: url });
+  } catch (error) {
+    logger.error('committee.event.banner.upload_failed', ctx(req, { event: 'committee.event.banner.upload_failed', uniId: uni_id, eventId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to upload banner' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/events/:id/banner
+ * Remove the banner image from an event
+ */
+router.delete('/:uni_id/events/:id/banner', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const evCheck = await req.db.query(
+      'SELECT event_id FROM universityevent WHERE event_id = $1 AND uni_id = $2', [id, uni_id]
+    );
+    if (!evCheck.rows[0]) return res.status(404).json({ error: 'Event not found' });
+
+    await req.db.query('UPDATE universityevent SET banner_image_url = NULL WHERE event_id = $1', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.event.banner.remove_failed', ctx(req, { event: 'committee.event.banner.remove_failed', uniId: uni_id, eventId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to remove banner' });
   }
 });
 

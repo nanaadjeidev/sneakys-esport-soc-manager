@@ -5,7 +5,7 @@ import homeTheme from '../config/homeTheme';
 
 const VerifyEmail = () => {
   const navigate = useNavigate();
-  const { refreshUser } = useAuth();
+  const { refreshUser, isAuthenticated, login } = useAuth();
   const [step, setStep] = useState(1); // 1 = enter email, 2 = enter code
   const [universityEmail, setUniversityEmail] = useState('');
   const [personalEmail, setPersonalEmail] = useState('');
@@ -380,13 +380,22 @@ const VerifyEmail = () => {
           </form>
         )}
 
-        <div className="mt-6 text-center">
+        <div className="mt-6 text-center space-y-3">
           <p className="text-xs text-gray-400">
             By verifying your email, you agree to join your university's esports community
           </p>
+          {step === 1 && (
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="text-xs text-gray-500 hover:text-gray-300 transition-colors underline underline-offset-2"
+            >
+              Skip for now — I'll verify my university later in Settings
+            </button>
+          )}
         </div>
 
-        {/* Tester / open enrollment section */}
+        {/* Tester / open enrollment section — only shown when there are open-enrollment universities */}
         {openUniversities.length > 0 && step === 1 && (
           <div className="mt-6">
             <div className="flex items-center gap-3 mb-4">
@@ -395,45 +404,64 @@ const VerifyEmail = () => {
               <div className="flex-1 h-px bg-white/20" />
             </div>
 
-            <label className="flex items-center gap-3 cursor-pointer select-none group">
-              <div
-                className="w-9 h-5 rounded-full relative flex-shrink-0 transition-colors duration-200"
-                style={{ backgroundColor: isTester ? '#7c3aed' : '#374151' }}
-                onClick={() => setIsTester(v => !v)}
-              >
-                <div
-                  className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
-                  style={{ transform: isTester ? 'translateX(17px)' : 'translateX(2px)' }}
-                />
-              </div>
-              <span className="text-sm text-gray-200" onClick={() => setIsTester(v => !v)}>
-                I'm a tester, join <strong>{openUniversities[0].uni_name}</strong>
-              </span>
-            </label>
-
-            {isTester && (
-              <form onSubmit={handleJoinAsTester} className="mt-3 space-y-3">
-                <input
-                  type="email"
-                  required
-                  value={testerEmail}
-                  onChange={e => setTesterEmail(e.target.value)}
-                  placeholder="your@email.com"
-                  className="w-full px-4 py-2 rounded-lg bg-white/20 border border-white/30 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  disabled={isLoading}
-                />
-                {testerError && (
-                  <p className="text-red-300 text-xs">{testerError}</p>
-                )}
+            {!isAuthenticated ? (
+              <div className="rounded-lg p-4 text-center" style={{ backgroundColor: 'rgba(124,58,237,0.12)', border: '1px solid rgba(124,58,237,0.3)' }}>
+                <p className="text-sm text-gray-300 mb-3">
+                  Log in with Discord to join <strong>{openUniversities[0].uni_name}</strong> as a tester.
+                </p>
                 <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-2.5 rounded-lg font-medium text-white transition-all duration-300 disabled:opacity-50"
+                  type="button"
+                  onClick={login}
+                  className="px-5 py-2 rounded-lg font-medium text-white text-sm transition-all duration-300"
                   style={{ background: 'linear-gradient(135deg, #7c3aed, #db2777)' }}
                 >
-                  {isLoading ? 'Joining...' : 'Join as Tester'}
+                  Login with Discord
                 </button>
-              </form>
+              </div>
+            ) : (
+              <>
+                <label className="flex items-center gap-3 cursor-pointer select-none group">
+                  <div
+                    className="w-9 h-5 rounded-full relative flex-shrink-0 transition-colors duration-200"
+                    style={{ backgroundColor: isTester ? '#7c3aed' : '#374151' }}
+                    onClick={() => setIsTester(v => !v)}
+                  >
+                    <div
+                      className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
+                      style={{ transform: isTester ? 'translateX(17px)' : 'translateX(2px)' }}
+                    />
+                  </div>
+                  <span className="text-sm text-gray-200" onClick={() => setIsTester(v => !v)}>
+                    I'm a tester, join <strong>{openUniversities[0].uni_name}</strong>
+                  </span>
+                </label>
+
+                {isTester && (
+                  <form onSubmit={handleJoinAsTester} className="mt-3 space-y-3">
+                    <input
+                      type="email"
+                      required
+                      value={testerEmail}
+                      onChange={e => setTesterEmail(e.target.value)}
+                      placeholder="your@email.com"
+                      className="w-full px-4 py-2 rounded-lg bg-white/20 border border-white/30 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      style={{ fontSize: 16 }}
+                      disabled={isLoading}
+                    />
+                    {testerError && (
+                      <p className="text-red-300 text-xs">{testerError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isLoading}
+                      className="w-full py-2.5 rounded-lg font-medium text-white transition-all duration-300 disabled:opacity-50"
+                      style={{ background: 'linear-gradient(135deg, #7c3aed, #db2777)' }}
+                    >
+                      {isLoading ? 'Joining...' : 'Join as Tester'}
+                    </button>
+                  </form>
+                )}
+              </>
             )}
           </div>
         )}
