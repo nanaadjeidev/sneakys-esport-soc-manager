@@ -641,7 +641,7 @@ const TrialSignupPage: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setRoleInfoOpen(isInfoOpen ? null : roleName)}
-                                    className="flex items-center px-2.5 border-2 border-l-0 rounded-r-lg transition-all"
+                                    className="flex items-center gap-1 px-2.5 border-2 border-l-0 rounded-r-lg transition-all text-xs font-medium"
                                     style={{
                                       backgroundColor: isInfoOpen ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
                                       borderColor,
@@ -649,9 +649,10 @@ const TrialSignupPage: React.FC = () => {
                                     }}
                                     aria-label={`Info about ${config.displayName || roleName}`}
                                   >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
+                                    Info
                                   </button>
                                 )}
                               </div>
