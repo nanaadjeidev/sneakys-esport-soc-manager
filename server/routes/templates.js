@@ -310,7 +310,7 @@ router.post('/import', requireAuth, async (req, res) => {
     // Validate total role slots don't exceed game's max team size
     if (custom_role_config && typeof custom_role_config === 'object') {
       const totalSlots = Object.values(custom_role_config).reduce(
-        (sum, role) => sum + ((role as any).count || 0),
+        (sum, role) => sum + (role.count || 0),
         0
       );
 
