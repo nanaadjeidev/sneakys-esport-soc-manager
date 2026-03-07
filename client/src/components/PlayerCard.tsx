@@ -156,6 +156,11 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     return sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
   };
 
+  // Total games played (sum of matchesInRole across all roles)
+  const totalGamesPlayed: number = player.roleRatings
+    ? Object.values(player.roleRatings).reduce((sum, rr) => sum + (rr.matchesInRole || 0), 0)
+    : 0;
+
   // Get sigma text color based on value
   const getSigmaColor = (sigma: number): string => {
     if (sigma < 8) return 'text-green-400';
@@ -476,13 +481,19 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
           className="mt-1.5 px-2 py-1.5 rounded bg-slate-800/60 border border-slate-600/30 cursor-help"
           title={buildRatingTooltip()}
         >
-          {/* Initial rating (pre-trial seed, always 1-10) */}
+          {/* Initial rating (pre-trial seed, always 1-10).
+              When no TrueSkill data yet, also shows games played count here. */}
           {player.initialRating != null && (
-            <div className="flex items-center gap-1 mb-1">
+            <div className="flex items-center gap-2 mb-1">
               <span className="text-[10px] text-slate-500">Pre-trial:</span>
               <span className="text-xs font-bold text-slate-300">
                 {player.initialRating.toFixed(1)}<span className="text-[10px] text-slate-500">/10</span>
               </span>
+              {player.trialRating == null && (
+                <span className="text-[10px] text-slate-500 ml-auto" title={`${totalGamesPlayed} game${totalGamesPlayed !== 1 ? 's' : ''} played`}>
+                  {totalGamesPlayed}g
+                </span>
+              )}
             </div>
           )}
           {/* Overall TrueSkill rating row */}
@@ -508,6 +519,9 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             {getConfidenceColor() && (
               <div className={`w-1.5 h-1.5 rounded-full ${getConfidenceColor()}`} title="Confidence indicator" />
             )}
+            <span className="text-[10px] text-slate-500 ml-auto" title={`${totalGamesPlayed} game${totalGamesPlayed !== 1 ? 's' : ''} played`}>
+              {totalGamesPlayed}g
+            </span>
           </div>
           {/* Per-role breakdown */}
           {player.roleRatings && Object.keys(player.roleRatings).length > 0 && (
