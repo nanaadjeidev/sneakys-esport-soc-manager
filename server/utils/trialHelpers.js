@@ -253,6 +253,29 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
   const lobbies = lobbyState.lobbies || [];
   const currentRound = lobbyState.currentRound || 1;
 
+  // Resolve character→role mapping for effective-role TrueSkill crediting.
+  // Prefer session-level mapping (migration 072), fall back to template.
+  const sessionResult = await db.query(
+    `SELECT ts.character_role_mappings AS session_crm, tt.character_role_mappings AS template_crm
+     FROM TrialSession ts
+     LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id
+     WHERE ts.trial_session_id = $1`,
+    [trialSessionId]
+  );
+  const rawCrm = sessionResult.rows[0]?.session_crm || sessionResult.rows[0]?.template_crm || {};
+  // Build charId (number) → role string map
+  const charIdToRole = new Map();
+  for (const [role, charIds] of Object.entries(rawCrm)) {
+    for (const charId of charIds) {
+      charIdToRole.set(Number(charId), role);
+    }
+  }
+
+  const resolveEffectiveRole = (slotRole, playedCharacter) => {
+    if (!playedCharacter?.id || slotRole?.toLowerCase() === 'flex') return slotRole;
+    return charIdToRole.get(Number(playedCharacter.id)) || slotRole;
+  };
+
   // Build MatchHistoryEntry[] from current lobbies
   const timestamp = new Date().toISOString();
   const newHistoryEntries = [];
@@ -267,10 +290,11 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
           .filter(slot => slot.player)
           .map(slot => {
             playerIdsInMatches.add(slot.player.id);
+            const effectiveRole = resolveEffectiveRole(slot.role, slot.playedCharacter);
             return {
               id: slot.player.id,
               name: slot.player.name,
-              role: slot.role,
+              role: effectiveRole,
               ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
               roleComfort: slot.player.roleComfort || {},
               mains: slot.player.mains || [],

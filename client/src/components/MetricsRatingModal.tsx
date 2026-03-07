@@ -1,6 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import type { Match, MetricDefinition } from '../types';
 
+interface GameCharacter {
+  id: number;
+  name: string;
+  icon: string;
+  icon_main: string;
+  type: string;
+  roles: string[];
+  primaryRole: string | null;
+}
+
 interface MetricsRatingModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -14,6 +24,7 @@ interface MetricsRatingModalProps {
   initialScores?: Record<number, Record<string, number>>;
   readOnly?: boolean;
   filterTeam?: 'teamA' | 'teamB';
+  gameCharacters?: GameCharacter[];
 }
 
 export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
@@ -29,9 +40,16 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   initialScores,
   readOnly = false,
   filterTeam,
+  gameCharacters = [],
 }) => {
   // Build default scores (5) for every player/metric combo, overlaid with initialScores
   const defaultScores = useMemo(() => {
+    const resolveRole = (slotRole: string, charId?: number): string => {
+      if (charId == null || gameCharacters.length === 0) return slotRole;
+      const char = gameCharacters.find(c => c.id === charId);
+      return char?.primaryRole || slotRole;
+    };
+
     const getApplicable = (role: string) =>
       metricsConfig.filter(m => m.roles.length === 0 || m.roles.includes(role));
 
@@ -39,8 +57,9 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     [match.teamA, match.teamB].forEach(team => {
       team.slots.filter(s => s.player).forEach(slot => {
         const pid = slot.player!.id;
+        const effectiveRole = resolveRole(slot.role, slot.playedCharacter?.id);
         defaults[pid] = {};
-        getApplicable(slot.role).forEach(metric => {
+        getApplicable(effectiveRole).forEach(metric => {
           defaults[pid][metric.id] = 5;
         });
       });
@@ -79,20 +98,31 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     return scores[playerId]?.[metricId] ?? null;
   };
 
-  // Get applicable metrics for a player based on their role in this match
-  const getApplicableMetrics = (playerRole: string): MetricDefinition[] => {
+  // Resolve the effective role for metric filtering:
+  // if the player has a played character with a primaryRole, use that;
+  // otherwise fall back to the slot role.
+  const resolveEffectiveRole = (slotRole: string, charId?: number): string => {
+    if (charId == null || gameCharacters.length === 0) return slotRole;
+    const char = gameCharacters.find(c => c.id === charId);
+    return char?.primaryRole || slotRole;
+  };
+
+  // Get applicable metrics for a player based on their effective role
+  const getApplicableMetrics = (effectiveRole: string): MetricDefinition[] => {
     return metricsConfig.filter(
-      m => m.roles.length === 0 || m.roles.includes(playerRole)
+      m => m.roles.length === 0 || m.roles.includes(effectiveRole)
     );
   };
 
-  // Extract players with their roles from team slots
+  // Extract players with their roles and played character from team slots
   const getTeamPlayers = (team: typeof match.teamA) => {
     return team.slots
       .filter(slot => slot.player !== null)
       .map(slot => ({
         player: slot.player!,
         role: slot.role,
+        playedCharacterId: slot.playedCharacter?.id ?? undefined,
+        playedCharacterName: slot.playedCharacter?.name ?? undefined,
       }));
   };
 
@@ -128,15 +158,17 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
           )}
         </div>
         <div className="space-y-3">
-          {teamPlayers.map(({ player, role }) => {
-            const applicable = getApplicableMetrics(role);
+          {teamPlayers.map(({ player, role, playedCharacterId, playedCharacterName }) => {
+            const effectiveRole = resolveEffectiveRole(role, playedCharacterId);
+            const roleMismatch = effectiveRole !== role && role.toLowerCase() !== 'flex';
+            const applicable = getApplicableMetrics(effectiveRole);
             if (applicable.length === 0) return null;
             return (
               <div
                 key={player.id}
                 className={`p-3 rounded-lg ${theme.surface} ${theme.border}`}
               >
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-2 mb-2 flex-wrap">
                   {player.gameRank?.icon_url && (
                     <img
                       src={player.gameRank.icon_url}
@@ -148,7 +180,20 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                     {player.name}
                   </span>
                   <span className={`text-xs ${theme.textMuted}`}>({role})</span>
+                  {playedCharacterName && (
+                    <span className="text-xs text-slate-400">playing {playedCharacterName}</span>
+                  )}
                 </div>
+                {roleMismatch && (
+                  <div className="flex items-start gap-2 mb-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                    <svg className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                    <p className="text-[11px] text-amber-300 leading-snug">
+                      Playing as <strong>{playedCharacterName}</strong> ({effectiveRole} role) — metrics and rating will count towards <strong>{effectiveRole}</strong>, not {role}.
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   {applicable.map(metric => (
                     <div key={metric.id}>

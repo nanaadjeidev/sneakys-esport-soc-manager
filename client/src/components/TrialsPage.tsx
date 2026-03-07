@@ -3078,6 +3078,7 @@ const TrialsPage: React.FC = () => {
           initialScores={metricScores[`round${metricsModal.round}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`]}
           filterTeam={metricsModal.filterTeam}
           readOnly={metricsModal.readOnly}
+          gameCharacters={gameCharacters}
         />
       );
     })()}
