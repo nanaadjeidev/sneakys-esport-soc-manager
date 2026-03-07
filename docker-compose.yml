@@ -30,6 +30,7 @@ services:
     ports:
       - "3000:3000"
     volumes:
+      - app_public_uploads:/app/server/public/uploads
       - app_public_logos:/app/server/public/logos
     networks:
       - esports-network
@@ -82,6 +83,8 @@ services:
 volumes:
   postgres_data:
     name: esports_postgres_data
+  app_public_uploads:
+    name: esports_app_public_uploads
   app_public_logos:
     name: esports_app_public_logos
   pgadmin_data:
