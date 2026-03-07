@@ -957,7 +957,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           key={role.id}
                           className="rounded-lg p-3 border space-y-2"
                           style={{
-                            opacity: role.count === 0 ? 0.8 : 1,
+                            opacity: (!isFlex && role.count === 0) ? 0.8 : 1,
                             borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
                             backgroundColor: homeTheme.background.secondary,
                           }}
@@ -989,7 +989,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                                 placeholder="Role name"
                               />
                             )}
-                            {(isFlex || role.count === 0) && (
+                            {role.count === 0 && (
                               <span
                                 className="text-xs px-2 py-0.5 rounded shrink-0"
                                 style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
@@ -997,34 +997,32 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                                 pref. only
                               </span>
                             )}
-                            {!isFlex && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => updateRoleCount(role.id, role.count - 1)}
-                                  disabled={!useCustomRoles || role.count <= 0}
-                                  className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
-                                  style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
-                                >
-                                  -
-                                </button>
-                                <span
-                                  className="w-8 text-center font-medium"
-                                  style={{ color: homeTheme.text.primary }}
-                                >
-                                  {role.count}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateRoleCount(role.id, role.count + 1)}
-                                  disabled={!useCustomRoles || !canAddMorePlayers()}
-                                  className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
-                                  style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
-                                >
-                                  +
-                                </button>
-                              </div>
-                            )}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateRoleCount(role.id, role.count - 1)}
+                                disabled={!useCustomRoles || role.count <= 0}
+                                className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
+                              >
+                                -
+                              </button>
+                              <span
+                                className="w-8 text-center font-medium"
+                                style={{ color: homeTheme.text.primary }}
+                              >
+                                {role.count}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateRoleCount(role.id, role.count + 1)}
+                                disabled={!useCustomRoles || !canAddMorePlayers()}
+                                className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                                style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.primary }}
+                              >
+                                +
+                              </button>
+                            </div>
                             {!isFlex && (
                               <button
                                 type="button"
@@ -1039,7 +1037,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           </div>
                           {isFlex ? (
                             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                              Always available as a preference — players who select Flex can fill any slot. This role can&apos;t be deleted. For rigid team compositions with no flexibility, set all specific roles to exact slot counts.
+                              Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
                             </p>
                           ) : (
                           <input

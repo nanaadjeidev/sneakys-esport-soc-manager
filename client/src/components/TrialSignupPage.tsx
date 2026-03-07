@@ -194,8 +194,9 @@ const TrialSignupPage: React.FC = () => {
           }
         } else if (field.type === 'role_selector' && field.required) {
           const value = customResponses[field.field_id];
-          if (!value) {
-            errors[`custom_${field.field_id}`] = `Please select your role`;
+          const hasSelection = Array.isArray(value) ? value.length > 0 : !!value;
+          if (!hasSelection) {
+            errors[`custom_${field.field_id}`] = `Please select at least one role`;
             if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.required) {
@@ -602,8 +603,15 @@ const TrialSignupPage: React.FC = () => {
                   {field.type === 'role_selector' && trial.custom_role_config && (
                     <div>
                       <div className="flex flex-wrap gap-2" ref={roleInfoRef}>
-                        {Object.entries(trial.custom_role_config).map(([roleName, config]) => {
-                          const isSelected = customResponses[field.field_id] === roleName;
+                        {Object.entries(trial.custom_role_config)
+                          .filter(([roleName]) => roleName.toLowerCase() !== 'flex')
+                          .map(([roleName, config]) => {
+                          const selectedRoles: string[] = Array.isArray(customResponses[field.field_id])
+                            ? (customResponses[field.field_id] as string[])
+                            : customResponses[field.field_id]
+                              ? [customResponses[field.field_id] as string]
+                              : [];
+                          const isSelected = selectedRoles.includes(roleName);
                           const roleCharIds = trial.character_role_mappings?.[roleName] || [];
                           const roleChars = characters.filter(c => roleCharIds.includes(c.character_id));
                           const hasInfo = config.description || roleChars.length > 0;
@@ -623,7 +631,17 @@ const TrialSignupPage: React.FC = () => {
                               <div className="flex items-stretch">
                                 <button
                                   type="button"
-                                  onClick={() => handleFieldChange(field.field_id, isSelected ? null : roleName)}
+                                  onClick={() => {
+                                    const current: string[] = Array.isArray(customResponses[field.field_id])
+                                      ? (customResponses[field.field_id] as string[])
+                                      : customResponses[field.field_id]
+                                        ? [customResponses[field.field_id] as string]
+                                        : [];
+                                    const next = current.includes(roleName)
+                                      ? current.filter(r => r !== roleName)
+                                      : [...current, roleName];
+                                    handleFieldChange(field.field_id, next.length > 0 ? next : null);
+                                  }}
                                   className={`px-4 py-2.5 border-2 transition-all font-medium ${
                                     hasInfo ? 'rounded-l-lg border-r-0' : 'rounded-lg'
                                   } ${isSelected ? 'ring-2' : ''}`}
@@ -725,6 +743,9 @@ const TrialSignupPage: React.FC = () => {
                           {validationErrors[`custom_${field.field_id}`]}
                         </p>
                       )}
+                      <p className="mt-1.5 text-xs" style={{ color: homeTheme.text.muted }}>
+                        Select all that apply. Selecting all roles means you&apos;re happy to play anything (Flex).
+                      </p>
                     </div>
                   )}
 

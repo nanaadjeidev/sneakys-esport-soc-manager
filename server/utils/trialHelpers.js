@@ -101,18 +101,21 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   const players = signupsResult.rows.map(signup => {
     const customResp = signup.custom_responses || {};
 
-    // Parse selected role from role_selector fields
-    let selectedRole = null;
+    // Parse selected roles from role_selector fields (supports legacy string or new string[])
+    let selectedRoles = [];
     for (const fieldId of roleSelectorFieldIds) {
       const roleValue = customResp[fieldId];
-      if (roleValue && typeof roleValue === 'string') {
-        selectedRole = roleValue;
+      if (Array.isArray(roleValue) && roleValue.length > 0) {
+        selectedRoles = roleValue.filter(r => typeof r === 'string');
+        break;
+      } else if (roleValue && typeof roleValue === 'string') {
+        selectedRoles = [roleValue]; // backward compat with old single-select data
         break;
       }
     }
 
     // Build roles array
-    let roles = selectedRole ? [selectedRole] : [];
+    let roles = [...selectedRoles];
 
     // Fall back to legacy roles_positions
     if (roles.length === 0 && customResp.roles_positions) {
@@ -172,16 +175,23 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       }
     }
 
+    const nonFlexRoles = allRoles.filter(r => r.toLowerCase() !== 'flex');
     for (const role of allRoles) {
       let comfort = 3;
       const matchingChars = roleCharCount[role] || 0;
       comfort += Math.min(matchingChars, 5);
-      if (selectedRole && selectedRole.toLowerCase() === role.toLowerCase()) {
+      // +2 per selected role (player explicitly said they play this role)
+      if (selectedRoles.some(sr => sr.toLowerCase() === role.toLowerCase())) {
         comfort += 2;
       }
       roleComfort[role] = Math.min(comfort, 10);
     }
-    roleComfort['Flex'] = 5;
+    // Flex comfort: higher the more roles the player is comfortable with
+    // Selecting all non-Flex roles → max comfort (10); selecting none → base (5)
+    const flexComfort = nonFlexRoles.length > 0
+      ? Math.round(5 + (selectedRoles.filter(sr => sr.toLowerCase() !== 'flex').length / nonFlexRoles.length) * 5)
+      : 5;
+    roleComfort['Flex'] = Math.min(10, flexComfort);
 
     // Build game rank info
     const gameRank = signup.rank_id ? {
