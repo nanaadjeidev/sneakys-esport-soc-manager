@@ -11,8 +11,12 @@ const __dirname = path.dirname(__filename);
 const router = express.Router();
 
 // ---- Profile image upload (banner + background) ----
+const uploadsDir = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(__dirname, '../public/uploads');
+
 const profileImageStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname);
     cb(null, `profile-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);

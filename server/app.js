@@ -400,7 +400,18 @@ export async function createApp({
   app.use('/images', express.static(imagesPath));
 
   const publicPath = path.join(__dirname, 'public');
-  fs.mkdirSync(path.join(publicPath, 'uploads'), { recursive: true });
+  // Allow uploads and logos to live outside the repo via env vars (prevents git pull from wiping them)
+  const uploadsDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(publicPath, 'uploads');
+  const logosDir = process.env.LOGOS_DIR
+    ? path.resolve(process.env.LOGOS_DIR)
+    : path.join(publicPath, 'logos');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(logosDir, { recursive: true });
+  // More-specific routes take precedence over the generic /public handler
+  app.use('/public/uploads', express.static(uploadsDir));
+  app.use('/public/logos', express.static(logosDir));
   app.use('/public', express.static(publicPath));
 
   app.get('/api/health', (req, res) => {

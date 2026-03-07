@@ -21,9 +21,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Configure multer for file uploads
+const logosDir = process.env.LOGOS_DIR
+  ? path.resolve(process.env.LOGOS_DIR)
+  : path.join(__dirname, '../public/logos');
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../public/logos'));
+    cb(null, logosDir);
   },
   filename: (req, file, cb) => {
     // Generate unique filename: timestamp-originalname
