@@ -78,6 +78,7 @@ export interface Player {
   gameRank?: PlayerRank | null; // In-game rank with icon
   rankOrder?: number | null; // GameRank.rank_order for rank bias
   discordId?: string | null; // Discord user ID for voice presence
+  initialRating?: number | null; // Committee-set pre-trial seed (1-10 scale)
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';

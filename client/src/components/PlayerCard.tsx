@@ -470,13 +470,22 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         </div>
       )}
 
-      {/* Trial Stats Section - only show when TrueSkill data exists */}
-      {(player.trialRating != null || (player.roleRatings && Object.keys(player.roleRatings).length > 0)) && (
+      {/* Trial Stats Section - show when TrueSkill data or initial rating exists */}
+      {(player.trialRating != null || (player.roleRatings && Object.keys(player.roleRatings).length > 0) || player.initialRating != null) && (
         <div
           className="mt-1.5 px-2 py-1.5 rounded bg-slate-800/60 border border-slate-600/30 cursor-help"
           title={buildRatingTooltip()}
         >
-          {/* Overall rating row */}
+          {/* Initial rating (pre-trial seed, always 1-10) */}
+          {player.initialRating != null && (
+            <div className="flex items-center gap-1 mb-1">
+              <span className="text-[10px] text-slate-500">Pre-trial:</span>
+              <span className="text-xs font-bold text-slate-300">
+                {player.initialRating.toFixed(1)}<span className="text-[10px] text-slate-500">/10</span>
+              </span>
+            </div>
+          )}
+          {/* Overall TrueSkill rating row */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`text-sm font-bold ${getRatingColor(player.trialRating)}`}>
               {player.trialRating != null && typeof player.trialRating === 'number' ? Math.round(player.trialRating) : 'N/A'}

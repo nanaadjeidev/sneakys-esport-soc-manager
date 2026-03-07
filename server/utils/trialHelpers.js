@@ -203,6 +203,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       gameRank: gameRank,
       rankOrder: signup.rank_order || null,
       discordId: signup.discord_id || null,
+      initialRating: signup.rating != null ? parseFloat(signup.rating) : null,
     };
   });
 

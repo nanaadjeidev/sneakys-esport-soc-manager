@@ -419,15 +419,25 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                           background: `linear-gradient(to right, ${getRatingColor(Number(rating) || 5)} 0%, ${getRatingColor(Number(rating) || 5)} ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
                         }}
                       />
-                      <span
-                        className="text-xl font-bold min-w-[3.5rem] text-center px-3 py-1.5 rounded-lg"
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        value={rating != null ? Number(rating).toFixed(1) : ''}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!isNaN(v)) setRating(Math.min(10, Math.max(1, Math.round(v * 10) / 10)));
+                          else if (e.target.value === '') setRating(null);
+                        }}
+                        placeholder="-"
+                        className="text-xl font-bold min-w-[4rem] text-center px-3 py-1.5 rounded-lg border-0 outline-none"
                         style={{
                           color: getRatingColor(Number(rating) || 5),
                           backgroundColor: `${getRatingColor(Number(rating) || 5)}22`,
+                          fontSize: '16px',
                         }}
-                      >
-                        {rating != null ? Number(rating).toFixed(1) : '-'}
-                      </span>
+                      />
                       {rating && (
                         <button
                           onClick={() => setRating(null)}
