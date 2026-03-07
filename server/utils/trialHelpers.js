@@ -16,6 +16,19 @@ import { calculateRatingUpdates } from './trialRating.js';
  * @returns {Promise<Array>} Array of Player objects
  */
 export async function transformSignupsToPlayers(db, trialSessionId, trial) {
+  const parseJsonValue = (raw, fallback) => {
+    if (raw == null) return fallback;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    return raw;
+  };
+
   // Get accepted and pending signups with discord ID
   const signupsResult = await db.query(
     `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.role_ratings, ts.status, ts.pre_trial_rank,
@@ -43,7 +56,9 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
 
   // Get field IDs from custom_fields
-  const customFields = trial.custom_fields || [];
+  const customFields = Array.isArray(parseJsonValue(trial.custom_fields, []))
+    ? parseJsonValue(trial.custom_fields, [])
+    : [];
   const roleSelectorFieldIds = customFields
     .filter(f => f.type === 'role_selector')
     .map(f => f.field_id);
@@ -59,7 +74,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       [trial.template_id]
     );
     if (templateResult.rows.length > 0 && templateResult.rows[0].character_role_mappings) {
-      characterRoleMappings = templateResult.rows[0].character_role_mappings;
+      characterRoleMappings = parseJsonValue(templateResult.rows[0].character_role_mappings, {});
     }
   }
 
@@ -75,7 +90,12 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   }
 
   // Get all available roles from role config
-  const allRoles = Object.keys(trial.custom_role_config || {});
+  const parsedCustomRoleConfig = parseJsonValue(trial.custom_role_config, {});
+  const allRoles = Object.keys(
+    parsedCustomRoleConfig && typeof parsedCustomRoleConfig === 'object'
+      ? parsedCustomRoleConfig
+      : {}
+  );
 
   // Transform signups to Player format
   const players = signupsResult.rows.map(signup => {
@@ -217,24 +237,46 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
  * @returns {object} GameConfig object
  */
 export function buildGameConfig(trial) {
-  const roleConfig = trial.custom_role_config || trial.role_config || {};
+  const parseRoleConfig = (raw) => {
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === 'object' ? raw : {};
+  };
+
+  const roleConfig = parseRoleConfig(trial.custom_role_config) || parseRoleConfig(trial.role_config) || {};
   const isFlexDefault = role => role.toLowerCase() === 'flex';
   const roleSlots = Object.keys(roleConfig).length > 0
     ? Object.entries(roleConfig)
         .map(([role, value]) => ({
           role: role,
-          count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0),
+          count: typeof value === 'object' && value !== null
+            ? Number(value.count || 0)
+            : Number(value || 0),
           strictness: typeof value === 'object' && value !== null
             ? (value.strictness ?? (isFlexDefault(role) ? 0 : 0))
             : (isFlexDefault(role) ? 0 : 0),
         }))
-        .filter(slot => slot.count > 0)
-    : [{ role: 'Flex', count: trial.team_size, strictness: 0 }];
+        .filter(slot => Number.isFinite(slot.count) && slot.count > 0)
+    : [];
+
+  // Safety fallback: avoid empty-slot games (which render as 0v0 and block assignment)
+  const fallbackTeamSize = Number(trial.team_size) > 0 ? Number(trial.team_size) : 5;
+  const resolvedRoleSlots = roleSlots.length > 0
+    ? roleSlots
+    : [{ role: 'Flex', count: fallbackTeamSize, strictness: 0 }];
+  const resolvedTeamSize = resolvedRoleSlots.reduce((sum, slot) => sum + slot.count, 0) || fallbackTeamSize;
 
   return {
     name: trial.game_name,
-    teamSize: trial.team_size,
-    roleSlots: roleSlots,
+    teamSize: resolvedTeamSize,
+    roleSlots: resolvedRoleSlots,
     showMains: trial.supports_characters
   };
 }
