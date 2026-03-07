@@ -218,7 +218,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
       entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
     }
-    return entries;
+    // Flex always first
+    return entries.sort((a, b) => (a.id === FLEX_ROLE_ID ? -1 : b.id === FLEX_ROLE_ID ? 1 : 0));
   };
 
   // Convert role entries array to role config object

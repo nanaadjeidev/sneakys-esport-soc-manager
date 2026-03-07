@@ -100,7 +100,8 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
           entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
         }
-        return entries;
+        // Flex always first
+        return entries.sort((a, b) => (a.id === FLEX_ROLE_ID ? -1 : b.id === FLEX_ROLE_ID ? 1 : 0));
       };
       setRoleEntries(t.custom_role_config ? buildEntries(t.custom_role_config) : [{ id: FLEX_ROLE_ID, name: 'Flex', count: 0 }]);
     } catch (err: any) {
