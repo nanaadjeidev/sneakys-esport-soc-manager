@@ -249,6 +249,62 @@ export function createTrialAutomationFeature() {
         const { assignments, signupInfoMap } = await collectMatchAssignments(lobbyIndex, match);
         await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds });
 
+        // Move players not assigned to any match this round back to staging
+        if (config.stagingVoiceId) {
+          try {
+            const stateResult = await pool.query(
+              `SELECT lobby_state FROM TrialSession WHERE trial_session_id = $1`,
+              [trialSessionId]
+            );
+            const lobbyState = stateResult.rows[0]?.lobby_state;
+
+            if (lobbyState?.lobbies) {
+              // Collect every signup_id assigned across all lobbies this round
+              const allAssignedSignupIds = new Set();
+              for (const lb of lobbyState.lobbies) {
+                for (const m of (lb?.matches || [])) {
+                  for (const teamKey of ['teamA', 'teamB']) {
+                    for (const slot of (m?.[teamKey]?.slots || [])) {
+                      const id = Number.parseInt(String(slot?.player?.id), 10);
+                      if (Number.isFinite(id)) allAssignedSignupIds.add(id);
+                    }
+                  }
+                }
+              }
+
+              // Look up Discord IDs for all assigned signups
+              const assignedDiscordIds = new Set();
+              if (allAssignedSignupIds.size > 0) {
+                const discordResult = await pool.query(
+                  `SELECT u.discord_id
+                   FROM TrialSignup ts
+                   LEFT JOIN "User" u ON ts.user_id = u.user_id
+                   WHERE ts.signup_id = ANY($1) AND u.discord_id IS NOT NULL`,
+                  [Array.from(allAssignedSignupIds)]
+                );
+                for (const row of discordResult.rows) {
+                  if (row.discord_id) assignedDiscordIds.add(row.discord_id);
+                }
+              }
+
+              // Move anyone in a lobby VC who is not assigned this round to staging
+              await guild.channels.fetch().catch(() => null);
+              for (const vcId of managedVoiceIds) {
+                if (vcId === config.stagingVoiceId) continue;
+                const channel = guild.channels.cache.get(vcId);
+                if (!channel) continue;
+                for (const [, member] of channel.members) {
+                  if (!assignedDiscordIds.has(member.id)) {
+                    await member.voice.setChannel(config.stagingVoiceId, 'Not assigned this round').catch(() => {});
+                  }
+                }
+              }
+            }
+          } catch (err) {
+            console.warn('[DiscordTrialBot] Failed to move unassigned players to staging:', err.message);
+          }
+        }
+
         // Send match embed to announcements channel
         if (config.announcementsChannelId) {
           try {
@@ -485,6 +541,87 @@ export function createTrialAutomationFeature() {
         return { channelId: textChannel.id, channelName: textChannel.name };
       };
 
+      // Move specific signups (by signup_id) from any managed lobby VC to the staging VC
+      const moveSignupsToStaging = async (trialSessionId, signupIds) => {
+        if (!signupIds?.length) return;
+        const channels = trialChannelMap.get(String(trialSessionId));
+        if (!channels?.guildId || !channels?.stagingVoiceId) return;
+
+        const guild = await client.guilds.fetch(channels.guildId).catch(() => null);
+        if (!guild) return;
+
+        let discordRows = [];
+        try {
+          const result = await pool.query(
+            `SELECT ts.signup_id, u.discord_id
+             FROM TrialSignup ts
+             LEFT JOIN "User" u ON ts.user_id = u.user_id
+             WHERE ts.signup_id = ANY($1) AND u.discord_id IS NOT NULL`,
+            [signupIds]
+          );
+          discordRows = result.rows;
+        } catch (err) {
+          console.warn('[DiscordTrialBot] moveSignupsToStaging DB error:', err.message);
+          return;
+        }
+
+        for (const row of discordRows) {
+          const member = await guild.members.fetch(row.discord_id).catch(() => null);
+          if (!member?.voice?.channelId) continue;
+          if (!channels.managedVoiceIds.has(member.voice.channelId)) continue;
+          if (member.voice.channelId === channels.stagingVoiceId) continue;
+          await member.voice.setChannel(channels.stagingVoiceId, 'Player unassigned').catch(() => {});
+        }
+      };
+
+      // Move everyone currently in any managed lobby VC back to staging
+      const summonAllToStaging = async (trialSessionId) => {
+        const channels = trialChannelMap.get(String(trialSessionId));
+        if (!channels?.guildId || !channels?.stagingVoiceId) return;
+
+        const guild = await client.guilds.fetch(channels.guildId).catch(() => null);
+        if (!guild) return;
+
+        await guild.channels.fetch().catch(() => null);
+
+        for (const vcId of channels.managedVoiceIds) {
+          if (vcId === channels.stagingVoiceId) continue;
+          const channel = guild.channels.cache.get(vcId);
+          if (!channel) continue;
+          for (const [, member] of channel.members) {
+            await member.voice.setChannel(channels.stagingVoiceId, 'Summoned to staging').catch(() => {});
+          }
+        }
+      };
+
+      // Delete all managed lobby VCs for a trial (keeps staging VC intact)
+      const deleteManagedChannels = async (trialSessionId) => {
+        const channels = trialChannelMap.get(String(trialSessionId));
+        if (!channels?.guildId) return;
+
+        const guild = await client.guilds.fetch(channels.guildId).catch(() => null);
+        if (!guild) return;
+
+        await guild.channels.fetch().catch(() => null);
+
+        for (const vcId of channels.managedVoiceIds) {
+          if (vcId === channels.stagingVoiceId) continue; // never delete staging
+          const channel = guild.channels.cache.get(vcId);
+          if (!channel) continue;
+          await channel.delete('Trial finished').catch((err) => {
+            console.warn(`[DiscordTrialBot] Failed to delete channel ${vcId}:`, err.message);
+          });
+        }
+
+        // Keep staging registered but clear lobby VCs from managed set
+        trialChannelMap.set(String(trialSessionId), {
+          ...channels,
+          managedVoiceIds: channels.stagingVoiceId
+            ? new Set([channels.stagingVoiceId])
+            : new Set(),
+        });
+      };
+
       return {
         requestMatchStart,
         registerTrial,
@@ -493,6 +630,9 @@ export function createTrialAutomationFeature() {
         createCategoryInGuild,
         createStagingVoiceInGuild,
         createAnnouncementsInGuild,
+        moveSignupsToStaging,
+        summonAllToStaging,
+        deleteManagedChannels,
         getTrialChannels(trialSessionId) {
           return trialChannelMap.get(String(trialSessionId)) || null;
         },

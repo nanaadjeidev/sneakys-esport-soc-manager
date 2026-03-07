@@ -252,6 +252,7 @@ const TrialsPage: React.FC = () => {
   const [discordChannelsCreated, setDiscordChannelsCreated] = useState<boolean>(false);
   const [createChannelsState, setCreateChannelsState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [createChannelsError, setCreateChannelsError] = useState<string | null>(null);
+  const [summonState, setSummonState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [showDiscordPicker, setShowDiscordPicker] = useState(false);
 
   // Metrics state
@@ -387,6 +388,10 @@ const TrialsPage: React.FC = () => {
     setViewingRound(round);
   }, []);
 
+  const onMetricScoresUpdated = useCallback((scores: MetricScores) => {
+    setMetricScores(prev => ({ ...prev, ...scores }));
+  }, []);
+
   const {
     isConnected,
     connectedUsers,
@@ -399,6 +404,7 @@ const TrialsPage: React.FC = () => {
     emitLobbyUpdate,
     emitMatchStatusChange,
     emitRoundUpdate,
+    emitMetricScores,
     requestLobbyLock,
     releaseLobbyLock,
     claimTeam,
@@ -411,6 +417,7 @@ const TrialsPage: React.FC = () => {
     onLobbyUpdated,
     onMatchStatusChanged,
     onRoundUpdated,
+    onMetricScoresUpdated,
   });
 
   // Compute voice presence: map discordId -> player.id for all players
@@ -578,6 +585,26 @@ const TrialsPage: React.FC = () => {
     }
   };
 
+  const handleSummonAll = async () => {
+    if (!trial_session_id || !uni_id || summonState === 'loading') return;
+    setSummonState('loading');
+    try {
+      const res = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/summon-to-staging`,
+        { method: 'POST', credentials: 'include' }
+      );
+      if (res.ok) {
+        setSummonState('success');
+        setTimeout(() => setSummonState('idle'), 3000);
+      } else {
+        setSummonState('error');
+        setTimeout(() => setSummonState('idle'), 4000);
+      }
+    } catch {
+      setSummonState('error');
+      setTimeout(() => setSummonState('idle'), 4000);
+    }
+  };
 
   const saveLobbyState = async () => {
     if (!trial_session_id || !uni_id) return;
@@ -1037,6 +1064,7 @@ const TrialsPage: React.FC = () => {
     const matchKey = `round${round}_lobby${lobbyIndex}_match${matchIndex}`;
     const updatedScores = { ...metricScores, [matchKey]: { ...(metricScores[matchKey] || {}), ...scores } };
     setMetricScores(updatedScores);
+    if (isConnected) emitMetricScores(updatedScores);
 
     // Determine match source based on round
     const modalLobbies = round === currentRound
@@ -1366,11 +1394,11 @@ const TrialsPage: React.FC = () => {
     handleContextMenuClose();
   };
 
-  const handleMarkNoShow = async (player: Player): Promise<void> => {
+  const handleMarkNotPresent = async (player: Player): Promise<void> => {
     if (!uni_id) return;
     const confirmed = await dialog.confirm({
-      message: `Mark ${player.name} as a no-show? They will be removed from the trial pool.`,
-      confirmLabel: 'Mark No-Show',
+      message: `Mark ${player.name} as not present? They will stay in the unassigned list but be excluded from auto-assign and AI recommendations.`,
+      confirmLabel: 'Mark Not Present',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -1383,7 +1411,7 @@ const TrialsPage: React.FC = () => {
       });
       if (!res.ok) {
         const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to mark no-show', variant: 'danger' });
+        await dialog.alert({ message: data.error || 'Failed to mark not present', variant: 'danger' });
         return;
       }
       // Clear from any assigned lobby slots and sync
@@ -1415,14 +1443,35 @@ const TrialsPage: React.FC = () => {
         }
         return updated;
       });
-      // Remove from player pool
-      setAllUnassignedPlayers(prev => prev.filter(p => p.id !== player.id));
+      // Keep in pool but flag as not present
+      setAllUnassignedPlayers(prev => prev.map(p => p.id === player.id ? { ...p, notPresent: true } : p));
     } catch {
-      await dialog.alert({ message: 'Failed to mark no-show', variant: 'danger' });
+      await dialog.alert({ message: 'Failed to mark not present', variant: 'danger' });
+    }
+  };
+
+  const handleMarkPresent = async (player: Player): Promise<void> => {
+    if (!uni_id) return;
+    try {
+      const res = await fetch(`/api/committee/${uni_id}/trials/signups/${player.id}/no-show`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ no_show: false }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        await dialog.alert({ message: data.error || 'Failed to mark present', variant: 'danger' });
+        return;
+      }
+      setAllUnassignedPlayers(prev => prev.map(p => p.id === player.id ? { ...p, notPresent: false } : p));
+    } catch {
+      await dialog.alert({ message: 'Failed to mark present', variant: 'danger' });
     }
   };
 
   const handleAssignToSlot = (player: Player, lobbyIndex: number, matchIndex: number, slotId: string): void => {
+    if (player.notPresent) return;
     setLobbies(prevLobbies => {
       // First, remove the player from any existing slot they're in
       const lobbiesWithPlayerRemoved = prevLobbies.map(lobby => ({
@@ -1551,9 +1600,24 @@ const TrialsPage: React.FC = () => {
 
     const isAssigned = isPlayerAssigned(player);
 
-    const noShowAction: ContextMenuAction = {
-      label: 'Mark No-Show',
-      onClick: handleMarkNoShow,
+    // If player is marked not present, only allow marking them as present
+    if (player.notPresent) {
+      return [
+        {
+          label: 'Mark as Present',
+          onClick: handleMarkPresent,
+          icon: (
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          ),
+        },
+      ];
+    }
+
+    const notPresentAction: ContextMenuAction = {
+      label: 'Mark Not Present',
+      onClick: handleMarkNotPresent,
       icon: (
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h8m6-6l4 4m0-4l-4 4" />
@@ -1573,7 +1637,7 @@ const TrialsPage: React.FC = () => {
             </svg>
           )
         },
-        noShowAction,
+        notPresentAction,
       ];
     } else {
       // Player is unassigned - show available slots grouped by lobby
@@ -1590,7 +1654,7 @@ const TrialsPage: React.FC = () => {
               </svg>
             )
           },
-          noShowAction,
+          notPresentAction,
         ];
       }
 
@@ -1624,7 +1688,7 @@ const TrialsPage: React.FC = () => {
           )
         }))
       })),
-        noShowAction,
+        notPresentAction,
       ];
     }
   };
@@ -2073,6 +2137,51 @@ const TrialsPage: React.FC = () => {
                 </button>
               )}
             </div>
+            {discordConfig?.guildId && discordChannelsCreated && (
+              <button
+                onClick={handleSummonAll}
+                disabled={summonState === 'loading'}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
+                  summonState === 'success'
+                    ? 'bg-green-600/20 border-green-500/40 text-green-400'
+                    : summonState === 'error'
+                    ? 'bg-red-600/20 border-red-500/40 text-red-400'
+                    : 'bg-violet-600/20 border-violet-500/40 text-violet-300 hover:bg-violet-600/30'
+                }`}
+                title="Move all players from lobby VCs back to the staging channel"
+              >
+                {summonState === 'loading' ? (
+                  <>
+                    <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                    </svg>
+                    Summoning...
+                  </>
+                ) : summonState === 'success' ? (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    Summoned
+                  </>
+                ) : summonState === 'error' ? (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    Failed
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    Summon All
+                  </>
+                )}
+              </button>
+            )}
             {discordConfig?.guildId && !discordChannelsCreated && (
               <div className="flex flex-col gap-1">
                 <button
@@ -2706,6 +2815,14 @@ const TrialsPage: React.FC = () => {
                         const claims = matchClaims[claimKey];
                         const teamAClaim = claims?.teamA;
                         const teamBClaim = claims?.teamB;
+                        // Which team (if any) has the current user claimed in this match?
+                        const myClaimInMatch: 'teamA' | 'teamB' | null =
+                          teamAClaim?.userId === user?.user_id ? 'teamA'
+                          : teamBClaim?.userId === user?.user_id ? 'teamB'
+                          : null;
+                        // In non-lobby mode: can only rate the team you claimed, or any team if nobody claimed anything
+                        const canRateTeamA = lobbyMode || myClaimInMatch === null || myClaimInMatch === 'teamA';
+                        const canRateTeamB = lobbyMode || myClaimInMatch === null || myClaimInMatch === 'teamB';
                         return (
                       <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-slate-600">
                         <TeamSection
@@ -2740,7 +2857,7 @@ const TrialsPage: React.FC = () => {
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamA')}
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamA')}
-                          onRateTeam={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' }) : undefined}
+                          onRateTeam={!isViewingHistory && match.winner && canRateTeamA ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' }) : undefined}
                           onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA', readOnly: true }) : undefined}
                         />
                         <TeamSection
@@ -2775,7 +2892,7 @@ const TrialsPage: React.FC = () => {
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamB')}
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamB')}
-                          onRateTeam={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' }) : undefined}
+                          onRateTeam={!isViewingHistory && match.winner && canRateTeamB ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' }) : undefined}
                           onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB', readOnly: true }) : undefined}
                         />
                       </div>
@@ -2826,7 +2943,14 @@ const TrialsPage: React.FC = () => {
             </div>
             {/* Header */}
             <div className={`bg-gradient-to-r ${theme.bgGradientFrom} ${theme.bgGradientTo} px-4 py-3 ${theme.borderStrong} border-b`}>
-              <p className={`text-sm ${theme.textMuted}`}>{filteredPlayers.length} player{filteredPlayers.length !== 1 ? 's' : ''}</p>
+              <p className={`text-sm ${theme.textMuted}`}>
+                {filteredPlayers.filter(p => !p.notPresent).length} player{filteredPlayers.filter(p => !p.notPresent).length !== 1 ? 's' : ''}
+                {filteredPlayers.some(p => p.notPresent) && (
+                  <span className="ml-2 text-red-400 text-xs">
+                    ({filteredPlayers.filter(p => p.notPresent).length} not present)
+                  </span>
+                )}
+              </p>
             </div>
 
             {/* Filters */}

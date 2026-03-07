@@ -79,6 +79,7 @@ export interface Player {
   rankOrder?: number | null; // GameRank.rank_order for rank bias
   discordId?: string | null; // Discord user ID for voice presence
   initialRating?: number | null; // Committee-set pre-trial seed (1-10 scale)
+  notPresent?: boolean; // Player is marked as not present — excluded from auto-assign/AI but stays in unassigned list
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';

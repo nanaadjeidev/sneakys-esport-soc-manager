@@ -526,8 +526,8 @@ const PreTrialPage: React.FC = () => {
 
               {/* Lobby Mode Toggle */}
               {trial?.status !== 'in_progress' && (
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <div className="relative">
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <div className="relative flex-shrink-0 mt-0.5">
                     <input
                       type="checkbox"
                       className="sr-only"
@@ -535,16 +535,21 @@ const PreTrialPage: React.FC = () => {
                       onChange={(e) => setLobbyMode(e.target.checked)}
                     />
                     <div
-                      className={`w-10 h-5 rounded-full transition-colors ${lobbyMode ? '' : ''}`}
+                      className={`w-10 h-5 rounded-full transition-colors`}
                       style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
                     />
                     <div
                       className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-5' : ''}`}
                     />
                   </div>
-                  <span className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
-                    Lobby Mode
-                  </span>
+                  <div>
+                    <span className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                      Lobby Mode
+                    </span>
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      One operator claims a whole lobby and manages all players — characters, ratings, and notes — without team claims.
+                    </p>
+                  </div>
                 </label>
               )}
 

@@ -18,7 +18,8 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.personal_email, u.university_email,
-              u.notification_preferences, u.push_preferences, u.hide_from_member_list,
+              u.notification_preferences, u.push_preferences, u.discord_preferences,
+              u.hide_from_member_list,
               u.uni_id, u.secondary_uni_id, u.active_uni_id, u.verified,
               uni.uni_name, uni.email_domain, uni.url_slug,
               suni.uni_name AS secondary_uni_name
@@ -314,6 +315,44 @@ router.put('/push-preferences', requireAuth, async (req, res) => {
   } catch (error) {
     logger.error('settings.push_preferences.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update push preferences' });
+  }
+});
+
+/**
+ * PUT /api/settings/discord-preferences
+ * Update per-type Discord DM notification preferences
+ */
+router.put('/discord-preferences', requireAuth, async (req, res) => {
+  const { discord_preferences } = req.body;
+
+  if (!discord_preferences || typeof discord_preferences !== 'object') {
+    return res.status(400).json({ error: 'discord_preferences must be an object' });
+  }
+
+  const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
+    'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
+    'report_received', 'committee_position', 'task_assigned', 'event_rsvp_update', 'event_reminder'];
+
+  const sanitised = {};
+  for (const key of NOTIF_KEYS) {
+    if (key in discord_preferences) {
+      sanitised[key] = Boolean(discord_preferences[key]);
+    }
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET discord_preferences = $1::jsonb WHERE user_id = $2',
+      [JSON.stringify(sanitised), req.session.userId]
+    );
+    logger.info('settings.discord_preferences.updated', ctx(req, {
+      event: 'settings.discord_preferences.updated',
+      keys: Object.keys(sanitised),
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('settings.discord_preferences.update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update Discord preferences' });
   }
 });
 

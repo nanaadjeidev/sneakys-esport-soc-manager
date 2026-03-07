@@ -16,6 +16,7 @@ import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from 
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail, buildEventBlastEmail, buildEventReminderEmail } from '../utils/email.js';
 import { sendPushToUser } from '../utils/push.js';
+import { sendDiscordDMToUser } from '../utils/discordDm.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -244,6 +245,11 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
             title: `Committee role assigned`,
             body: `You are now ${roleName} at ${uniName}.`,
             url: '/dashboard',
+          }, 'committee_position');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(user_id), {
+            title: `Committee role assigned`,
+            body: `You are now **${roleName}** at ${uniName}.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
           }, 'committee_position');
         } catch (_) { /* ignore */ }
       })();
@@ -2089,6 +2095,11 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
             body: `A new task has been assigned to you.`,
             url: '/dashboard',
           }, 'task_assigned');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(assigned_to), {
+            title: `Task assigned: ${title.trim()}`,
+            body: `A new task has been assigned to you.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
+          }, 'task_assigned');
         } catch (_) { /* ignore */ }
       })();
     }
@@ -2271,7 +2282,12 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
             title: `Task assigned: ${taskTitle}`,
             body: `A task has been assigned to you.`,
             url: '/dashboard',
-          });
+          }, 'task_assigned');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(assigned_to), {
+            title: `Task assigned: ${taskTitle}`,
+            body: `A task has been assigned to you.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
+          }, 'task_assigned');
         } catch (_) { /* ignore */ }
       })();
     }
@@ -3183,7 +3199,8 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
         const notifTitle = `${game_name} trials are starting!`;
         const notifBody  = `${uni_name} ${game_name} trials are now underway — good luck!`;
 
-        // In-app notification + push for each signed-up player
+        // In-app notification + push + Discord DM for each signed-up player
+        const botClient = req.app.locals.discordBot?.client;
         for (const { user_id } of signupsRes.rows) {
           await req.db.query(
             `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
@@ -3191,10 +3208,10 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
             [user_id, parseInt(uni_id), notifTitle, notifBody, trialUrl]
           );
           sendPushToUser(req.db, user_id, { title: notifTitle, body: notifBody, url: trialUrl }, 'trial_updates');
+          sendDiscordDMToUser(req.db, botClient, user_id, { title: notifTitle, body: notifBody, url: `${process.env.PLATFORM_URL || ''}${trialUrl}` }, 'trial_updates');
         }
 
-        // Discord: channel announcement + DM each signed-up player
-        const botClient = req.app.locals.discordBot?.client;
+        // Discord: channel announcement
         if (botClient) {
           const trialEmbed = {
             title: `${game_name} Trials Have Started!`,
@@ -4135,10 +4152,10 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
       };
     });
 
-    // Generate recommendations for next round
+    // Generate recommendations for next round (exclude not-present players)
     const newRound = currentRound + 1;
     const { lobbies: recommendedLobbies } = generateRecommendations({
-      players: enrichedPlayers,
+      players: enrichedPlayers.filter(p => !p.notPresent),
       matchHistory: fullHistory,
       gameConfig,
       lobbyCount: trial.lobby_count || 3,
@@ -4260,7 +4277,7 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
     }
 
     const { teams: finalTeams } = generateFinalTeams({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       teamSize: gameConfig.teamSize,
       roleSlots: gameConfig.roleSlots,
       rankBias: trial.rank_bias || 0,
@@ -4285,9 +4302,43 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
       updatedPlayers,
       matchHistory: fullHistory,
     });
+
+    // Fire-and-forget: delete lobby VCs now trial is finished
+    const discordTrialBot = req.app.locals.discordTrialBot;
+    if (discordTrialBot?.deleteManagedChannels) {
+      discordTrialBot.deleteManagedChannels(parseInt(trial_session_id)).catch((err) => {
+        logger.warn('committee.trial.discord_cleanup_failed', ctx(req, { event: 'committee.trial.discord_cleanup_failed', uniId: uni_id, sessionId: trial_session_id, error: err.message }));
+      });
+    }
   } catch (error) {
     logger.error('committee.trial.finish_failed', ctx(req, { event: 'committee.trial.finish_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to finish trial' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/summon-to-staging
+ * Move all players currently in lobby voice channels back to the staging VC.
+ */
+router.post('/:uni_id/trials/:trial_session_id/summon-to-staging', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, trial_session_id } = req.params;
+
+  const permitted = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_trials');
+  if (!permitted) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const discordTrialBot = req.app.locals.discordTrialBot;
+  if (!discordTrialBot?.summonAllToStaging) {
+    return res.status(503).json({ error: 'Discord bot is not connected' });
+  }
+
+  try {
+    await discordTrialBot.summonAllToStaging(parseInt(trial_session_id));
+    logger.info('committee.trial.summon_to_staging', ctx(req, { event: 'committee.trial.summon_to_staging', uniId: uni_id, sessionId: trial_session_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.trial.summon_to_staging_failed', ctx(req, { event: 'committee.trial.summon_to_staging_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to summon players to staging' });
   }
 });
 
@@ -4376,7 +4427,7 @@ router.post('/:uni_id/trials/:trial_session_id/regenerate-teams', async (req, re
     }
 
     const { teams: finalTeams } = generateFinalTeams({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       teamSize: gameConfig.teamSize,
       roleSlots: gameConfig.roleSlots,
       rankBias: trial.rank_bias || 0,

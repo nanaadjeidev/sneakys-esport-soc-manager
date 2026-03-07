@@ -239,7 +239,6 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
 
       try {
-        // Get user display name for the broadcast
         const presence = sessionPresence.get(trialSessionId);
         const userInfo = presence?.get(socket.id);
 
@@ -527,6 +526,28 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
       if (existing && existing.socketId === socket.id) {
         claims.delete(lobbyIndex);
         trialsNsp.to(`trial:${trialSessionId}`).emit('lobby-claims-update', getLobbyClaimState(trialSessionId));
+      }
+    });
+
+    socket.on('metric-scores-update', async ({ trialSessionId, metricScores }) => {
+      if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
+      if (!metricScores || typeof metricScores !== 'object') return;
+
+      try {
+        await pool.query(
+          `UPDATE TrialSession
+           SET lobby_state = jsonb_set(
+             COALESCE(lobby_state, '{}'),
+             '{metricScores}',
+             $1::jsonb
+           )
+           WHERE trial_session_id = $2`,
+          [JSON.stringify(metricScores), trialSessionId]
+        );
+
+        socket.to(`trial:${trialSessionId}`).emit('metric-scores-updated', { metricScores });
+      } catch (error) {
+        logger.error('socket.trial.metric_scores_update_failed', { event: 'socket.trial.metric_scores_update_failed', error: error.message });
       }
     });
 

@@ -213,7 +213,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         ? FLEX_ROLE_ID
         : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
-      count: name.toLowerCase() === 'flex' ? 0 : count,
+      count,
     }));
     if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
       entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });

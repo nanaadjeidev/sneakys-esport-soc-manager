@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
-import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap, MatchClaimMap, LobbyClaimMap } from '../types';
+import type { Lobby, MatchStatus, ConnectedUser, LobbyLockMap, MatchClaimMap, LobbyClaimMap, MetricScores } from '../types';
 
 interface UseTrialSocketOptions {
   uniId: string | undefined;
@@ -8,6 +8,7 @@ interface UseTrialSocketOptions {
   onLobbyUpdated: (lobbyIndex: number, lobby: Lobby) => void;
   onMatchStatusChanged: (lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => void;
   onRoundUpdated: (currentRound: number, lobbies: Lobby[]) => void;
+  onMetricScoresUpdated?: (scores: MetricScores) => void;
 }
 
 interface UseTrialSocketReturn {
@@ -22,6 +23,7 @@ interface UseTrialSocketReturn {
   emitLobbyUpdate: (lobbyIndex: number, lobby: Lobby) => void;
   emitMatchStatusChange: (lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => void;
   emitRoundUpdate: (currentRound: number, lobbies: Lobby[]) => void;
+  emitMetricScores: (scores: MetricScores) => void;
   requestLobbyLock: (lobbyId: number) => Promise<{ granted: boolean; reason?: string; heldBy?: string }>;
   releaseLobbyLock: (lobbyId: number) => void;
   claimTeam: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB') => Promise<{ granted: boolean; reason?: string }>;
@@ -36,6 +38,7 @@ export function useTrialSocket({
   onLobbyUpdated,
   onMatchStatusChanged,
   onRoundUpdated,
+  onMetricScoresUpdated,
 }: UseTrialSocketOptions): UseTrialSocketReturn {
   const [isConnected, setIsConnected] = useState(false);
   const [connectedUsers, setConnectedUsers] = useState<ConnectedUser[]>([]);
@@ -50,10 +53,12 @@ export function useTrialSocket({
   const onLobbyUpdatedRef = useRef(onLobbyUpdated);
   const onMatchStatusChangedRef = useRef(onMatchStatusChanged);
   const onRoundUpdatedRef = useRef(onRoundUpdated);
+  const onMetricScoresUpdatedRef = useRef(onMetricScoresUpdated);
 
   useEffect(() => { onLobbyUpdatedRef.current = onLobbyUpdated; }, [onLobbyUpdated]);
   useEffect(() => { onMatchStatusChangedRef.current = onMatchStatusChanged; }, [onMatchStatusChanged]);
   useEffect(() => { onRoundUpdatedRef.current = onRoundUpdated; }, [onRoundUpdated]);
+  useEffect(() => { onMetricScoresUpdatedRef.current = onMetricScoresUpdated; }, [onMetricScoresUpdated]);
 
   useEffect(() => {
     if (!uniId || !trialSessionId) return;
@@ -126,6 +131,10 @@ export function useTrialSocket({
       setDiscordError(message);
     });
 
+    socket.on('metric-scores-updated', ({ metricScores }: { metricScores: MetricScores }) => {
+      onMetricScoresUpdatedRef.current?.(metricScores);
+    });
+
     return () => {
       socket.disconnect();
       socketRef.current = null;
@@ -163,6 +172,14 @@ export function useTrialSocket({
       lobbies,
     });
   }, [trialSessionId, uniId]);
+
+  const emitMetricScores = useCallback((scores: MetricScores) => {
+    if (!socketRef.current || !trialSessionId) return;
+    socketRef.current.emit('metric-scores-update', {
+      trialSessionId: parseInt(trialSessionId),
+      metricScores: scores,
+    });
+  }, [trialSessionId]);
 
   const requestLobbyLock = useCallback((lobbyId: number): Promise<{ granted: boolean; reason?: string; heldBy?: string }> => {
     return new Promise((resolve) => {
@@ -251,6 +268,7 @@ export function useTrialSocket({
     emitLobbyUpdate,
     emitMatchStatusChange,
     emitRoundUpdate,
+    emitMetricScores,
     requestLobbyLock,
     releaseLobbyLock,
     claimTeam,

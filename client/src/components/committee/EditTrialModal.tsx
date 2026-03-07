@@ -94,7 +94,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         const entries: RoleEntry[] = Object.entries(config).map(([name, cfg]) => ({
           id: name.toLowerCase() === 'flex' ? FLEX_ROLE_ID : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
           name,
-          count: name.toLowerCase() === 'flex' ? 0 : cfg.count,
+          count: cfg.count,
           description: cfg.description,
         }));
         if (!entries.some(e => e.name.toLowerCase() === 'flex')) {

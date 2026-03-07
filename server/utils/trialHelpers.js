@@ -33,11 +33,11 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   const signupsResult = await db.query(
     `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.role_ratings, ts.status, ts.pre_trial_rank,
             ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url, gr.rank_order,
-            u.discord_id
+            u.discord_id, ts.no_show
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
      LEFT JOIN "User" u ON ts.user_id = u.user_id
-     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending') AND ts.no_show = FALSE
+     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
      ORDER BY
        CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
        ts.pre_trial_rank NULLS LAST,
@@ -234,6 +234,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       rankOrder: signup.rank_order || null,
       discordId: signup.discord_id || null,
       initialRating: signup.rating != null ? parseFloat(signup.rating) : null,
+      notPresent: signup.no_show === true,
     };
   });
 

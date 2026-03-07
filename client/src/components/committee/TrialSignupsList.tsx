@@ -803,13 +803,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  {/* No-show badge */}
+                  {/* Not Present badge */}
                   {signup.no_show && (
                     <span
                       className="px-2 py-1 rounded-full text-xs font-semibold"
                       style={{ backgroundColor: '#ef444433', color: '#ef4444' }}
                     >
-                      No-Show
+                      Not Present
                     </span>
                   )}
                   {/* Rank Badge */}
@@ -1036,9 +1036,9 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     borderColor: signup.no_show ? '#6b7280' : '#ef444466',
                     color: signup.no_show ? homeTheme.text.secondary : '#ef4444',
                   }}
-                  title={signup.no_show ? 'Remove no-show mark (player will be recommended again)' : 'Mark as no-show (excludes from recommendations)'}
+                  title={signup.no_show ? 'Mark as present (player returns to unassigned list)' : 'Mark as not present (excludes from auto-assign and AI)'}
                 >
-                  {signup.no_show ? 'Unmark No-Show' : 'Mark No-Show'}
+                  {signup.no_show ? 'Mark as Present' : 'Mark Not Present'}
                 </button>
               </div>
             </div>
