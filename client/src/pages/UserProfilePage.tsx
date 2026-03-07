@@ -1148,14 +1148,14 @@ const UserProfilePage = () => {
   if (serverError) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load profile</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
   if (notFound || !profile) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">User not found</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
@@ -1225,7 +1225,7 @@ const UserProfilePage = () => {
 
               {/* Back button */}
               <div className="absolute top-4 left-4 z-10">
-                <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/60 hover:text-white text-sm transition-colors">
+                <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="flex items-center gap-1 text-white/60 hover:text-white text-sm transition-colors">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                   Back
                 </button>

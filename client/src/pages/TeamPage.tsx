@@ -391,14 +391,14 @@ const TeamPage = () => {
   if (serverError) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load team</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
   if (notFound || !team) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Team not found</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
@@ -422,7 +422,7 @@ const TeamPage = () => {
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6">
           <div className="flex items-center justify-between mb-5">
-          <button onClick={() => navigate(-1)}
+          <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')}
             className="flex items-center gap-1 text-sm hover:opacity-80"
             style={{ color: 'var(--text-muted)' }}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
