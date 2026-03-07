@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # setup-persistent-uploads.sh
 #
-# Creates persistent upload directories outside the git repo so that
-# git pull / git clean / container rebuilds never wipe user-uploaded assets.
+# FOR BARE-METAL / VPS DEPLOYMENTS ONLY (app running directly on the host).
+#
+# If you are using Docker Compose, DO NOT run this script.
+# Docker handles persistence automatically via named volumes:
+#   esports_app_public_uploads  -> /app/server/public/uploads
+#   esports_app_public_logos    -> /app/server/public/logos
+# These are created on first `docker compose up` with no manual setup needed.
+#
+# For bare-metal: creates persistent upload directories outside the git repo
+# so that git pull / git clean never wipe user-uploaded assets.
 #
 # Usage:
 #   sudo bash scripts/setup-persistent-uploads.sh [base_dir] [app_user]
@@ -11,7 +19,7 @@
 #   base_dir  = /var/esports
 #   app_user  = current user ($USER)
 #
-# After running, add these lines to your server/.env (or system env):
+# After running, add these lines to your server/.env:
 #   UPLOADS_DIR=/var/esports/uploads
 #   LOGOS_DIR=/var/esports/logos
 
