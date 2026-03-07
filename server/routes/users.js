@@ -77,7 +77,7 @@ router.get('/:username', async (req, res) => {
               u.real_name, u.show_real_name, u.graduation_year, u.course,
               u.banner_color, u.preferred_playstyle, u.pronouns,
               u.is_premium, u.premium_since, u.banner_image_url, u.banner_focal_x, u.banner_focal_y,
-              u.profile_bg_url, u.accent_color,
+              u.profile_bg_url, u.profile_bg_focal_x, u.profile_bg_focal_y, u.accent_color,
               u.spotlight_game_id, u.spotlight_headline,
               uni.uni_name, uni.society_name, uni.logo_url AS uni_logo, uni.url_slug AS uni_slug,
               suni.uni_name AS secondary_uni_name, suni.society_name AS secondary_society_name,
@@ -230,6 +230,8 @@ router.get('/:username', async (req, res) => {
         banner_focal_x: user.banner_focal_x ?? 50,
         banner_focal_y: user.banner_focal_y ?? 50,
         profile_bg_url: user.profile_bg_url,
+        profile_bg_focal_x: user.profile_bg_focal_x ?? 50,
+        profile_bg_focal_y: user.profile_bg_focal_y ?? 50,
         accent_color: user.accent_color,
         spotlight_game_id: user.spotlight_game_id,
         spotlight_game_name: user.spotlight_game_name,
@@ -501,6 +503,26 @@ router.put('/me/banner-focal', async (req, res) => {
     res.json({ success: true, banner_focal_x: x, banner_focal_y: y });
   } catch (error) {
     logger.error('user.banner_focal.save_failed', ctx(req, { event: 'user.banner_focal.save_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to save focal point' });
+  }
+});
+
+/**
+ * PUT /api/users/me/profile-bg-focal
+ * Set the focal point for the profile background image (premium only)
+ */
+router.put('/me/profile-bg-focal', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    const { focal_x, focal_y } = req.body;
+    const x = Math.max(0, Math.min(100, parseInt(focal_x) || 50));
+    const y = Math.max(0, Math.min(100, parseInt(focal_y) || 50));
+    await req.db.query('UPDATE "User" SET profile_bg_focal_x = $1, profile_bg_focal_y = $2 WHERE user_id = $3', [x, y, req.session.userId]);
+    res.json({ success: true, profile_bg_focal_x: x, profile_bg_focal_y: y });
+  } catch (error) {
+    logger.error('user.profile_bg_focal.save_failed', ctx(req, { event: 'user.profile_bg_focal.save_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to save focal point' });
   }
 });

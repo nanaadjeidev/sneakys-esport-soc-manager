@@ -5918,13 +5918,21 @@ router.post('/:uni_id/page/upload-image', (req, res) => {
   const { uni_id } = req.params;
 
   imageUpload.single('image')(req, res, async (err) => {
-    if (err) return res.status(400).json({ error: err.message });
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    if (err) {
+      logger.warn('page.upload_image.rejected', ctx(req, { event: 'page.upload_image.rejected', uni_id, reason: err.message }));
+      return res.status(400).json({ error: err.message });
+    }
+    if (!req.file) {
+      logger.warn('page.upload_image.no_file', ctx(req, { event: 'page.upload_image.no_file', uni_id }));
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
     try {
       const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
       if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+      logger.info('page.upload_image.success', ctx(req, { event: 'page.upload_image.success', uni_id, filename: req.file.filename }));
       res.json({ url: `/public/uploads/${req.file.filename}` });
     } catch (error) {
+      logger.error('page.upload_image.failed', ctx(req, { event: 'page.upload_image.failed', uni_id, error: error.message }));
       res.status(500).json({ error: 'Upload failed' });
     }
   });

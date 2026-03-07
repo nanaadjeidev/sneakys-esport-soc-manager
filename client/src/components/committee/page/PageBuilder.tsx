@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -20,6 +20,7 @@ import homeTheme from '../../../config/homeTheme';
 import type { PageSection, SectionType, PageConfig, SocialLinks } from '../../../types/universityProfile';
 import ImageUpload from './ImageUpload';
 import Modal from '../../admin/shared/Modal';
+import FocalPointPicker from '../../shared/FocalPointPicker';
 
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
@@ -148,51 +149,7 @@ const ColorPicker = ({
   </div>
 );
 
-// ---- Hero Focal Point Picker ----
-const FocalPointPicker = ({
-  imageUrl,
-  focalX,
-  focalY,
-  onChange,
-}: {
-  imageUrl: string;
-  focalX: number;
-  focalY: number;
-  onChange: (x: number, y: number) => void;
-}) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-    onChange(
-      Math.max(0, Math.min(100, x)),
-      Math.max(0, Math.min(100, y)),
-    );
-  };
-
-  return (
-    <div className="space-y-2">
-      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-        Click image to set focus point (X: {focalX}%, Y: {focalY}%)
-      </p>
-      <div
-        ref={containerRef}
-        onClick={handleClick}
-        className="relative w-full h-32 rounded overflow-hidden cursor-crosshair"
-        style={{ backgroundImage: `url(${imageUrl})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
-      >
-        {/* Crosshair marker */}
-        <div
-          className="absolute w-4 h-4 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
-          style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: `${homeTheme.accents.primary}99` }}
-        />
-      </div>
-    </div>
-  );
-};
+// FocalPointPicker is imported from shared/FocalPointPicker
 
 // ---- Category Selector (for teams_grid category display mode) ----
 interface CategoryOption {
@@ -388,6 +345,8 @@ const SortableTile = ({
                 imageUrl={bgImage}
                 focalX={focalX}
                 focalY={focalY}
+                desktopAspect={[4, 1]}
+                mobileAspect={[1.1, 1]}
                 onChange={(x, y) => { onConfigChange('focal_x', x); onConfigChange('focal_y', y); }}
               />
             )}
@@ -964,6 +923,8 @@ const PageBuilder = ({ uniId }: Props) => {
                   imageUrl={config.hero_image_url}
                   focalX={(config.hero_focal_x as number) ?? 50}
                   focalY={(config.hero_focal_y as number) ?? 50}
+                  desktopAspect={[4, 1]}
+                  mobileAspect={[1.1, 1]}
                   onChange={(x, y) => setConfig(c => ({ ...c, hero_focal_x: x, hero_focal_y: y }))}
                 />
               </div>

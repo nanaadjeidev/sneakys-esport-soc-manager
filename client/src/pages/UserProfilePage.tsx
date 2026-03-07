@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   siX, siInstagram, siTwitch, siYoutube, siSteam, siDiscord,
@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import ShareButton from '../components/shared/ShareButton';
 import PremiumBadge from '../components/shared/PremiumBadge';
+import FocalPointPicker from '../components/shared/FocalPointPicker';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -31,6 +32,8 @@ interface UserProfile {
   banner_focal_x: number;
   banner_focal_y: number;
   profile_bg_url: string | null;
+  profile_bg_focal_x: number;
+  profile_bg_focal_y: number;
   accent_color: string | null;
   spotlight_game_id: number | null;
   spotlight_game_name: string | null;
@@ -250,7 +253,9 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const [focalX, setFocalX] = useState(profile.banner_focal_x ?? 50);
   const [focalY, setFocalY] = useState(profile.banner_focal_y ?? 50);
   const [focalSaving, setFocalSaving] = useState(false);
-  const focalContainerRef = useRef<HTMLDivElement>(null);
+  const [bgFocalX, setBgFocalX] = useState(profile.profile_bg_focal_x ?? 50);
+  const [bgFocalY, setBgFocalY] = useState(profile.profile_bg_focal_y ?? 50);
+  const [bgFocalSaving, setBgFocalSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
   const uploadFile = async (endpoint: string, field: string, file: File, setLoading: (v: boolean) => void) => {
@@ -290,18 +295,26 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         body: JSON.stringify({ focal_x: focalX, focal_y: focalY }),
       });
       if (!res.ok) throw new Error((await res.json()).error || 'Failed');
-      setMsg('Banner focal point saved!');
+      setMsg('Banner focus point saved!');
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed');
     } finally { setFocalSaving(false); }
   };
 
-  const handleFocalClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = focalContainerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setFocalX(Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100))));
-    setFocalY(Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100))));
+  const saveBgFocal = async () => {
+    setBgFocalSaving(true); setMsg('');
+    try {
+      const res = await fetch('/api/users/me/profile-bg-focal', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ focal_x: bgFocalX, focal_y: bgFocalY }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      setMsg('Background focus point saved!');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+    } finally { setBgFocalSaving(false); }
   };
 
   const saveAccent = async () => {
@@ -332,19 +345,15 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
           onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/banner-image', 'image', e.target.files[0], setBannerUploading)} />
         {bannerUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
         {profile.banner_image_url && (
-          <div className="mt-2 space-y-1.5">
-            <p className="text-xs text-white/30">Click image to set focus point (X: {focalX}%, Y: {focalY}%)</p>
-            <div
-              ref={focalContainerRef}
-              onClick={handleFocalClick}
-              className="relative w-full h-20 rounded overflow-hidden cursor-crosshair"
-              style={{ backgroundImage: `url(${profile.banner_image_url})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
-            >
-              <div
-                className="absolute w-3 h-3 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
-                style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: 'rgba(99,102,241,0.8)' }}
-              />
-            </div>
+          <div className="mt-2 space-y-2">
+            <FocalPointPicker
+              imageUrl={profile.banner_image_url}
+              focalX={focalX}
+              focalY={focalY}
+              desktopAspect={[6, 1]}
+              mobileAspect={[2, 1]}
+              onChange={(x, y) => { setFocalX(x); setFocalY(y); }}
+            />
             <button onClick={saveFocal} disabled={focalSaving}
               className="px-3 py-1 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">
               {focalSaving ? 'Saving…' : 'Save Focus Point'}
@@ -359,6 +368,22 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
           disabled={bgUploading}
           onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/profile-bg', 'image', e.target.files[0], setBgUploading)} />
         {bgUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
+        {profile.profile_bg_url && (
+          <div className="mt-2 space-y-2">
+            <FocalPointPicker
+              imageUrl={profile.profile_bg_url}
+              focalX={bgFocalX}
+              focalY={bgFocalY}
+              desktopAspect={[16, 9]}
+              mobileAspect={[9, 16]}
+              onChange={(x, y) => { setBgFocalX(x); setBgFocalY(y); }}
+            />
+            <button onClick={saveBgFocal} disabled={bgFocalSaving}
+              className="px-3 py-1 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">
+              {bgFocalSaving ? 'Saving…' : 'Save Focus Point'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div>
@@ -1060,7 +1085,7 @@ const UserProfilePage = () => {
           src={profile.profile_bg_url}
           alt=""
           className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
-          style={{ opacity: 0.07, zIndex: 0 }}
+          style={{ opacity: 0.07, zIndex: 0, objectPosition: `${profile.profile_bg_focal_x ?? 50}% ${profile.profile_bg_focal_y ?? 50}%` }}
         />
       )}
 
