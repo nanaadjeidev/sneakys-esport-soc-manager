@@ -1366,6 +1366,62 @@ const TrialsPage: React.FC = () => {
     handleContextMenuClose();
   };
 
+  const handleMarkNoShow = async (player: Player): Promise<void> => {
+    if (!uni_id) return;
+    const confirmed = await dialog.confirm({
+      message: `Mark ${player.name} as a no-show? They will be removed from the trial pool.`,
+      confirmLabel: 'Mark No-Show',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/committee/${uni_id}/trials/signups/${player.id}/no-show`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ no_show: true }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        await dialog.alert({ message: data.error || 'Failed to mark no-show', variant: 'danger' });
+        return;
+      }
+      // Clear from any assigned lobby slots and sync
+      setLobbies(prevLobbies => {
+        const updated = prevLobbies.map(lobby => ({
+          ...lobby,
+          matches: lobby.matches.map(match => ({
+            ...match,
+            teamA: {
+              ...match.teamA,
+              slots: match.teamA.slots.map(slot =>
+                slot.player?.id === player.id ? { ...slot, player: null } : slot
+              ),
+            },
+            teamB: {
+              ...match.teamB,
+              slots: match.teamB.slots.map(slot =>
+                slot.player?.id === player.id ? { ...slot, player: null } : slot
+              ),
+            },
+          })),
+        }));
+        if (isConnected) {
+          updated.forEach((lobby, i) => {
+            if (JSON.stringify(lobby) !== JSON.stringify(prevLobbies[i])) {
+              emitLobbyUpdate(i, lobby);
+            }
+          });
+        }
+        return updated;
+      });
+      // Remove from player pool
+      setAllUnassignedPlayers(prev => prev.filter(p => p.id !== player.id));
+    } catch {
+      await dialog.alert({ message: 'Failed to mark no-show', variant: 'danger' });
+    }
+  };
+
   const handleAssignToSlot = (player: Player, lobbyIndex: number, matchIndex: number, slotId: string): void => {
     setLobbies(prevLobbies => {
       // First, remove the player from any existing slot they're in
@@ -1495,6 +1551,16 @@ const TrialsPage: React.FC = () => {
 
     const isAssigned = isPlayerAssigned(player);
 
+    const noShowAction: ContextMenuAction = {
+      label: 'Mark No-Show',
+      onClick: handleMarkNoShow,
+      icon: (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h8m6-6l4 4m0-4l-4 4" />
+        </svg>
+      ),
+    };
+
     if (isAssigned) {
       // Player is assigned - show option to move to unassigned
       return [
@@ -1506,7 +1572,8 @@ const TrialsPage: React.FC = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           )
-        }
+        },
+        noShowAction,
       ];
     } else {
       // Player is unassigned - show available slots grouped by lobby
@@ -1522,7 +1589,8 @@ const TrialsPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
             )
-          }
+          },
+          noShowAction,
         ];
       }
 
@@ -1536,7 +1604,8 @@ const TrialsPage: React.FC = () => {
       }, {} as Record<string, typeof availableSlots>);
 
       // Create hierarchical menu structure
-      return Object.entries(slotsByLobby).map(([lobbyName, slots]) => ({
+      return [
+        ...Object.entries(slotsByLobby).map(([lobbyName, slots]) => ({
         label: lobbyName,
         icon: (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1554,7 +1623,9 @@ const TrialsPage: React.FC = () => {
             </svg>
           )
         }))
-      }));
+      })),
+        noShowAction,
+      ];
     }
   };
 
@@ -1636,6 +1707,43 @@ const TrialsPage: React.FC = () => {
       setIsShowingFinalTeams(true);
     } catch (err: any) {
       await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
+    } finally {
+      setIsProcessingNextRound(false);
+    }
+  };
+
+  const handleEndTrial = async (): Promise<void> => {
+    if (!trial_session_id || !uni_id) return;
+    if (!await dialog.confirm({ message: 'End the trial and mark it as complete? This cannot be undone.', variant: 'warning' })) return;
+
+    setIsProcessingNextRound(true);
+    try {
+      const response = await fetch(
+        `/api/committee/${uni_id}/trials/${trial_session_id}/close`,
+        { method: 'PUT', credentials: 'include' }
+      );
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({ error: 'Failed to end trial' }));
+        throw new Error(data.error || 'Failed to end trial');
+      }
+
+      navigate('/committee');
+    } catch (err: any) {
+      await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
+    } finally {
+      setIsProcessingNextRound(false);
+    }
+  };
+
+  const handleRegenerateFromButton = async (): Promise<void> => {
+    if (!trial_session_id || !uni_id) return;
+    if (!await dialog.confirm({ message: 'Regenerate team recommendations using current ratings?', variant: 'info' })) return;
+
+    setIsProcessingNextRound(true);
+    try {
+      await handleRegenerateTeams(metricScores);
+      setIsShowingFinalTeams(true);
     } finally {
       setIsProcessingNextRound(false);
     }
@@ -2072,6 +2180,36 @@ const TrialsPage: React.FC = () => {
                       className="px-4 sm:px-5 py-2 sm:py-2.5 bg-white/15 hover:bg-white/25 rounded-xl transition-all backdrop-blur-sm border border-white/20 font-semibold text-sm sm:text-base text-white"
                     >
                       Back to Live
+                    </button>
+                  </>
+                ) : finalTeams !== null ? (
+                  /* Teams already generated — show Regenerate + End Trial */
+                  <>
+                    <button
+                      onClick={handleRegenerateFromButton}
+                      disabled={isProcessingNextRound || !isTrialStarter}
+                      className="px-3 sm:px-4 py-2 sm:py-2.5 bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-white/20 font-medium text-xs sm:text-sm text-white/80 flex items-center gap-1.5"
+                      title="Recalculate team recommendations using current ratings"
+                    >
+                      {isProcessingNextRound ? (
+                        <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                      )}
+                      Regenerate Teams
+                    </button>
+                    <button
+                      onClick={handleEndTrial}
+                      disabled={isProcessingNextRound || !isTrialStarter}
+                      className="px-4 sm:px-5 py-2 sm:py-2.5 bg-gradient-to-r from-green-600/80 to-emerald-600/80 hover:from-green-500/80 hover:to-emerald-500/80 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-green-400/30 font-semibold text-sm sm:text-base text-white flex items-center gap-2"
+                      title={!isTrialStarter ? `Only ${trialStarterName || 'the operator who started this trial'} can end the trial` : 'Mark trial as complete'}
+                    >
+                      {isProcessingNextRound && (
+                        <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      )}
+                      End Trial
                     </button>
                   </>
                 ) : (
