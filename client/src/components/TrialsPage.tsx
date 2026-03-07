@@ -87,6 +87,89 @@ const DraggableFinalPlayer: React.FC<{
   );
 };
 
+/**
+ * Reconstruct round snapshots from persisted matchHistory so history view
+ * works correctly after page refresh or for operators joining mid-trial.
+ * Uses ratingBefore as the player's trialRating so cards show their score
+ * at that point in time, and playedCharacter so the weapon is shown.
+ */
+function buildSnapshotsFromHistory(
+  history: MatchHistoryEntry[],
+  allPlayers: Player[]
+): Map<number, RoundSnapshot> {
+  const playerLookup = new Map(allPlayers.map(p => [p.id, p]));
+  const snapshots = new Map<number, RoundSnapshot>();
+
+  const rounds = Array.from(new Set(history.map(e => e.round))).sort((a, b) => a - b);
+
+  for (const round of rounds) {
+    const roundEntries = history.filter(e => e.round === round);
+
+    // Group entries by lobby
+    const lobbyMap = new Map<number, { name: string; entries: MatchHistoryEntry[] }>();
+    for (const entry of roundEntries) {
+      if (!lobbyMap.has(entry.lobbyId)) {
+        lobbyMap.set(entry.lobbyId, { name: entry.lobbyName, entries: [] });
+      }
+      lobbyMap.get(entry.lobbyId)!.entries.push(entry);
+    }
+
+    const lobbies: Lobby[] = Array.from(lobbyMap.entries()).map(([lobbyId, { name, entries }]) => {
+      const matches: Match[] = entries.map((entry, matchIdx) => {
+        const makeSlots = (hPlayers: MatchHistoryPlayer[], teamId: string): PlayerSlot[] =>
+          hPlayers.map((hp, i) => {
+            const existing = playerLookup.get(hp.id);
+            const player: Player = {
+              id: hp.id,
+              name: hp.name,
+              rank: existing?.rank ?? '',
+              roles: hp.role ? [hp.role] : (existing?.roles ?? []),
+              availability: 'available',
+              comfort: 5,
+              roleComfort: existing?.roleComfort ?? {},
+              trialRating: hp.ratingBefore,   // rating they had entering this round
+              roleRatings: existing?.roleRatings,
+              mains: existing?.mains,
+              gameRank: existing?.gameRank,
+            };
+            return {
+              slotId: `hist-${round}-${lobbyId}-${matchIdx}-${teamId}-${i}`,
+              role: hp.role,
+              player,
+              playedCharacter: hp.playedCharacter ?? null,
+            };
+          });
+
+        return {
+          id: entry.matchId,
+          name: entry.matchKey ?? `Match ${matchIdx + 1}`,
+          status: 'completed' as MatchStatus,
+          winner: entry.winner,
+          teamA: { id: 'teamA', name: 'Team A', slots: makeSlots(entry.teamA.players, 'A') },
+          teamB: { id: 'teamB', name: 'Team B', slots: makeSlots(entry.teamB.players, 'B') },
+        };
+      });
+
+      return { id: lobbyId, name, matches };
+    });
+
+    // Compute rating deltas for this round from before/after in history
+    const ratingDeltas: Record<number, PlayerRatingDelta> = {};
+    for (const entry of roundEntries) {
+      for (const hp of [...entry.teamA.players, ...entry.teamB.players]) {
+        if (hp.ratingBefore != null && hp.ratingAfter != null && !ratingDeltas[hp.id]) {
+          const muDelta = Math.round(hp.ratingAfter) - Math.round(hp.ratingBefore);
+          if (muDelta !== 0) ratingDeltas[hp.id] = { muDelta, sigmaDelta: 0 };
+        }
+      }
+    }
+
+    snapshots.set(round, { lobbies, unassignedPlayers: [], ratingDeltas });
+  }
+
+  return snapshots;
+}
+
 const TrialsPage: React.FC = () => {
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -411,6 +494,11 @@ const TrialsPage: React.FC = () => {
         setViewingRound(round);
         if (data.lobbyState.matchHistory) {
           setMatchHistory(data.lobbyState.matchHistory);
+          // Rebuild snapshots so history view works after refresh / for late joiners
+          const snapshots = buildSnapshotsFromHistory(data.lobbyState.matchHistory, data.availablePlayers);
+          snapshots.forEach((snapshot, round) => {
+            roundSnapshotsRef.current.set(round, snapshot);
+          });
         }
       } else {
         const emptyLobbies = createEmptyLobbies(data.lobbyCount, data.gameConfig);
