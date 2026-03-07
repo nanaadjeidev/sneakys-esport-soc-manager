@@ -9,6 +9,8 @@ interface RoleEntry {
   description?: string;
 }
 
+const FLEX_ROLE_ID = 'role_flex_permanent';
+
 interface CustomField {
   field_id: string;
   label: string;
@@ -87,18 +89,20 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
       setCustomFields(Array.isArray(t.custom_fields) ? t.custom_fields : []);
       setCharacterMappings(t.character_role_mappings || {});
 
-      // Convert role config to entries
-      if (t.custom_role_config) {
-        const entries: RoleEntry[] = Object.entries(t.custom_role_config).map(([name, cfg]) => ({
-          id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      // Convert role config to entries; Flex is always injected (count 0, permanent)
+      const buildEntries = (config: Record<string, { count: number; description?: string }>): RoleEntry[] => {
+        const entries: RoleEntry[] = Object.entries(config).map(([name, cfg]) => ({
+          id: name.toLowerCase() === 'flex' ? FLEX_ROLE_ID : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
           name,
-          count: cfg.count,
+          count: name.toLowerCase() === 'flex' ? 0 : cfg.count,
           description: cfg.description,
         }));
-        setRoleEntries(entries);
-      } else {
-        setRoleEntries([]);
-      }
+        if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
+          entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
+        }
+        return entries;
+      };
+      setRoleEntries(t.custom_role_config ? buildEntries(t.custom_role_config) : [{ id: FLEX_ROLE_ID, name: 'Flex', count: 0 }]);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -132,6 +136,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
   };
 
   const removeRole = (id: string) => {
+    if (id === FLEX_ROLE_ID) return; // Flex is permanent
     setRoleEntries(prev => prev.filter(r => r.id !== id));
     setShowRoleWarning(true);
   };
@@ -334,57 +339,78 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
                   </div>
                 </div>
 
-                {roleEntries.length === 0 ? (
-                  <p className="text-sm py-3 text-center" style={{ color: homeTheme.text.muted }}>No custom roles. All players are Flex.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {roleEntries.map(role => (
+                <div className="space-y-2">
+                  {roleEntries.map(role => {
+                    const isFlex = role.id === FLEX_ROLE_ID;
+                    return (
                       <div
                         key={role.id}
                         className="rounded-lg p-3 border space-y-2"
-                        style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}
+                        style={{
+                          borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
+                          backgroundColor: homeTheme.background.primary,
+                        }}
                       >
                         <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={role.name}
-                            onChange={e => updateRoleName(role.id, e.target.value)}
-                            className="flex-1 px-3 py-2 rounded border text-sm"
-                            style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
-                            placeholder="Role name"
-                          />
-                          {role.count === 0 && (
+                          {isFlex ? (
+                            <span
+                              className="flex-1 px-3 py-2 rounded border text-sm font-medium"
+                              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.secondary}33`, color: homeTheme.accents.secondary }}
+                            >
+                              Flex
+                            </span>
+                          ) : (
+                            <input
+                              type="text"
+                              value={role.name}
+                              onChange={e => updateRoleName(role.id, e.target.value)}
+                              className="flex-1 px-3 py-2 rounded border text-sm"
+                              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                              placeholder="Role name"
+                            />
+                          )}
+                          {(isFlex || role.count === 0) && (
                             <span className="text-xs px-2 py-0.5 rounded shrink-0" style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}>
                               pref. only
                             </span>
                           )}
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button type="button" onClick={() => updateRoleCount(role.id, role.count - 1)} disabled={role.count <= 0}
-                              className="w-7 h-7 rounded flex items-center justify-center disabled:opacity-40 text-sm"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>-</button>
-                            <span className="w-7 text-center text-sm font-medium" style={{ color: homeTheme.text.primary }}>{role.count}</span>
-                            <button type="button" onClick={() => updateRoleCount(role.id, role.count + 1)}
-                              className="w-7 h-7 rounded flex items-center justify-center text-sm"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>+</button>
-                          </div>
-                          <button type="button" onClick={() => removeRole(role.id)}
-                            className="text-xs px-2 py-1 rounded shrink-0"
-                            style={{ color: '#ef4444', backgroundColor: '#fee2e2' }}>
-                            Remove
-                          </button>
+                          {!isFlex && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button type="button" onClick={() => updateRoleCount(role.id, role.count - 1)} disabled={role.count <= 0}
+                                className="w-7 h-7 rounded flex items-center justify-center disabled:opacity-40 text-sm"
+                                style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>-</button>
+                              <span className="w-7 text-center text-sm font-medium" style={{ color: homeTheme.text.primary }}>{role.count}</span>
+                              <button type="button" onClick={() => updateRoleCount(role.id, role.count + 1)}
+                                className="w-7 h-7 rounded flex items-center justify-center text-sm"
+                                style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>+</button>
+                            </div>
+                          )}
+                          {!isFlex && (
+                            <button type="button" onClick={() => removeRole(role.id)}
+                              className="text-xs px-2 py-1 rounded shrink-0"
+                              style={{ color: '#ef4444', backgroundColor: '#fee2e2' }}>
+                              Remove
+                            </button>
+                          )}
                         </div>
-                        <input
-                          type="text"
-                          value={role.description || ''}
-                          onChange={e => updateRoleDescription(role.id, e.target.value)}
-                          className="w-full px-3 py-1.5 rounded border text-xs"
-                          style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.secondary }}
-                          placeholder="Role description for applicants (optional)"
-                        />
+                        {isFlex ? (
+                          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                            Always available as a preference — players who select Flex can fill any slot. This role can&apos;t be deleted. For rigid team compositions with no flexibility, set all specific roles to exact slot counts.
+                          </p>
+                        ) : (
+                          <input
+                            type="text"
+                            value={role.description || ''}
+                            onChange={e => updateRoleDescription(role.id, e.target.value)}
+                            className="w-full px-3 py-1.5 rounded border text-xs"
+                            style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.secondary }}
+                            placeholder="Role description for applicants (optional)"
+                          />
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Custom fields info */}
