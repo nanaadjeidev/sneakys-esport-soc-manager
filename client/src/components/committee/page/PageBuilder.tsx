@@ -699,6 +699,7 @@ const PageBuilder = ({ uniId }: Props) => {
   const [saving, setSaving] = useState(false);
   const [savedSections, setSavedSections] = useState(false);
   const [savedConfig, setSavedConfig] = useState(false);
+  const [savedAll, setSavedAll] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
@@ -841,6 +842,70 @@ const PageBuilder = ({ uniId }: Props) => {
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
       setErrorMsg(`Failed to save settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Combined save: page config + all sections in parallel.
+  // This is the primary save action — users shouldn't need to remember which
+  // button saves which part.
+  const handleSaveAll = async () => {
+    setSaving(true);
+    const SOCIAL_PREFIXES: Partial<Record<keyof SocialLinks, string>> = {
+      twitter:   'https://twitter.com/',
+      instagram: 'https://instagram.com/',
+      twitch:    'https://twitch.tv/',
+      youtube:   'https://youtube.com/',
+    };
+    const normalizedSocials = { ...((config.social_links || {}) as SocialLinks) };
+    for (const [k, prefix] of Object.entries(SOCIAL_PREFIXES)) {
+      const val = normalizedSocials[k as keyof SocialLinks];
+      if (val && !val.startsWith('http')) {
+        normalizedSocials[k as keyof SocialLinks] = `${prefix}${val}`;
+      }
+    }
+    const configToSave = { ...config, social_links: normalizedSocials };
+    setConfig(c => ({ ...c, social_links: normalizedSocials }));
+
+    const positioned = sections.map((s, i) => ({
+      section_type: s.section_type,
+      position: i,
+      is_visible: s.is_visible,
+      config: s.config,
+    }));
+
+    try {
+      const [cfgRes, secRes] = await Promise.all([
+        fetch(`/api/committee/${uniId}/page/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(configToSave),
+        }),
+        fetch(`/api/committee/${uniId}/page/sections`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ sections: positioned }),
+        }),
+      ]);
+      if (!cfgRes.ok) throw new Error(`Config save failed (${cfgRes.status})`);
+      if (!secRes.ok) {
+        const errData = await secRes.json().catch(() => ({}));
+        throw new Error(errData.message || `Layout save failed (${secRes.status})`);
+      }
+      const secData = await secRes.json();
+      if (secData.sections) {
+        setSections(prev => {
+          const saved: PageSection[] = secData.sections;
+          return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
+        });
+      }
+      setSavedAll(true);
+      setTimeout(() => setSavedAll(false), 2000);
+    } catch (err) {
+      setErrorMsg(`Failed to save: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
       setSaving(false);
     }
@@ -1121,11 +1186,19 @@ const PageBuilder = ({ uniId }: Props) => {
           })}
         </div>
 
-        <button onClick={handleSaveConfig} disabled={saving}
-          className="mt-4 px-5 py-2 rounded-lg text-sm font-semibold text-white"
-          style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
-          {savedConfig ? 'Saved ✓' : saving ? 'Saving...' : 'Save Settings'}
-        </button>
+        <div className="mt-4 flex items-center gap-3 flex-wrap">
+          <button onClick={handleSaveAll} disabled={saving}
+            className="px-5 py-2 rounded-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
+            {savedAll ? 'Saved ✓' : saving ? 'Saving...' : 'Save All Changes'}
+          </button>
+          <button onClick={handleSaveConfig} disabled={saving}
+            className="px-3 py-1.5 rounded-lg text-xs"
+            style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+            title="Save only the page settings (title, colours, hero image) without touching section layout">
+            {savedConfig ? 'Saved ✓' : 'Save Settings only'}
+          </button>
+        </div>
       </div>
 
       {/* Page Layout */}
@@ -1189,11 +1262,11 @@ const PageBuilder = ({ uniId }: Props) => {
             Go to Website
           </a>
 
-          {/* Save layout */}
-          <button onClick={handleSaveSections} disabled={saving}
+          {/* Save all */}
+          <button onClick={handleSaveAll} disabled={saving}
             className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
             style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
-            {savedSections ? 'Saved ✓' : saving ? 'Saving...' : 'Save Layout'}
+            {savedAll ? 'Saved ✓' : saving ? 'Saving...' : 'Save All Changes'}
           </button>
         </div>
 
