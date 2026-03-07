@@ -16,6 +16,7 @@ import { TeamSection } from './TeamSection';
 import { MetricsRatingModal } from './MetricsRatingModal';
 import { DiscordChannelPickerModal } from './DiscordChannelPickerModal';
 import { LiveRatingPanel } from './LiveRatingPanel';
+import { TrialChatPanel } from './committee/TrialChatPanel';
 import { PlayerCard } from './PlayerCard';
 import { ManualAdjustModal } from './ManualAdjustModal';
 import { PlayerDetailModal } from './PlayerDetailModal';
@@ -392,12 +393,25 @@ const TrialsPage: React.FC = () => {
     setMetricScores(prev => ({ ...prev, ...scores }));
   }, []);
 
+  const onTrialFinished = useCallback((data: { finalTeams: any[]; matchHistory: any[]; updatedPlayers: any[] }) => {
+    if (data.updatedPlayers) setAllUnassignedPlayers(data.updatedPlayers);
+    if (data.matchHistory) setMatchHistory(data.matchHistory);
+    setFinalTeams(data.finalTeams);
+    setEditableFinalTeams(buildEditableTeams(data.finalTeams));
+    setUnassignedFromTeams([]);
+    setIsShowingFinalTeams(true);
+  }, []);
+
   const {
     isConnected,
     connectedUsers,
     lobbyLocks,
     matchClaims,
     lobbyClaims,
+    rateModalUsers,
+    chatMessages,
+    addSystemMessage,
+    emitChatMessage,
     voicePresenceIds,
     discordError,
     clearDiscordError,
@@ -405,6 +419,9 @@ const TrialsPage: React.FC = () => {
     emitMatchStatusChange,
     emitRoundUpdate,
     emitMetricScores,
+    emitRateModalOpen,
+    emitRateModalClose,
+    emitTrialFinished,
     requestLobbyLock,
     releaseLobbyLock,
     claimTeam,
@@ -418,6 +435,7 @@ const TrialsPage: React.FC = () => {
     onMatchStatusChanged,
     onRoundUpdated,
     onMetricScoresUpdated,
+    onTrialFinished,
   });
 
   // Compute voice presence: map discordId -> player.id for all players
@@ -443,6 +461,16 @@ const TrialsPage: React.FC = () => {
     }
     return result;
   }, [voicePresenceIds, allUnassignedPlayers, lobbies]);
+
+  // Broadcast rate modal open/close to other operators
+  useEffect(() => {
+    if (!isConnected) return;
+    if (metricsModal) {
+      emitRateModalOpen();
+    } else {
+      emitRateModalClose();
+    }
+  }, [metricsModal, isConnected, emitRateModalOpen, emitRateModalClose]);
 
   // Fetch data from API for active trial
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
@@ -1065,6 +1093,7 @@ const TrialsPage: React.FC = () => {
     const updatedScores = { ...metricScores, [matchKey]: { ...(metricScores[matchKey] || {}), ...scores } };
     setMetricScores(updatedScores);
     if (isConnected) emitMetricScores(updatedScores);
+    addSystemMessage('You submitted player ratings', 'rating');
 
     // Determine match source based on round
     const modalLobbies = round === currentRound
@@ -1728,6 +1757,11 @@ const TrialsPage: React.FC = () => {
   }, [allUnassignedPlayers, lobbies]);
 
   const handleFinishTrial = async (): Promise<void> => {
+    const managingUsers = Object.values(rateModalUsers);
+    if (managingUsers.length > 0) {
+      await dialog.alert({ message: `${managingUsers[0].displayName} is currently rating players. Please wait for them to finish.`, variant: 'warning' });
+      return;
+    }
     if (!allMatchesCompleted) {
       await dialog.alert({ message: 'All matches must be completed before finishing the trial.', variant: 'warning' });
       return;
@@ -1769,6 +1803,14 @@ const TrialsPage: React.FC = () => {
       setEditableFinalTeams(buildEditableTeams(data.finalTeams));
       setUnassignedFromTeams([]);
       setIsShowingFinalTeams(true);
+      addSystemMessage('Trial complete — team recommendations generated', 'finish');
+      if (isConnected) {
+        emitTrialFinished({
+          finalTeams: data.finalTeams,
+          matchHistory: data.matchHistory ?? [],
+          updatedPlayers: data.updatedPlayers ?? [],
+        });
+      }
     } catch (err: any) {
       await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
     } finally {
@@ -1816,6 +1858,11 @@ const TrialsPage: React.FC = () => {
   const handleNextRound = async (): Promise<void> => {
     if (metricsModal) {
       await dialog.alert({ message: 'Please close the active rating modal before starting the next round.', variant: 'warning' });
+      return;
+    }
+    const managingUsers = Object.values(rateModalUsers);
+    if (managingUsers.length > 0) {
+      await dialog.alert({ message: `${managingUsers[0].displayName} is currently rating players. Please wait for them to finish.`, variant: 'warning' });
       return;
     }
     if (!allMatchesCompleted) {
@@ -1930,6 +1977,7 @@ const TrialsPage: React.FC = () => {
       setCurrentRound(newRound);
       setViewingRound(newRound);
       setLobbies(data.recommendedLobbies);
+      addSystemMessage(`Round ${newRound} started — moving players`, 'round');
       if (isConnected) emitRoundUpdate(newRound, data.recommendedLobbies);
       setShowRecommendedBanner(true);
     } catch (err: any) {
@@ -2328,15 +2376,23 @@ const TrialsPage: React.FC = () => {
                         {completedMatches}/{totalMatches} matches
                       </span>
                     )}
+                    {Object.keys(rateModalUsers).length > 0 && (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
+                        {Object.values(rateModalUsers).length === 1
+                          ? `${Object.values(rateModalUsers)[0].displayName} is managing...`
+                          : `${Object.values(rateModalUsers).length} operators are managing...`}
+                      </div>
+                    )}
                     <button
                       onClick={isFinalRound ? handleFinishTrial : handleNextRound}
-                      disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter}
+                      disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                       className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
-                        isFinalRound || (allMatchesCompleted && !isProcessingNextRound)
+                        isFinalRound || (allMatchesCompleted && !isProcessingNextRound && Object.keys(rateModalUsers).length === 0)
                           ? 'bg-gradient-to-r from-green-600/80 to-emerald-600/80 hover:from-green-500/80 hover:to-emerald-500/80 border-green-400/30'
                           : 'bg-white/15 hover:bg-white/25 border-white/20'
                       }`}
-                      title={!isTrialStarter ? `Only ${trialStarterName || 'the operator who started this trial'} can advance rounds` : !allMatchesCompleted ? `Complete all matches to proceed (${completedMatches}/${totalMatches} done)` : isFinalRound ? 'Finish trial and generate team recommendations' : 'Advance to next round'}
+                      title={!isTrialStarter ? `Only ${trialStarterName || 'the operator who started this trial'} can advance rounds` : Object.keys(rateModalUsers).length > 0 ? `${Object.values(rateModalUsers)[0].displayName} is currently rating players` : !allMatchesCompleted ? `Complete all matches to proceed (${completedMatches}/${totalMatches} done)` : isFinalRound ? 'Finish trial and generate team recommendations' : 'Advance to next round'}
                     >
                       {isProcessingNextRound && (
                         <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
@@ -2346,9 +2402,9 @@ const TrialsPage: React.FC = () => {
                     {!isFinalRound && (
                       <button
                         onClick={handleFinishTrial}
-                        disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter}
+                        disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                         className="px-3 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-green-600/50 to-emerald-600/50 hover:from-green-500/60 hover:to-emerald-500/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-green-400/20 font-medium text-xs sm:text-sm text-white/80 flex items-center gap-1.5"
-                        title="End the trial and generate team recommendations"
+                        title={Object.keys(rateModalUsers).length > 0 ? `${Object.values(rateModalUsers)[0].displayName} is currently rating players` : 'End the trial and generate team recommendations'}
                       >
                         Finish Trial
                       </button>
@@ -3223,6 +3279,14 @@ const TrialsPage: React.FC = () => {
         }}
       />
     )}
+
+    {/* Trial Chat — floating collapsible panel */}
+    <TrialChatPanel
+      messages={chatMessages}
+      currentUserId={user?.user_id}
+      onSendMessage={emitChatMessage}
+      isConnected={isConnected}
+    />
 
     {/* Live Rating Panel (mid-match) */}
     {liveRatingPanel && lobbies[liveRatingPanel.lobbyIndex]?.matches[liveRatingPanel.matchIndex] && (
