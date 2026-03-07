@@ -46,8 +46,8 @@ migrate() {
     if [ "$FILE_COUNT" -gt 0 ]; then
       echo ""
       echo "Migrating $FILE_COUNT existing $label file(s) from repo to $dst ..."
-      # cp -n = don't overwrite if already moved
-      cp -n "$src"/*(N) "$dst"/ 2>/dev/null || cp -n "$src"/* "$dst"/ 2>/dev/null || true
+      # find + cp to avoid glob expansion errors when directory is empty
+      find "$src" -maxdepth 1 -type f -exec cp -n {} "$dst"/ \;
       echo "  Done. Originals left in place (safe to delete manually)."
     else
       echo "  No existing $label files to migrate."
