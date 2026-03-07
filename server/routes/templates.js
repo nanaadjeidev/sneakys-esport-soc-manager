@@ -239,6 +239,133 @@ router.get('/', async (req, res) => {
   }
 });
 
+// ============================================================================
+// Import route — must be registered BEFORE /:id to prevent Express treating
+// the literal string "import" as a template ID.
+// ============================================================================
+
+/**
+ * POST /api/templates/import
+ * Import a template from an exported JSON file.
+ * The client reads the file and sends the parsed JSON in the request body.
+ */
+router.post('/import', requireAuth, async (req, res) => {
+  const { template_data } = req.body;
+
+  if (!template_data || typeof template_data !== 'object') {
+    return res.status(400).json({ error: 'Missing or invalid template_data in request body' });
+  }
+
+  const {
+    template_name,
+    template_description,
+    game_id,
+    custom_fields,
+    custom_role_config,
+    character_role_mappings,
+    settings,
+  } = template_data;
+
+  // Validate name
+  const nameValidation = validateTemplateName(template_name);
+  if (!nameValidation.valid) {
+    return res.status(400).json({ error: nameValidation.error });
+  }
+
+  // Validate description
+  const descValidation = validateTemplateDescription(template_description);
+  if (!descValidation.valid) {
+    return res.status(400).json({ error: descValidation.error });
+  }
+
+  // Validate game_id present
+  if (!game_id) {
+    return res.status(400).json({ error: 'Game is required' });
+  }
+
+  // Validate custom_fields is an array if provided
+  if (custom_fields !== undefined && custom_fields !== null && !Array.isArray(custom_fields)) {
+    return res.status(400).json({ error: 'custom_fields must be an array' });
+  }
+
+  // Validate custom_role_config is an object if provided
+  if (custom_role_config !== undefined && custom_role_config !== null &&
+      (typeof custom_role_config !== 'object' || Array.isArray(custom_role_config))) {
+    return res.status(400).json({ error: 'custom_role_config must be an object' });
+  }
+
+  try {
+    // Verify game exists and get team size
+    const gameCheck = await req.db.query(
+      'SELECT game_id, game_name, team_size FROM Game WHERE game_id = $1',
+      [parseInt(game_id)]
+    );
+
+    if (gameCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid game: the game referenced in this template does not exist on this platform' });
+    }
+
+    const game = gameCheck.rows[0];
+
+    // Validate total role slots don't exceed game's max team size
+    if (custom_role_config && typeof custom_role_config === 'object') {
+      const totalSlots = Object.values(custom_role_config).reduce(
+        (sum, role) => sum + ((role as any).count || 0),
+        0
+      );
+
+      if (totalSlots > game.team_size) {
+        return res.status(400).json({
+          error: `Team composition exceeds maximum team size for ${game.game_name} (max ${game.team_size} players)`
+        });
+      }
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO TrialTemplate (
+        template_name,
+        template_description,
+        game_id,
+        created_by,
+        custom_fields,
+        custom_role_config,
+        character_role_mappings,
+        settings,
+        is_official
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE)
+      RETURNING template_id`,
+      [
+        template_name.trim(),
+        template_description?.trim() || null,
+        game.game_id,
+        req.session.userId,
+        custom_fields ? JSON.stringify(custom_fields) : '[]',
+        custom_role_config ? JSON.stringify(custom_role_config) : '{}',
+        character_role_mappings ? JSON.stringify(character_role_mappings) : null,
+        settings ? JSON.stringify({ version: 1, ...settings }) : '{"version": 1}',
+      ]
+    );
+
+    const templateId = result.rows[0].template_id;
+
+    logger.info('templates.import.success', ctx(req, {
+      event: 'templates.import.success',
+      template_id: templateId,
+      template_name: template_name.trim(),
+      game_id: game.game_id,
+    }));
+
+    res.status(201).json({
+      success: true,
+      template_id: templateId,
+      message: 'Template imported successfully',
+    });
+  } catch (error) {
+    logger.error('templates.import.failed', ctx(req, { event: 'templates.import.failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to import template' });
+  }
+});
+
 /**
  * GET /api/templates/:id
  * Get a single template's full details
@@ -276,6 +403,76 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     logger.error('templates.detail_failed', ctx(req, { event: 'templates.detail_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch template' });
+  }
+});
+
+/**
+ * GET /api/templates/:id/export
+ * Download a template as a JSON file.
+ * No auth required — templates are public.
+ */
+router.get('/:id/export', async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+        t.template_name,
+        t.template_description,
+        t.game_id,
+        g.game_name,
+        t.custom_fields,
+        t.custom_role_config,
+        t.character_role_mappings,
+        t.settings,
+        t.is_active,
+        t.created_by
+      FROM TrialTemplate t
+      JOIN Game g ON t.game_id = g.game_id
+      WHERE t.template_id = $1`,
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    const row = result.rows[0];
+
+    // Don't expose inactive templates to non-owners/non-admins
+    if (!row.is_active && row.created_by !== req.session.userId) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    const exportData = {
+      schema_version: 1,
+      exported_at: new Date().toISOString(),
+      template_name: row.template_name,
+      template_description: row.template_description || null,
+      game_id: row.game_id,
+      game_name: row.game_name,
+      custom_fields: row.custom_fields || [],
+      custom_role_config: row.custom_role_config || {},
+      character_role_mappings: row.character_role_mappings || null,
+      settings: row.settings || { version: 1 },
+    };
+
+    // Sanitise filename — strip characters that are unsafe in Content-Disposition
+    const safeName = row.template_name.replace(/[^\w\s\-().]/g, '').trim() || 'template';
+    const filename = `${safeName}.trial-template.json`;
+
+    logger.info('templates.export.success', ctx(req, {
+      event: 'templates.export.success',
+      template_id: id,
+      template_name: row.template_name,
+    }));
+
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/json');
+    res.send(JSON.stringify(exportData, null, 2));
+  } catch (error) {
+    logger.error('templates.export.failed', ctx(req, { event: 'templates.export.failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to export template' });
   }
 });
 

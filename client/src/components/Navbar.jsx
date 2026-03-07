@@ -457,6 +457,24 @@ const Navbar = () => {
                     </button>
                     <button
                       onClick={() => {
+                        navigate('/dashboard');
+                        setShowDropdown(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm transition-colors"
+                      style={{ color: homeTheme.text.secondary }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        e.currentTarget.style.color = homeTheme.text.primary;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = homeTheme.text.secondary;
+                      }}
+                    >
+                      Dashboard
+                    </button>
+                    <button
+                      onClick={() => {
                         navigate('/settings');
                         setShowDropdown(false);
                       }}
@@ -674,6 +692,24 @@ const Navbar = () => {
                   }}
                 >
                   My Profile
+                </button>
+                <button
+                  onClick={() => {
+                    navigate('/dashboard');
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  Dashboard
                 </button>
                 <button
                   onClick={() => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import TemplateCard from './TemplateCard';
 import CreateTemplateModal from './CreateTemplateModal';
 import TemplateDetailModal from './TemplateDetailModal';
@@ -69,6 +69,12 @@ const TemplateBoardPage: React.FC = () => {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
+  // Import
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+
   // Fetch current user
   useEffect(() => {
     const fetchUser = async () => {
@@ -79,7 +85,7 @@ const TemplateBoardPage: React.FC = () => {
           setCurrentUser(data.user);
         }
       } catch (err) {
-        console.error('Failed to fetch user:', err);
+        // Not logged in — that's fine
       }
     };
     fetchUser();
@@ -95,7 +101,7 @@ const TemplateBoardPage: React.FC = () => {
           setGames(data.games || []);
         }
       } catch (err) {
-        console.error('Failed to fetch games:', err);
+        // Non-critical
       }
     };
     fetchGames();
@@ -175,7 +181,7 @@ const TemplateBoardPage: React.FC = () => {
         );
       }
     } catch (err) {
-      console.error('Failed to toggle favourite:', err);
+      // Non-critical
     }
   };
 
@@ -222,7 +228,7 @@ const TemplateBoardPage: React.FC = () => {
         setShowDetailModal(true);
       }
     } catch (err) {
-      console.error('Failed to fetch template details:', err);
+      // Non-critical
     }
   };
 
@@ -281,11 +287,64 @@ const TemplateBoardPage: React.FC = () => {
         setSelectedTemplate(data.template);
       }
     } catch (err) {
-      console.error('Failed to refresh template:', err);
+      // Non-critical
     }
 
     // Also refresh the list
     fetchTemplates();
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset input so the same file can be re-selected if needed
+    e.target.value = '';
+
+    setImportError(null);
+    setImportSuccess(null);
+    setIsImporting(true);
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const text = event.target?.result as string;
+        let parsed: any;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          setImportError('The selected file is not valid JSON.');
+          setIsImporting(false);
+          return;
+        }
+
+        const response = await fetch('/api/templates/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ template_data: parsed }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setImportError(data.error || 'Failed to import template.');
+          return;
+        }
+
+        setImportSuccess(data.message || 'Template imported successfully.');
+        fetchTemplates();
+      } catch (err) {
+        setImportError('An unexpected error occurred while importing.');
+      } finally {
+        setIsImporting(false);
+      }
+    };
+    reader.onerror = () => {
+      setImportError('Failed to read the file.');
+      setIsImporting(false);
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -300,14 +359,53 @@ const TemplateBoardPage: React.FC = () => {
             </p>
           </div>
           {currentUser && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Create Template
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {/* Hidden file input for import */}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,.trial-template.json"
+                onChange={handleImportFileChange}
+                className="hidden"
+                aria-hidden="true"
+              />
+              <button
+                onClick={() => {
+                  setImportError(null);
+                  setImportSuccess(null);
+                  importFileRef.current?.click();
+                }}
+                disabled={isImporting}
+                className="flex items-center gap-2 px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                {isImporting ? 'Importing...' : 'Import from File'}
+              </button>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors min-h-[44px]"
+              >
+                Create Template
+              </button>
+            </div>
           )}
         </div>
+
+        {/* Import feedback messages */}
+        {importError && (
+          <div className="mb-4 px-4 py-3 bg-red-900/40 border border-red-700 rounded-lg text-red-300 text-sm">
+            {importError}
+          </div>
+        )}
+        {importSuccess && (
+          <div className="mb-4 px-4 py-3 bg-green-900/40 border border-green-700 rounded-lg text-green-300 text-sm">
+            {importSuccess}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="flex flex-wrap gap-4 mb-6">

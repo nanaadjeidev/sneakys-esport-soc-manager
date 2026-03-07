@@ -129,7 +129,7 @@ const Homepage = () => {
                   </a>
                 )}
                 <button
-                  onClick={() => navigate('/committee')}
+                  onClick={() => navigate('/dashboard')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
                     backgroundColor: `${homeTheme.background.secondary}99`,
@@ -137,7 +137,7 @@ const Homepage = () => {
                     color: homeTheme.text.primary,
                   }}
                 >
-                  Committee Dashboard
+                  Go to Dashboard
                 </button>
               </div>
             )}

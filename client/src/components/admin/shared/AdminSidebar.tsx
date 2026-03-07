@@ -55,6 +55,12 @@ const ServerLogsIcon = () => (
   </svg>
 );
 
+const TemplatesIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6M5 8h14M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z" />
+  </svg>
+);
+
 const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -66,6 +72,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
     { path: '/admin/teams', label: 'Teams', icon: <TeamsIcon /> },
     { path: '/admin/committee', label: 'Committee', icon: <CommitteeIcon /> },
     { path: '/admin/reports', label: 'Reports', icon: <ReportsIcon /> },
+    { path: '/admin/templates', label: 'Templates', icon: <TemplatesIcon /> },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: <AuditLogsIcon /> },
     { path: '/admin/server-logs', label: 'Server Logs', icon: <ServerLogsIcon /> },
   ];
