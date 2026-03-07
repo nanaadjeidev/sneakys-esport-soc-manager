@@ -77,7 +77,7 @@ router.get('/:username', async (req, res) => {
               u.real_name, u.show_real_name, u.graduation_year, u.course,
               u.banner_color, u.preferred_playstyle, u.pronouns,
               u.is_premium, u.premium_since, u.banner_image_url, u.banner_focal_x, u.banner_focal_y,
-              u.profile_bg_url, u.profile_bg_focal_x, u.profile_bg_focal_y, u.accent_color,
+              u.profile_bg_url, u.profile_bg_focal_x, u.profile_bg_focal_y, u.profile_bg_full_page, u.accent_color,
               u.spotlight_game_id, u.spotlight_headline,
               uni.uni_name, uni.society_name, uni.logo_url AS uni_logo, uni.url_slug AS uni_slug,
               suni.uni_name AS secondary_uni_name, suni.society_name AS secondary_society_name,
@@ -232,6 +232,7 @@ router.get('/:username', async (req, res) => {
         profile_bg_url: user.profile_bg_url,
         profile_bg_focal_x: user.profile_bg_focal_x ?? 50,
         profile_bg_focal_y: user.profile_bg_focal_y ?? 50,
+        profile_bg_full_page: user.profile_bg_full_page ?? false,
         accent_color: user.accent_color,
         spotlight_game_id: user.spotlight_game_id,
         spotlight_game_name: user.spotlight_game_name,
@@ -565,7 +566,7 @@ router.post('/me/profile-bg', (req, res, next) => {
 
 /**
  * PUT /api/users/me/accent-color
- * Set a custom accent color (premium only)
+ * Set a custom accent colour (premium only)
  * body: { accent_color: "#rrggbb" }
  */
 router.put('/me/accent-color', async (req, res) => {
@@ -593,7 +594,63 @@ router.put('/me/accent-color', async (req, res) => {
     res.json({ success: true, accent_color });
   } catch (error) {
     logger.error('user.accent_color.set_failed', ctx(req, { event: 'user.accent_color.set_failed', error: error.message }));
-    res.status(500).json({ error: 'Failed to save accent color' });
+    res.status(500).json({ error: 'Failed to save accent colour' });
+  }
+});
+
+/**
+ * DELETE /api/users/me/banner-image
+ * Remove the custom banner image (premium only)
+ */
+router.delete('/me/banner-image', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    await req.db.query('UPDATE "User" SET banner_image_url = NULL WHERE user_id = $1', [req.session.userId]);
+    logger.info('user.banner_image.removed', ctx(req, { event: 'user.banner_image.removed' }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('user.banner_image.remove_failed', ctx(req, { event: 'user.banner_image.remove_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to remove banner image' });
+  }
+});
+
+/**
+ * DELETE /api/users/me/profile-bg
+ * Remove the custom profile background image (premium only)
+ */
+router.delete('/me/profile-bg', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    await req.db.query('UPDATE "User" SET profile_bg_url = NULL, profile_bg_full_page = FALSE WHERE user_id = $1', [req.session.userId]);
+    logger.info('user.profile_bg.removed', ctx(req, { event: 'user.profile_bg.removed' }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('user.profile_bg.remove_failed', ctx(req, { event: 'user.profile_bg.remove_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to remove profile background' });
+  }
+});
+
+/**
+ * PUT /api/users/me/profile-bg-full-page
+ * Toggle whether the background image covers the full page including banner (premium only)
+ * body: { full_page: boolean }
+ */
+router.put('/me/profile-bg-full-page', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    const full_page = !!req.body.full_page;
+    await req.db.query('UPDATE "User" SET profile_bg_full_page = $1 WHERE user_id = $2', [full_page, req.session.userId]);
+    logger.info('user.profile_bg_full_page.set', ctx(req, { event: 'user.profile_bg_full_page.set', fullPage: full_page }));
+    res.json({ success: true, profile_bg_full_page: full_page });
+  } catch (error) {
+    logger.error('user.profile_bg_full_page.set_failed', ctx(req, { event: 'user.profile_bg_full_page.set_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to save setting' });
   }
 });
 
