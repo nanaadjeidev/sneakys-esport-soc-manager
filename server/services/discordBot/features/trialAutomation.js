@@ -442,11 +442,57 @@ export function createTrialAutomationFeature() {
         return { stagingVoiceId: stagingChannel.id, channelName: stagingChannel.name };
       };
 
+      // Create a Discord category in the guild (university-level setup)
+      const createCategoryInGuild = async ({ uniId, name }) => {
+        const config = await resolveConfig(uniId, null);
+        if (!config.guildId) throw new Error('No Discord guild configured for this university');
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) throw new Error('Discord guild not found or bot has no access');
+        const category = await guild.channels.create({
+          name: name || 'Trials',
+          type: ChannelType.GuildCategory,
+        });
+        return { categoryId: category.id, categoryName: category.name };
+      };
+
+      // Create a staging voice channel in the guild (university-level setup)
+      const createStagingVoiceInGuild = async ({ uniId, categoryId }) => {
+        const config = await resolveConfig(uniId, null);
+        if (!config.guildId) throw new Error('No Discord guild configured for this university');
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) throw new Error('Discord guild not found or bot has no access');
+        const resolvedCategoryId = categoryId || config.categoryId;
+        const voiceChannel = await guild.channels.create({
+          name: 'Staging',
+          type: ChannelType.GuildVoice,
+          ...(resolvedCategoryId ? { parent: resolvedCategoryId } : {}),
+        });
+        return { voiceChannelId: voiceChannel.id, channelName: voiceChannel.name };
+      };
+
+      // Create a text announcements channel in the guild (university-level setup)
+      const createAnnouncementsInGuild = async ({ uniId, categoryId }) => {
+        const config = await resolveConfig(uniId, null);
+        if (!config.guildId) throw new Error('No Discord guild configured for this university');
+        const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+        if (!guild) throw new Error('Discord guild not found or bot has no access');
+        const resolvedCategoryId = categoryId || config.categoryId;
+        const textChannel = await guild.channels.create({
+          name: 'trial-announcements',
+          type: ChannelType.GuildText,
+          ...(resolvedCategoryId ? { parent: resolvedCategoryId } : {}),
+        });
+        return { channelId: textChannel.id, channelName: textChannel.name };
+      };
+
       return {
         requestMatchStart,
         registerTrial,
         createAllChannels,
         createStagingChannel,
+        createCategoryInGuild,
+        createStagingVoiceInGuild,
+        createAnnouncementsInGuild,
         getTrialChannels(trialSessionId) {
           return trialChannelMap.get(String(trialSessionId)) || null;
         },

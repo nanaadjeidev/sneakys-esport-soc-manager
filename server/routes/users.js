@@ -143,19 +143,16 @@ router.get('/:username', async (req, res) => {
                     'character_id', gc.character_id,
                     'character_name', gc.character_name,
                     'icon_url', gc.icon_url
-                  ) ORDER BY gc.display_order, gc.character_name
+                  ) ORDER BY gc.position
                 ) FILTER (WHERE gc.character_id IS NOT NULL),
                 '[]'
               ) AS characters
        FROM user_game_profile ugp
        JOIN Game g ON ugp.game_id = g.game_id
        LEFT JOIN LATERAL (
-         SELECT gc.character_id, gc.character_name, gc.icon_url, gc.display_order
-         FROM gamecharacter gc
-         WHERE gc.character_id = ANY(
-           SELECT (elem::text)::integer
-           FROM jsonb_array_elements(ugp.main_character_ids) AS elem
-         )
+         SELECT gc.character_id, gc.character_name, gc.icon_url, ord.position
+         FROM jsonb_array_elements(ugp.main_character_ids) WITH ORDINALITY AS ord(val, position)
+         JOIN gamecharacter gc ON gc.character_id = (ord.val::text)::integer
        ) gc ON TRUE
        WHERE ugp.user_id = $1
        GROUP BY ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids, ugp.tracker_url, g.game_name, g.image_url

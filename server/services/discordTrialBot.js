@@ -39,6 +39,15 @@ export async function initDiscordTrialBot(pool) {
     createStagingChannel(payload) {
       return trialAutomation?.createStagingChannel?.(payload);
     },
+    createCategoryInGuild(payload) {
+      return trialAutomation?.createCategoryInGuild?.(payload);
+    },
+    createStagingVoiceInGuild(payload) {
+      return trialAutomation?.createStagingVoiceInGuild?.(payload);
+    },
+    createAnnouncementsInGuild(payload) {
+      return trialAutomation?.createAnnouncementsInGuild?.(payload);
+    },
     getTrialChannels(trialSessionId) {
       return trialAutomation?.getTrialChannels?.(trialSessionId) || null;
     },

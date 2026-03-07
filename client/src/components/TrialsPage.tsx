@@ -166,6 +166,7 @@ const TrialsPage: React.FC = () => {
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [rankBias, setRankBias] = useState<number>(0);
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
+  const [discordChannelsCreated, setDiscordChannelsCreated] = useState<boolean>(false);
   const [createChannelsState, setCreateChannelsState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [createChannelsError, setCreateChannelsError] = useState<string | null>(null);
   const [showDiscordPicker, setShowDiscordPicker] = useState(false);
@@ -389,6 +390,7 @@ const TrialsPage: React.FC = () => {
       setRankBias(data.trial.rankBias ?? 0);
       setLobbyMode(data.trial.lobbyMode ?? false);
       setDiscordConfig(data.discordConfig ?? null);
+      setDiscordChannelsCreated(data.discordChannelsCreated ?? false);
 
       // Load game characters for character picker
       if (data.gameCharacters) setGameCharacters(data.gameCharacters);
@@ -479,6 +481,7 @@ const TrialsPage: React.FC = () => {
         setCreateChannelsError(data.error || 'Failed to create channels');
       } else {
         setCreateChannelsState('success');
+        setDiscordChannelsCreated(true);
         setTimeout(() => setCreateChannelsState('idle'), 3000);
       }
     } catch {
@@ -1092,6 +1095,35 @@ const TrialsPage: React.FC = () => {
       return playerStats.get(player.id)!;
     };
 
+    // Seed all known players first so everyone appears in the export
+    for (const player of allUnassignedPlayers) getOrCreate(player);
+
+    // Count matches from all completed rounds (stored in matchHistory by the server)
+    for (const entry of matchHistory) {
+      for (const [teamData, teamKey] of [
+        [entry.teamA, 'teamA'],
+        [entry.teamB, 'teamB'],
+      ] as [{ players: MatchHistoryPlayer[] }, string][]) {
+        const isWinner = entry.winner === teamKey;
+        for (const hp of teamData.players) {
+          // Find the full player object for proper init, fall back to name-only
+          const fullPlayer = allUnassignedPlayers.find(p => p.id === hp.id);
+          const stats = fullPlayer
+            ? getOrCreate(fullPlayer)
+            : (playerStats.get(hp.id) ?? (() => {
+                const s = { name: hp.name, rank: '', roles: hp.role || '', rating: '', matches: 0, wins: 0, losses: 0, characters: new Set<string>(), notes: '' };
+                playerStats.set(hp.id, s);
+                return s;
+              })());
+          stats.matches++;
+          if (isWinner) stats.wins++;
+          else stats.losses++;
+          if (hp.playedCharacter?.name) stats.characters.add(hp.playedCharacter.name);
+        }
+      }
+    }
+
+    // Also count current round's completed matches (not yet in matchHistory)
     for (const lobby of lobbies) {
       for (const match of lobby.matches) {
         if (match.status !== 'completed') continue;
@@ -1107,7 +1139,6 @@ const TrialsPage: React.FC = () => {
         }
       }
     }
-    for (const player of allUnassignedPlayers) getOrCreate(player);
 
     const playerHeaders = ['Player Name', 'Rank', 'Roles', 'Rating', 'Matches Played', 'Wins', 'Losses', 'Characters Played', 'Notes'];
     const playerRows = Array.from(playerStats.values()).map(s => [
@@ -1630,9 +1661,9 @@ const TrialsPage: React.FC = () => {
         setAllUnassignedPlayers(data.updatedPlayers);
       }
 
-      // Accumulate match history
+      // Replace with full history from server (server always returns all rounds)
       if (data.matchHistory) {
-        setMatchHistory(prev => [...prev, ...data.matchHistory]);
+        setMatchHistory(data.matchHistory);
       }
 
       const newRound = currentRound + 1;
@@ -1846,7 +1877,7 @@ const TrialsPage: React.FC = () => {
                 </button>
               )}
             </div>
-            {discordConfig?.guildId && (
+            {discordConfig?.guildId && !discordChannelsCreated && (
               <div className="flex flex-col gap-1">
                 <button
                   onClick={handleCreateDiscordChannels}

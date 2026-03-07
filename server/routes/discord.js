@@ -951,6 +951,14 @@ router.post('/trials/:trial_session_id/create-channels', requireCommitteeMember,
       channelCount: result.channels.length,
     }));
 
+    // Mark channels as created in lobby_state so the button disappears
+    await req.db.query(
+      `UPDATE TrialSession
+       SET lobby_state = COALESCE(lobby_state, '{}'::jsonb) || '{"discordChannelsCreated":true}'::jsonb
+       WHERE trial_session_id = $1`,
+      [trial_session_id]
+    );
+
     res.json({ success: true, channels: result.channels, categoryId: result.categoryId });
   } catch (error) {
     logger.error('discord.trial.create_all_channels_failed', ctx(req, {
@@ -960,6 +968,81 @@ router.post('/trials/:trial_session_id/create-channels', requireCommitteeMember,
       error: error.message,
     }));
     res.status(500).json({ error: error.message || 'Failed to create Discord channels' });
+  }
+});
+
+/**
+ * POST /create-category
+ * Create a new Discord category for trials and save it as the university default.
+ */
+router.post('/create-category', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { name } = req.body;
+
+  const discordTrialBot = req.app.locals.discordTrialBot;
+  if (!discordTrialBot) return res.status(503).json({ error: 'Discord bot is not configured' });
+
+  try {
+    const result = await discordTrialBot.createCategoryInGuild({ uniId: parseInt(uni_id), name: name || 'Trials' });
+    await req.db.query(
+      'UPDATE University SET discord_default_category_id = $1 WHERE uni_id = $2',
+      [result.categoryId, uni_id]
+    );
+    logger.info('discord.setup.create_category', ctx(req, { event: 'discord.setup.create_category', uniId: uni_id, categoryId: result.categoryId }));
+    res.json({ success: true, categoryId: result.categoryId, categoryName: result.categoryName });
+  } catch (error) {
+    logger.error('discord.setup.create_category_failed', ctx(req, { event: 'discord.setup.create_category_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to create Discord category' });
+  }
+});
+
+/**
+ * POST /create-staging-voice
+ * Create a Staging voice channel and save it as the university default.
+ */
+router.post('/create-staging-voice', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { categoryId } = req.body;
+
+  const discordTrialBot = req.app.locals.discordTrialBot;
+  if (!discordTrialBot) return res.status(503).json({ error: 'Discord bot is not configured' });
+
+  try {
+    const result = await discordTrialBot.createStagingVoiceInGuild({ uniId: parseInt(uni_id), categoryId });
+    await req.db.query(
+      'UPDATE University SET discord_staging_voice_id = $1 WHERE uni_id = $2',
+      [result.voiceChannelId, uni_id]
+    );
+    logger.info('discord.setup.create_staging_voice', ctx(req, { event: 'discord.setup.create_staging_voice', uniId: uni_id, channelId: result.voiceChannelId }));
+    res.json({ success: true, voiceChannelId: result.voiceChannelId, channelName: result.channelName });
+  } catch (error) {
+    logger.error('discord.setup.create_staging_voice_failed', ctx(req, { event: 'discord.setup.create_staging_voice_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to create staging voice channel' });
+  }
+});
+
+/**
+ * POST /create-announcements
+ * Create a trial-announcements text channel and save it as the university default.
+ */
+router.post('/create-announcements', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { categoryId } = req.body;
+
+  const discordTrialBot = req.app.locals.discordTrialBot;
+  if (!discordTrialBot) return res.status(503).json({ error: 'Discord bot is not configured' });
+
+  try {
+    const result = await discordTrialBot.createAnnouncementsInGuild({ uniId: parseInt(uni_id), categoryId });
+    await req.db.query(
+      'UPDATE University SET discord_announcements_channel_id = $1 WHERE uni_id = $2',
+      [result.channelId, uni_id]
+    );
+    logger.info('discord.setup.create_announcements', ctx(req, { event: 'discord.setup.create_announcements', uniId: uni_id, channelId: result.channelId }));
+    res.json({ success: true, channelId: result.channelId, channelName: result.channelName });
+  } catch (error) {
+    logger.error('discord.setup.create_announcements_failed', ctx(req, { event: 'discord.setup.create_announcements_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to create announcements channel' });
   }
 });
 

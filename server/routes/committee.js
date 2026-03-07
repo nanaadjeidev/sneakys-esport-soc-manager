@@ -3124,8 +3124,35 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       discordChannelsDeleted: discordClearCount,
     });
 
-    // Fire-and-forget: notify signed-up players + Discord announcement
+    // Fire-and-forget: auto-create Discord lobby channels + notify players
     (async () => {
+      // Auto-create Discord lobby voice channels if bot is available
+      const discordTrialBot = req.app.locals.discordTrialBot;
+      if (discordTrialBot) {
+        try {
+          const lobbyNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
+          const autoLobbies = Array.from({ length: lobbyCount }, (_, i) => ({
+            id: i + 1,
+            name: `Lobby ${lobbyNames[i] || i + 1}`,
+            matches: [],
+          }));
+          await discordTrialBot.createAllChannels({
+            trialSessionId: parseInt(trial_session_id),
+            uniId: parseInt(uni_id),
+            lobbies: autoLobbies,
+          });
+          // Mark channels as created so the fallback button is hidden
+          await req.db.query(
+            `UPDATE TrialSession
+             SET lobby_state = COALESCE(lobby_state, '{}'::jsonb) || '{"discordChannelsCreated":true}'::jsonb
+             WHERE trial_session_id = $1`,
+            [trial_session_id]
+          );
+        } catch (chanErr) {
+          logger.warn('committee.trial.auto_channels_failed', { event: 'committee.trial.auto_channels_failed', sessionId: trial_session_id, error: chanErr.message });
+        }
+      }
+
       try {
         // Fetch game name + university info in one query
         const infoRes = await req.db.query(
@@ -3763,6 +3790,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         rankBias: trial.rank_bias || 0,
         lobbyMode: trial.lobby_mode || false,
       },
+      discordChannelsCreated: lobbyState.discordChannelsCreated || false,
       discordConfig: {
         guildId: trial.uni_discord_guild_id || null,
         categoryId: trial.discord_category_id || trial.uni_discord_default_category_id || null,
