@@ -334,7 +334,6 @@ export async function createApp({
     max: 500,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 
@@ -343,7 +342,6 @@ export async function createApp({
     max: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 

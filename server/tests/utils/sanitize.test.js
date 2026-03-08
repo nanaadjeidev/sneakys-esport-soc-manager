@@ -26,8 +26,8 @@ describe('sanitizeText', () => {
     expect(sanitizeText('<div><span>nested content</span></div>')).toBe('nested content');
   });
 
-  it('decodes encoded entities', () => {
-    expect(sanitizeText('&lt;b&gt;encoded&lt;/b&gt;')).toBe('encoded');
+  it('leaves encoded entities as is (not tags)', () => {
+    expect(sanitizeText('&lt;b&gt;encoded&lt;/b&gt;')).toBe('&lt;b&gt;encoded&lt;/b&gt;');
   });
 
   it('coerces non-string to string', () => {

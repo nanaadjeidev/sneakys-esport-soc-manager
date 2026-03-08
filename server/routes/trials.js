@@ -18,10 +18,6 @@ const trialSignupLimiter = rateLimit({
   max: 5,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  keyGenerator: (req) =>
-    req.headers['x-forwarded-for']?.split(',')[0] ||
-    req.socket?.remoteAddress ||
-    req.ip,
   message: {
     error: 'Too many signup attempts',
     message: 'You have exceeded the maximum number of signups allowed per hour. Please try again later.',

@@ -164,7 +164,12 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
 
   it('rate limits trial signups to 5 per window', async () => {
     const authed = await createTestApp({ testSessionUserId: userId });
-    // Create new trial to avoid 409 already signed up
+    
+    // Clean up any existing trial for this game/uni first to avoid constraint violation
+    await authed.pool.query('DELETE FROM TrialSignup WHERE trial_session_id IN (SELECT trial_session_id FROM TrialSession WHERE uni_id = $1 AND game_id = $2)', [uniId, gameId]);
+    await authed.pool.query('DELETE FROM TrialSession WHERE uni_id = $1 AND game_id = $2', [uniId, gameId]);
+
+    // Create new trial
     const trial = await authed.pool.query(
       `INSERT INTO TrialSession (uni_id, game_id, title, status, created_by)
        VALUES ($1, $2, 'Rate Limit Trial', 'open', $3)
@@ -176,7 +181,7 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     for (let i = 0; i < 5; i++) {
       const iterAuth = await createTestApp({ testSessionUserId: userId });
       // Change user to avoid 409
-      await iterAuth.pool.query('INSERT INTO "User" (username, email, uni_id) VALUES ($1, $2, $3)', [`rl_user_${i}`, `rl_${i}@test.com`, uniId]);
+      await iterAuth.pool.query('INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4)', [`rl_user_${i}`, `rl_${i}@myport.ac.uk`, `RL User ${i}`, uniId]);
       const iterUser = await iterAuth.pool.query('SELECT user_id FROM "User" WHERE username = $1', [`rl_user_${i}`]);
       const iterApp = await createTestApp({ testSessionUserId: iterUser.rows[0].user_id });
       
