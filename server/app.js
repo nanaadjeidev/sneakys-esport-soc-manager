@@ -357,7 +357,7 @@ export async function createApp({
       ttl: SESSION_MAX_AGE_S,
       pruneSessionInterval: 60 * 60,
     }),
-    secret: process.env.SESSION_SECRET,
+    secret: process.env.SESSION_SECRET || 'dev-secret-key-not-for-production',
     resave: false,
     saveUninitialized: false,
     rolling: true,
