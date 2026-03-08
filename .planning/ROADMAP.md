@@ -123,8 +123,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Trial Session Fixes | 0/TBD | Not started | - |
-| 9. Adding a CDN to the Site | 0/TBD | Not started | - |
-| 10. Implementing a CDN for the App | 0/TBD | Not started | - |
 
 ### Phase 8: Trial Session Fixes
 
@@ -135,23 +133,3 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 Plans:
 - [ ] TBD (run /gsd:plan-phase 8 to break down)
-
-### Phase 9: Adding a CDN to the Site
-
-**Goal:** [To be planned]
-**Requirements**: TBD
-**Depends on:** Phase 8
-**Plans:** 0 plans
-
-Plans:
-- [ ] TBD (run /gsd:plan-phase 9 to break down)
-
-### Phase 10: Implementing a CDN for the App
-
-**Goal:** [To be planned]
-**Requirements**: TBD
-**Depends on:** Phase 9
-**Plans:** 0 plans
-
-Plans:
-- [ ] TBD (run /gsd:plan-phase 10 to break down)

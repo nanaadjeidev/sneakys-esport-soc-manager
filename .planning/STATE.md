@@ -7,7 +7,7 @@ stopped_at: Roadmap created — ready to begin Phase 1 planning
 last_updated: "2026-03-08T20:17:10.678Z"
 last_activity: 2026-03-08 — Completed 01-05 in Wave 4
 progress:
-  total_phases: 10
+  total_phases: 8
   completed_phases: 1
   total_plans: 5
   completed_plans: 5
@@ -65,8 +65,7 @@ Recent decisions affecting current work:
 ### Roadmap Evolution
 
 - Phase 8 added: Trial Session Fixes (rate/manage UI split, template role save bug, lobby state reset, VC cleanup, flex metric removal)
-- Phase 9 added: Adding a CDN to the Site (renumbered from 8)
-- Phase 10 added: Implementing a CDN for the App (renumbered from 9)
+- CDN phases (9 & 10) removed — feature scrapped
 
 ### Pending Todos
 
