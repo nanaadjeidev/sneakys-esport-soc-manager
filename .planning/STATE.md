@@ -62,6 +62,10 @@ Recent decisions affecting current work:
 - Roadmap: Zod validation covers all route groups before architecture refactors begin (Phase 2 before Phase 4)
 - Roadmap: Test coverage phase is last — tests written after refactors so they test the final shape, not the interim
 
+### Roadmap Evolution
+
+- Phase 9 added: Implementing a CDN for the app
+
 ### Pending Todos
 
 None yet.
