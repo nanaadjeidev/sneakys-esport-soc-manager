@@ -126,10 +126,11 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 ### Phase 8: Trial Session Fixes
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Five confirmed bugs in the trial session flow are fixed — stale lobby state on restart, inert VC cleanup, ghost socket presence on unmount, Flex players receiving inapplicable metric inputs, and a stale seed template causing wrong match formats
+**Requirements**: TSF-01, TSF-02, TSF-03, TSF-04, TSF-05, TSF-06
 **Depends on:** Phase 7
-**Plans:** 0 plans
+**Plans:** 2 plans
 
 Plans:
-- [ ] TBD (run /gsd:plan-phase 8 to break down)
+- [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
+- [ ] 08-02-PLAN.md — Client fixes: socket presence cleanup, Flex metric exclusion, cross-operator real-time rating view
