@@ -32,7 +32,14 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. President privileges are enforced by a database boolean flag, not role name string comparison
   4. Starting the server without CORS_ORIGINS set in production throws an error and refuses to start
   5. User bio, team description, article content, and welfare ticket content are sanitized server-side before storage
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Startup env guards (SEC-01, SEC-04): validateProductionEnv() in app.js
+- [ ] 01-02-PLAN.md — Replace console.log/error with structured logger (OBS-01): server/index.js + discordBot
+- [ ] 01-03-PLAN.md — SVG upload block + trial rate limit (SEC-02, SEC-05): committee.js + trials.js
+- [ ] 01-04-PLAN.md — is_president migration + full code sweep (SEC-03): migration 081 + 6 files
+- [ ] 01-05-PLAN.md — sanitize-html installation + all write paths (SEC-06): sanitize utility + 3 route files
 
 ### Phase 2: Validation and Migration Integrity
 **Goal**: All route groups validate input with Zod schemas, the database pool is health-checked, and migration file numbering is unambiguous
@@ -108,7 +115,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Security Hardening | 0/TBD | Not started | - |
+| 1. Security Hardening | 0/5 | Planning done | - |
 | 2. Validation and Migration Integrity | 0/TBD | Not started | - |
 | 3. Query Performance | 0/TBD | Not started | - |
 | 4. Committee Monolith Split | 0/TBD | Not started | - |
