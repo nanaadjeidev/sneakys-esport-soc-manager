@@ -380,7 +380,7 @@ export function createCommitteeCommandsFeature() {
                JOIN committeerole cr ON ucr.role_id = cr.role_id
                LEFT JOIN rolepermission rp ON cr.role_id = rp.role_id
                WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-                 AND (LOWER(cr.role_name) = 'president' OR rp.permission_type = 'admin' OR rp.permission_type = $3)
+                 AND (cr.is_president = TRUE OR rp.permission_type = 'admin' OR rp.permission_type = $3)
              ) AS has_perm`,
             [user.user_id, uniId, permType]
           );

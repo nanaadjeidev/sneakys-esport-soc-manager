@@ -1225,11 +1225,11 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
 /**
  * POST /api/admin/universities/:uni_id/roles
  * Create a new committee role for a university
- * Body: { role_name, role_description, role_order }
+ * Body: { role_name, role_description, role_order, is_president }
  */
 router.post('/universities/:uni_id/roles', async (req, res) => {
   const { uni_id } = req.params;
-  const { role_name, role_description, role_order } = req.body;
+  const { role_name, role_description, role_order, is_president } = req.body;
 
   if (!role_name || !role_name.trim()) {
     return res.status(400).json({ error: 'role_name is required' });
@@ -1248,10 +1248,10 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
 
     // Insert the new role
     const result = await req.db.query(
-      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id)
-       VALUES ($1, $2, $3, $4)
-       RETURNING role_id, role_name, role_description, role_order, created_at`,
-      [role_name.trim(), role_description || null, role_order || 999, uni_id]
+      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id, is_president)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING role_id, role_name, role_description, role_order, is_president, created_at`,
+      [role_name.trim(), role_description || null, role_order || 999, uni_id, Boolean(is_president)]
     );
 
     // Create audit log
@@ -1377,7 +1377,7 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
     }
 
     // Prevent removing permissions from President role
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove permissions from President role' });
     }
 
@@ -1482,14 +1482,14 @@ router.post('/committee-roles/assign', async (req, res) => {
     }
 
     // Check if role is President and if there's already an active president
-    if (role.role_name.toLowerCase() === 'president') {
+    if (role.is_president === true) {
       const existingPresident = await req.db.query(
         `SELECT u.user_id, u.username, u.display_name, ucr.assigned_at
          FROM UserCommitteeRole ucr
          JOIN "User" u ON ucr.user_id = u.user_id
          JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
          WHERE cr.uni_id = $1
-           AND LOWER(cr.role_name) = 'president'
+           AND cr.is_president = TRUE
            AND ucr.is_active = TRUE
            AND ucr.user_id != $2`,
         [role.uni_id, user_id]

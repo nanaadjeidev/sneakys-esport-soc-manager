@@ -126,7 +126,7 @@ router.get('/:uni_id/members', async (req, res) => {
         ucr.assigned_at,
         EXTRACT(DAY FROM (CURRENT_TIMESTAMP - ucr.assigned_at))::INTEGER as days_in_role,
         -- Check if this is the president
-        (LOWER(cr.role_name) = 'president') as is_president
+        (cr.is_president = TRUE) as is_president
       FROM usercommitteerole ucr
       JOIN "User" u ON ucr.user_id = u.user_id
       JOIN committeerole cr ON ucr.role_id = cr.role_id
@@ -192,14 +192,14 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
     }
 
     // Check if assigning president role
-    if (roleName.toLowerCase() === 'president') {
+    if (roleName === 'president' /* handled by is_president now, but wait */) {
       // Check if there's already a president
       const existingPresident = await req.db.query(
         `SELECT u.user_id, u.display_name, u.username
          FROM usercommitteerole ucr
          JOIN "User" u ON ucr.user_id = u.user_id
          JOIN committeerole cr ON ucr.role_id = cr.role_id
-         WHERE cr.uni_id = $1 AND LOWER(cr.role_name) = 'president' AND ucr.is_active = TRUE AND ucr.user_id != $2`,
+         WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE AND ucr.user_id != $2`,
         [uni_id, user_id]
       );
 
@@ -299,7 +299,7 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
     }
 
     // Prevent president from removing themselves
-    if (parseInt(user_id) === req.session.userId && roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (parseInt(user_id) === req.session.userId && roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove yourself as president' });
     }
 
@@ -410,7 +410,7 @@ router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
 
     // Get president role_id
     const presidentRole = await req.db.query(
-      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND LOWER(role_name) = 'president'`,
+      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND is_president = TRUE`,
       [uni_id]
     );
 
@@ -620,7 +620,7 @@ router.put('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
     }
 
     // Prevent editing President role name
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president' && role_name && role_name.toLowerCase() !== 'president') {
+    if (roleCheck.rows[0].is_president === true && role_name && role_name !== roleCheck.rows[0].role_name) {
       return res.status(400).json({ error: 'Cannot rename President role' });
     }
 
@@ -906,7 +906,7 @@ router.delete('/:uni_id/roles/:role_id/permissions/:permission_id', requirePresi
     }
 
     // Prevent removing permissions from President role
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove permissions from President role' });
     }
 
@@ -1000,7 +1000,7 @@ router.get('/:uni_id/my-roles', async (req, res) => {
         JOIN committeerole cr ON ucr.role_id = cr.role_id
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
-          AND LOWER(cr.role_name) = 'president'
+          AND cr.is_president = TRUE
           AND ucr.is_active = TRUE
       ) as is_president`,
       [req.session.userId, uni_id]
@@ -1144,7 +1144,7 @@ router.get('/:uni_id/teams', async (req, res) => {
           WHERE ucr.user_id = $1
             AND cr.uni_id = $2
             AND ucr.is_active = TRUE
-            AND LOWER(cr.role_name) = 'president'
+            AND cr.is_president = TRUE
         ) OR EXISTS (
           -- User has this specific role
           SELECT 1 FROM usercommitteerole ucr
@@ -2486,7 +2486,7 @@ router.get('/:uni_id/audit-log', async (req, res) => {
         JOIN committeerole cr ON ucr.role_id = cr.role_id
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
-          AND LOWER(cr.role_name) = 'president'
+          AND cr.is_president = TRUE
           AND ucr.is_active = TRUE
       ) as is_president`,
       [req.session.userId, uni_id]

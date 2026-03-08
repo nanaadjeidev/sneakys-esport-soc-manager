@@ -38,7 +38,7 @@ async function requirePresidentRole(req, res, next) {
        SELECT 1 FROM usercommitteerole ucr
        JOIN committeerole cr ON ucr.role_id = cr.role_id
        WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-         AND LOWER(cr.role_name) = 'president'
+         AND cr.is_president = TRUE
      ) as is_president`,
     [req.session.userId, uni_id]
   );
@@ -56,7 +56,7 @@ async function requirePresidentOrAdmin(req, res, next) {
        JOIN committeerole cr ON ucr.role_id = cr.role_id
        LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
        WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-         AND (LOWER(cr.role_name) = 'president' OR rp.permission_type = 'admin')
+         AND (cr.is_president = TRUE OR rp.permission_type = 'admin')
      ) as has_access`,
     [req.session.userId, uni_id]
   );
