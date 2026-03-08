@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -311,7 +312,8 @@ router.put('/me/profile', async (req, res) => {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { display_name, bio, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle, pronouns } = req.body;
+  const { display_name, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle, pronouns } = req.body;
+  const bio = req.body.bio !== undefined ? sanitizeText(req.body.bio) : undefined;
 
   try {
     // Check premium status for bio length enforcement

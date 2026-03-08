@@ -17,6 +17,7 @@ import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } f
 import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail, buildEventBlastEmail, buildEventReminderEmail } from '../utils/email.js';
 import { sendPushToUser } from '../utils/push.js';
 import { sendDiscordDMToUser } from '../utils/discordDm.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -5557,6 +5558,15 @@ router.put('/:uni_id/page/sections', async (req, res) => {
     const inserted = [];
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
+
+      // Sanitize user-editable text keys only — structured config (display_mode, ids, layout) untouched
+      if (s.config) {
+        if (s.config.title) s.config.title = sanitizeText(s.config.title);
+        if (s.config.text) s.config.text = sanitizeText(s.config.text);
+        if (s.config.body) s.config.body = sanitizeText(s.config.body);
+        if (s.config.caption) s.config.caption = sanitizeText(s.config.caption);
+      }
+
       const r = await client.query(
         `INSERT INTO universitypagesection (uni_id, section_type, position, is_visible, config)
          VALUES ($1, $2, $3, $4, $5) RETURNING *`,
@@ -5860,7 +5870,8 @@ router.post('/:uni_id/page/articles', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, content, cover_image_url, is_published } = req.body;
+    const { title, cover_image_url, is_published } = req.body;
+    const content = req.body.content !== undefined ? sanitizeText(req.body.content) : undefined;
     if (!title) return res.status(400).json({ error: 'title is required' });
     let baseSlug = slugify(title);
     let slug = baseSlug;
@@ -5895,7 +5906,8 @@ router.put('/:uni_id/page/articles/:id', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, content, cover_image_url, is_published } = req.body;
+    const { title, cover_image_url, is_published } = req.body;
+    const content = req.body.content !== undefined ? sanitizeText(req.body.content) : undefined;
     const current = await req.db.query(
       `SELECT is_published, published_at FROM universityarticle WHERE article_id=$1 AND uni_id=$2`, [id, uni_id]
     );
@@ -6095,7 +6107,8 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
   // Prefer committee guild (private) over main guild for welfare threads
   const guildId = welfareUniRes.rows[0]?.committee_guild_id || welfareUniRes.rows[0]?.discord_guild_id || null;
 
-  const { subject, description, category, urgency = 'medium', subject_username } = req.body;
+  const { subject, category, urgency = 'medium', subject_username } = req.body;
+  const description = req.body.description !== undefined ? sanitizeText(req.body.description) : undefined;
 
   if (!subject || typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 200) {
     return res.status(400).json({ error: 'subject is required and must be 200 characters or fewer' });
@@ -6480,7 +6493,7 @@ router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-  const content = String(req.body.content || '').trim();
+  const content = sanitizeText(String(req.body.content || '').trim());
   if (!content) return res.status(400).json({ error: 'Note content is required' });
   if (content.length > 2000) return res.status(400).json({ error: 'Note too long (max 2000 characters)' });
 

@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -244,7 +245,7 @@ router.delete('/:team_id/logo', async (req, res) => {
 router.put('/:team_id/description', async (req, res) => {
   if (!(await requireCaptain(req, res))) return;
   const teamId = parseInt(req.params.team_id, 10);
-  const { description } = req.body;
+  const description = req.body.description !== undefined ? sanitizeText(req.body.description) : undefined;
   if (description !== null && description !== undefined) {
     const str = String(description).trim();
     if (str.length > 500) {
