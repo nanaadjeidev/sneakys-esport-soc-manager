@@ -280,6 +280,18 @@ function setupCron(pool) {
   });
 }
 
+export function validateProductionEnv() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const missing = [];
+  if (!process.env.SESSION_SECRET) missing.push('SESSION_SECRET');
+  if (!process.env.CORS_ORIGINS) missing.push('CORS_ORIGINS');
+  if (missing.length > 0) {
+    throw new Error(
+      `[startup] Missing required environment variables in production: ${missing.join(', ')}. Server refused to start.`
+    );
+  }
+}
+
 export async function createApp({
   databaseUrl = process.env.DATABASE_URL,
   enableDiscordBot = true,
@@ -287,6 +299,7 @@ export async function createApp({
   testSessionUserId = null,
   testSessionData = null,
 } = {}) {
+  validateProductionEnv();
   const app = express();
   const PORT = process.env.PORT || 3000;
 
@@ -346,7 +359,7 @@ export async function createApp({
       ttl: SESSION_MAX_AGE_S,
       pruneSessionInterval: 60 * 60,
     }),
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     rolling: true,
