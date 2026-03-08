@@ -38,12 +38,14 @@ created: 2026-03-08
 
 | Task ID | Plan | Wave | Requirement | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|-----------|-------------------|-------------|--------|
-| 1-01-01 | 01 | 1 | SEC-01 | unit | `TEST_DATABASE_URL=... npx vitest run tests/app/basicRoutes.test.js` | ✅ extend existing | ⬜ pending |
-| 1-01-02 | 01 | 1 | SEC-04 | unit | `TEST_DATABASE_URL=... npx vitest run tests/app/basicRoutes.test.js` | ✅ extend existing | ⬜ pending |
-| 1-02-01 | 02 | 1 | SEC-02 | integration | `TEST_DATABASE_URL=... npx vitest run tests/app/committeeRoutes.test.js` | ✅ extend existing | ⬜ pending |
-| 1-02-02 | 02 | 1 | SEC-03 | unit | `TEST_DATABASE_URL=... npx vitest run tests/middleware/permissions.test.js` | ✅ extend existing | ⬜ pending |
-| 1-03-01 | 03 | 2 | SEC-06 | unit | `TEST_DATABASE_URL=... npx vitest run tests/utils/sanitize.test.js` | ❌ Wave 0 | ⬜ pending |
-| 1-04-01 | 04 | 2 | OBS-01 | manual/grep | `grep -rn "console\.(log\|error)" server/index.js server/services/discordBot/index.js` | n/a | ⬜ pending |
+| 1-01-01 | 01 | 1 | SEC-01, SEC-04 | unit | `TEST_DATABASE_URL=... npx vitest run tests/app/basicRoutes.test.js` | ✅ extend existing | ⬜ pending |
+| 1-02-01 | 02 | 1 | OBS-01 | manual/grep | `grep -rn "console\.(log\|error)" server/index.js server/services/discordBot/index.js` | n/a | ⬜ pending |
+| 1-02-02 | 02 | 1 | OBS-01 | integration | `TEST_DATABASE_URL=... npx vitest run` (full suite) | ✅ existing | ⬜ pending |
+| 1-03-01 | 03 | 2 | SEC-02 | integration | `TEST_DATABASE_URL=... npx vitest run tests/app/committeeRoutes.test.js` | ✅ extend existing | ⬜ pending |
+| 1-03-02 | 03 | 2 | SEC-05 | integration | `TEST_DATABASE_URL=... npx vitest run tests/app/trialsRoutes.test.js` | ✅ extend existing | ⬜ pending |
+| 1-04-01 | 04 | 3 | SEC-03 | unit | `TEST_DATABASE_URL=... npx vitest run tests/middleware/permissions.test.js` | ✅ extend existing | ⬜ pending |
+| 1-05-01 | 05 | 4 | SEC-06 | unit | `TEST_DATABASE_URL=... npx vitest run tests/utils/sanitize.test.js` | ❌ Wave 0 | ⬜ pending |
+| 1-05-02 | 05 | 4 | SEC-06 | integration | `TEST_DATABASE_URL=... npx vitest run` (full suite) | ✅ existing | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
