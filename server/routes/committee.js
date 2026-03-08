@@ -39,7 +39,7 @@ const imageUpload = multer({
   storage: imageStorage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (/jpeg|jpg|png|gif|webp|svg/.test(path.extname(file.originalname).toLowerCase()) &&
+    if (/jpeg|jpg|png|gif|webp/.test(path.extname(file.originalname).toLowerCase()) &&
         /image/.test(file.mimetype)) {
       cb(null, true);
     } else {
