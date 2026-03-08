@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   siX, siInstagram, siTwitch, siYoutube, siSteam, siDiscord,
@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import ShareButton from '../components/shared/ShareButton';
 import PremiumBadge from '../components/shared/PremiumBadge';
+import FocalPointPicker from '../components/shared/FocalPointPicker';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -31,6 +32,9 @@ interface UserProfile {
   banner_focal_x: number;
   banner_focal_y: number;
   profile_bg_url: string | null;
+  profile_bg_focal_x: number;
+  profile_bg_focal_y: number;
+  profile_bg_full_page: boolean;
   accent_color: string | null;
   spotlight_game_id: number | null;
   spotlight_game_name: string | null;
@@ -241,7 +245,11 @@ const Section = ({ title, children, className = '' }: { title: string; children:
 
 const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProfile; onSaved: () => void; allGames: { game_id: number; game_name: string; image_url: string | null }[] }) => {
   const [bannerUploading, setBannerUploading] = useState(false);
+  const [bannerRemoving, setBannerRemoving] = useState(false);
   const [bgUploading, setBgUploading] = useState(false);
+  const [bgRemoving, setBgRemoving] = useState(false);
+  const [bgFullPage, setBgFullPage] = useState(profile.profile_bg_full_page ?? false);
+  const [bgFullPageSaving, setBgFullPageSaving] = useState(false);
   const [accentColor, setAccentColor] = useState(profile.accent_color || '#6366f1');
   const [accentSaving, setAccentSaving] = useState(false);
   const [spotlightGameId, setSpotlightGameId] = useState<number | ''>(profile.spotlight_game_id || '');
@@ -250,7 +258,9 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const [focalX, setFocalX] = useState(profile.banner_focal_x ?? 50);
   const [focalY, setFocalY] = useState(profile.banner_focal_y ?? 50);
   const [focalSaving, setFocalSaving] = useState(false);
-  const focalContainerRef = useRef<HTMLDivElement>(null);
+  const [bgFocalX, setBgFocalX] = useState(profile.profile_bg_focal_x ?? 50);
+  const [bgFocalY, setBgFocalY] = useState(profile.profile_bg_focal_y ?? 50);
+  const [bgFocalSaving, setBgFocalSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
   const uploadFile = async (endpoint: string, field: string, file: File, setLoading: (v: boolean) => void) => {
@@ -264,6 +274,18 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Upload failed');
+    } finally { setLoading(false); }
+  };
+
+  const removeImage = async (endpoint: string, setLoading: (v: boolean) => void) => {
+    setLoading(true); setMsg('');
+    try {
+      const res = await fetch(endpoint, { method: 'DELETE', credentials: 'include' });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed to remove');
+      setMsg('Image removed.');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed to remove');
     } finally { setLoading(false); }
   };
 
@@ -290,18 +312,26 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         body: JSON.stringify({ focal_x: focalX, focal_y: focalY }),
       });
       if (!res.ok) throw new Error((await res.json()).error || 'Failed');
-      setMsg('Banner focal point saved!');
+      setMsg('Banner focus point saved!');
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed');
     } finally { setFocalSaving(false); }
   };
 
-  const handleFocalClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = focalContainerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setFocalX(Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100))));
-    setFocalY(Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100))));
+  const saveBgFocal = async () => {
+    setBgFocalSaving(true); setMsg('');
+    try {
+      const res = await fetch('/api/users/me/profile-bg-focal', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ focal_x: bgFocalX, focal_y: bgFocalY }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      setMsg('Background focus point saved!');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+    } finally { setBgFocalSaving(false); }
   };
 
   const saveAccent = async () => {
@@ -319,32 +349,66 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
     } finally { setAccentSaving(false); }
   };
 
-  const inputFileCls = 'w-full text-xs text-white/60 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white/10 file:text-white/70 hover:file:bg-white/20 cursor-pointer';
+  const saveBgFullPage = async (val: boolean) => {
+    setBgFullPage(val);
+    setBgFullPageSaving(true);
+    try {
+      const res = await fetch('/api/users/me/profile-bg-full-page', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ full_page: val }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed');
+      setBgFullPage(!val); // revert
+    } finally { setBgFullPageSaving(false); }
+  };
+
+  const inputFileCls = 'flex-1 text-xs text-white/60 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-white/10 file:text-white/70 hover:file:bg-white/20 cursor-pointer';
+
+  const RemoveBtn = ({ onClick, loading }: { onClick: () => void; loading: boolean }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading}
+      className="shrink-0 px-2 py-1.5 rounded text-xs font-medium border border-red-500/30 text-red-400 hover:bg-red-500/10 disabled:opacity-50 transition-colors"
+      title="Remove image"
+    >
+      {loading ? '…' : (
+        <svg viewBox="0 0 20 20" fill="currentColor" width={14} height={14} aria-hidden="true">
+          <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+        </svg>
+      )}
+    </button>
+  );
 
   return (
     <div className="border-t border-white/10 pt-4 space-y-4">
       <p className="text-xs font-semibold text-white/30 uppercase tracking-wider">Premium Customisation</p>
 
+      {/* Banner Image */}
       <div>
         <label className="block text-xs font-medium text-white/50 mb-1">Banner Image</label>
-        <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
-          disabled={bannerUploading}
-          onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/banner-image', 'image', e.target.files[0], setBannerUploading)} />
+        <div className="flex items-center gap-2">
+          <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
+            disabled={bannerUploading}
+            onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/banner-image', 'image', e.target.files[0], setBannerUploading)} />
+          {profile.banner_image_url && (
+            <RemoveBtn onClick={() => removeImage('/api/users/me/banner-image', setBannerRemoving)} loading={bannerRemoving} />
+          )}
+        </div>
         {bannerUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
         {profile.banner_image_url && (
-          <div className="mt-2 space-y-1.5">
-            <p className="text-xs text-white/30">Click image to set focus point (X: {focalX}%, Y: {focalY}%)</p>
-            <div
-              ref={focalContainerRef}
-              onClick={handleFocalClick}
-              className="relative w-full h-20 rounded overflow-hidden cursor-crosshair"
-              style={{ backgroundImage: `url(${profile.banner_image_url})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
-            >
-              <div
-                className="absolute w-3 h-3 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
-                style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: 'rgba(99,102,241,0.8)' }}
-              />
-            </div>
+          <div className="mt-2 space-y-2">
+            <FocalPointPicker
+              imageUrl={profile.banner_image_url}
+              focalX={focalX}
+              focalY={focalY}
+              desktopAspect={[6, 1]}
+              mobileAspect={[2, 1]}
+              onChange={(x, y) => { setFocalX(x); setFocalY(y); }}
+            />
             <button onClick={saveFocal} disabled={focalSaving}
               className="px-3 py-1 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">
               {focalSaving ? 'Saving…' : 'Save Focus Point'}
@@ -353,16 +417,52 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         )}
       </div>
 
+      {/* Profile Background */}
       <div>
         <label className="block text-xs font-medium text-white/50 mb-1">Profile Background</label>
-        <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
-          disabled={bgUploading}
-          onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/profile-bg', 'image', e.target.files[0], setBgUploading)} />
+        <div className="flex items-center gap-2">
+          <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
+            disabled={bgUploading}
+            onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/profile-bg', 'image', e.target.files[0], setBgUploading)} />
+          {profile.profile_bg_url && (
+            <RemoveBtn onClick={() => removeImage('/api/users/me/profile-bg', setBgRemoving)} loading={bgRemoving} />
+          )}
+        </div>
         {bgUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
+        {profile.profile_bg_url && (
+          <div className="mt-2 space-y-2">
+            <FocalPointPicker
+              imageUrl={profile.profile_bg_url}
+              focalX={bgFocalX}
+              focalY={bgFocalY}
+              desktopAspect={[16, 9]}
+              mobileAspect={[9, 16]}
+              onChange={(x, y) => { setBgFocalX(x); setBgFocalY(y); }}
+            />
+            <button onClick={saveBgFocal} disabled={bgFocalSaving}
+              className="px-3 py-1 rounded text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">
+              {bgFocalSaving ? 'Saving…' : 'Save Focus Point'}
+            </button>
+            {/* Full-page toggle */}
+            <label className="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+              <div
+                onClick={() => !bgFullPageSaving && saveBgFullPage(!bgFullPage)}
+                className="w-9 h-5 rounded-full transition-colors relative shrink-0"
+                style={{ backgroundColor: bgFullPage ? '#6366f1' : 'rgba(255,255,255,0.15)', cursor: bgFullPageSaving ? 'wait' : 'pointer' }}
+              >
+                <div className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
+                  style={{ left: bgFullPage ? '18px' : '2px' }} />
+              </div>
+              <span className="text-xs text-white/60">Extend background over banner (full-page wallpaper)</span>
+            </label>
+          </div>
+        )}
       </div>
 
+      {/* Accent Colour */}
       <div>
         <label className="block text-xs font-medium text-white/50 mb-1">Accent Colour</label>
+        <p className="text-xs text-white/30 mb-2">Applied throughout your profile — links, badges, and highlights.</p>
         <div className="flex items-center gap-3">
           <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)}
             className="w-10 h-10 rounded border border-white/20 cursor-pointer p-0.5 bg-transparent shrink-0" />
@@ -373,8 +473,10 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
             {accentSaving ? '…' : 'Save'}
           </button>
         </div>
+        <div className="mt-2 h-1.5 rounded-full" style={{ background: accentColor }} />
       </div>
 
+      {/* Game Spotlight */}
       <div>
         <label className="block text-xs font-medium text-white/50 mb-1">Game Spotlight</label>
         <div className="space-y-2">
@@ -403,7 +505,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         </div>
       </div>
 
-      {msg && <p className="text-xs" style={{ color: msg.startsWith('Saved') || msg.startsWith('Accent') || msg.startsWith('Spotlight') ? '#4ade80' : '#f87171' }}>{msg}</p>}
+      {msg && <p className="text-xs" style={{ color: msg.startsWith('Saved') || msg.startsWith('Background') || msg.startsWith('Banner') || msg.startsWith('Spotlight') || msg.startsWith('Image removed') ? '#4ade80' : '#f87171' }}>{msg}</p>}
     </div>
   );
 };
@@ -687,8 +789,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
                 <ul className="space-y-1">
                   {[
                     'Custom banner image',
-                    'Profile background image',
-                    'Custom accent colour',
+                    'Profile background image (with full-page wallpaper mode)',
                     'Extended bio (up to 750 characters)',
                     'Game spotlight section on profile',
                     'Full match history (all-time)',
@@ -991,6 +1092,7 @@ const UserProfilePage = () => {
   const [committeeRoles, setCommitteeRoles] = useState<CommitteeRole[]>([]);
   const [exhibitionResults, setExhibitionResults] = useState<ExhibitionResult[]>([]);
   const [exhibitionResultsTruncated, setExhibitionResultsTruncated] = useState(false);
+  const [gameCharAvailable, setGameCharAvailable] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [serverError, setServerError] = useState(false);
@@ -1026,6 +1128,17 @@ const UserProfilePage = () => {
 
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
 
+  // Pre-fetch character availability per game so we can gate tips correctly
+  useEffect(() => {
+    if (gameProfiles.length === 0) return;
+    gameProfiles.forEach(g => {
+      fetch(`/api/games/${g.game_id}/characters`)
+        .then(r => r.ok ? r.json() : { characters: [] })
+        .then(d => setGameCharAvailable(prev => ({ ...prev, [g.game_id]: (d.characters || []).length > 0 })))
+        .catch(() => setGameCharAvailable(prev => ({ ...prev, [g.game_id]: false })));
+    });
+  }, [gameProfiles]);
+
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
@@ -1035,14 +1148,14 @@ const UserProfilePage = () => {
   if (serverError) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load profile</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
   if (notFound || !profile) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">User not found</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
@@ -1050,9 +1163,16 @@ const UserProfilePage = () => {
   const pastTeams    = teams.filter(t => !t.is_active);
   const socialLinks  = Object.entries(profile.social_links || {}).filter(([, v]) => v);
   const hasLeftCol   = !!profile.bio || socialLinks.length > 0;
+  const effectiveAccent = profile.accent_color || profile.banner_color || '#6366f1';
 
   return (
-    <div className="min-h-screen relative" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="min-h-screen relative" style={{
+      background: 'var(--bg-primary)',
+      color: 'var(--text-primary)',
+      '--accent': effectiveAccent,
+      '--accent-dim': `${effectiveAccent}33`,
+      '--accent-mid': `${effectiveAccent}88`,
+    } as React.CSSProperties}>
 
       {/* Premium profile background */}
       {profile.is_premium && profile.profile_bg_url && (
@@ -1060,7 +1180,11 @@ const UserProfilePage = () => {
           src={profile.profile_bg_url}
           alt=""
           className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
-          style={{ opacity: 0.07, zIndex: 0 }}
+          style={{
+            opacity: profile.profile_bg_full_page ? 0.30 : 0.07,
+            zIndex: 0,
+            objectPosition: `${profile.profile_bg_focal_x ?? 50}% ${profile.profile_bg_focal_y ?? 50}%`,
+          }}
         />
       )}
 
@@ -1075,13 +1199,16 @@ const UserProfilePage = () => {
             <div className="relative w-full" style={{ height: 180, overflow: 'visible', zIndex: 0 }}>
               {/* Banner image (premium) or gradient fill */}
               <div className="absolute inset-0 overflow-hidden">
-                {profile.is_premium && profile.banner_image_url ? (
+                {profile.is_premium && profile.banner_image_url && !profile.profile_bg_full_page ? (
                   <img
                     src={profile.banner_image_url}
                     alt=""
                     className="w-full h-full object-cover"
                     style={{ objectPosition: `${profile.banner_focal_x ?? 50}% ${profile.banner_focal_y ?? 50}%` }}
                   />
+                ) : profile.is_premium && profile.profile_bg_full_page ? (
+                  // Full-page mode: show a frosted dark overlay over the bg image instead of the gradient
+                  <div className="absolute inset-0" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }} />
                 ) : (
                   <>
                     <div className="absolute inset-0" style={{
@@ -1093,9 +1220,12 @@ const UserProfilePage = () => {
                 )}
               </div>
 
+              {/* Coloured separator at banner bottom — visually divides banner from page content */}
+              <div className="absolute bottom-0 left-0 right-0" style={{ height: 3, backgroundColor: effectiveAccent, zIndex: 2 }} />
+
               {/* Back button */}
               <div className="absolute top-4 left-4 z-10">
-                <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/60 hover:text-white text-sm transition-colors">
+                <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="flex items-center gap-1 text-white/60 hover:text-white text-sm transition-colors">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                   Back
                 </button>
@@ -1159,8 +1289,9 @@ const UserProfilePage = () => {
         const hasBio = !!profile.bio;
         const hasGameProfiles = gameProfiles.length > 0;
         const hasCharacters = gameProfiles.some(g => g.main_character_ids.length > 0);
-        const gamesWithChars = gameProfiles.filter(g => g.game_id); // all game profiles potentially needing chars
-        const needsCharCheck = gamesWithChars.length > 0 && !hasCharacters;
+        // Only nudge about characters if at least one of the user's games actually has characters defined
+        const anyGameHasChars = gameProfiles.some(g => gameCharAvailable[g.game_id] === true);
+        const needsCharCheck = anyGameHasChars && !hasCharacters;
         const allDone = hasBio && hasGameProfiles && (!needsCharCheck);
         if (allDone) return null;
         return (
@@ -1420,8 +1551,8 @@ const UserProfilePage = () => {
                           ))}
                         </div>
                       )}
-                      {/* Character reminder tip for own profile */}
-                      {isOwn && g.main_character_ids.length === 0 && (
+                      {/* Character reminder tip — only show when the game actually has characters configured */}
+                      {isOwn && g.main_character_ids.length === 0 && gameCharAvailable[g.game_id] === true && (
                         <p className="text-[11px] pt-1 border-t" style={{ borderColor: 'var(--border)', color: 'rgba(165,180,252,0.6)' }}>
                           Tip: Add your main characters so teammates know your playstyle!{' '}
                           <button onClick={() => setEditOpen(true)} className="underline hover:text-indigo-400 transition-colors">Add now</button>

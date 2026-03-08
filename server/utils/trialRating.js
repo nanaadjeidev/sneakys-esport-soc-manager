@@ -137,7 +137,25 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
     explorationWeight = Math.max(0.3, Math.min(1.0, remainingRounds / (maxRounds * 0.6)));
   }
 
-  // ── Phase 1: Compute per-player information scores ──
+  // ── Phase 1: Count games played per player across full history ──
+  // Used to add fairness rotation so the same players don't always spectate.
+  const gamesPlayedMap = new Map();
+  for (const match of matchHistory) {
+    for (const player of [...(match.teamA?.players || []), ...(match.teamB?.players || [])]) {
+      if (player?.id != null) {
+        gamesPlayedMap.set(player.id, (gamesPlayedMap.get(player.id) || 0) + 1);
+      }
+    }
+  }
+  const gamesValues = players.map(p => gamesPlayedMap.get(p.id) || 0);
+  const avgGames = gamesValues.length > 0
+    ? gamesValues.reduce((a, b) => a + b, 0) / gamesValues.length
+    : 0;
+  // Weight: ~2.5 points per game below/above average (roughly half a default sigma).
+  // This ensures players sitting out rotate rather than being structurally excluded.
+  const FAIRNESS_WEIGHT = SIGMA_DEFAULT * 0.15;
+
+  // ── Phase 2: Compute per-player information scores ──
   const allRoles = roleSlots.map(s => s.role);
 
   const enriched = players.map(player => {
@@ -158,15 +176,20 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
 
     roleScores.sort((a, b) => b.infoScore - a.infoScore);
 
-    // Overall info need = max infoScore across roles
     const maxInfoNeed = roleScores[0]?.infoScore ?? SIGMA_DEFAULT;
+    const playerGames = gamesPlayedMap.get(player.id) || 0;
+    // Fairness boost: players below average games get a higher score so they
+    // are prioritised over equally uncertain players who have played more.
+    const fairnessBoost = (avgGames - playerGames) * FAIRNESS_WEIGHT;
+    const sortScore = maxInfoNeed + fairnessBoost;
 
-    return { ...player, _roleScores: roleScores, _infoNeed: maxInfoNeed };
+    return { ...player, _roleScores: roleScores, _infoNeed: maxInfoNeed, _gamesPlayed: playerGames, _sortScore: sortScore };
   });
 
-  // ── Phase 2: Distribute players to lobbies ──
-  // Sort by info need descending — most uncertain players get priority
-  enriched.sort((a, b) => b._infoNeed - a._infoNeed);
+  // ── Phase 3: Distribute players to lobbies ──
+  // Sort by combined score (info need + fairness rotation).
+  // Players with fewer games played get a boost so spectator spots rotate.
+  enriched.sort((a, b) => b._sortScore - a._sortScore);
 
   // Fill each lobby to capacity before moving to the next.
   // This ensures full-size matches (e.g. 5v5) rather than spreading players thin
@@ -182,7 +205,7 @@ export function generateRecommendations({ players, matchHistory, gameConfig, lob
   const lastRound = matchHistory.filter(e => e.round === currentRound - 1);
   const recentOpponents = buildRecentOpponentMap(lastRound);
 
-  // ── Phase 3-5: For each lobby, assign roles, balance teams, build structure ──
+  // ── Phase 4-6: For each lobby, assign roles, balance teams, build structure ──
   const lobbies = lobbyBuckets.map((lobbyPlayers, lobbyIdx) => {
     const { teamA, teamB } = assignAndBalance(lobbyPlayers, slotTemplate, allRoles, recentOpponents);
 

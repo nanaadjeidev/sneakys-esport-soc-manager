@@ -66,7 +66,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       sourceSlot: slotId,
       roleSlot
     },
-    disabled: !player, // Don't allow dragging empty slots
+    disabled: !player || !!player.notPresent, // Don't allow dragging empty slots or not-present players
   });
 
   // Set up droppable (all slots can receive drops)
@@ -155,6 +155,11 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     const sigmas = Object.values(player.roleRatings).map(rr => rr.sigma);
     return sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
   };
+
+  // Total games played (sum of matchesInRole across all roles)
+  const totalGamesPlayed: number = player.roleRatings
+    ? Object.values(player.roleRatings).reduce((sum, rr) => sum + (rr.matchesInRole || 0), 0)
+    : 0;
 
   // Get sigma text color based on value
   const getSigmaColor = (sigma: number): string => {
@@ -251,6 +256,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
       {...attributes}
       {...listeners}
       className={`relative bg-gradient-to-br from-slate-600/70 to-slate-700/70 backdrop-blur-sm rounded-xl p-2 sm:p-2.5 border transition-all cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-purple-500/50 ${
+        player.notPresent ? 'opacity-50 border-red-500/30 grayscale-[30%]' :
         isDraggingThis ? 'opacity-50 border-purple-400 shadow-lg shadow-purple-500/20' : isOver ? 'border-purple-500 bg-purple-500/10' : `border-purple-400/30 ${borderColor}`
       }`}
       onContextMenu={handleContextMenuClick}
@@ -282,6 +288,11 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             <h6 className="font-semibold text-xs sm:text-sm text-white truncate">
               {player.name}
             </h6>
+            {player.notPresent && (
+              <span className="text-[9px] font-semibold px-1.5 py-px rounded bg-red-500/20 text-red-400 border border-red-500/30 flex-shrink-0">
+                Not Present
+              </span>
+            )}
             {player.discordId && (
               <span title={isInVoice ? 'In Discord voice channel' : 'Not in voice channel'} className="relative flex-shrink-0">
                 <svg className={`w-3.5 h-3.5 ${isInVoice ? 'text-green-400' : 'text-slate-500'}`} fill="currentColor" viewBox="0 0 24 24">
@@ -470,13 +481,28 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
         </div>
       )}
 
-      {/* Trial Stats Section - only show when TrueSkill data exists */}
-      {(player.trialRating != null || (player.roleRatings && Object.keys(player.roleRatings).length > 0)) && (
+      {/* Trial Stats Section - show when TrueSkill data or initial rating exists */}
+      {(player.trialRating != null || (player.roleRatings && Object.keys(player.roleRatings).length > 0) || player.initialRating != null) && (
         <div
           className="mt-1.5 px-2 py-1.5 rounded bg-slate-800/60 border border-slate-600/30 cursor-help"
           title={buildRatingTooltip()}
         >
-          {/* Overall rating row */}
+          {/* Initial rating (pre-trial seed, always 1-10).
+              When no TrueSkill data yet, also shows games played count here. */}
+          {player.initialRating != null && (
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[10px] text-slate-500">Pre-trial:</span>
+              <span className="text-xs font-bold text-slate-300">
+                {player.initialRating.toFixed(1)}<span className="text-[10px] text-slate-500">/10</span>
+              </span>
+              {player.trialRating == null && (
+                <span className="text-[10px] text-slate-500 ml-auto" title={`${totalGamesPlayed} game${totalGamesPlayed !== 1 ? 's' : ''} played`}>
+                  {totalGamesPlayed}g
+                </span>
+              )}
+            </div>
+          )}
+          {/* Overall TrueSkill rating row */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`text-sm font-bold ${getRatingColor(player.trialRating)}`}>
               {player.trialRating != null && typeof player.trialRating === 'number' ? Math.round(player.trialRating) : 'N/A'}
@@ -499,6 +525,9 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             {getConfidenceColor() && (
               <div className={`w-1.5 h-1.5 rounded-full ${getConfidenceColor()}`} title="Confidence indicator" />
             )}
+            <span className="text-[10px] text-slate-500 ml-auto" title={`${totalGamesPlayed} game${totalGamesPlayed !== 1 ? 's' : ''} played`}>
+              {totalGamesPlayed}g
+            </span>
           </div>
           {/* Per-role breakdown */}
           {player.roleRatings && Object.keys(player.roleRatings).length > 0 && (

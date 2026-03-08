@@ -469,6 +469,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                         <GameBadge
                           game={{ game_id: ev.game_id!, game_name: ev.game_name, image_url: ev.game_image_url }}
                           size="xs"
+                          className="text-gray-300"
                         />
                       ) : (
                         <span style={{ color: homeTheme.text.muted }}>—</span>

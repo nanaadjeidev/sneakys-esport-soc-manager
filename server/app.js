@@ -28,6 +28,7 @@ import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
 import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
+import { sendPushToUser } from './utils/push.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
 import { runMigrations } from './utils/runMigrations.js';
 
@@ -250,6 +251,11 @@ function setupCron(pool) {
               offsetLabel: r.offset_label,
             })
           );
+          sendPushToUser(pool, user_id, {
+            title: `Reminder: ${r.event_title}`,
+            body: `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
+            url: '/dashboard',
+          }, 'event_reminder');
         }
         await pool.query(
           `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,
@@ -274,6 +280,18 @@ function setupCron(pool) {
   });
 }
 
+export function validateProductionEnv() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const missing = [];
+  if (!process.env.SESSION_SECRET) missing.push('SESSION_SECRET');
+  if (!process.env.CORS_ORIGINS) missing.push('CORS_ORIGINS');
+  if (missing.length > 0) {
+    throw new Error(
+      `[startup] Missing required environment variables in production: ${missing.join(', ')}. Server refused to start.`
+    );
+  }
+}
+
 export async function createApp({
   databaseUrl = process.env.DATABASE_URL,
   enableDiscordBot = true,
@@ -281,6 +299,7 @@ export async function createApp({
   testSessionUserId = null,
   testSessionData = null,
 } = {}) {
+  validateProductionEnv();
   const app = express();
   const PORT = process.env.PORT || 3000;
 
@@ -315,7 +334,6 @@ export async function createApp({
     max: 500,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 
@@ -324,7 +342,6 @@ export async function createApp({
     max: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 
@@ -340,7 +357,7 @@ export async function createApp({
       ttl: SESSION_MAX_AGE_S,
       pruneSessionInterval: 60 * 60,
     }),
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     rolling: true,
@@ -394,7 +411,18 @@ export async function createApp({
   app.use('/images', express.static(imagesPath));
 
   const publicPath = path.join(__dirname, 'public');
-  fs.mkdirSync(path.join(publicPath, 'uploads'), { recursive: true });
+  // Allow uploads and logos to live outside the repo via env vars (prevents git pull from wiping them)
+  const uploadsDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(publicPath, 'uploads');
+  const logosDir = process.env.LOGOS_DIR
+    ? path.resolve(process.env.LOGOS_DIR)
+    : path.join(publicPath, 'logos');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(logosDir, { recursive: true });
+  // More-specific routes take precedence over the generic /public handler
+  app.use('/public/uploads', express.static(uploadsDir));
+  app.use('/public/logos', express.static(logosDir));
   app.use('/public', express.static(publicPath));
 
   app.get('/api/health', (req, res) => {

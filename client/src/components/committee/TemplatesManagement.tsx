@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDialog } from '../../contexts/DialogContext';
@@ -79,6 +79,10 @@ const TemplatesManagement: React.FC = () => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
 
+  // File-based import
+  const fileImportRef = useRef<HTMLInputElement>(null);
+  const [fileImportError, setFileImportError] = useState<string | null>(null);
+
   const isPlatformAdmin = user?.is_platform_admin === true;
 
   useEffect(() => {
@@ -95,7 +99,7 @@ const TemplatesManagement: React.FC = () => {
         setGames(data.games);
       }
     } catch (err) {
-      console.error('Error fetching games:', err);
+      // Non-critical
     }
   };
 
@@ -109,7 +113,7 @@ const TemplatesManagement: React.FC = () => {
         setOfficialTemplates(data.templates || []);
       }
     } catch (err) {
-      console.error('Error fetching official templates:', err);
+      // Non-critical
     }
   };
 
@@ -146,7 +150,7 @@ const TemplatesManagement: React.FC = () => {
         fetchTemplates();
       }
     } catch (err) {
-      console.error('Failed to toggle favourite:', err);
+      // Non-critical
     }
   };
 
@@ -348,6 +352,83 @@ const TemplatesManagement: React.FC = () => {
     return filtered;
   };
 
+  /**
+   * Handle "Use Template from File" — reads a .trial-template.json file,
+   * validates the essential fields, then opens the edit/create modal pre-populated
+   * with the template data (without importing it to the library).
+   */
+  const handleFileTemplateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset so same file can be re-selected
+    e.target.value = '';
+    setFileImportError(null);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        let parsed: any;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          setFileImportError('The selected file is not valid JSON.');
+          return;
+        }
+
+        // Basic validation
+        if (!parsed.template_name || typeof parsed.template_name !== 'string') {
+          setFileImportError('Invalid template file: missing template_name.');
+          return;
+        }
+        if (!parsed.game_id) {
+          setFileImportError('Invalid template file: missing game_id.');
+          return;
+        }
+        if (parsed.custom_fields !== undefined && parsed.custom_fields !== null && !Array.isArray(parsed.custom_fields)) {
+          setFileImportError('Invalid template file: custom_fields must be an array.');
+          return;
+        }
+        if (parsed.custom_role_config !== undefined && parsed.custom_role_config !== null &&
+            (typeof parsed.custom_role_config !== 'object' || Array.isArray(parsed.custom_role_config))) {
+          setFileImportError('Invalid template file: custom_role_config must be an object.');
+          return;
+        }
+
+        // Look up game name from loaded games list (best-effort; falls back to empty string)
+        const matchedGame = games.find(g => g.game_id === Number(parsed.game_id));
+        const gameName = matchedGame?.game_name || parsed.game_name || '';
+
+        // Build a synthetic Template object and open the modal
+        const synthetic: Template = {
+          template_id: 0,
+          template_name: parsed.template_name,
+          template_description: parsed.template_description || '',
+          game_id: Number(parsed.game_id),
+          game_name: gameName,
+          custom_fields: parsed.custom_fields || [],
+          custom_role_config: parsed.custom_role_config || {},
+          character_role_mappings: parsed.character_role_mappings || undefined,
+          settings: parsed.settings || {},
+          is_featured: false,
+          is_official: false,
+          upvote_count: 0,
+          usage_count: 0,
+          created_at: new Date().toISOString(),
+        };
+
+        openEditModal(synthetic);
+      } catch (err) {
+        setFileImportError('An unexpected error occurred reading the file.');
+      }
+    };
+    reader.onerror = () => {
+      setFileImportError('Failed to read the selected file.');
+    };
+    reader.readAsText(file);
+  };
+
   if (loading && templates.length === 0) {
     return (
       <div className="text-center py-12">
@@ -439,6 +520,41 @@ const TemplatesManagement: React.FC = () => {
             }}
           />
         </div>
+      </div>
+
+      {/* Use Template from File */}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        {/* Hidden file input */}
+        <input
+          ref={fileImportRef}
+          type="file"
+          accept=".json,.trial-template.json"
+          onChange={handleFileTemplateChange}
+          className="hidden"
+          aria-hidden="true"
+        />
+        <button
+          onClick={() => {
+            setFileImportError(null);
+            fileImportRef.current?.click();
+          }}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px]"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            color: homeTheme.text.secondary,
+            border: `1px solid ${homeTheme.accents.primary}33`,
+          }}
+        >
+          <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Use Template from File
+        </button>
+        {fileImportError && (
+          <p className="text-sm" style={{ color: '#f87171' }}>{fileImportError}</p>
+        )}
       </div>
 
       {/* Official Templates Section */}

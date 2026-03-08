@@ -1,6 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import type { Match, MetricDefinition } from '../types';
 
+interface GameCharacter {
+  id: number;
+  name: string;
+  icon: string;
+  icon_main: string;
+  type: string;
+  roles: string[];
+  primaryRole: string | null;
+}
+
 interface MetricsRatingModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -12,6 +22,9 @@ interface MetricsRatingModalProps {
   matchName: string;
   theme: any;
   initialScores?: Record<number, Record<string, number>>;
+  readOnly?: boolean;
+  filterTeam?: 'teamA' | 'teamB';
+  gameCharacters?: GameCharacter[];
 }
 
 export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
@@ -25,18 +38,30 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   matchName,
   theme,
   initialScores,
+  readOnly = false,
+  filterTeam,
+  gameCharacters = [],
 }) => {
   // Build default scores (5) for every player/metric combo, overlaid with initialScores
   const defaultScores = useMemo(() => {
-    const getApplicable = (role: string) =>
-      metricsConfig.filter(m => m.roles.length === 0 || m.roles.includes(role));
+    // Returns all roles a character fills; falls back to [slotRole] if no character data
+    const resolveRoles = (slotRole: string, charId?: number): string[] => {
+      if (charId == null || gameCharacters.length === 0) return [slotRole];
+      const char = gameCharacters.find(c => c.id === charId);
+      const charRoles = char?.roles?.length ? char.roles : char?.primaryRole ? [char.primaryRole] : [];
+      return charRoles.length > 0 ? charRoles : [slotRole];
+    };
+
+    const getApplicable = (roles: string[]) =>
+      metricsConfig.filter(m => m.roles.length === 0 || roles.some(r => m.roles.includes(r)));
 
     const defaults: Record<number, Record<string, number>> = {};
     [match.teamA, match.teamB].forEach(team => {
       team.slots.filter(s => s.player).forEach(slot => {
         const pid = slot.player!.id;
+        const effectiveRoles = resolveRoles(slot.role, slot.playedCharacter?.id);
         defaults[pid] = {};
-        getApplicable(slot.role).forEach(metric => {
+        getApplicable(effectiveRoles).forEach(metric => {
           defaults[pid][metric.id] = 5;
         });
       });
@@ -75,26 +100,45 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     return scores[playerId]?.[metricId] ?? null;
   };
 
-  // Get applicable metrics for a player based on their role in this match
-  const getApplicableMetrics = (playerRole: string): MetricDefinition[] => {
-    return metricsConfig.filter(
-      m => m.roles.length === 0 || m.roles.includes(playerRole)
-    );
+  // Resolve all roles a played character fills; falls back to [slotRole].
+  const resolveEffectiveRoles = (slotRole: string, charId?: number): string[] => {
+    if (charId == null || gameCharacters.length === 0) return [slotRole];
+    const char = gameCharacters.find(c => c.id === charId);
+    const charRoles = char?.roles?.length ? char.roles : char?.primaryRole ? [char.primaryRole] : [];
+    return charRoles.length > 0 ? charRoles : [slotRole];
   };
 
-  // Extract players with their roles from team slots
+  // Get metrics applicable to any of the player's effective roles (union, deduped by id)
+  const getApplicableMetrics = (effectiveRoles: string[]): MetricDefinition[] => {
+    const seen = new Set<string>();
+    return metricsConfig.filter(m => {
+      if (m.roles.length === 0 || effectiveRoles.some(r => m.roles.includes(r))) {
+        if (seen.has(m.id)) return false;
+        seen.add(m.id);
+        return true;
+      }
+      return false;
+    });
+  };
+
+  // Extract players with their roles and played character from team slots
   const getTeamPlayers = (team: typeof match.teamA) => {
     return team.slots
       .filter(slot => slot.player !== null)
       .map(slot => ({
         player: slot.player!,
         role: slot.role,
+        playedCharacterId: slot.playedCharacter?.id ?? undefined,
+        playedCharacterName: slot.playedCharacter?.name ?? undefined,
       }));
   };
 
   const teamAPlayers = getTeamPlayers(match.teamA);
   const teamBPlayers = getTeamPlayers(match.teamB);
   const losingTeam = winningTeam === 'teamA' ? 'teamB' : 'teamA';
+
+  const showTeamA = !filterTeam || filterTeam === 'teamA';
+  const showTeamB = !filterTeam || filterTeam === 'teamB';
 
   const renderTeamSection = (
     teamPlayers: ReturnType<typeof getTeamPlayers>,
@@ -121,32 +165,92 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
           )}
         </div>
         <div className="space-y-3">
-          {teamPlayers.map(({ player, role }) => {
-            const applicable = getApplicableMetrics(role);
+          {teamPlayers.map(({ player, role, playedCharacterId, playedCharacterName }) => {
+            const effectiveRoles = resolveEffectiveRoles(role, playedCharacterId);
+            // Mismatch: character's roles don't include the slot role (and slot isn't Flex)
+            const roleMismatch = role.toLowerCase() !== 'flex'
+              && !effectiveRoles.includes(role)
+              && !(effectiveRoles.length === 1 && effectiveRoles[0] === role);
+            const applicable = getApplicableMetrics(effectiveRoles);
             if (applicable.length === 0) return null;
             return (
               <div
                 key={player.id}
                 className={`p-3 rounded-lg ${theme.surface} ${theme.border}`}
               >
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-start gap-2 mb-2 flex-wrap">
                   {player.gameRank?.icon_url && (
                     <img
                       src={player.gameRank.icon_url}
                       alt=""
-                      className="w-4 h-4 object-contain"
+                      className="w-4 h-4 object-contain mt-0.5"
                     />
                   )}
-                  <span className={`text-sm font-medium ${theme.textPrimary}`}>
-                    {player.name}
-                  </span>
-                  <span className={`text-xs ${theme.textMuted}`}>({role})</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-sm font-medium ${theme.textPrimary}`}>
+                        {player.name}
+                      </span>
+                      <span className={`text-xs ${theme.textMuted}`}>({role})</span>
+                      {playedCharacterName && (
+                        <span className="text-xs text-slate-400">playing {playedCharacterName}</span>
+                      )}
+                    </div>
+                    {/* Show all role tags when a character is selected with roles differing from slot */}
+                    {effectiveRoles.length > 0 && (effectiveRoles.length > 1 || effectiveRoles[0] !== role) && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {effectiveRoles.map(r => {
+                          const ROLE_COLORS: Record<string, string> = {
+                            tank: 'bg-blue-500/25 text-blue-200 border-blue-500/50',
+                            warrior: 'bg-blue-500/25 text-blue-200 border-blue-500/50',
+                            dps: 'bg-red-500/25 text-red-200 border-red-500/50',
+                            damage: 'bg-red-500/25 text-red-200 border-red-500/50',
+                            duelist: 'bg-red-500/25 text-red-200 border-red-500/50',
+                            slayer: 'bg-red-400/25 text-red-200 border-red-400/50',
+                            assassin: 'bg-red-600/25 text-red-200 border-red-600/50',
+                            marksman: 'bg-orange-500/25 text-orange-200 border-orange-500/50',
+                            support: 'bg-green-500/25 text-green-200 border-green-500/50',
+                            healer: 'bg-green-500/25 text-green-200 border-green-500/50',
+                            controller: 'bg-purple-500/25 text-purple-200 border-purple-500/50',
+                            flex: 'bg-purple-400/25 text-purple-200 border-purple-400/50',
+                            initiator: 'bg-cyan-500/25 text-cyan-200 border-cyan-500/50',
+                            sentinel: 'bg-yellow-500/25 text-yellow-200 border-yellow-500/50',
+                            skirmisher: 'bg-amber-500/25 text-amber-200 border-amber-500/50',
+                            roamer: 'bg-amber-400/25 text-amber-200 border-amber-400/50',
+                            mage: 'bg-violet-500/25 text-violet-200 border-violet-500/50',
+                            jungle: 'bg-emerald-500/25 text-emerald-200 border-emerald-500/50',
+                          };
+                          const color = ROLE_COLORS[r.toLowerCase()] ?? 'bg-slate-500/25 text-slate-200 border-slate-500/50';
+                          return (
+                            <span key={r} className={`text-[10px] font-medium px-1.5 py-px rounded border ${color}`}>
+                              {r}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {roleMismatch && (
+                  <div className="flex items-start gap-2 mb-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                    <svg className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                    <p className="text-[11px] text-amber-300 leading-snug">
+                      Playing as <strong>{playedCharacterName}</strong> ({effectiveRoles.join(' / ')} role{effectiveRoles.length > 1 ? 's' : ''}) — metrics shown cover all applicable roles. Rating will count towards <strong>{effectiveRoles.join(' & ')}</strong>, not {role}.
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   {applicable.map(metric => (
                     <div key={metric.id}>
-                      <div className="flex items-center gap-1.5 mb-1">
+                      <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                         <p className={`text-xs ${theme.textMuted}`}>{metric.name}</p>
+                        {metric.roles.length > 0 && (
+                          <span className="text-[9px] px-1.5 py-px rounded bg-purple-500/20 text-purple-300 font-medium border border-purple-500/30">
+                            {metric.roles.join(' / ')} specific
+                          </span>
+                        )}
                         {(metric.weight || 1) > 1 && (
                           <span className="text-[10px] px-1 py-px rounded bg-amber-500/20 text-amber-400 font-medium">
                             x{metric.weight}
@@ -159,11 +263,12 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                           return (
                             <button
                               key={n}
-                              onClick={() => setScore(player.id, metric.id, n)}
+                              onClick={readOnly ? undefined : () => setScore(player.id, metric.id, n)}
+                              disabled={readOnly}
                               className={`w-7 h-7 rounded text-xs font-medium transition-all ${
                                 currentScore === n
                                   ? 'bg-amber-500 text-white'
-                                  : `${theme.bgTertiary} ${theme.textMuted} hover:bg-slate-600`
+                                  : `${theme.bgTertiary} ${theme.textMuted} ${readOnly ? 'cursor-default' : 'hover:bg-slate-600'}`
                               }`}
                             >
                               {n}
@@ -190,37 +295,50 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
         {/* Header */}
         <div className={`px-6 py-4 border-b ${theme.border}`}>
           <h2 className={`text-lg font-bold ${theme.textPrimary}`}>
-            Rate Players: {lobbyName} {matchName}
+            {readOnly ? 'View Ratings' : 'Rate Players'}: {lobbyName} {matchName}
           </h2>
           <p className={`text-sm mt-1 ${theme.textMuted}`}>
-            Rate each player on the metrics below. Unmodified scores default to 5.
+            {readOnly
+              ? 'Ratings submitted by the team organiser.'
+              : 'Rate each player on the metrics below. Unmodified scores default to 5.'}
           </p>
         </div>
 
         {/* Body */}
         <div className="p-6">
           <div className="flex flex-col lg:flex-row gap-6">
-            {renderTeamSection(teamAPlayers, 'teamA', 'Team A')}
-            <div className="hidden lg:block w-px bg-slate-600 self-stretch" />
-            <div className="lg:hidden h-px bg-slate-600" />
-            {renderTeamSection(teamBPlayers, 'teamB', 'Team B')}
+            {showTeamA && renderTeamSection(teamAPlayers, 'teamA', 'Team A')}
+            {showTeamA && showTeamB && <div className="hidden lg:block w-px bg-slate-600 self-stretch" />}
+            {showTeamA && showTeamB && <div className="lg:hidden h-px bg-slate-600" />}
+            {showTeamB && renderTeamSection(teamBPlayers, 'teamB', 'Team B')}
           </div>
         </div>
 
         {/* Footer */}
         <div className={`px-6 py-4 border-t ${theme.border} flex justify-end gap-3`}>
-          <button
-            onClick={() => onSubmit(scores)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
-          >
-            Use Defaults
-          </button>
-          <button
-            onClick={() => onSubmit(scores)}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-400 transition-colors"
-          >
-            Submit Ratings
-          </button>
+          {readOnly ? (
+            <button
+              onClick={onClose}
+              className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
+            >
+              Close
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => onSubmit(scores)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium ${theme.bgTertiary} ${theme.textMuted} hover:opacity-80 transition-colors`}
+              >
+                Use Defaults
+              </button>
+              <button
+                onClick={() => onSubmit(scores)}
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-400 transition-colors"
+              >
+                Submit Ratings
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

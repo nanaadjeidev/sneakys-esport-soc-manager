@@ -195,6 +195,7 @@ const PreTrialPage: React.FC = () => {
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [totalTimeMins, setTotalTimeMins] = useState<number | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
+  const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
   const [metricWeight, setMetricWeight] = useState<number>(0);
   const [metricsExpanded, setMetricsExpanded] = useState(false);
@@ -212,6 +213,10 @@ const PreTrialPage: React.FC = () => {
     usedCategoryIds?: string[];
   } | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
+  const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createStagingState, setCreateStagingState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createAnnouncementsState, setCreateAnnouncementsState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createChannelError, setCreateChannelError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPreTrialData();
@@ -336,6 +341,7 @@ const PreTrialPage: React.FC = () => {
             discord_category_id: discordCategoryId || null,
             discord_staging_voice_id: discordStagingVoiceId || null,
             discord_announcements_channel_id: discordAnnouncementsId || null,
+            lobby_mode: lobbyMode,
           }),
         }
       );
@@ -348,6 +354,88 @@ const PreTrialPage: React.FC = () => {
       }
     } catch (err) {
       await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    if (!uni_id) return;
+    setCreateCategoryState('loading');
+    setCreateChannelError(null);
+    try {
+      const res = await fetch(`/api/committee/${uni_id}/discord/create-category`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Trials' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateCategoryState('error');
+        setCreateChannelError(data.error || 'Failed to create category');
+      } else {
+        setDiscordCategoryId(data.categoryId);
+        setCreateCategoryState('idle');
+        // Refresh channels list so the new category appears
+        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
+        if (chRes.ok) setDiscordChannels(await chRes.json());
+      }
+    } catch {
+      setCreateCategoryState('error');
+      setCreateChannelError('Network error');
+    }
+  };
+
+  const handleCreateStagingVoice = async () => {
+    if (!uni_id) return;
+    setCreateStagingState('loading');
+    setCreateChannelError(null);
+    try {
+      const res = await fetch(`/api/committee/${uni_id}/discord/create-staging-voice`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoryId: discordCategoryId || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateStagingState('error');
+        setCreateChannelError(data.error || 'Failed to create staging voice channel');
+      } else {
+        setDiscordStagingVoiceId(data.voiceChannelId);
+        setCreateStagingState('idle');
+        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
+        if (chRes.ok) setDiscordChannels(await chRes.json());
+      }
+    } catch {
+      setCreateStagingState('error');
+      setCreateChannelError('Network error');
+    }
+  };
+
+  const handleCreateAnnouncements = async () => {
+    if (!uni_id) return;
+    setCreateAnnouncementsState('loading');
+    setCreateChannelError(null);
+    try {
+      const res = await fetch(`/api/committee/${uni_id}/discord/create-announcements`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoryId: discordCategoryId || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateAnnouncementsState('error');
+        setCreateChannelError(data.error || 'Failed to create announcements channel');
+      } else {
+        setDiscordAnnouncementsId(data.channelId);
+        setCreateAnnouncementsState('idle');
+        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
+        if (chRes.ok) setDiscordChannels(await chRes.json());
+      }
+    } catch {
+      setCreateAnnouncementsState('error');
+      setCreateChannelError('Network error');
     }
   };
 
@@ -435,6 +523,35 @@ const PreTrialPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              {/* Lobby Mode Toggle */}
+              {trial?.status !== 'in_progress' && (
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <div className="relative flex-shrink-0 mt-0.5">
+                    <input
+                      type="checkbox"
+                      className="sr-only"
+                      checked={lobbyMode}
+                      onChange={(e) => setLobbyMode(e.target.checked)}
+                    />
+                    <div
+                      className={`w-10 h-5 rounded-full transition-colors`}
+                      style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
+                    />
+                    <div
+                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-5' : ''}`}
+                    />
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                      Lobby Mode
+                    </span>
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      One operator claims a whole lobby and manages all players — characters, ratings, and notes — without team claims.
+                    </p>
+                  </div>
+                </label>
+              )}
 
               {trial?.status === 'in_progress' ? (
                 <button
@@ -932,6 +1049,7 @@ const PreTrialPage: React.FC = () => {
                     {' '}to enable trial channel automation.
                   </p>
                 ) : discordChannels ? (
+                  <>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -957,6 +1075,27 @@ const PreTrialPage: React.FC = () => {
                           );
                         })}
                       </select>
+                      {!discordCategoryId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateCategory}
+                          disabled={createCategoryState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createCategoryState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createCategoryState === 'loading' ? 'Creating...' : 'Create "Trials" category'}
+                        </button>
+                      )}
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -977,6 +1116,27 @@ const PreTrialPage: React.FC = () => {
                           <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                       </select>
+                      {!discordStagingVoiceId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateStagingVoice}
+                          disabled={createStagingState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createStagingState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createStagingState === 'loading' ? 'Creating...' : 'Create staging channel'}
+                        </button>
+                      )}
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -997,8 +1157,33 @@ const PreTrialPage: React.FC = () => {
                           <option key={c.id} value={c.id}>#{c.name}</option>
                         ))}
                       </select>
+                      {!discordAnnouncementsId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateAnnouncements}
+                          disabled={createAnnouncementsState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createAnnouncementsState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createAnnouncementsState === 'loading' ? 'Creating...' : 'Create announcements channel'}
+                        </button>
+                      )}
                     </div>
                   </div>
+                  {createChannelError && (
+                    <p className="text-xs text-red-400 mt-2">{createChannelError}</p>
+                  )}
+                  </>
                 ) : (
                   <p className="text-sm" style={{ color: homeTheme.text.muted }}>
                     Loading channels...

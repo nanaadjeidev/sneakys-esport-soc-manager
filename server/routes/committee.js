@@ -15,6 +15,9 @@ import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, we
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../utils/trialHelpers.js';
 import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../utils/trialRating.js';
 import { sendEmailIfPreferred, buildWelfareAssignedEmail, buildCommitteeRoleEmail, buildEventBlastEmail, buildEventReminderEmail } from '../utils/email.js';
+import { sendPushToUser } from '../utils/push.js';
+import { sendDiscordDMToUser } from '../utils/discordDm.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,8 +25,12 @@ const __dirname = path.dirname(__filename);
 const router = express.Router();
 
 // ---- Image upload (for page builder) ----
+const uploadsDir = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(__dirname, '../public/uploads');
+
 const imageStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname);
     cb(null, `img-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
@@ -33,7 +40,7 @@ const imageUpload = multer({
   storage: imageStorage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (/jpeg|jpg|png|gif|webp|svg/.test(path.extname(file.originalname).toLowerCase()) &&
+    if (/jpeg|jpg|png|gif|webp/.test(path.extname(file.originalname).toLowerCase()) &&
         /image/.test(file.mimetype)) {
       cb(null, true);
     } else {
@@ -120,7 +127,7 @@ router.get('/:uni_id/members', async (req, res) => {
         ucr.assigned_at,
         EXTRACT(DAY FROM (CURRENT_TIMESTAMP - ucr.assigned_at))::INTEGER as days_in_role,
         -- Check if this is the president
-        (LOWER(cr.role_name) = 'president') as is_president
+        (cr.is_president = TRUE) as is_president
       FROM usercommitteerole ucr
       JOIN "User" u ON ucr.user_id = u.user_id
       JOIN committeerole cr ON ucr.role_id = cr.role_id
@@ -186,14 +193,14 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
     }
 
     // Check if assigning president role
-    if (roleName.toLowerCase() === 'president') {
+    if (roleName === 'president' /* handled by is_president now, but wait */) {
       // Check if there's already a president
       const existingPresident = await req.db.query(
         `SELECT u.user_id, u.display_name, u.username
          FROM usercommitteerole ucr
          JOIN "User" u ON ucr.user_id = u.user_id
          JOIN committeerole cr ON ucr.role_id = cr.role_id
-         WHERE cr.uni_id = $1 AND LOWER(cr.role_name) = 'president' AND ucr.is_active = TRUE AND ucr.user_id != $2`,
+         WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE AND ucr.user_id != $2`,
         [uni_id, user_id]
       );
 
@@ -216,7 +223,7 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'add');
 
-    // Fire-and-forget email notification to the newly assigned committee member
+    // Fire-and-forget email + in-app + push notification to the newly assigned committee member
     (() => {
       (async () => {
         try {
@@ -227,6 +234,24 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
           sendEmailIfPreferred(req.db, parseInt(user_id), 'committee_position', () =>
             buildCommitteeRoleEmail({ recipientName, roleName, uniName })
           );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_position', $3, $4, $5)`,
+            [parseInt(user_id), parseInt(uni_id),
+             `You've been added to the committee`,
+             `You have been assigned the role of ${roleName} at ${uniName}.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(user_id), {
+            title: `Committee role assigned`,
+            body: `You are now ${roleName} at ${uniName}.`,
+            url: '/dashboard',
+          }, 'committee_position');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(user_id), {
+            title: `Committee role assigned`,
+            body: `You are now **${roleName}** at ${uniName}.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
+          }, 'committee_position');
         } catch (_) { /* ignore */ }
       })();
     })();
@@ -275,7 +300,7 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
     }
 
     // Prevent president from removing themselves
-    if (parseInt(user_id) === req.session.userId && roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (parseInt(user_id) === req.session.userId && roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove yourself as president' });
     }
 
@@ -295,6 +320,30 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
     // Fire-and-forget Discord role removal sync
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'remove');
+
+    // Fire-and-forget in-app + push notification for role removal
+    (() => {
+      (async () => {
+        try {
+          const removedRoleName = roleCheck.rows[0].role_name;
+          const uniResult = await req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]);
+          const uniName = uniResult.rows[0]?.uni_name || 'your university';
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_position', $3, $4, $5)`,
+            [parseInt(user_id), parseInt(uni_id),
+             `Committee role updated`,
+             `Your ${removedRoleName} role at ${uniName} has been removed.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(user_id), {
+            title: `Committee role updated`,
+            body: `Your ${removedRoleName} role at ${uniName} has been removed.`,
+            url: '/dashboard',
+          }, 'committee_position');
+        } catch (_) { /* ignore */ }
+      })();
+    })();
 
     // Log the action
     await logCommitteeAction(
@@ -362,7 +411,7 @@ router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
 
     // Get president role_id
     const presidentRole = await req.db.query(
-      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND LOWER(role_name) = 'president'`,
+      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND is_president = TRUE`,
       [uni_id]
     );
 
@@ -572,7 +621,7 @@ router.put('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
     }
 
     // Prevent editing President role name
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president' && role_name && role_name.toLowerCase() !== 'president') {
+    if (roleCheck.rows[0].is_president === true && role_name && role_name !== roleCheck.rows[0].role_name) {
       return res.status(400).json({ error: 'Cannot rename President role' });
     }
 
@@ -858,7 +907,7 @@ router.delete('/:uni_id/roles/:role_id/permissions/:permission_id', requirePresi
     }
 
     // Prevent removing permissions from President role
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove permissions from President role' });
     }
 
@@ -952,7 +1001,7 @@ router.get('/:uni_id/my-roles', async (req, res) => {
         JOIN committeerole cr ON ucr.role_id = cr.role_id
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
-          AND LOWER(cr.role_name) = 'president'
+          AND cr.is_president = TRUE
           AND ucr.is_active = TRUE
       ) as is_president`,
       [req.session.userId, uni_id]
@@ -1096,7 +1145,7 @@ router.get('/:uni_id/teams', async (req, res) => {
           WHERE ucr.user_id = $1
             AND cr.uni_id = $2
             AND ucr.is_active = TRUE
-            AND LOWER(cr.role_name) = 'president'
+            AND cr.is_president = TRUE
         ) OR EXISTS (
           -- User has this specific role
           SELECT 1 FROM usercommitteerole ucr
@@ -2030,6 +2079,32 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
       taskAuditEmbed('Task Created', { taskTitle: title.trim(), priority: priority || 'medium', assignee: assignedRoleName || null })
     );
 
+    // Notify assigned user if task is assigned to a specific user
+    if (assigned_to) {
+      (async () => {
+        try {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'task_assigned', $3, $4, $5)`,
+            [parseInt(assigned_to), parseInt(uni_id),
+             `New task assigned to you`,
+             `"${title.trim()}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(assigned_to), {
+            title: `Task assigned: ${title.trim()}`,
+            body: `A new task has been assigned to you.`,
+            url: '/dashboard',
+          }, 'task_assigned');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(assigned_to), {
+            title: `Task assigned: ${title.trim()}`,
+            body: `A new task has been assigned to you.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
+          }, 'task_assigned');
+        } catch (_) { /* ignore */ }
+      })();
+    }
+
     res.status(201).json({
       success: true,
       task_id: taskId,
@@ -2056,7 +2131,7 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
   try {
     // Get the task
     const taskCheck = await req.db.query(
-      'SELECT assigned_to, assigned_to_role, assigned_by, status FROM committeetask WHERE task_id = $1 AND uni_id = $2',
+      'SELECT assigned_to, assigned_to_role, assigned_by, status, title FROM committeetask WHERE task_id = $1 AND uni_id = $2',
       [task_id, uni_id]
     );
 
@@ -2189,6 +2264,33 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
       sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id),
         taskAuditEmbed('Task Completed', { taskTitle: task.title, priority: task.priority })
       );
+    }
+
+    // Notify new assignee if task was reassigned to a different user
+    if (assigned_to !== undefined && assigned_to && assigned_to !== task.assigned_to) {
+      (async () => {
+        try {
+          const taskTitle = title?.trim() || task.title;
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'task_assigned', $3, $4, $5)`,
+            [parseInt(assigned_to), parseInt(uni_id),
+             `Task assigned to you`,
+             `"${taskTitle}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, parseInt(assigned_to), {
+            title: `Task assigned: ${taskTitle}`,
+            body: `A task has been assigned to you.`,
+            url: '/dashboard',
+          }, 'task_assigned');
+          sendDiscordDMToUser(req.db, req.app.locals.discordBot?.client, parseInt(assigned_to), {
+            title: `Task assigned: ${taskTitle}`,
+            body: `A task has been assigned to you.`,
+            url: `${process.env.PLATFORM_URL || ''}/dashboard`,
+          }, 'task_assigned');
+        } catch (_) { /* ignore */ }
+      })();
     }
 
     res.json({
@@ -2385,7 +2487,7 @@ router.get('/:uni_id/audit-log', async (req, res) => {
         JOIN committeerole cr ON ucr.role_id = cr.role_id
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
-          AND LOWER(cr.role_name) = 'president'
+          AND cr.is_president = TRUE
           AND ucr.is_active = TRUE
       ) as is_president`,
       [req.session.userId, uni_id]
@@ -2896,7 +2998,8 @@ router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
-          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id } = req.body;
+          discord_category_id, discord_staging_voice_id, discord_announcements_channel_id,
+          lobby_mode } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
@@ -2923,6 +3026,8 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   if (isNaN(rankBias) || rankBias < 0 || rankBias > 100) {
     return res.status(400).json({ error: 'Rank bias must be between 0 and 100' });
   }
+
+  const lobbyMode = lobby_mode === true || lobby_mode === 'true';
 
   try {
     // Get trial info and check permissions
@@ -2968,10 +3073,11 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       `UPDATE TrialSession
        SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6,
            lobby_state = COALESCE(lobby_state, '{}'::jsonb) || $7::jsonb,
-           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10
+           discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10,
+           lobby_mode = $11
        WHERE trial_session_id = $1`,
       [trial_session_id, lobbyCount, req.session.userId, maxRounds, matchMode, rankBias, JSON.stringify(initialLobbyState),
-       discCategoryId, discStagingVoiceId, discAnnouncementsId]
+       discCategoryId, discStagingVoiceId, discAnnouncementsId, lobbyMode]
     );
 
     // Clear Discord category channels if a category was selected
@@ -2988,9 +3094,23 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
         const guild = guildId ? botClient?.guilds?.cache?.get(guildId) : null;
 
         if (guild) {
+          // Fetch university-level protected channel IDs to avoid deleting them
+          const uniChResult = await req.db.query(
+            'SELECT discord_staging_voice_id, discord_announcements_channel_id FROM University WHERE uni_id = $1',
+            [uni_id]
+          );
+          const uniProtected = uniChResult.rows[0] || {};
+          // Protect: the staging voice and announcements channels (both uni-level and trial-level overrides)
+          const protectedIds = new Set([
+            uniProtected.discord_staging_voice_id,
+            uniProtected.discord_announcements_channel_id,
+            discStagingVoiceId,
+            discAnnouncementsId,
+          ].filter(Boolean));
+
           await guild.channels.fetch().catch(() => null);
           const childChannels = guild.channels.cache.filter(
-            ch => ch.parentId === discCategoryId && ch.id !== discCategoryId
+            ch => ch.parentId === discCategoryId && ch.id !== discCategoryId && !protectedIds.has(ch.id)
           );
           for (const [, channel] of childChannels) {
             try {
@@ -3024,6 +3144,115 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       discordCategoryCleared: discordCleared,
       discordChannelsDeleted: discordClearCount,
     });
+
+    // Fire-and-forget: auto-create Discord lobby channels + notify players
+    (async () => {
+      // Auto-create Discord lobby voice channels if bot is available
+      const discordTrialBot = req.app.locals.discordTrialBot;
+      if (discordTrialBot) {
+        try {
+          const lobbyNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
+          const autoLobbies = Array.from({ length: lobbyCount }, (_, i) => ({
+            id: i + 1,
+            name: `Lobby ${lobbyNames[i] || i + 1}`,
+            matches: [],
+          }));
+          await discordTrialBot.createAllChannels({
+            trialSessionId: parseInt(trial_session_id),
+            uniId: parseInt(uni_id),
+            lobbies: autoLobbies,
+          });
+          // Mark channels as created so the fallback button is hidden
+          await req.db.query(
+            `UPDATE TrialSession
+             SET lobby_state = COALESCE(lobby_state, '{}'::jsonb) || '{"discordChannelsCreated":true}'::jsonb
+             WHERE trial_session_id = $1`,
+            [trial_session_id]
+          );
+        } catch (chanErr) {
+          logger.warn('committee.trial.auto_channels_failed', { event: 'committee.trial.auto_channels_failed', sessionId: trial_session_id, error: chanErr.message });
+        }
+      }
+
+      try {
+        // Fetch game name + university info in one query
+        const infoRes = await req.db.query(
+          `SELECT g.game_name, u.uni_name, u.discord_guild_id, u.url_slug
+           FROM trialsession ts
+           JOIN game g ON g.game_id = ts.game_id
+           JOIN university u ON u.uni_id = ts.uni_id
+           WHERE ts.trial_session_id = $1`,
+          [trial_session_id]
+        );
+        if (!infoRes.rows.length) return;
+        const { game_name, uni_name, discord_guild_id, url_slug } = infoRes.rows[0];
+
+        // All signed-up players who weren't no-shows — include discord_id for DMs
+        const signupsRes = await req.db.query(
+          `SELECT DISTINCT sig.user_id, u.discord_id
+           FROM trialsignup sig
+           JOIN "User" u ON u.user_id = sig.user_id
+           WHERE sig.session_id = $1 AND (sig.no_show IS NULL OR sig.no_show = FALSE)`,
+          [trial_session_id]
+        );
+
+        const trialUrl = url_slug ? `/university/${url_slug}/trials` : '/dashboard';
+        const notifTitle = `${game_name} trials are starting!`;
+        const notifBody  = `${uni_name} ${game_name} trials are now underway — good luck!`;
+
+        // In-app notification + push + Discord DM for each signed-up player
+        const botClient = req.app.locals.discordBot?.client;
+        for (const { user_id } of signupsRes.rows) {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'trial_updates', $3, $4, $5)`,
+            [user_id, parseInt(uni_id), notifTitle, notifBody, trialUrl]
+          );
+          sendPushToUser(req.db, user_id, { title: notifTitle, body: notifBody, url: trialUrl }, 'trial_updates');
+          sendDiscordDMToUser(req.db, botClient, user_id, { title: notifTitle, body: notifBody, url: `${process.env.PLATFORM_URL || ''}${trialUrl}` }, 'trial_updates');
+        }
+
+        // Discord: channel announcement
+        if (botClient) {
+          const trialEmbed = {
+            title: `${game_name} Trials Have Started!`,
+            description: `The **${game_name}** trial session for **${uni_name}** is now **in progress**.\n\nSign-ups are now closed — good luck!`,
+            color: 0x6366f1,
+            fields: [
+              { name: 'Players', value: String(signupsRes.rows.length), inline: true },
+              { name: 'Lobbies', value: String(lobbyCount), inline: true },
+              ...(maxRounds ? [{ name: 'Max Rounds', value: String(maxRounds), inline: true }] : []),
+              ...(matchMode ? [{ name: 'Match Mode', value: matchMode, inline: true }] : []),
+            ],
+            timestamp: new Date().toISOString(),
+            footer: { text: `${uni_name} · EsportsUniHub` },
+          };
+
+          // DM each signed-up player who has a Discord account linked
+          const dmEmbed = {
+            ...trialEmbed,
+            description: `Your **${game_name}** trial at **${uni_name}** has started!\n\nSign-ups are now closed. Head to the server and get ready — good luck!`,
+          };
+          for (const { discord_id } of signupsRes.rows) {
+            if (!discord_id) continue;
+            try {
+              const discordUser = await botClient.users.fetch(discord_id).catch(() => null);
+              if (discordUser) {
+                await discordUser.send({ embeds: [dmEmbed] }).catch(() => null);
+              }
+            } catch {
+              // DM failed (user has DMs disabled etc.) — silently skip
+            }
+          }
+        }
+      } catch (notifErr) {
+        logger.warn('committee.trial.start_notify_failed', {
+          event: 'committee.trial.start_notify_failed',
+          sessionId: trial_session_id,
+          error: notifErr.message,
+        });
+      }
+    })();
   } catch (error) {
     logger.error('committee.trial.start_failed', ctx(req, { event: 'committee.trial.start_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to start trial' });
@@ -3499,7 +3728,7 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.game_id, ts.status, ts.lobby_state, ts.custom_role_config,
               ts.custom_fields, ts.template_id, ts.lobby_count, ts.started_by,
-              ts.max_rounds, ts.match_mode, ts.rank_bias,
+              ts.max_rounds, ts.match_mode, ts.rank_bias, ts.lobby_mode,
               ts.discord_category_id, ts.discord_staging_voice_id,
               g.game_name, LOWER(g.game_name) as game, g.team_size, g.role_config, g.supports_characters,
               u.discord_guild_id AS uni_discord_guild_id,
@@ -3581,7 +3810,9 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
         maxRounds: trial.max_rounds || null,
         matchMode: trial.match_mode || null,
         rankBias: trial.rank_bias || 0,
+        lobbyMode: trial.lobby_mode || false,
       },
+      discordChannelsCreated: lobbyState.discordChannelsCreated || false,
       discordConfig: {
         guildId: trial.uni_discord_guild_id || null,
         categoryId: trial.discord_category_id || trial.uni_discord_default_category_id || null,
@@ -3922,10 +4153,10 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
       };
     });
 
-    // Generate recommendations for next round
+    // Generate recommendations for next round (exclude not-present players)
     const newRound = currentRound + 1;
     const { lobbies: recommendedLobbies } = generateRecommendations({
-      players: enrichedPlayers,
+      players: enrichedPlayers.filter(p => !p.notPresent),
       matchHistory: fullHistory,
       gameConfig,
       lobbyCount: trial.lobby_count || 3,
@@ -4047,7 +4278,7 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
     }
 
     const { teams: finalTeams } = generateFinalTeams({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       teamSize: gameConfig.teamSize,
       roleSlots: gameConfig.roleSlots,
       rankBias: trial.rank_bias || 0,
@@ -4072,9 +4303,43 @@ router.post('/:uni_id/trials/:trial_session_id/finish-trial', async (req, res) =
       updatedPlayers,
       matchHistory: fullHistory,
     });
+
+    // Fire-and-forget: delete lobby VCs now trial is finished
+    const discordTrialBot = req.app.locals.discordTrialBot;
+    if (discordTrialBot?.deleteManagedChannels) {
+      discordTrialBot.deleteManagedChannels(parseInt(trial_session_id)).catch((err) => {
+        logger.warn('committee.trial.discord_cleanup_failed', ctx(req, { event: 'committee.trial.discord_cleanup_failed', uniId: uni_id, sessionId: trial_session_id, error: err.message }));
+      });
+    }
   } catch (error) {
     logger.error('committee.trial.finish_failed', ctx(req, { event: 'committee.trial.finish_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
     res.status(500).json({ error: 'Failed to finish trial' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/summon-to-staging
+ * Move all players currently in lobby voice channels back to the staging VC.
+ */
+router.post('/:uni_id/trials/:trial_session_id/summon-to-staging', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, trial_session_id } = req.params;
+
+  const permitted = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_trials');
+  if (!permitted) return res.status(403).json({ error: 'Insufficient permissions' });
+
+  const discordTrialBot = req.app.locals.discordTrialBot;
+  if (!discordTrialBot?.summonAllToStaging) {
+    return res.status(503).json({ error: 'Discord bot is not connected' });
+  }
+
+  try {
+    await discordTrialBot.summonAllToStaging(parseInt(trial_session_id));
+    logger.info('committee.trial.summon_to_staging', ctx(req, { event: 'committee.trial.summon_to_staging', uniId: uni_id, sessionId: trial_session_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.trial.summon_to_staging_failed', ctx(req, { event: 'committee.trial.summon_to_staging_failed', uniId: uni_id, sessionId: trial_session_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to summon players to staging' });
   }
 });
 
@@ -4163,7 +4428,7 @@ router.post('/:uni_id/trials/:trial_session_id/regenerate-teams', async (req, re
     }
 
     const { teams: finalTeams } = generateFinalTeams({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       teamSize: gameConfig.teamSize,
       roleSlots: gameConfig.roleSlots,
       rankBias: trial.rank_bias || 0,
@@ -4324,6 +4589,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
       }
 
       const createdTeams = [];
+      const teamMemberNotifs = []; // collect for post-commit notifications
 
       for (const teamData of enabledTeams) {
         // Determine team_type based on members
@@ -4372,6 +4638,7 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
                ON CONFLICT (user_id, team_id, joined_at) DO NOTHING`,
               [signup.user_id, newTeam.team_id, playerRole]
             );
+            teamMemberNotifs.push({ userId: signup.user_id, teamName: newTeam.team_name, gameName: trial.game_name || 'your game' });
             addedCount++;
           }
         }
@@ -4386,6 +4653,29 @@ router.post('/:uni_id/trials/:trial_session_id/save-teams', async (req, res) => 
       }
 
       await client.query('COMMIT');
+
+      // Fire-and-forget: notify each new team member
+      if (teamMemberNotifs.length > 0) {
+        (async () => {
+          try {
+            for (const { userId, teamName, gameName } of teamMemberNotifs) {
+              await req.db.query(
+                `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+                 VALUES ($1, $2, 'team_added', $3, $4, $5)`,
+                [userId, parseInt(uni_id),
+                 `You've been added to a team`,
+                 `You have been added to ${teamName} (${gameName}).`,
+                 '/dashboard']
+              );
+              sendPushToUser(req.db, userId, {
+                title: `Added to ${teamName}`,
+                body: `You are now a member of ${teamName} (${gameName}).`,
+                url: '/dashboard',
+              }, 'team_added');
+            }
+          } catch (_) { /* ignore */ }
+        })();
+      }
 
       // Update lobby_state to mark teams as saved
       const updatedLobbyState = {
@@ -5268,6 +5558,15 @@ router.put('/:uni_id/page/sections', async (req, res) => {
     const inserted = [];
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
+
+      // Sanitize user-editable text keys only — structured config (display_mode, ids, layout) untouched
+      if (s.config) {
+        if (s.config.title) s.config.title = sanitizeText(s.config.title);
+        if (s.config.text) s.config.text = sanitizeText(s.config.text);
+        if (s.config.body) s.config.body = sanitizeText(s.config.body);
+        if (s.config.caption) s.config.caption = sanitizeText(s.config.caption);
+      }
+
       const r = await client.query(
         `INSERT INTO universitypagesection (uni_id, section_type, position, is_visible, config)
          VALUES ($1, $2, $3, $4, $5) RETURNING *`,
@@ -5571,7 +5870,8 @@ router.post('/:uni_id/page/articles', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, content, cover_image_url, is_published } = req.body;
+    const { title, cover_image_url, is_published } = req.body;
+    const content = req.body.content !== undefined ? sanitizeText(req.body.content) : undefined;
     if (!title) return res.status(400).json({ error: 'title is required' });
     let baseSlug = slugify(title);
     let slug = baseSlug;
@@ -5606,7 +5906,8 @@ router.put('/:uni_id/page/articles/:id', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { title, content, cover_image_url, is_published } = req.body;
+    const { title, cover_image_url, is_published } = req.body;
+    const content = req.body.content !== undefined ? sanitizeText(req.body.content) : undefined;
     const current = await req.db.query(
       `SELECT is_published, published_at FROM universityarticle WHERE article_id=$1 AND uni_id=$2`, [id, uni_id]
     );
@@ -5680,13 +5981,21 @@ router.post('/:uni_id/page/upload-image', (req, res) => {
   const { uni_id } = req.params;
 
   imageUpload.single('image')(req, res, async (err) => {
-    if (err) return res.status(400).json({ error: err.message });
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    if (err) {
+      logger.warn('page.upload_image.rejected', ctx(req, { event: 'page.upload_image.rejected', uni_id, reason: err.message }));
+      return res.status(400).json({ error: err.message });
+    }
+    if (!req.file) {
+      logger.warn('page.upload_image.no_file', ctx(req, { event: 'page.upload_image.no_file', uni_id }));
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
     try {
       const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
       if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+      logger.info('page.upload_image.success', ctx(req, { event: 'page.upload_image.success', uni_id, filename: req.file.filename }));
       res.json({ url: `/public/uploads/${req.file.filename}` });
     } catch (error) {
+      logger.error('page.upload_image.failed', ctx(req, { event: 'page.upload_image.failed', uni_id, error: error.message }));
       res.status(500).json({ error: 'Upload failed' });
     }
   });
@@ -5798,7 +6107,8 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
   // Prefer committee guild (private) over main guild for welfare threads
   const guildId = welfareUniRes.rows[0]?.committee_guild_id || welfareUniRes.rows[0]?.discord_guild_id || null;
 
-  const { subject, description, category, urgency = 'medium', subject_username } = req.body;
+  const { subject, category, urgency = 'medium', subject_username } = req.body;
+  const description = req.body.description !== undefined ? sanitizeText(req.body.description) : undefined;
 
   if (!subject || typeof subject !== 'string' || subject.trim().length === 0 || subject.length > 200) {
     return res.status(400).json({ error: 'subject is required and must be 200 characters or fewer' });
@@ -5871,6 +6181,37 @@ router.post('/:uni_id/welfare-tickets', async (req, res) => {
     sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, uni_id,
       welfareAuditEmbed('Ticket Created', { ref: ticketRef, subject: subject.trim(), detail: `Urgency: ${urgency} | Category: ${category}` })
     );
+
+    // Notify all committee members with manage_welfare permission (fire-and-forget)
+    (async () => {
+      try {
+        const welfareManagers = await req.db.query(
+          `SELECT DISTINCT ucr.user_id
+           FROM usercommitteerole ucr
+           JOIN committeerole cr ON ucr.role_id = cr.role_id
+           JOIN committeerolespermission crp ON crp.role_id = cr.role_id
+           WHERE cr.uni_id = $1 AND ucr.is_active = TRUE
+             AND crp.permission_key = 'manage_welfare'
+             AND ucr.user_id != $2`,
+          [parseInt(uni_id), req.session.userId]
+        );
+        for (const { user_id } of welfareManagers.rows) {
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'welfare_ticket_assigned', $3, $4, $5)`,
+            [user_id, parseInt(uni_id),
+             `New welfare ticket`,
+             `Ticket ${ticketRef}: "${subject.trim()}" — ${urgency} urgency.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, user_id, {
+            title: `New welfare ticket`,
+            body: `${ticketRef}: "${subject.trim()}" — ${urgency} urgency.`,
+            url: '/dashboard',
+          }, 'welfare_ticket_assigned');
+        }
+      } catch (_) { /* ignore */ }
+    })();
 
     logger.info('committee.welfare.ticket_created', ctx(req, { event: 'committee.welfare.ticket_created', uniId: uni_id, ticketId: ticket.ticket_id }));
     res.status(201).json({ ticket });
@@ -6078,6 +6419,7 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
 
     if (assigned_to) {
       const ticketRef = result.rows[0].ticket_ref;
+      const ticketSubject = result.rows[0].subject;
       const assigneeId = parseInt(assigned_to);
       (async () => {
         try {
@@ -6089,6 +6431,19 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
           sendEmailIfPreferred(req.db, assigneeId, 'welfare_ticket_assigned', () =>
             buildWelfareAssignedEmail({ ticketRef, assigneeName })
           );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'welfare_ticket_assigned', $3, $4, $5)`,
+            [assigneeId, parseInt(uni_id),
+             `Welfare ticket assigned to you`,
+             `Ticket ${ticketRef}: "${ticketSubject}" has been assigned to you.`,
+             '/dashboard']
+          );
+          sendPushToUser(req.db, assigneeId, {
+            title: `Welfare ticket assigned`,
+            body: `Ticket ${ticketRef}: "${ticketSubject}" has been assigned to you.`,
+            url: '/dashboard',
+          }, 'welfare_ticket_assigned');
         } catch (_) { /* ignore */ }
       })();
     }
@@ -6138,7 +6493,7 @@ router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-  const content = String(req.body.content || '').trim();
+  const content = sanitizeText(String(req.body.content || '').trim());
   if (!content) return res.status(400).json({ error: 'Note content is required' });
   if (content.length > 2000) return res.status(400).json({ error: 'Note too long (max 2000 characters)' });
 
@@ -6779,6 +7134,11 @@ router.post('/:uni_id/events/:id/blast', async (req, res) => {
           location: ev.location,
         })
       );
+      sendPushToUser(req.db, user_id, {
+        title: `Update: ${ev.title}`,
+        body: message.trim(),
+        url: `/university/events`,
+      }, 'event_rsvp_update');
     }
 
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,

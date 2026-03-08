@@ -9,51 +9,20 @@ import express from 'express';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../utils/email.js';
+import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
 
-// Simple in-memory rate limiting (per IP address)
-const signupRateLimit = new Map();
-const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
-const MAX_SIGNUPS_PER_WINDOW = 5;
-
-/**
- * Helper function to get client IP address
- */
-const getClientIp = (req) => {
-  return req.headers['x-forwarded-for']?.split(',')[0] ||
-    req.socket.remoteAddress ||
-    req.ip;
-};
-
-/**
- * Rate limiting middleware
- */
-const checkRateLimit = (req, res, next) => {
-  const ip = getClientIp(req);
-  const now = Date.now();
-
-  if (!signupRateLimit.has(ip)) {
-    signupRateLimit.set(ip, []);
-  }
-
-  const attempts = signupRateLimit.get(ip);
-
-  // Remove attempts outside the time window
-  const recentAttempts = attempts.filter(timestamp => now - timestamp < RATE_LIMIT_WINDOW);
-
-  if (recentAttempts.length >= MAX_SIGNUPS_PER_WINDOW) {
-    return res.status(429).json({
-      error: 'Too many signup attempts',
-      message: 'You have exceeded the maximum number of signups allowed per hour. Please try again later.',
-      retryAfter: RATE_LIMIT_WINDOW / 1000
-    });
-  }
-
-  // Update the attempts list
-  signupRateLimit.set(ip, recentAttempts);
-  next();
-};
+const trialSignupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    error: 'Too many signup attempts',
+    message: 'You have exceeded the maximum number of signups allowed per hour. Please try again later.',
+  },
+});
 
 /**
  * GET /api/trials/games/:game_id/characters
@@ -247,7 +216,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
  * POST /api/trials/public/:url_slug/:game_name/signup
  * Submit a trial sign-up (requires authentication)
  */
-router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, res) => {
+router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (req, res) => {
   const { url_slug, game_name } = req.params;
 
   // Authentication required
@@ -477,12 +446,6 @@ router.post('/public/:url_slug/:game_name/signup', checkRateLimit, async (req, r
         rank_id || null
       ]
     );
-
-    // Record this signup attempt for rate limiting
-    const ip = getClientIp(req);
-    const attempts = signupRateLimit.get(ip) || [];
-    attempts.push(Date.now());
-    signupRateLimit.set(ip, attempts);
 
     logger.info('trial.signup.created', ctx(req, {
       event: 'trial.signup.created',

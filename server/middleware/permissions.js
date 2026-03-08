@@ -30,7 +30,7 @@ export async function hasPermission(db, userId, uniId, permissionType, gameId = 
           AND cr.uni_id = $2
           AND ucr.is_active = TRUE
           AND (
-            LOWER(cr.role_name) = 'president'
+            cr.is_president = TRUE
             OR rp.permission_type = 'admin'
           )
       ) as is_elevated
@@ -88,7 +88,7 @@ export async function isPresident(db, userId, uniId) {
         WHERE ucr.user_id = $1
           AND cr.uni_id = $2
           AND ucr.is_active = TRUE
-          AND LOWER(cr.role_name) = 'president'
+          AND cr.is_president = TRUE
       ) as is_president
     `;
 

@@ -55,8 +55,6 @@ const ROLE_COLORS: Record<string, string> = {
 const getRoleColor = (role: string) =>
   ROLE_COLORS[role.toLowerCase()] ?? 'bg-slate-500/25 text-slate-200 border-slate-500/50';
 
-type Tab = 'manage' | 'rate';
-
 export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
   lobbyIndex,
   matchIndex,
@@ -73,7 +71,6 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
   onSetPlayedCharacter,
 }) => {
   const currentScores = metricScores[matchKey] || {};
-  const [activeTab, setActiveTab] = useState<Tab>('manage');
   const [isExpanded, setIsExpanded] = useState(true);
   const [characterPickerFor, setCharacterPickerFor] = useState<string | null>(null);
   const [characterSearch, setCharacterSearch] = useState('');
@@ -106,13 +103,6 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
     setCharacterSearch('');
   };
 
-  // Get the primary role for a played character from the GameCharacterRole mapping
-  const getCharPrimaryRole = (playedCharacter: PlayedCharacter | null): string | null => {
-    if (!playedCharacter) return null;
-    const full = gameCharacters.find(c => c.id === playedCharacter.id);
-    return full?.primaryRole || (full?.roles?.[0] ?? null);
-  };
-
   const getCharFull = (playedCharacter: PlayedCharacter | null): GameCharacter | null => {
     if (!playedCharacter) return null;
     return gameCharacters.find(c => c.id === playedCharacter.id) ?? null;
@@ -129,16 +119,18 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
     const pickerKey = `${teamId}-${slotId}`;
     const isPickerOpen = characterPickerFor === pickerKey;
     const charFull = getCharFull(playedCharacter);
-    const charRole = getCharPrimaryRole(playedCharacter);
 
-    const isMetricGrayed = (metric: MetricDefinition): boolean => {
-      if (!charRole) return false;
-      if (metric.roles.length === 0) return false;
-      return !metric.roles.some(r => r.toLowerCase() === charRole.toLowerCase());
-    };
+    // Resolve the character's actual roles; fall back to the slot role if unknown
+    const charRoles: string[] = charFull?.roles?.length
+      ? charFull.roles
+      : charFull?.primaryRole
+        ? [charFull.primaryRole]
+        : [];
+    const effectiveRoles = charRoles.length > 0 ? charRoles : [role];
 
+    // Metrics that apply to at least one of the character's effective roles
     const applicableMetrics = hasMetrics
-      ? metricsConfig.filter(m => m.roles.length === 0 || m.roles.includes(role))
+      ? metricsConfig.filter(m => m.roles.length === 0 || effectiveRoles.some(r => m.roles.includes(r)))
       : [];
 
     return (
@@ -167,10 +159,14 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-white truncate">{playedCharacter.name}</p>
-                  {charRole && (
-                    <span className={`inline-block mt-0.5 text-[10px] font-medium px-1.5 py-px rounded border ${getRoleColor(charRole)}`}>
-                      {charRole}
-                    </span>
+                  {charRoles.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-0.5">
+                      {charRoles.map(r => (
+                        <span key={r} className={`text-[10px] font-medium px-1.5 py-px rounded border ${getRoleColor(r)}`}>
+                          {r}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
                 <div className="flex flex-col gap-1 flex-shrink-0">
@@ -235,34 +231,35 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
           </div>
         )}
 
-        {/* ── Metrics (grayed by character role) ── */}
+        {/* ── Metrics ── */}
         {applicableMetrics.length > 0 && (
           <div className="space-y-1.5 mb-2.5">
-            {charRole && applicableMetrics.some(isMetricGrayed) && (
-              <p className="text-[9px] text-slate-500 italic">Grayed metrics don't apply to {charRole}</p>
-            )}
             {applicableMetrics.map(metric => {
-              const grayed = isMetricGrayed(metric);
               const current = currentScores[player.id]?.[metric.id] ?? 5;
               return (
-                <div key={metric.id} className={`transition-opacity duration-150 ${grayed ? 'opacity-20 pointer-events-none select-none' : ''}`}>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-slate-400 w-16 flex-shrink-0 truncate" title={metric.name}>{metric.name}</span>
-                    <div className="flex gap-px">
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                        <button
-                          key={n}
-                          onClick={() => onScoreChange(matchKey, player.id, metric.id, n)}
-                          className={`w-5 h-5 rounded text-[10px] font-medium transition-all ${
-                            current === n
-                              ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/30'
-                              : 'bg-slate-700/80 text-slate-400 hover:bg-slate-600 hover:text-slate-200'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
+                <div key={metric.id}>
+                  <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                    <span className="text-[10px] text-slate-400 flex-shrink-0 truncate max-w-[60px]" title={metric.name}>{metric.name}</span>
+                    {metric.roles.length > 0 && (
+                      <span className="text-[9px] px-1 py-px rounded bg-purple-500/20 text-purple-300 font-medium border border-purple-500/30 flex-shrink-0">
+                        {metric.roles.join(' / ')} specific
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-px">
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                      <button
+                        key={n}
+                        onClick={() => onScoreChange(matchKey, player.id, metric.id, n)}
+                        className={`w-5 h-5 rounded text-[10px] font-medium transition-all ${
+                          current === n
+                            ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/30'
+                            : 'bg-slate-700/80 text-slate-400 hover:bg-slate-600 hover:text-slate-200'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
                   </div>
                 </div>
               );
@@ -281,74 +278,6 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
       </div>
     );
   };
-
-  // ─── Rate tab: full scoring per player ───────────────────────────────────────
-  const renderRatePlayerCard = (player: any, role: string, expanded: boolean) => {
-    const applicable = metricsConfig.filter(m => m.roles.length === 0 || m.roles.includes(role));
-    if (applicable.length === 0) return null;
-    const btnSize = expanded ? 'w-7 h-7 text-xs' : 'w-5 h-5 text-[10px]';
-    return (
-      <div key={player.id} className="p-3 rounded-lg bg-slate-700/50 border border-slate-600/40">
-        <div className="flex items-center gap-2 mb-2">
-          {player.gameRank?.icon_url && <img src={player.gameRank.icon_url} alt="" className="w-4 h-4 object-contain" />}
-          <span className="text-sm font-semibold text-white flex-1 min-w-0 truncate">{player.name}</span>
-          <span className="text-[10px] text-slate-400 bg-slate-600/60 px-1.5 py-0.5 rounded">{role}</span>
-        </div>
-        <div className="space-y-2">
-          {applicable.map(metric => {
-            const current = currentScores[player.id]?.[metric.id] ?? 5;
-            return (
-              <div key={metric.id}>
-                <div className="flex items-center gap-1.5 mb-1">
-                  <p className="text-xs text-slate-300">{metric.name}</p>
-                  {(metric.weight || 1) > 1 && (
-                    <span className="text-[10px] px-1 py-px rounded bg-amber-500/25 text-amber-300 font-medium border border-amber-500/30">×{metric.weight}</span>
-                  )}
-                </div>
-                <div className="flex gap-1 flex-wrap">
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                    <button
-                      key={n}
-                      onClick={() => onScoreChange(matchKey, player.id, metric.id, n)}
-                      className={`${btnSize} rounded font-medium transition-all ${
-                        current === n
-                          ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/30'
-                          : 'bg-slate-700/80 text-slate-400 hover:bg-slate-600 hover:text-slate-200'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const renderRateTeam = (
-    slots: ReturnType<typeof getTeamSlots>,
-    label: string,
-    isWinner: boolean,
-    expanded: boolean,
-  ) => (
-    <div className="flex-1 min-w-0">
-      <div className="flex items-center gap-2 mb-3">
-        {isWinner && (
-          <svg className="w-4 h-4 text-yellow-400 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5z" /><path d="M19 19H5v-2h14v2z" />
-          </svg>
-        )}
-        <h4 className={`font-semibold text-sm ${isWinner ? 'text-yellow-400' : 'text-slate-300'}`}>{label}</h4>
-        {isWinner && <span className="text-[10px] px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300 font-medium border border-yellow-500/30">Winner</span>}
-      </div>
-      <div className="space-y-2">
-        {slots.map(({ player, role }) => renderRatePlayerCard(player, role, expanded))}
-      </div>
-    </div>
-  );
 
   // ─── Shared UI pieces ─────────────────────────────────────────────────────────
   const header = (
@@ -391,31 +320,10 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
     </div>
   );
 
-  // Tabs always visible — Rate tab shows empty state if no metrics configured
-  const tabs = (
-    <div className="flex border-b border-slate-700/60 flex-shrink-0 bg-slate-800/40">
-      {(['manage', 'rate'] as Tab[]).map(tab => (
-        <button
-          key={tab}
-          onClick={() => setActiveTab(tab)}
-          className={`flex-1 py-2 text-xs font-semibold uppercase tracking-wide transition-colors ${
-            activeTab === tab
-              ? 'text-purple-300 border-b-2 border-purple-400 bg-purple-900/20'
-              : 'text-slate-500 hover:text-slate-300 hover:bg-slate-700/30'
-          }`}
-        >
-          {tab === 'manage' ? 'Manage' : 'Rate Players'}
-        </button>
-      ))}
-    </div>
-  );
-
   const footer = (
     <div className="px-4 py-2 border-t border-slate-700/60 bg-slate-800/50 flex-shrink-0">
       <p className="text-[10px] text-slate-500 text-center">
-        {activeTab === 'rate'
-          ? hasMetrics ? 'Scores save automatically' : 'No metrics configured for this trial'
-          : 'Character & notes save automatically'}
+        Character, ratings &amp; notes save automatically
       </p>
     </div>
   );
@@ -430,48 +338,34 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
         {/* Popup panel */}
         <div className="relative z-10 w-full max-w-5xl max-h-[88vh] bg-slate-900/92 border border-slate-600/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-md">
           {header}
-          {tabs}
 
           <div className="flex-1 overflow-y-auto">
-            {activeTab === 'manage' ? (
-              <div className="flex h-full divide-x divide-slate-700/50">
-                {/* Team A */}
-                <div className="flex-1 overflow-y-auto">
-                  <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
-                    <div className="w-2 h-2 rounded-full bg-blue-500" />
-                    <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
-                  </div>
-                  <div className="px-5">
-                    {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
-                      renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
-                    )}
-                  </div>
+            <div className="flex h-full divide-x divide-slate-700/50">
+              {/* Team A */}
+              <div className="flex-1 overflow-y-auto">
+                <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
+                  <div className="w-2 h-2 rounded-full bg-blue-500" />
+                  <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
                 </div>
-                {/* Team B */}
-                <div className="flex-1 overflow-y-auto">
-                  <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
-                    <div className="w-2 h-2 rounded-full bg-orange-500" />
-                    <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
-                  </div>
-                  <div className="px-5">
-                    {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
-                      renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
-                    )}
-                  </div>
+                <div className="px-5">
+                  {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
+                    renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
+                  )}
                 </div>
               </div>
-            ) : !hasMetrics ? (
-              <div className="flex items-center justify-center h-48 text-slate-500 text-sm">
-                No metrics have been configured for this trial.
+              {/* Team B */}
+              <div className="flex-1 overflow-y-auto">
+                <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
+                  <div className="w-2 h-2 rounded-full bg-orange-500" />
+                  <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
+                </div>
+                <div className="px-5">
+                  {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
+                    renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
+                  )}
+                </div>
               </div>
-            ) : (
-              <div className="p-6 flex flex-col lg:flex-row gap-6">
-                {renderRateTeam(teamASlots, match.teamA?.name || 'Team A', match.winner === 'teamA', true)}
-                <div className="hidden lg:block w-px bg-slate-700/50 self-stretch" />
-                <div className="lg:hidden h-px bg-slate-700/50" />
-                {renderRateTeam(teamBSlots, match.teamB?.name || 'Team B', match.winner === 'teamB', true)}
-              </div>
-            )}
+            </div>
           </div>
 
           {footer}
@@ -485,42 +379,27 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
   return (
     <div className="fixed right-0 top-0 h-full w-[320px] bg-slate-900/92 backdrop-blur-md border-l border-slate-600/60 z-40 flex flex-col shadow-2xl">
       {header}
-      {tabs}
 
       <div className="flex-1 overflow-y-auto">
-        {activeTab === 'manage' ? (
-          <>
-            <div className="px-3 py-1">
-              <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
-                <div className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
-              </div>
-              {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
-                renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
-              )}
-            </div>
-            <div className="h-px bg-slate-700/50 mx-3 my-1" />
-            <div className="px-3 py-1">
-              <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
-                <div className="w-2 h-2 rounded-full bg-orange-500" />
-                <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
-              </div>
-              {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
-                renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
-              )}
-            </div>
-          </>
-        ) : !hasMetrics ? (
-          <div className="flex items-center justify-center h-48 text-slate-500 text-sm px-4 text-center">
-            No metrics have been configured for this trial.
+        <div className="px-3 py-1">
+          <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
+            <div className="w-2 h-2 rounded-full bg-blue-500" />
+            <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
           </div>
-        ) : (
-          <div className="p-3 space-y-4">
-            {renderRateTeam(teamASlots, match.teamA?.name || 'Team A', match.winner === 'teamA', false)}
-            <div className="h-px bg-slate-700/50" />
-            {renderRateTeam(teamBSlots, match.teamB?.name || 'Team B', match.winner === 'teamB', false)}
+          {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
+            renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
+          )}
+        </div>
+        <div className="h-px bg-slate-700/50 mx-3 my-1" />
+        <div className="px-3 py-1">
+          <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
+            <div className="w-2 h-2 rounded-full bg-orange-500" />
+            <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
           </div>
-        )}
+          {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
+            renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
+          )}
+        </div>
       </div>
 
       {footer}

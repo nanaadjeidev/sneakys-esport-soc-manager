@@ -16,15 +16,28 @@ import { calculateRatingUpdates } from './trialRating.js';
  * @returns {Promise<Array>} Array of Player objects
  */
 export async function transformSignupsToPlayers(db, trialSessionId, trial) {
+  const parseJsonValue = (raw, fallback) => {
+    if (raw == null) return fallback;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    return raw;
+  };
+
   // Get accepted and pending signups with discord ID
   const signupsResult = await db.query(
     `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.role_ratings, ts.status, ts.pre_trial_rank,
             ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url, gr.rank_order,
-            u.discord_id
+            u.discord_id, ts.no_show
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
      LEFT JOIN "User" u ON ts.user_id = u.user_id
-     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending') AND ts.no_show = FALSE
+     WHERE ts.trial_session_id = $1 AND ts.status IN ('accepted', 'pending')
      ORDER BY
        CASE WHEN ts.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
        ts.pre_trial_rank NULLS LAST,
@@ -43,7 +56,9 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   const charMap = new Map(validCharsResult.rows.map(row => [row.character_id, row]));
 
   // Get field IDs from custom_fields
-  const customFields = trial.custom_fields || [];
+  const customFields = Array.isArray(parseJsonValue(trial.custom_fields, []))
+    ? parseJsonValue(trial.custom_fields, [])
+    : [];
   const roleSelectorFieldIds = customFields
     .filter(f => f.type === 'role_selector')
     .map(f => f.field_id);
@@ -59,7 +74,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       [trial.template_id]
     );
     if (templateResult.rows.length > 0 && templateResult.rows[0].character_role_mappings) {
-      characterRoleMappings = templateResult.rows[0].character_role_mappings;
+      characterRoleMappings = parseJsonValue(templateResult.rows[0].character_role_mappings, {});
     }
   }
 
@@ -75,24 +90,32 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   }
 
   // Get all available roles from role config
-  const allRoles = Object.keys(trial.custom_role_config || {});
+  const parsedCustomRoleConfig = parseJsonValue(trial.custom_role_config, {});
+  const allRoles = Object.keys(
+    parsedCustomRoleConfig && typeof parsedCustomRoleConfig === 'object'
+      ? parsedCustomRoleConfig
+      : {}
+  );
 
   // Transform signups to Player format
   const players = signupsResult.rows.map(signup => {
     const customResp = signup.custom_responses || {};
 
-    // Parse selected role from role_selector fields
-    let selectedRole = null;
+    // Parse selected roles from role_selector fields (supports legacy string or new string[])
+    let selectedRoles = [];
     for (const fieldId of roleSelectorFieldIds) {
       const roleValue = customResp[fieldId];
-      if (roleValue && typeof roleValue === 'string') {
-        selectedRole = roleValue;
+      if (Array.isArray(roleValue) && roleValue.length > 0) {
+        selectedRoles = roleValue.filter(r => typeof r === 'string');
+        break;
+      } else if (roleValue && typeof roleValue === 'string') {
+        selectedRoles = [roleValue]; // backward compat with old single-select data
         break;
       }
     }
 
     // Build roles array
-    let roles = selectedRole ? [selectedRole] : [];
+    let roles = [...selectedRoles];
 
     // Fall back to legacy roles_positions
     if (roles.length === 0 && customResp.roles_positions) {
@@ -152,16 +175,23 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       }
     }
 
+    const nonFlexRoles = allRoles.filter(r => r.toLowerCase() !== 'flex');
     for (const role of allRoles) {
       let comfort = 3;
       const matchingChars = roleCharCount[role] || 0;
       comfort += Math.min(matchingChars, 5);
-      if (selectedRole && selectedRole.toLowerCase() === role.toLowerCase()) {
+      // +2 per selected role (player explicitly said they play this role)
+      if (selectedRoles.some(sr => sr.toLowerCase() === role.toLowerCase())) {
         comfort += 2;
       }
       roleComfort[role] = Math.min(comfort, 10);
     }
-    roleComfort['Flex'] = 5;
+    // Flex comfort: higher the more roles the player is comfortable with
+    // Selecting all non-Flex roles → max comfort (10); selecting none → base (5)
+    const flexComfort = nonFlexRoles.length > 0
+      ? Math.round(5 + (selectedRoles.filter(sr => sr.toLowerCase() !== 'flex').length / nonFlexRoles.length) * 5)
+      : 5;
+    roleComfort['Flex'] = Math.min(10, flexComfort);
 
     // Build game rank info
     const gameRank = signup.rank_id ? {
@@ -203,6 +233,8 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       gameRank: gameRank,
       rankOrder: signup.rank_order || null,
       discordId: signup.discord_id || null,
+      initialRating: signup.rating != null ? parseFloat(signup.rating) : null,
+      notPresent: signup.no_show === true,
     };
   });
 
@@ -216,24 +248,46 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
  * @returns {object} GameConfig object
  */
 export function buildGameConfig(trial) {
-  const roleConfig = trial.custom_role_config || trial.role_config || {};
+  const parseRoleConfig = (raw) => {
+    if (!raw) return {};
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+    return typeof raw === 'object' ? raw : {};
+  };
+
+  const roleConfig = parseRoleConfig(trial.custom_role_config) || parseRoleConfig(trial.role_config) || {};
   const isFlexDefault = role => role.toLowerCase() === 'flex';
   const roleSlots = Object.keys(roleConfig).length > 0
     ? Object.entries(roleConfig)
         .map(([role, value]) => ({
           role: role,
-          count: typeof value === 'object' && value !== null ? (value.count || 0) : (value || 0),
+          count: typeof value === 'object' && value !== null
+            ? Number(value.count || 0)
+            : Number(value || 0),
           strictness: typeof value === 'object' && value !== null
             ? (value.strictness ?? (isFlexDefault(role) ? 0 : 0))
             : (isFlexDefault(role) ? 0 : 0),
         }))
-        .filter(slot => slot.count > 0)
-    : [{ role: 'Flex', count: trial.team_size, strictness: 0 }];
+        .filter(slot => Number.isFinite(slot.count) && slot.count > 0)
+    : [];
+
+  // Safety fallback: avoid empty-slot games (which render as 0v0 and block assignment)
+  const fallbackTeamSize = Number(trial.team_size) > 0 ? Number(trial.team_size) : 5;
+  const resolvedRoleSlots = roleSlots.length > 0
+    ? roleSlots
+    : [{ role: 'Flex', count: fallbackTeamSize, strictness: 0 }];
+  const resolvedTeamSize = resolvedRoleSlots.reduce((sum, slot) => sum + slot.count, 0) || fallbackTeamSize;
 
   return {
     name: trial.game_name,
-    teamSize: trial.team_size,
-    roleSlots: roleSlots,
+    teamSize: resolvedTeamSize,
+    roleSlots: resolvedRoleSlots,
     showMains: trial.supports_characters
   };
 }
@@ -252,6 +306,29 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
   const lobbies = lobbyState.lobbies || [];
   const currentRound = lobbyState.currentRound || 1;
 
+  // Resolve character→role mapping for effective-role TrueSkill crediting.
+  // Prefer session-level mapping (migration 072), fall back to template.
+  const sessionResult = await db.query(
+    `SELECT ts.character_role_mappings AS session_crm, tt.character_role_mappings AS template_crm
+     FROM TrialSession ts
+     LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id
+     WHERE ts.trial_session_id = $1`,
+    [trialSessionId]
+  );
+  const rawCrm = sessionResult.rows[0]?.session_crm || sessionResult.rows[0]?.template_crm || {};
+  // Build charId (number) → role string map
+  const charIdToRole = new Map();
+  for (const [role, charIds] of Object.entries(rawCrm)) {
+    for (const charId of charIds) {
+      charIdToRole.set(Number(charId), role);
+    }
+  }
+
+  const resolveEffectiveRole = (slotRole, playedCharacter) => {
+    if (!playedCharacter?.id || slotRole?.toLowerCase() === 'flex') return slotRole;
+    return charIdToRole.get(Number(playedCharacter.id)) || slotRole;
+  };
+
   // Build MatchHistoryEntry[] from current lobbies
   const timestamp = new Date().toISOString();
   const newHistoryEntries = [];
@@ -266,10 +343,11 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
           .filter(slot => slot.player)
           .map(slot => {
             playerIdsInMatches.add(slot.player.id);
+            const effectiveRole = resolveEffectiveRole(slot.role, slot.playedCharacter);
             return {
               id: slot.player.id,
               name: slot.player.name,
-              role: slot.role,
+              role: effectiveRole,
               ratingBefore: slot.player.trialRating != null ? slot.player.trialRating : null,
               roleComfort: slot.player.roleComfort || {},
               mains: slot.player.mains || [],

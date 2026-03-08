@@ -81,8 +81,34 @@ const Navbar = () => {
         const data = await res.json();
         setRecentNotifs(data.notifications || []);
         setUnreadCount(data.unread_count || 0);
+        // Mark all fetched notifications as read
+        const unreadIds = (data.notifications || [])
+          .filter(n => !n.is_read)
+          .map(n => n.notification_id);
+        if (unreadIds.length > 0) {
+          fetch('/api/notifications/mark-read', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notification_ids: unreadIds }),
+          }).then(() => {
+            setUnreadCount(prev => Math.max(0, prev - unreadIds.length));
+            setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+          }).catch(() => {});
+        }
       }
     } catch {}
+  };
+
+  const markOneRead = (notifId) => {
+    setRecentNotifs(prev => prev.map(n =>
+      n.notification_id === notifId ? { ...n, is_read: true } : n
+    ));
+    setUnreadCount(prev => Math.max(0, prev - 1));
+    fetch('/api/notifications/mark-read', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notification_ids: [notifId] }),
+    }).catch(() => {});
   };
 
   const markAllRead = async () => {
@@ -342,6 +368,7 @@ const Navbar = () => {
                         <button
                           key={n.notification_id}
                           onClick={() => {
+                            if (!n.is_read) markOneRead(n.notification_id);
                             setShowNotifDropdown(false);
                             if (n.link_url) navigate(n.link_url);
                           }}
@@ -427,6 +454,24 @@ const Navbar = () => {
                       }}
                     >
                       My Profile
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigate('/dashboard');
+                        setShowDropdown(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm transition-colors"
+                      style={{ color: homeTheme.text.secondary }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                        e.currentTarget.style.color = homeTheme.text.primary;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = homeTheme.text.secondary;
+                      }}
+                    >
+                      Dashboard
                     </button>
                     <button
                       onClick={() => {
@@ -647,6 +692,24 @@ const Navbar = () => {
                   }}
                 >
                   My Profile
+                </button>
+                <button
+                  onClick={() => {
+                    navigate('/dashboard');
+                    setShowMobileMenu(false);
+                  }}
+                  className="px-4 py-3 rounded-lg text-left transition-colors"
+                  style={{ color: homeTheme.text.secondary }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                    e.currentTarget.style.color = homeTheme.text.primary;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = homeTheme.text.secondary;
+                  }}
+                >
+                  Dashboard
                 </button>
                 <button
                   onClick={() => {

@@ -26,6 +26,8 @@ interface RoleConfig {
   [roleName: string]: number;
 }
 
+const FLEX_ROLE_ID = 'role_flex_permanent';
+
 interface RoleEntry {
   id: string;
   name: string;
@@ -203,13 +205,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     }
   }, [formData.game_id, games]);
 
-  // Convert role config object to role entries array
+  // Convert role config object to role entries array.
+  // Flex is always injected at the end (count 0) if not already present.
   const roleConfigToEntries = (config: RoleConfig): RoleEntry[] => {
-    return Object.entries(config).map(([name, count]) => ({
-      id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+    const entries: RoleEntry[] = Object.entries(config).map(([name, count]) => ({
+      id: name.toLowerCase() === 'flex'
+        ? FLEX_ROLE_ID
+        : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
       count,
     }));
+    if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
+      entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
+    }
+    // Flex always first
+    return entries.sort((a, b) => (a.id === FLEX_ROLE_ID ? -1 : b.id === FLEX_ROLE_ID ? 1 : 0));
   };
 
   // Convert role entries array to role config object
@@ -341,6 +351,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   const removeRole = (id: string) => {
+    if (id === FLEX_ROLE_ID) return; // Flex is permanent
     setRoleEntries(prev => prev.filter(role => role.id !== id));
   };
 
@@ -940,30 +951,45 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {roleEntries.map((role) => (
+                      {roleEntries.map((role) => {
+                        const isFlex = role.id === FLEX_ROLE_ID;
+                        return (
                         <div
                           key={role.id}
                           className="rounded-lg p-3 border space-y-2"
                           style={{
-                            opacity: role.count === 0 ? 0.8 : 1,
-                            borderColor: `${homeTheme.accents.primary}22`,
+                            opacity: (!isFlex && role.count === 0) ? 0.8 : 1,
+                            borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
                             backgroundColor: homeTheme.background.secondary,
                           }}
                         >
                           <div className="flex items-center gap-3">
-                            <input
-                              type="text"
-                              value={role.name}
-                              onChange={(e) => updateRoleName(role.id, e.target.value)}
-                              disabled={!useCustomRoles}
-                              className="flex-1 px-3 py-2 rounded border text-sm"
-                              style={{
-                                backgroundColor: homeTheme.background.primary,
-                                borderColor: `${homeTheme.accents.primary}33`,
-                                color: homeTheme.text.primary,
-                              }}
-                              placeholder="Role name"
-                            />
+                            {isFlex ? (
+                              <span
+                                className="flex-1 px-3 py-2 rounded border text-sm font-medium"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: `${homeTheme.accents.secondary}33`,
+                                  color: homeTheme.accents.secondary,
+                                }}
+                              >
+                                Flex
+                              </span>
+                            ) : (
+                              <input
+                                type="text"
+                                value={role.name}
+                                onChange={(e) => updateRoleName(role.id, e.target.value)}
+                                disabled={!useCustomRoles}
+                                className="flex-1 px-3 py-2 rounded border text-sm"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: `${homeTheme.accents.primary}33`,
+                                  color: homeTheme.text.primary,
+                                }}
+                                placeholder="Role name"
+                              />
+                            )}
                             {role.count === 0 && (
                               <span
                                 className="text-xs px-2 py-0.5 rounded shrink-0"
@@ -998,16 +1024,23 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                                 +
                               </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeRole(role.id)}
-                              disabled={!useCustomRoles}
-                              className="text-sm px-2 disabled:opacity-40 shrink-0"
-                              style={{ color: '#ef4444' }}
-                            >
-                              Remove
-                            </button>
+                            {!isFlex && (
+                              <button
+                                type="button"
+                                onClick={() => removeRole(role.id)}
+                                disabled={!useCustomRoles}
+                                className="text-sm px-2 disabled:opacity-40 shrink-0"
+                                style={{ color: '#ef4444' }}
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
+                          {isFlex ? (
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
+                            </p>
+                          ) : (
                           <input
                             type="text"
                             value={role.description || ''}
@@ -1021,8 +1054,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             }}
                             placeholder="Role description shown to applicants (optional) — e.g. 'Entry fraggers who open up sites'"
                           />
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                       <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
                         Set count to 0 to make a role selectable as a preference without requiring team slots. Descriptions appear as a tooltip on the signup form.
                       </p>
