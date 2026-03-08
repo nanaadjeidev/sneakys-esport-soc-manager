@@ -570,7 +570,7 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, opts) {
              lobby_count = $3,
              max_rounds = $4,
              match_mode = 'standard',
-             rank_bias = 'balanced',
+             rank_bias = 0,
              lobby_mode = $5,
              lobby_state = $6::jsonb
          WHERE trial_session_id = $1`,
