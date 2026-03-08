@@ -80,40 +80,40 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SEC-01 | Phase 1 | Pending |
-| SEC-02 | Phase 1 | Pending |
-| SEC-03 | Phase 1 | Pending |
-| SEC-04 | Phase 1 | Pending |
-| SEC-05 | Phase 1 | Pending |
-| SEC-06 | Phase 1 | Pending |
-| OBS-01 | Phase 1 | Pending |
-| VAL-01 | Phase 2 | Pending |
-| VAL-02 | Phase 2 | Pending |
-| VAL-03 | Phase 2 | Pending |
-| VAL-04 | Phase 2 | Pending |
-| VAL-05 | Phase 2 | Pending |
-| VAL-06 | Phase 2 | Pending |
-| FRAG-01 | Phase 2 | Pending |
-| PERF-01 | Phase 3 | Pending |
-| PERF-02 | Phase 3 | Pending |
-| PERF-03 | Phase 3 | Pending |
-| PERF-04 | Phase 3 | Pending |
-| PERF-05 | Phase 3 | Pending |
-| ARCH-01 | Phase 4 | Pending |
-| ARCH-02 | Phase 5 | Pending |
-| ARCH-03 | Phase 6 | Pending |
-| ARCH-04 | Phase 6 | Pending |
-| FRAG-02 | Phase 6 | Pending |
-| TEST-01 | Phase 7 | Pending |
-| TEST-02 | Phase 7 | Pending |
-| TEST-03 | Phase 7 | Pending |
-| TEST-04 | Phase 7 | Pending |
+| SEC-01 | Phase 1 — Security Hardening | Pending |
+| SEC-02 | Phase 1 — Security Hardening | Pending |
+| SEC-03 | Phase 1 — Security Hardening | Pending |
+| SEC-04 | Phase 1 — Security Hardening | Pending |
+| SEC-05 | Phase 1 — Security Hardening | Pending |
+| SEC-06 | Phase 1 — Security Hardening | Pending |
+| OBS-01 | Phase 1 — Security Hardening | Pending |
+| VAL-01 | Phase 2 — Validation and Migration Integrity | Pending |
+| VAL-02 | Phase 2 — Validation and Migration Integrity | Pending |
+| VAL-03 | Phase 2 — Validation and Migration Integrity | Pending |
+| VAL-04 | Phase 2 — Validation and Migration Integrity | Pending |
+| VAL-05 | Phase 2 — Validation and Migration Integrity | Pending |
+| VAL-06 | Phase 2 — Validation and Migration Integrity | Pending |
+| FRAG-01 | Phase 2 — Validation and Migration Integrity | Pending |
+| PERF-01 | Phase 3 — Query Performance | Pending |
+| PERF-02 | Phase 3 — Query Performance | Pending |
+| PERF-03 | Phase 3 — Query Performance | Pending |
+| PERF-04 | Phase 3 — Query Performance | Pending |
+| PERF-05 | Phase 3 — Query Performance | Pending |
+| ARCH-01 | Phase 4 — Committee Monolith Split | Pending |
+| ARCH-02 | Phase 5 — Frontend Service Layer | Pending |
+| ARCH-03 | Phase 6 — TypeScript Completeness | Pending |
+| ARCH-04 | Phase 6 — TypeScript Completeness | Pending |
+| FRAG-02 | Phase 6 — TypeScript Completeness | Pending |
+| TEST-01 | Phase 7 — Test Coverage | Pending |
+| TEST-02 | Phase 7 — Test Coverage | Pending |
+| TEST-03 | Phase 7 — Test Coverage | Pending |
+| TEST-04 | Phase 7 — Test Coverage | Pending |
 
 **Coverage:**
 - v1 requirements: 27 total
 - Mapped to phases: 27
-- Unmapped: 0 ✓
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-03-08*
-*Last updated: 2026-03-08 after initial definition*
+*Last updated: 2026-03-08 — roadmap confirmed, phase names added to traceability*

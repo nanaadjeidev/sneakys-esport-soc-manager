@@ -1,0 +1,117 @@
+# Roadmap: Technical Debt Remediation
+
+## Overview
+
+This milestone remediates the security vulnerabilities, query inefficiencies, architectural fragility, and test coverage gaps identified in the 2026-03-08 codebase audit. Phases are ordered by risk priority: security and observability first, then systematic validation, then performance, then the high-risk committee.js refactor, then frontend architecture, and finally test coverage to lock in the improvements.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
+- [ ] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
+- [ ] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
+- [ ] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
+- [ ] **Phase 5: Frontend Service Layer** - Replace 316 raw fetch calls with a typed API service layer
+- [ ] **Phase 6: TypeScript Completeness** - Convert remaining .jsx files to .tsx, eliminate any types, and add ErrorBoundary
+- [ ] **Phase 7: Test Coverage** - Raise coverage on committee, trials, admin, and Discord routes to defensible levels
+
+## Phase Details
+
+### Phase 1: Security Hardening
+**Goal**: All known security vulnerabilities are closed and production entry points use structured logging
+**Depends on**: Nothing (first phase)
+**Requirements**: SEC-01, SEC-02, SEC-03, SEC-04, SEC-05, SEC-06, OBS-01
+**Success Criteria** (what must be TRUE):
+  1. Starting the server without SESSION_SECRET set in production throws an error and refuses to start
+  2. Uploading an SVG file via the page builder image upload endpoint returns a 400 error
+  3. President privileges are enforced by a database boolean flag, not role name string comparison
+  4. Starting the server without CORS_ORIGINS set in production throws an error and refuses to start
+  5. User bio, team description, article content, and welfare ticket content are sanitized server-side before storage
+**Plans**: TBD
+
+### Phase 2: Validation and Migration Integrity
+**Goal**: All route groups validate input with Zod schemas, the database pool is health-checked, and migration file numbering is unambiguous
+**Depends on**: Phase 1
+**Requirements**: VAL-01, VAL-02, VAL-03, VAL-04, VAL-05, VAL-06, FRAG-01
+**Success Criteria** (what must be TRUE):
+  1. Sending malformed or missing fields to any auth, committee, scrims, admin, users, or settings endpoint returns a structured 400 validation error
+  2. Each route group uses a Zod schema defined at the top of the file (or in a sibling schemas file) rather than inline if-checks
+  3. No two migration files share the same numeric prefix — all files in database/migrations/ have unique sequential numbers
+  4. The PostgreSQL pool performs a periodic health check and logs a warning if the connection is lost
+**Plans**: TBD
+
+### Phase 3: Query Performance
+**Goal**: All identified N+1 query loops are replaced with bulk SQL operations and SELECT * is eliminated on hot paths
+**Depends on**: Phase 2
+**Requirements**: PERF-01, PERF-02, PERF-03, PERF-04, PERF-05
+**Success Criteria** (what must be TRUE):
+  1. The event reminder cron executes a single JOIN query to fetch all RSVP user IDs rather than one SELECT per reminder
+  2. Trial round submission updates all player scores in a single UNNEST bulk UPDATE rather than one UPDATE per player
+  3. Trial start notifications are inserted in a single UNNEST bulk INSERT rather than one INSERT per player
+  4. Discord role mapping sync updates all mappings in a single bulk UPDATE rather than one UPDATE per mapping
+  5. The university profile fetch, auth user fetch, and scrim queries use explicit column lists instead of SELECT *
+**Plans**: TBD
+
+### Phase 4: Committee Monolith Split
+**Goal**: The 7,215-line committee.js is split into focused domain route files with no change to existing API contracts
+**Depends on**: Phase 3
+**Requirements**: ARCH-01
+**Success Criteria** (what must be TRUE):
+  1. committee/teams.js, committee/trials.js, committee/events.js, committee/welfare.js, committee/page.js, committee/discord.js, and committee/roles.js exist as separate route files
+  2. All committee API endpoints respond identically to before the split (no contract changes)
+  3. The backend test suite remains fully green after the split
+  4. No single new route file exceeds 1,000 lines
+**Plans**: TBD
+
+### Phase 5: Frontend Service Layer
+**Goal**: All 316 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
+**Depends on**: Phase 4
+**Requirements**: ARCH-02
+**Success Criteria** (what must be TRUE):
+  1. client/src/services/ exists with domain modules (committeeService.ts, scrimsService.ts, teamsService.ts, trialsService.ts, adminService.ts, and others covering all domains)
+  2. No component file contains a direct fetch('/api/...') call — all API calls go through service modules
+  3. All service functions return typed responses (no untyped fetch Response objects handed to components)
+  4. Error handling is consistent across all service calls — a shared parse-error utility handles non-ok responses
+**Plans**: TBD
+
+### Phase 6: TypeScript Completeness
+**Goal**: All frontend files are TypeScript, any types are replaced with explicit interfaces, and the app is protected by an ErrorBoundary
+**Depends on**: Phase 5
+**Requirements**: ARCH-03, ARCH-04, FRAG-02
+**Success Criteria** (what must be TRUE):
+  1. App.jsx, Navbar.jsx, Homepage.jsx, SettingsPage.jsx, DashboardPage.jsx, AboutPage.jsx, VerifyEmail.jsx, and AuthSuccess.jsx are .tsx files with typed props and state
+  2. No component in client/src/components/templates/ or client/src/components/committee/page/ uses any as a type annotation
+  3. An ErrorBoundary component wraps the router in App.tsx — an unhandled component error shows a fallback UI rather than a blank page
+**Plans**: TBD
+
+### Phase 7: Test Coverage
+**Goal**: Committee, trials, admin, and Discord route test coverage reaches 60%+, 60%+, 60%+, and 50%+ respectively
+**Depends on**: Phase 6
+**Requirements**: TEST-01, TEST-02, TEST-03, TEST-04
+**Success Criteria** (what must be TRUE):
+  1. Running the backend test suite reports committee route statement coverage at or above 60%
+  2. Running the backend test suite reports trials route statement coverage at or above 60%
+  3. Running the backend test suite reports admin route statement coverage at or above 60%
+  4. Running the backend test suite reports Discord route statement coverage at or above 50%
+  5. The total backend test count is materially higher than the starting 271 tests
+**Plans**: TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Security Hardening | 0/TBD | Not started | - |
+| 2. Validation and Migration Integrity | 0/TBD | Not started | - |
+| 3. Query Performance | 0/TBD | Not started | - |
+| 4. Committee Monolith Split | 0/TBD | Not started | - |
+| 5. Frontend Service Layer | 0/TBD | Not started | - |
+| 6. TypeScript Completeness | 0/TBD | Not started | - |
+| 7. Test Coverage | 0/TBD | Not started | - |
