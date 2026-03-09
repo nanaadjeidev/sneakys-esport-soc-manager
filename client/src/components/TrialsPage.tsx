@@ -1098,25 +1098,29 @@ const TrialsPage: React.FC = () => {
 
   // Set played character for a player slot
   const handleSetPlayedCharacter = (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB', slotId: string, character: { id: number; name: string; icon: string } | null) => {
-    setLobbies(prev => prev.map((lobby, li) => {
-      if (li !== lobbyIndex) return lobby;
-      return {
-        ...lobby,
-        matches: lobby.matches.map((match, mi) => {
-          if (mi !== matchIndex) return match;
-          const team = match[teamId];
-          return {
-            ...match,
-            [teamId]: {
-              ...team,
-              slots: team.slots.map(slot =>
-                slot.slotId === slotId ? { ...slot, playedCharacter: character } : slot
-              )
-            }
-          };
-        })
-      };
-    }));
+    setLobbies(prev => {
+      const updated = prev.map((lobby, li) => {
+        if (li !== lobbyIndex) return lobby;
+        return {
+          ...lobby,
+          matches: lobby.matches.map((match, mi) => {
+            if (mi !== matchIndex) return match;
+            const team = match[teamId];
+            return {
+              ...match,
+              [teamId]: {
+                ...team,
+                slots: team.slots.map(slot =>
+                  slot.slotId === slotId ? { ...slot, playedCharacter: character } : slot
+                )
+              }
+            };
+          })
+        };
+      });
+      if (isConnected) emitLobbyUpdate(lobbyIndex, updated[lobbyIndex]);
+      return updated;
+    });
   };
 
   // Live rating panel: immediate score update per-click
