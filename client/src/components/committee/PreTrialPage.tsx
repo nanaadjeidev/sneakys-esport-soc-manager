@@ -195,6 +195,8 @@ const PreTrialPage: React.FC = () => {
   const [totalTimeMins, setTotalTimeMins] = useState<number | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
+  const [metricWeight, setMetricWeight] = useState<number>(0);
+  const [hasMetrics, setHasMetrics] = useState<boolean>(false);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -248,6 +250,11 @@ const PreTrialPage: React.FC = () => {
       setTrial(data.trial);
       if (data.teamSize) setTeamSize(data.teamSize);
 
+      // Load metric info from template settings
+      if (data.templateSettings?.metrics?.length > 0) {
+        setHasMetrics(true);
+        setMetricWeight(data.templateSettings.metric_weight ?? 0);
+      }
 
       // Load discord config from university defaults
       if (data.discordConfig) {
@@ -318,6 +325,7 @@ const PreTrialPage: React.FC = () => {
             max_rounds: estimatedRounds,
             match_mode: selectedMode || null,
             rank_bias: rankBias,
+            metric_weight: metricWeight,
             discord_category_id: discordCategoryId || null,
             discord_staging_voice_id: discordStagingVoiceId || null,
             discord_announcements_channel_id: discordAnnouncementsId || null,
@@ -467,31 +475,51 @@ const PreTrialPage: React.FC = () => {
             Back to Signups
           </button>
 
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          {/* Title row */}
+          <div className="flex items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: homeTheme.text.primary }}>
                 Pre-Trial Setup
               </h1>
-              <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
-                {trial?.title} - {trial?.game_name}
+              <p className="mt-1 text-sm" style={{ color: homeTheme.text.secondary }}>
+                {trial?.title} · {trial?.game_name}
               </p>
             </div>
+            {trial?.status === 'in_progress' ? (
+              <button
+                onClick={() => navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`)}
+                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+                style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+              >
+                Organise Trials
+              </button>
+            ) : (
+              <button
+                onClick={handleStartTrials}
+                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+                style={{ backgroundColor: '#f59e0b', color: 'white' }}
+              >
+                Start Trials
+              </button>
+            )}
+          </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Lobby Count Selector */}
+          {/* Config strip */}
+          {trial?.status !== 'in_progress' && (
+            <div
+              className="flex flex-wrap items-center gap-4 mt-4 pt-4"
+              style={{ borderTop: `1px solid ${homeTheme.accents.primary}18` }}
+            >
+              {/* Lobby Count */}
               <div className="flex items-center gap-2">
-                <label
-                  htmlFor="lobbyCount"
-                  className="text-sm font-medium"
-                  style={{ color: homeTheme.text.secondary }}
-                >
-                  Lobbies:
+                <label htmlFor="lobbyCount" className="text-sm" style={{ color: homeTheme.text.muted }}>
+                  Lobbies
                 </label>
                 <select
                   id="lobbyCount"
                   value={lobbyCount}
                   onChange={(e) => setLobbyCount(parseInt(e.target.value))}
-                  className="px-3 py-2 rounded-lg border text-sm font-medium"
+                  className="px-3 py-1.5 rounded-lg border text-sm font-medium"
                   style={{
                     backgroundColor: homeTheme.background.secondary,
                     borderColor: `${homeTheme.accents.primary}33`,
@@ -504,60 +532,37 @@ const PreTrialPage: React.FC = () => {
                 </select>
               </div>
 
-              {/* Lobby Mode Toggle */}
-              {trial?.status !== 'in_progress' && (
-                <label className="flex items-start gap-3 cursor-pointer select-none">
-                  <div className="relative flex-shrink-0 mt-0.5">
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={lobbyMode}
-                      onChange={(e) => setLobbyMode(e.target.checked)}
-                    />
-                    <div
-                      className={`w-10 h-5 rounded-full transition-colors`}
-                      style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
-                    />
-                    <div
-                      className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-5' : ''}`}
-                    />
-                  </div>
-                  <div>
-                    <span className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
-                      Lobby Mode
-                    </span>
-                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                      One operator claims a whole lobby and manages all players — characters, ratings, and notes — without team claims.
-                    </p>
-                  </div>
-                </label>
-              )}
+              {/* Divider */}
+              <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
 
-              {trial?.status === 'in_progress' ? (
-                <button
-                  onClick={() => navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`)}
-                  className="px-4 py-2 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: homeTheme.accents.primary,
-                    color: 'white',
-                  }}
-                >
-                  Organise Trials
-                </button>
-              ) : (
-                <button
-                  onClick={handleStartTrials}
-                  className="px-4 py-2 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: '#f59e0b',
-                    color: 'white',
-                  }}
-                >
-                  Start Trials
-                </button>
-              )}
+              {/* Lobby Mode toggle */}
+              <label className="flex items-center gap-2.5 cursor-pointer select-none group">
+                <div className="relative flex-shrink-0">
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={lobbyMode}
+                    onChange={(e) => setLobbyMode(e.target.checked)}
+                  />
+                  <div
+                    className="w-9 h-5 rounded-full transition-colors"
+                    style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
+                  />
+                  <div
+                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-4' : ''}`}
+                  />
+                </div>
+                <span className="text-sm font-medium" style={{ color: lobbyMode ? homeTheme.text.primary : homeTheme.text.secondary }}>
+                  Lobby Mode
+                </span>
+                {lobbyMode && (
+                  <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+                    one operator per lobby
+                  </span>
+                )}
+              </label>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Duration Config */}
@@ -695,6 +700,40 @@ const PreTrialPage: React.FC = () => {
                 Controls how much a player's in-game rank affects final team recommendations. Higher values mean a high-ranked player who underperformed in trials still gets placed higher.
               </p>
             </div>
+
+            {/* Metric weight — only shown when template has metrics defined */}
+            {hasMetrics && (
+              <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                  Metric influence on final teams
+                </label>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={metricWeight}
+                    onChange={(e) => setMetricWeight(parseInt(e.target.value))}
+                    className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
+                    }}
+                  />
+                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                  <span
+                    className="text-sm font-bold min-w-[3ch] text-right"
+                    style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
+                  >
+                    {metricWeight}%
+                  </span>
+                </div>
+                <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                  Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
+                </p>
+              </div>
+            )}
 
             {/* Multi-day recommendation for longer trials */}
             {totalTimeMins != null && totalTimeMins > 180 && (

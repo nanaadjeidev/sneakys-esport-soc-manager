@@ -177,8 +177,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               {hasTeamRatings ? 'Re-rate' : 'Rate'}
             </button>
           )}
-          {/* View Ratings - for non-claimers when team has been rated */}
-          {matchStatus === 'completed' && hasMetrics && hasTeamRatings && !isClaimedByMe && claimedBy && onViewTeamRatings && (
+          {/* View Ratings - available at any time for non-claimers when ratings exist */}
+          {hasMetrics && hasTeamRatings && !isClaimedByMe && onViewTeamRatings && (
             <div className="flex items-center gap-1">
               <button
                 onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}

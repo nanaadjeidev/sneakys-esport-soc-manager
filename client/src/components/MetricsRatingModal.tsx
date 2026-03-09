@@ -17,7 +17,7 @@ interface MetricsRatingModalProps {
   onClose: () => void;
   onSubmit: (scores: Record<number, Record<string, number>>) => void;
   match: Match;
-  winningTeam: 'teamA' | 'teamB';
+  winningTeam?: 'teamA' | 'teamB';
   metricsConfig: MetricDefinition[];
   lobbyName: string;
   matchName: string;
@@ -26,6 +26,7 @@ interface MetricsRatingModalProps {
   readOnly?: boolean;
   filterTeam?: 'teamA' | 'teamB';
   gameCharacters?: GameCharacter[];
+  onScoreChange?: (playerId: number, metricId: string, value: number) => void;
 }
 
 export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
@@ -42,6 +43,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   readOnly = false,
   filterTeam,
   gameCharacters = [],
+  onScoreChange,
 }) => {
   // Build default scores (5) for every player/metric combo, overlaid with initialScores
   const defaultScores = useMemo(() => {
@@ -113,6 +115,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
         [metricId]: value,
       },
     }));
+    onScoreChange?.(playerId, metricId, value);
   };
 
   const getScore = (playerId: number, metricId: string): number | null => {

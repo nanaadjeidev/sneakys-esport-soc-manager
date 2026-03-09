@@ -2997,7 +2997,7 @@ router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
  */
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobby_count, max_rounds, match_mode, rank_bias,
+  const { lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
           discord_category_id, discord_staging_voice_id, discord_announcements_channel_id,
           lobby_mode } = req.body;
 
@@ -3066,8 +3066,10 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
         if (Array.isArray(settings.metrics) && settings.metrics.length > 0) {
           initialLobbyState.metricsConfig = settings.metrics;
         }
-        if (settings.metric_weight != null && parseInt(settings.metric_weight) > 0) {
-          initialLobbyState.metricWeight = parseInt(settings.metric_weight);
+        // metric_weight from request overrides template default
+        const resolvedWeight = metric_weight != null ? parseInt(metric_weight) : (settings.metric_weight != null ? parseInt(settings.metric_weight) : 0);
+        if (resolvedWeight > 0) {
+          initialLobbyState.metricWeight = resolvedWeight;
         }
       }
     }

@@ -262,7 +262,7 @@ const TrialsPage: React.FC = () => {
     isOpen: boolean;
     lobbyIndex: number;
     matchIndex: number;
-    winningTeam: 'teamA' | 'teamB';
+    winningTeam: 'teamA' | 'teamB' | undefined;
     round: number;
     filterTeam?: 'teamA' | 'teamB';
     readOnly?: boolean;
@@ -1121,16 +1121,20 @@ const TrialsPage: React.FC = () => {
 
   // Live rating panel: immediate score update per-click
   const handleLiveScoreChange = (matchKey: string, playerId: number, metricId: string, value: number) => {
-    setMetricScores(prev => ({
-      ...prev,
-      [matchKey]: {
-        ...(prev[matchKey] || {}),
-        [playerId]: {
-          ...((prev[matchKey] || {})[playerId] || {}),
-          [metricId]: value,
+    setMetricScores(prev => {
+      const updated = {
+        ...prev,
+        [matchKey]: {
+          ...(prev[matchKey] || {}),
+          [playerId]: {
+            ...((prev[matchKey] || {})[playerId] || {}),
+            [metricId]: value,
+          },
         },
-      },
-    }));
+      };
+      if (isConnected) emitMetricScores(updated);
+      return updated;
+    });
   };
 
   // CSV Export
@@ -2781,20 +2785,16 @@ const TrialsPage: React.FC = () => {
                                   : 'bg-purple-600/80 hover:bg-purple-500/80'
                               }`}
                             >
-                              Manage
+                              Manage Players
                             </button>
                           )}
-                          {metricsConfig.length > 0 && match.status === 'completed' && (
-                            <button
-                              onClick={() => handleRateMatch(lobbyIndex, matchIndex)}
-                              className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
-                                isMatchRated(viewingRound, lobbyIndex, matchIndex)
-                                  ? 'bg-slate-600/80 hover:bg-slate-500/80'
-                                  : 'bg-amber-600/80 hover:bg-amber-500/80'
-                              }`}
-                            >
-                              {isMatchRated(viewingRound, lobbyIndex, matchIndex) ? 'Re-rate' : 'Rate'}
-                            </button>
+                          {Object.keys(rateModalUsers).length > 0 && metricsConfig.length > 0 && (
+                            <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
+                              {Object.values(rateModalUsers).length === 1
+                                ? `${Object.values(rateModalUsers)[0].displayName} is rating`
+                                : `${Object.values(rateModalUsers).length} rating`}
+                            </div>
                           )}
                           {!isViewingHistory && (
                             <button
@@ -2862,8 +2862,8 @@ const TrialsPage: React.FC = () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' });
                             setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
                           } : undefined}
-                          onViewTeamRatings={!isViewingHistory && match.winner ? () => {
-                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA', readOnly: true });
+                          onViewTeamRatings={!isViewingHistory ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner ?? undefined, round: viewingRound, filterTeam: 'teamA', readOnly: true });
                             setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
                           } : undefined}
                           hasNewRatings={!!newRatingsFlags[`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`] && myClaimInMatch !== 'teamA'}
@@ -2907,8 +2907,8 @@ const TrialsPage: React.FC = () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' });
                             setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
                           } : undefined}
-                          onViewTeamRatings={!isViewingHistory && match.winner ? () => {
-                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB', readOnly: true });
+                          onViewTeamRatings={!isViewingHistory ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner ?? undefined, round: viewingRound, filterTeam: 'teamB', readOnly: true });
                             setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
                           } : undefined}
                           hasNewRatings={!!newRatingsFlags[`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`] && myClaimInMatch !== 'teamB'}
@@ -3221,6 +3221,20 @@ const TrialsPage: React.FC = () => {
           filterTeam={metricsModal.filterTeam}
           readOnly={metricsModal.readOnly}
           gameCharacters={gameCharacters}
+          onScoreChange={!metricsModal.readOnly ? (playerId, metricId, value) => {
+            const matchKey = `round${metricsModal.round}_lobby${metricsModal.lobbyIndex}_match${metricsModal.matchIndex}`;
+            setMetricScores(prev => {
+              const updated = {
+                ...prev,
+                [matchKey]: {
+                  ...(prev[matchKey] || {}),
+                  [playerId]: { ...((prev[matchKey] || {})[playerId] || {}), [metricId]: value },
+                },
+              };
+              if (isConnected) emitMetricScores(updated);
+              return updated;
+            });
+          } : undefined}
         />
       );
     })()}
