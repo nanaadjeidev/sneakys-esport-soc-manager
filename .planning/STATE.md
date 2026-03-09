@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Roadmap created — ready to begin Phase 1 planning
-last_updated: "2026-03-08T20:17:10.678Z"
+stopped_at: Phase 8 context gathered
+last_updated: "2026-03-08T23:14:45.391Z"
 last_activity: 2026-03-08 — Completed 01-05 in Wave 4
 progress:
-  total_phases: 7
+  total_phases: 8
   completed_phases: 1
   total_plans: 5
   completed_plans: 5
@@ -62,6 +62,11 @@ Recent decisions affecting current work:
 - Roadmap: Zod validation covers all route groups before architecture refactors begin (Phase 2 before Phase 4)
 - Roadmap: Test coverage phase is last — tests written after refactors so they test the final shape, not the interim
 
+### Roadmap Evolution
+
+- Phase 8 added: Trial Session Fixes (rate/manage UI split, template role save bug, lobby state reset, VC cleanup, flex metric removal)
+- CDN phases (9 & 10) removed — feature scrapped
+
 ### Pending Todos
 
 None yet.
@@ -73,6 +78,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-08
-Stopped at: Roadmap created — ready to begin Phase 1 planning
-Resume file: None
+Last session: 2026-03-08T23:14:45.389Z
+Stopped at: Phase 8 context gathered
+Resume file: .planning/phases/08-trial-session-fixes/08-CONTEXT.md

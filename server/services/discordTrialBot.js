@@ -51,5 +51,8 @@ export async function initDiscordTrialBot(pool) {
     getTrialChannels(trialSessionId) {
       return trialAutomation?.getTrialChannels?.(trialSessionId) || null;
     },
+    deleteManagedChannels(trialSessionId) {
+      return trialAutomation?.deleteManagedChannels?.(trialSessionId);
+    },
   };
 }

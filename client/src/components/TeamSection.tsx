@@ -35,7 +35,9 @@ interface TeamSectionProps {
   hasMetrics?: boolean;
   hasTeamRatings?: boolean;
   onRateTeam?: () => void;
+  onRateInProgress?: () => void;
   onViewTeamRatings?: () => void;
+  hasNewRatings?: boolean;
 }
 
 export const TeamSection: React.FC<TeamSectionProps> = ({
@@ -71,7 +73,9 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   hasMetrics,
   hasTeamRatings,
   onRateTeam,
+  onRateInProgress,
   onViewTeamRatings,
+  hasNewRatings,
 }) => {
   // Group slots by role
   const slotsByRole = useMemo(() => {
@@ -155,7 +159,16 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Report Win
             </button>
           )}
-          {/* Rate - only for this team's claimer (or anyone if unclaimed) */}
+          {/* Rate during match - for claimed team (or anyone if unclaimed) in non-lobby mode */}
+          {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
+              className="px-2 py-1 rounded text-[10px] font-medium bg-amber-600/80 hover:bg-amber-500/80 text-white transition-colors"
+            >
+              Rate
+            </button>
+          )}
+          {/* Rate after match - only for this team's claimer (or anyone if unclaimed) */}
           {matchStatus === 'completed' && hasMetrics && (isClaimedByMe || !claimedBy) && onRateTeam && (
             <button
               onClick={(e) => { e.stopPropagation(); onRateTeam(); }}
@@ -166,12 +179,17 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           )}
           {/* View Ratings - for non-claimers when team has been rated */}
           {matchStatus === 'completed' && hasMetrics && hasTeamRatings && !isClaimedByMe && claimedBy && onViewTeamRatings && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
-              className="px-2 py-1 rounded text-[10px] font-medium bg-slate-600/60 hover:bg-slate-500/60 text-slate-300 transition-colors border border-slate-500/30"
-            >
-              View Ratings
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
+                className="px-2 py-1 rounded text-[10px] font-medium bg-slate-600/60 hover:bg-slate-500/60 text-slate-300 transition-colors border border-slate-500/30"
+              >
+                View Ratings
+              </button>
+              {hasNewRatings && (
+                <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" title="New ratings submitted" />
+              )}
+            </div>
           )}
         </div>
       </div>

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import type { Match, MetricDefinition } from '../types';
 
+
 interface GameCharacter {
   id: number;
   name: string;
@@ -52,8 +53,12 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
       return charRoles.length > 0 ? charRoles : [slotRole];
     };
 
-    const getApplicable = (roles: string[]) =>
-      metricsConfig.filter(m => m.roles.length === 0 || roles.some(r => m.roles.includes(r)));
+    const getApplicable = (roles: string[], _slotRole: string) =>
+      metricsConfig.filter(m => {
+        const isDefault = m.roles.length === 0;
+        const matchesRole = roles.some(r => m.roles.includes(r));
+        return isDefault || matchesRole;
+      });
 
     const defaults: Record<number, Record<string, number>> = {};
     [match.teamA, match.teamB].forEach(team => {
@@ -61,7 +66,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
         const pid = slot.player!.id;
         const effectiveRoles = resolveRoles(slot.role, slot.playedCharacter?.id);
         defaults[pid] = {};
-        getApplicable(effectiveRoles).forEach(metric => {
+        getApplicable(effectiveRoles, slot.role).forEach(metric => {
           defaults[pid][metric.id] = 5;
         });
       });
@@ -83,6 +88,20 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
 
   // scores: playerId -> metricId -> score (1-10)
   const [scores, setScores] = useState<Record<number, Record<string, number>>>(defaultScores);
+
+  // Sync with initialScores when it changes (enables live cross-operator view)
+  React.useEffect(() => {
+    if (initialScores) {
+      setScores(prev => {
+        const next = { ...prev };
+        for (const [pid, metrics] of Object.entries(initialScores)) {
+          const numPid = Number(pid);
+          next[numPid] = { ...(next[numPid] || {}), ...metrics };
+        }
+        return next;
+      });
+    }
+  }, [initialScores]);
 
   if (!isOpen) return null;
 
@@ -108,11 +127,15 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     return charRoles.length > 0 ? charRoles : [slotRole];
   };
 
-  // Get metrics applicable to any of the player's effective roles (union, deduped by id)
-  const getApplicableMetrics = (effectiveRoles: string[]): MetricDefinition[] => {
+  // Get metrics applicable to any of the player's effective roles (union, deduped by id).
+  // Flex is "all roles" so it has no special case — default and role-matched metrics apply.
+  const getApplicableMetrics = (effectiveRoles: string[], _slotRole: string): MetricDefinition[] => {
     const seen = new Set<string>();
     return metricsConfig.filter(m => {
-      if (m.roles.length === 0 || effectiveRoles.some(r => m.roles.includes(r))) {
+      const isDefault = m.roles.length === 0;
+      const matchesRole = effectiveRoles.some(r => m.roles.includes(r));
+      const allowed = isDefault || matchesRole;
+      if (allowed) {
         if (seen.has(m.id)) return false;
         seen.add(m.id);
         return true;
@@ -135,7 +158,6 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
 
   const teamAPlayers = getTeamPlayers(match.teamA);
   const teamBPlayers = getTeamPlayers(match.teamB);
-  const losingTeam = winningTeam === 'teamA' ? 'teamB' : 'teamA';
 
   const showTeamA = !filterTeam || filterTeam === 'teamA';
   const showTeamB = !filterTeam || filterTeam === 'teamB';
@@ -171,7 +193,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
             const roleMismatch = role.toLowerCase() !== 'flex'
               && !effectiveRoles.includes(role)
               && !(effectiveRoles.length === 1 && effectiveRoles[0] === role);
-            const applicable = getApplicableMetrics(effectiveRoles);
+            const applicable = getApplicableMetrics(effectiveRoles, role);
             if (applicable.length === 0) return null;
             return (
               <div
