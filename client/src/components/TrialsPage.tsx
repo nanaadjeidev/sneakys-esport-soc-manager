@@ -401,8 +401,8 @@ const TrialsPage: React.FC = () => {
     });
   }, []);
 
-  const onTrialFinished = useCallback(() => {
-    setRedirectCountdown(3);
+  const onTrialFinished = useCallback((data: { isEarlyEnd?: boolean }) => {
+    if (data.isEarlyEnd) setRedirectCountdown(3);
   }, []);
 
   const {
@@ -1757,7 +1757,7 @@ const TrialsPage: React.FC = () => {
     return max || null;
   }, [allUnassignedPlayers, lobbies]);
 
-  const handleFinishTrial = async (): Promise<void> => {
+  const handleFinishTrial = async (isEarlyEnd = false): Promise<void> => {
     const managingUsers = Object.values(rateModalUsers);
     if (managingUsers.length > 0) {
       await dialog.alert({ message: `${managingUsers[0].displayName} is currently rating players. Please wait for them to finish.`, variant: 'warning' });
@@ -1810,6 +1810,7 @@ const TrialsPage: React.FC = () => {
           finalTeams: data.finalTeams,
           matchHistory: data.matchHistory ?? [],
           updatedPlayers: data.updatedPlayers ?? [],
+          isEarlyEnd,
         });
       }
     } catch (err: any) {
@@ -2343,7 +2344,7 @@ const TrialsPage: React.FC = () => {
                       </div>
                     )}
                     <button
-                      onClick={isFinalRound ? handleFinishTrial : handleNextRound}
+                      onClick={isFinalRound ? () => handleFinishTrial(false) : handleNextRound}
                       disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                       className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
                         isFinalRound || (allMatchesCompleted && !isProcessingNextRound && Object.keys(rateModalUsers).length === 0)
@@ -2359,7 +2360,7 @@ const TrialsPage: React.FC = () => {
                     </button>
                     {!isFinalRound && (
                       <button
-                        onClick={handleFinishTrial}
+                        onClick={() => handleFinishTrial(true)}
                         disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                         className="px-3 sm:px-4 py-2 sm:py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all border border-amber-400/40 font-semibold text-xs sm:text-sm text-white flex items-center gap-1.5 shadow-sm shadow-amber-900/30"
                         title={Object.keys(rateModalUsers).length > 0 ? `${Object.values(rateModalUsers)[0].displayName} is currently rating players` : 'End the trial now and generate team recommendations'}

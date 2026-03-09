@@ -599,10 +599,10 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
       trialsNsp.to(`trial:${trialSessionId}`).emit('rate-modal-state', getRateModalUsers(trialSessionId));
     });
 
-    socket.on('trial-finished', ({ trialSessionId, finalTeams, matchHistory, updatedPlayers }) => {
+    socket.on('trial-finished', ({ trialSessionId, finalTeams, matchHistory, updatedPlayers, isEarlyEnd }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
       // Broadcast to all OTHER operators so they see the finished state
-      socket.to(`trial:${trialSessionId}`).emit('trial-finished', { finalTeams, matchHistory, updatedPlayers });
+      socket.to(`trial:${trialSessionId}`).emit('trial-finished', { finalTeams, matchHistory, updatedPlayers, isEarlyEnd });
     });
 
     socket.on('metric-scores-update', async ({ trialSessionId, metricScores, isDraft }) => {

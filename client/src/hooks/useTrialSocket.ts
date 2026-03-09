@@ -6,6 +6,7 @@ interface TrialFinishedData {
   finalTeams: any[];
   matchHistory: any[];
   updatedPlayers: any[];
+  isEarlyEnd?: boolean;
 }
 
 interface UseTrialSocketOptions {
