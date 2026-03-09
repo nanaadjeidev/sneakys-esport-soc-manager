@@ -470,18 +470,20 @@ const TrialsPage: React.FC = () => {
   }, [voicePresenceIds, allUnassignedPlayers, lobbies]);
 
   // Broadcast rate modal open/close to other operators.
-  // Don't broadcast for readOnly view — that's not rating, just observing.
+  // Fires for both MetricsRatingModal (non-readOnly) and LiveRatingPanel.
+  // readOnly view is observing only — don't count as "rating".
   useEffect(() => {
     if (!isConnected) return;
-    if (metricsModal && !metricsModal.readOnly) {
+    const isActivelyRating = (metricsModal && !metricsModal.readOnly) || !!liveRatingPanel;
+    if (isActivelyRating) {
       emitRateModalOpen();
     } else {
       emitRateModalClose();
     }
     return () => {
-      if (metricsModal && !metricsModal.readOnly) emitRateModalClose();
+      if (isActivelyRating) emitRateModalClose();
     };
-  }, [metricsModal, isConnected, emitRateModalOpen, emitRateModalClose]);
+  }, [metricsModal, liveRatingPanel, isConnected, emitRateModalOpen, emitRateModalClose]);
 
   // Fetch data from API for active trial
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
