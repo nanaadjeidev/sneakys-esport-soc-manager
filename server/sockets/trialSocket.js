@@ -271,6 +271,9 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
         const discordUserIds = computeVoicePresence(discordTrialBot, trialSessionId);
         socket.emit('voice-presence', { discordUserIds });
 
+        // Send current rate modal state so reconnecting clients get accurate data
+        socket.emit('rate-modal-state', getRateModalUsers(trialSessionId));
+
         // Send recent chat history to newly joined operator
         socket.emit('chat-history', getChatHistory(trialSessionId));
 

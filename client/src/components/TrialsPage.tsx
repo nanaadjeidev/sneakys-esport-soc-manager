@@ -230,6 +230,7 @@ const TrialsPage: React.FC = () => {
   const [maxRounds, setMaxRounds] = useState<number | null>(null);
   const [finalTeams, setFinalTeams] = useState<FinalTeam[] | null>(null);
   const [isShowingFinalTeams, setIsShowingFinalTeams] = useState(false);
+  const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
   const [showSaveTeamsModal, setShowSaveTeamsModal] = useState(false);
   const [teamsSaved, setTeamsSaved] = useState(false);
   const [editableFinalTeams, setEditableFinalTeams] = useState<EditableFinalTeam[] | null>(null);
@@ -400,13 +401,8 @@ const TrialsPage: React.FC = () => {
     });
   }, []);
 
-  const onTrialFinished = useCallback((data: { finalTeams: any[]; matchHistory: any[]; updatedPlayers: any[] }) => {
-    if (data.updatedPlayers) setAllUnassignedPlayers(data.updatedPlayers);
-    if (data.matchHistory) setMatchHistory(data.matchHistory);
-    setFinalTeams(data.finalTeams);
-    setEditableFinalTeams(buildEditableTeams(data.finalTeams));
-    setUnassignedFromTeams([]);
-    setIsShowingFinalTeams(true);
+  const onTrialFinished = useCallback(() => {
+    setRedirectCountdown(3);
   }, []);
 
   const {
@@ -484,6 +480,17 @@ const TrialsPage: React.FC = () => {
       if (isActivelyRating) emitRateModalClose();
     };
   }, [metricsModal, liveRatingPanel, isConnected, emitRateModalOpen, emitRateModalClose]);
+
+  // Countdown redirect for other operators when trial is ended by the starter
+  useEffect(() => {
+    if (redirectCountdown === null) return;
+    if (redirectCountdown === 0) {
+      navigate('/committee');
+      return;
+    }
+    const timer = setTimeout(() => setRedirectCountdown(prev => prev !== null ? prev - 1 : null), 1000);
+    return () => clearTimeout(timer);
+  }, [redirectCountdown, navigate]);
 
   // Fetch data from API for active trial
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
@@ -2355,9 +2362,12 @@ const TrialsPage: React.FC = () => {
                       <button
                         onClick={handleFinishTrial}
                         disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
-                        className="px-3 sm:px-4 py-2 sm:py-2.5 bg-gradient-to-r from-green-600/50 to-emerald-600/50 hover:from-green-500/60 hover:to-emerald-500/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border border-green-400/20 font-medium text-xs sm:text-sm text-white/80 flex items-center gap-1.5"
-                        title={Object.keys(rateModalUsers).length > 0 ? `${Object.values(rateModalUsers)[0].displayName} is currently rating players` : 'End the trial and generate team recommendations'}
+                        className="px-3 sm:px-4 py-2 sm:py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition-all border border-amber-400/40 font-semibold text-xs sm:text-sm text-white flex items-center gap-1.5 shadow-sm shadow-amber-900/30"
+                        title={Object.keys(rateModalUsers).length > 0 ? `${Object.values(rateModalUsers)[0].displayName} is currently rating players` : 'End the trial now and generate team recommendations'}
                       >
+                        <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3l14 9-14 9V3z" />
+                        </svg>
                         Finish Trial
                       </button>
                     )}
@@ -3291,6 +3301,24 @@ const TrialsPage: React.FC = () => {
         onSetPlayedCharacter={handleSetPlayedCharacter}
         filterTeam={liveRatingPanel.filterTeam}
       />
+    )}
+    {/* Trial ended redirect countdown overlay */}
+    {redirectCountdown !== null && (
+      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-md">
+        <div className="text-center px-8">
+          <div className="w-16 h-16 rounded-full bg-green-500/20 border-2 border-green-500/50 flex items-center justify-center mx-auto mb-5">
+            <svg className="w-8 h-8 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h2 className="text-xl font-bold text-white mb-1">Trial Complete</h2>
+          <p className="text-slate-400 text-sm mb-8">The trial organiser has ended the session.</p>
+          <div className="text-7xl font-bold text-green-400 tabular-nums leading-none mb-3">
+            {redirectCountdown}
+          </div>
+          <p className="text-slate-500 text-xs tracking-wide uppercase">Redirecting to committee</p>
+        </div>
+      </div>
     )}
     </div>
   );
