@@ -250,9 +250,6 @@ const TrialsPage: React.FC = () => {
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [rankBias, setRankBias] = useState<number>(0);
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
-  const [discordChannelsCreated, setDiscordChannelsCreated] = useState<boolean>(false);
-  const [createChannelsState, setCreateChannelsState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [createChannelsError, setCreateChannelsError] = useState<string | null>(null);
   const [summonState, setSummonState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [showDiscordPicker, setShowDiscordPicker] = useState(false);
 
@@ -260,6 +257,7 @@ const TrialsPage: React.FC = () => {
   const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
   const [metricWeight, setMetricWeight] = useState<number>(0);
   const [metricScores, setMetricScores] = useState<MetricScores>({});
+  const [newRatingsFlags, setNewRatingsFlags] = useState<Record<string, boolean>>({});
   const [metricsModal, setMetricsModal] = useState<{
     isOpen: boolean;
     lobbyIndex: number;
@@ -272,6 +270,7 @@ const TrialsPage: React.FC = () => {
   const [liveRatingPanel, setLiveRatingPanel] = useState<{
     lobbyIndex: number;
     matchIndex: number;
+    filterTeam?: 'teamA' | 'teamB';
   } | null>(null);
 
   // Default fallback data - Test data as fallback
@@ -391,6 +390,14 @@ const TrialsPage: React.FC = () => {
 
   const onMetricScoresUpdated = useCallback((scores: MetricScores) => {
     setMetricScores(prev => ({ ...prev, ...scores }));
+    // Mark each updated matchKey as having new ratings
+    setNewRatingsFlags(prev => {
+      const next = { ...prev };
+      for (const key of Object.keys(scores)) {
+        next[key] = true;
+      }
+      return next;
+    });
   }, []);
 
   const onTrialFinished = useCallback((data: { finalTeams: any[]; matchHistory: any[]; updatedPlayers: any[] }) => {
@@ -462,14 +469,18 @@ const TrialsPage: React.FC = () => {
     return result;
   }, [voicePresenceIds, allUnassignedPlayers, lobbies]);
 
-  // Broadcast rate modal open/close to other operators
+  // Broadcast rate modal open/close to other operators.
+  // Don't broadcast for readOnly view — that's not rating, just observing.
   useEffect(() => {
     if (!isConnected) return;
-    if (metricsModal) {
+    if (metricsModal && !metricsModal.readOnly) {
       emitRateModalOpen();
     } else {
       emitRateModalClose();
     }
+    return () => {
+      if (metricsModal && !metricsModal.readOnly) emitRateModalClose();
+    };
   }, [metricsModal, isConnected, emitRateModalOpen, emitRateModalClose]);
 
   // Fetch data from API for active trial
@@ -508,7 +519,6 @@ const TrialsPage: React.FC = () => {
       setRankBias(data.trial.rankBias ?? 0);
       setLobbyMode(data.trial.lobbyMode ?? false);
       setDiscordConfig(data.discordConfig ?? null);
-      setDiscordChannelsCreated(data.discordChannelsCreated ?? false);
 
       // Load game characters for character picker
       if (data.gameCharacters) setGameCharacters(data.gameCharacters);
@@ -585,31 +595,6 @@ const TrialsPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to fetch game data from API:', error);
       // Keep current data on error
-    }
-  };
-
-  // Save lobby state to backend
-  const handleCreateDiscordChannels = async () => {
-    if (!trial_session_id || !uni_id) return;
-    setCreateChannelsState('loading');
-    setCreateChannelsError(null);
-    try {
-      const res = await fetch(
-        `/api/committee/${uni_id}/discord/trials/${trial_session_id}/create-channels`,
-        { method: 'POST', credentials: 'include' }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        setCreateChannelsState('error');
-        setCreateChannelsError(data.error || 'Failed to create channels');
-      } else {
-        setCreateChannelsState('success');
-        setDiscordChannelsCreated(true);
-        setTimeout(() => setCreateChannelsState('idle'), 3000);
-      }
-    } catch {
-      setCreateChannelsState('error');
-      setCreateChannelsError('Network error — could not reach server');
     }
   };
 
@@ -2185,7 +2170,7 @@ const TrialsPage: React.FC = () => {
                 </button>
               )}
             </div>
-            {discordConfig?.guildId && discordChannelsCreated && (
+            {discordConfig?.guildId && (
               <button
                 onClick={handleSummonAll}
                 disabled={summonState === 'loading'}
@@ -2196,7 +2181,7 @@ const TrialsPage: React.FC = () => {
                     ? 'bg-red-600/20 border-red-500/40 text-red-400'
                     : 'bg-violet-600/20 border-violet-500/40 text-violet-300 hover:bg-violet-600/30'
                 }`}
-                title="Move all players from lobby VCs back to the staging channel"
+                title="Move all players from lobby voice channels back to the staging channel"
               >
                 {summonState === 'loading' ? (
                   <>
@@ -2229,49 +2214,6 @@ const TrialsPage: React.FC = () => {
                   </>
                 )}
               </button>
-            )}
-            {discordConfig?.guildId && !discordChannelsCreated && (
-              <div className="flex flex-col gap-1">
-                <button
-                  onClick={handleCreateDiscordChannels}
-                  disabled={createChannelsState === 'loading'}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
-                    createChannelsState === 'success'
-                      ? 'bg-green-600/20 border-green-500/40 text-green-400'
-                      : createChannelsState === 'error'
-                      ? 'bg-red-600/20 border-red-500/40 text-red-400'
-                      : 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300 hover:bg-indigo-600/30'
-                  }`}
-                  title="Create voice channels for all lobbies in Discord"
-                >
-                  {createChannelsState === 'loading' ? (
-                    <>
-                      <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                      </svg>
-                      Creating...
-                    </>
-                  ) : createChannelsState === 'success' ? (
-                    <>
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      Channels Ready
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                      </svg>
-                      Create Channels
-                    </>
-                  )}
-                </button>
-                {createChannelsState === 'error' && createChannelsError && (
-                  <p className="text-[10px] text-red-400 max-w-xs">{createChannelsError}</p>
-                )}
-              </div>
             )}
           </div>
         </div>
@@ -2380,8 +2322,8 @@ const TrialsPage: React.FC = () => {
                       <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
                         {Object.values(rateModalUsers).length === 1
-                          ? `${Object.values(rateModalUsers)[0].displayName} is managing...`
-                          : `${Object.values(rateModalUsers).length} operators are managing...`}
+                          ? `${Object.values(rateModalUsers)[0].displayName} is rating...`
+                          : `${Object.values(rateModalUsers).length} operators are rating...`}
                       </div>
                     )}
                     <button
@@ -2826,15 +2768,15 @@ const TrialsPage: React.FC = () => {
                               Cancel Match
                             </button>
                           )}
-                          {(match.status === 'in_progress' || match.status === 'completed') && !isViewingHistory && (
+                          {lobbyMode && (match.status === 'in_progress' || match.status === 'completed') && !isViewingHistory && (
                             <button
                               onClick={() => setLiveRatingPanel(
-                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex
+                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
                                   ? null
                                   : { lobbyIndex, matchIndex }
                               )}
                               className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
-                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex
+                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
                                   ? 'bg-purple-500 hover:bg-purple-400 ring-1 ring-purple-400/50'
                                   : 'bg-purple-600/80 hover:bg-purple-500/80'
                               }`}
@@ -2913,8 +2855,18 @@ const TrialsPage: React.FC = () => {
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamA')}
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamA')}
-                          onRateTeam={!isViewingHistory && match.winner && canRateTeamA ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' }) : undefined}
-                          onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA', readOnly: true }) : undefined}
+                          onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamA ? () => {
+                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamA' });
+                          } : undefined}
+                          onRateTeam={!isViewingHistory && match.winner && canRateTeamA ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' });
+                            setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
+                          } : undefined}
+                          onViewTeamRatings={!isViewingHistory && match.winner ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA', readOnly: true });
+                            setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
+                          } : undefined}
+                          hasNewRatings={!!newRatingsFlags[`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`] && myClaimInMatch !== 'teamA'}
                         />
                         <TeamSection
                           team={match.teamB}
@@ -2948,8 +2900,18 @@ const TrialsPage: React.FC = () => {
                           onReleaseTeam={() => releaseTeam(lobbyIndex, matchIndex, 'teamB')}
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamB')}
-                          onRateTeam={!isViewingHistory && match.winner && canRateTeamB ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' }) : undefined}
-                          onViewTeamRatings={!isViewingHistory && match.winner ? () => setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB', readOnly: true }) : undefined}
+                          onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamB ? () => {
+                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamB' });
+                          } : undefined}
+                          onRateTeam={!isViewingHistory && match.winner && canRateTeamB ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' });
+                            setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
+                          } : undefined}
+                          onViewTeamRatings={!isViewingHistory && match.winner ? () => {
+                            setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB', readOnly: true });
+                            setNewRatingsFlags(prev => ({ ...prev, [`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`]: false }));
+                          } : undefined}
+                          hasNewRatings={!!newRatingsFlags[`round${viewingRound}_lobby${lobbyIndex}_match${matchIndex}`] && myClaimInMatch !== 'teamB'}
                         />
                       </div>
                         );
@@ -3304,6 +3266,7 @@ const TrialsPage: React.FC = () => {
         onClose={() => setLiveRatingPanel(null)}
         gameCharacters={gameCharacters}
         onSetPlayedCharacter={handleSetPlayedCharacter}
+        filterTeam={liveRatingPanel.filterTeam}
       />
     )}
     </div>

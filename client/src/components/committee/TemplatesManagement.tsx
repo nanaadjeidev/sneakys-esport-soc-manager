@@ -199,36 +199,25 @@ const TemplatesManagement: React.FC = () => {
       template_description: editingTemplate.template_description,
     };
 
-    // Only include roles, questions, and mappings if user is platform admin
-    if (isPlatformAdmin) {
-      // Convert role entries back to config
-      const roleConfig: Record<string, { count: number; strictness: number }> = {};
-      editRoleEntries.forEach(entry => {
-        if (entry.name.trim()) {
-          roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
-        }
-      });
-      requestBody.custom_fields = editCustomFields;
-      requestBody.custom_role_config = roleConfig;
-      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
-    }
+    // Build role config — all template owners can update roles on their own templates
+    const roleConfig: Record<string, { count: number; strictness: number }> = {};
+    editRoleEntries.forEach(entry => {
+      if (entry.name.trim()) {
+        roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
+      }
+    });
+    requestBody.custom_fields = editCustomFields;
+    requestBody.custom_role_config = roleConfig;
+    requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
+    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
 
-    // Always include game_id, roles, fields, settings for new templates
     const isNew = !editingTemplate.template_id || editingTemplate.template_id === 0;
     if (isNew) {
-      const roleConfig: Record<string, { count: number; strictness: number }> = {};
-      editRoleEntries.forEach(entry => {
-        if (entry.name.trim()) {
-          roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
-        }
-      });
       requestBody.game_id = editingTemplate.game_id;
-      requestBody.custom_fields = editCustomFields;
-      requestBody.custom_role_config = roleConfig;
-      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
     }
+
+    // Platform admins also update metrics/fields on official templates (already covered above)
+    void isPlatformAdmin; // retained for future gating if needed
 
     try {
       const url = isNew ? '/api/templates' : `/api/templates/${editingTemplate.template_id}`;

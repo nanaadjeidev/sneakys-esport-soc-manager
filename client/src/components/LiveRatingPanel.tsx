@@ -26,6 +26,8 @@ interface LiveRatingPanelProps {
   onClose: () => void;
   gameCharacters?: GameCharacter[];
   onSetPlayedCharacter?: (lobbyIndex: number, matchIndex: number, teamId: 'teamA' | 'teamB', slotId: string, character: PlayedCharacter | null) => void;
+  /** When set, only show this team (non-lobby-mode single-team rate panel). */
+  filterTeam?: 'teamA' | 'teamB';
 }
 
 // Colour a role badge based on the role name from GameCharacterRole
@@ -69,6 +71,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
   onClose,
   gameCharacters = [],
   onSetPlayedCharacter,
+  filterTeam,
 }) => {
   const currentScores = metricScores[matchKey] || {};
   const [isExpanded, setIsExpanded] = useState(true);
@@ -279,12 +282,18 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
     );
   };
 
+  const teamLabel = filterTeam === 'teamA'
+    ? (match.teamA?.name || 'Team A')
+    : filterTeam === 'teamB'
+      ? (match.teamB?.name || 'Team B')
+      : null;
+
   // ─── Shared UI pieces ─────────────────────────────────────────────────────────
   const header = (
     <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700/60 bg-gradient-to-r from-purple-900/50 to-slate-800/50 flex-shrink-0">
       <div className="min-w-0">
-        <h3 className="text-sm font-bold bg-gradient-to-r from-purple-300 to-cyan-300 bg-clip-text text-transparent">
-          Match Manager
+        <h3 className="text-sm font-bold bg-gradient-to-r from-amber-300 to-purple-300 bg-clip-text text-transparent">
+          {teamLabel ? `Rate ${teamLabel}` : 'Match Manager'}
         </h3>
         <p className="text-[10px] text-slate-400 truncate mt-0.5">{lobbyName}: {match.name}</p>
       </div>
@@ -342,29 +351,33 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
           <div className="flex-1 overflow-y-auto">
             <div className="flex h-full divide-x divide-slate-700/50">
               {/* Team A */}
-              <div className="flex-1 overflow-y-auto">
-                <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
-                  <div className="w-2 h-2 rounded-full bg-blue-500" />
-                  <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
+              {(!filterTeam || filterTeam === 'teamA') && (
+                <div className="flex-1 overflow-y-auto">
+                  <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
+                    <div className="w-2 h-2 rounded-full bg-blue-500" />
+                    <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
+                  </div>
+                  <div className="px-5">
+                    {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
+                      renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
+                    )}
+                  </div>
                 </div>
-                <div className="px-5">
-                  {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
-                    renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
-                  )}
-                </div>
-              </div>
+              )}
               {/* Team B */}
-              <div className="flex-1 overflow-y-auto">
-                <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
-                  <div className="w-2 h-2 rounded-full bg-orange-500" />
-                  <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
+              {(!filterTeam || filterTeam === 'teamB') && (
+                <div className="flex-1 overflow-y-auto">
+                  <div className="px-5 py-2 sticky top-0 bg-slate-900/90 z-10 flex items-center gap-2 border-b border-slate-700/40">
+                    <div className="w-2 h-2 rounded-full bg-orange-500" />
+                    <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
+                  </div>
+                  <div className="px-5">
+                    {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
+                      renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
+                    )}
+                  </div>
                 </div>
-                <div className="px-5">
-                  {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
-                    renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
-                  )}
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -381,25 +394,29 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
       {header}
 
       <div className="flex-1 overflow-y-auto">
-        <div className="px-3 py-1">
-          <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
-            <div className="w-2 h-2 rounded-full bg-blue-500" />
-            <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
+        {(!filterTeam || filterTeam === 'teamA') && (
+          <div className="px-3 py-1">
+            <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
+              <div className="w-2 h-2 rounded-full bg-blue-500" />
+              <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamA?.name || 'Team A'}</span>
+            </div>
+            {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
+              renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
+            )}
           </div>
-          {teamASlots.map(({ player, role, slotId, playedCharacter }) =>
-            renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamA')
-          )}
-        </div>
-        <div className="h-px bg-slate-700/50 mx-3 my-1" />
-        <div className="px-3 py-1">
-          <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
-            <div className="w-2 h-2 rounded-full bg-orange-500" />
-            <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
+        )}
+        {!filterTeam && <div className="h-px bg-slate-700/50 mx-3 my-1" />}
+        {(!filterTeam || filterTeam === 'teamB') && (
+          <div className="px-3 py-1">
+            <div className="flex items-center gap-2 py-2 sticky top-0 bg-slate-900/95 z-10">
+              <div className="w-2 h-2 rounded-full bg-orange-500" />
+              <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider">{match.teamB?.name || 'Team B'}</span>
+            </div>
+            {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
+              renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
+            )}
           </div>
-          {teamBSlots.map(({ player, role, slotId, playedCharacter }) =>
-            renderManagePlayerRow(player, role, slotId, playedCharacter, 'teamB')
-          )}
-        </div>
+        )}
       </div>
 
       {footer}

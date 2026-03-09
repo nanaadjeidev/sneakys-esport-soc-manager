@@ -3072,7 +3072,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
     await req.db.query(
       `UPDATE TrialSession
        SET status = 'in_progress', started_at = CURRENT_TIMESTAMP, lobby_count = $2, started_by = $3, max_rounds = $4, match_mode = $5, rank_bias = $6,
-           lobby_state = COALESCE(lobby_state, '{}'::jsonb) || $7::jsonb,
+           lobby_state = $7::jsonb,
            discord_category_id = $8, discord_staging_voice_id = $9, discord_announcements_channel_id = $10,
            lobby_mode = $11
        WHERE trial_session_id = $1`,
@@ -3145,35 +3145,8 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       discordChannelsDeleted: discordClearCount,
     });
 
-    // Fire-and-forget: auto-create Discord lobby channels + notify players
+    // Fire-and-forget: notify players that the trial has started
     (async () => {
-      // Auto-create Discord lobby voice channels if bot is available
-      const discordTrialBot = req.app.locals.discordTrialBot;
-      if (discordTrialBot) {
-        try {
-          const lobbyNames = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
-          const autoLobbies = Array.from({ length: lobbyCount }, (_, i) => ({
-            id: i + 1,
-            name: `Lobby ${lobbyNames[i] || i + 1}`,
-            matches: [],
-          }));
-          await discordTrialBot.createAllChannels({
-            trialSessionId: parseInt(trial_session_id),
-            uniId: parseInt(uni_id),
-            lobbies: autoLobbies,
-          });
-          // Mark channels as created so the fallback button is hidden
-          await req.db.query(
-            `UPDATE TrialSession
-             SET lobby_state = COALESCE(lobby_state, '{}'::jsonb) || '{"discordChannelsCreated":true}'::jsonb
-             WHERE trial_session_id = $1`,
-            [trial_session_id]
-          );
-        } catch (chanErr) {
-          logger.warn('committee.trial.auto_channels_failed', { event: 'committee.trial.auto_channels_failed', sessionId: trial_session_id, error: chanErr.message });
-        }
-      }
-
       try {
         // Fetch game name + university info in one query
         const infoRes = await req.db.query(
