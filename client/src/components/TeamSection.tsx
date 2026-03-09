@@ -130,27 +130,27 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {/* Claim — icon button */}
+          {/* Claim — closed lock, red outline */}
           {matchStatus === 'in_progress' && onClaimTeam && !claimedBy && (
             <button
               onClick={(e) => { e.stopPropagation(); onClaimTeam(); }}
               title="Claim team"
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-700/60 hover:bg-slate-600/60 text-slate-400 hover:text-slate-200 transition-colors border border-slate-600/40"
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors border border-red-500/40 hover:border-red-500/60"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 018 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
             </button>
           )}
-          {/* Release — icon button */}
+          {/* Release — open lock, green outline */}
           {matchStatus === 'in_progress' && onReleaseTeam && isClaimedByMe && (
             <button
               onClick={(e) => { e.stopPropagation(); onReleaseTeam(); }}
               title="Release claim"
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-700/60 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors border border-slate-600/40 hover:border-red-500/30"
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-green-500/10 hover:bg-green-500/20 text-green-400 hover:text-green-300 transition-colors border border-green-500/40 hover:border-green-500/60"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 018 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zM5 11h14" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
               </svg>
             </button>
           )}
