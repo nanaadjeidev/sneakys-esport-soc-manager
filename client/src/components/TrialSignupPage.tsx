@@ -809,9 +809,14 @@ const TrialSignupPage: React.FC = () => {
                   <p className="font-semibold text-base" style={{ color: homeTheme.text.primary }}>
                     {config?.displayName || roleModalOpen}
                   </p>
-                  <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                    {roleChars.length} {charTypeLabel}
-                  </p>
+                  {config?.description && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.secondary }}>{config.description}</p>
+                  )}
+                  {roleChars.length > 0 && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      {roleChars.length} {charTypeLabel}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
