@@ -179,7 +179,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
             </button>
           )}
           {/* View Ratings — icon button with new-ratings dot */}
-          {hasMetrics && hasTeamRatings && !isClaimedByMe && onViewTeamRatings && (
+          {hasMetrics && hasTeamRatings && onViewTeamRatings && (
             <button
               onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
               title={hasNewRatings ? 'View ratings (updated)' : 'View ratings'}

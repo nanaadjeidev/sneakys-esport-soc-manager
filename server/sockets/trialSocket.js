@@ -595,7 +595,8 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
     socket.on('rate-modal-close', ({ trialSessionId }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
       clearRateModalForSocket(trialSessionId, socket.id);
-      socket.to(`trial:${trialSessionId}`).emit('rate-modal-state', getRateModalUsers(trialSessionId));
+      // Broadcast to the full room including the sender so their own UI clears the ghost indicator
+      trialsNsp.to(`trial:${trialSessionId}`).emit('rate-modal-state', getRateModalUsers(trialSessionId));
     });
 
     socket.on('trial-finished', ({ trialSessionId, finalTeams, matchHistory, updatedPlayers }) => {
