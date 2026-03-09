@@ -34,7 +34,7 @@ interface UseTrialSocketReturn {
   emitLobbyUpdate: (lobbyIndex: number, lobby: Lobby) => void;
   emitMatchStatusChange: (lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => void;
   emitRoundUpdate: (currentRound: number, lobbies: Lobby[]) => void;
-  emitMetricScores: (scores: MetricScores) => void;
+  emitMetricScores: (scores: MetricScores, isDraft?: boolean) => void;
   emitRateModalOpen: () => void;
   emitRateModalClose: () => void;
   emitTrialFinished: (data: TrialFinishedData) => void;
@@ -266,11 +266,12 @@ export function useTrialSocket({
     });
   }, [trialSessionId, uniId]);
 
-  const emitMetricScores = useCallback((scores: MetricScores) => {
+  const emitMetricScores = useCallback((scores: MetricScores, isDraft = false) => {
     if (!socketRef.current || !trialSessionId) return;
     socketRef.current.emit('metric-scores-update', {
       trialSessionId: parseInt(trialSessionId),
       metricScores: scores,
+      isDraft,
     });
   }, [trialSessionId]);
 

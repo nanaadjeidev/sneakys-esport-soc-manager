@@ -1132,7 +1132,7 @@ const TrialsPage: React.FC = () => {
           },
         },
       };
-      if (isConnected) emitMetricScores(updated);
+      if (isConnected) emitMetricScores(updated, true);
       return updated;
     });
   };
@@ -3231,7 +3231,7 @@ const TrialsPage: React.FC = () => {
                   [playerId]: { ...((prev[matchKey] || {})[playerId] || {}), [metricId]: value },
                 },
               };
-              if (isConnected) emitMetricScores(updated);
+              if (isConnected) emitMetricScores(updated, true);
               return updated;
             });
           } : undefined}

@@ -151,12 +151,17 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
   const getTeamPlayers = (team: typeof match.teamA) => {
     return team.slots
       .filter(slot => slot.player !== null)
-      .map(slot => ({
-        player: slot.player!,
-        role: slot.role,
-        playedCharacterId: slot.playedCharacter?.id ?? undefined,
-        playedCharacterName: slot.playedCharacter?.name ?? undefined,
-      }));
+      .map(slot => {
+        const charId = slot.playedCharacter?.id;
+        const charData = charId != null ? gameCharacters.find(c => c.id === charId) : undefined;
+        return {
+          player: slot.player!,
+          role: slot.role,
+          playedCharacterId: charId,
+          playedCharacterName: slot.playedCharacter?.name ?? undefined,
+          playedCharacterIcon: charData?.icon_main || charData?.icon || undefined,
+        };
+      });
   };
 
   const teamAPlayers = getTeamPlayers(match.teamA);
@@ -171,8 +176,9 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     teamLabel: string,
   ) => {
     const isWinner = teamId === winningTeam;
+    const dimTeam = winningTeam != null && !isWinner;
     return (
-      <div className={`flex-1 min-w-0 ${!isWinner ? 'opacity-80' : ''}`}>
+      <div className={`flex-1 min-w-0 ${dimTeam ? 'opacity-80' : ''}`}>
         <div className="flex items-center gap-2 mb-3 px-1">
           {isWinner && (
             <svg className="w-5 h-5 text-yellow-400 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
@@ -190,7 +196,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
           )}
         </div>
         <div className="space-y-3">
-          {teamPlayers.map(({ player, role, playedCharacterId, playedCharacterName }) => {
+          {teamPlayers.map(({ player, role, playedCharacterId, playedCharacterName, playedCharacterIcon }) => {
             const effectiveRoles = resolveEffectiveRoles(role, playedCharacterId);
             // Mismatch: character's roles don't include the slot role (and slot isn't Flex)
             const roleMismatch = role.toLowerCase() !== 'flex'
@@ -218,7 +224,13 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                       </span>
                       <span className={`text-xs ${theme.textMuted}`}>({role})</span>
                       {playedCharacterName && (
-                        <span className="text-xs text-slate-400">playing {playedCharacterName}</span>
+                        <span className="flex items-center gap-1 text-xs text-slate-400">
+                          playing
+                          {playedCharacterIcon && (
+                            <img src={playedCharacterIcon} alt="" className="w-4 h-4 object-contain rounded-sm" />
+                          )}
+                          {playedCharacterName}
+                        </span>
                       )}
                     </div>
                     {/* Show all role tags when a character is selected with roles differing from slot */}
