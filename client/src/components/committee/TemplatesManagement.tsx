@@ -56,6 +56,7 @@ interface Template {
 interface Game {
   game_id: number;
   game_name: string;
+  max_team_size?: number;
 }
 
 const TemplatesManagement: React.FC = () => {
@@ -922,30 +923,29 @@ const TemplatesManagement: React.FC = () => {
                         >
                           {role.count === 0 ? 'preference only' : `${role.count} slot${role.count !== 1 ? 's' : ''}`}
                         </span>
-                        {!isFlex && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => updateRole(role.id, { count: Math.max(0, role.count - 1) })}
-                              disabled={role.count <= 0}
-                              className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
-                            >
-                              -
-                            </button>
-                            <span className="w-8 text-center font-medium" style={{ color: homeTheme.text.primary }}>
-                              {role.count}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateRole(role.id, { count: role.count + 1 })}
-                              className="w-8 h-8 rounded flex items-center justify-center"
-                              style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
-                            >
-                              +
-                            </button>
-                          </div>
-                        )}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => updateRole(role.id, { count: Math.max(0, role.count - 1) })}
+                            disabled={role.count <= 0}
+                            className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                            style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                          >
+                            -
+                          </button>
+                          <span className="w-8 text-center font-medium" style={{ color: homeTheme.text.primary }}>
+                            {role.count}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateRole(role.id, { count: role.count + 1 })}
+                            disabled={editRoleEntries.reduce((s, r) => s + r.count, 0) >= (games.find(g => g.game_id === editingTemplate?.game_id)?.max_team_size ?? 99)}
+                            className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
+                            style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
+                          >
+                            +
+                          </button>
+                        </div>
                         {!isFlex && (
                           <button
                             type="button"
