@@ -3235,6 +3235,9 @@ const TrialsPage: React.FC = () => {
               return updated;
             });
           } : undefined}
+          onSetPlayedCharacter={!metricsModal.readOnly ? (teamId, slotId, character) => {
+            handleSetPlayedCharacter(metricsModal.lobbyIndex, metricsModal.matchIndex, teamId, slotId, character);
+          } : undefined}
         />
       );
     })()}
