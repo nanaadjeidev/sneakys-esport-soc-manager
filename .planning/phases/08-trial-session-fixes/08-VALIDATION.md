@@ -38,12 +38,12 @@ created: 2026-03-08
 
 | Task ID | Plan | Wave | Fix | Test Type | Automated Command | Status |
 |---------|------|------|-----|-----------|-------------------|--------|
-| 8-01-01 | 01 | 1 | Lobby state reset (SQL fix) | integration | `TEST_DATABASE_URL=... npx vitest run server/tests/app/committeeRoutes.test.js -t "trial"` | ⬜ pending |
-| 8-01-02 | 01 | 1 | VC cleanup (wrapper method) | unit (mock) | `TEST_DATABASE_URL=... npx vitest run server/tests/app/committeeRoutes.test.js -t "finish"` | ⬜ pending |
-| 8-01-03 | 01 | 1 | Seed template migration | db verification | Direct DB query post-migration | ⬜ pending |
-| 8-02-01 | 02 | 2 | Socket presence cleanup | manual | Open trial page, open Rate modal, navigate away — verify no ghost presence | ⬜ pending |
-| 8-02-02 | 02 | 2 | Flex metric exclusion | manual | Open Rate modal for Flex player — verify no metric inputs appear | ⬜ pending |
-| 8-02-03 | 02 | 2 | Rate button UI (per-team) | manual | Start a trial match — verify Rate button appears per team, not global Manage | ⬜ pending |
+| 8-01-01 | 01 | 1 | Lobby state reset (SQL fix) | integration | `TEST_DATABASE_URL=... npx vitest run server/tests/app/committeeRoutes.test.js -t "trial"` | ✅ green |
+| 8-01-02 | 01 | 1 | VC cleanup (wrapper method) | unit (mock) | `TEST_DATABASE_URL=... npx vitest run server/tests/app/committeeRoutes.test.js -t "finish"` | ✅ green |
+| 8-01-03 | 01 | 1 | Seed template migration | db verification | Direct DB query post-migration | ✅ green |
+| 8-02-01 | 02 | 2 | Socket presence cleanup | manual | Open trial page, open Rate modal, navigate away — verify no ghost presence | ✅ green |
+| 8-02-02 | 02 | 2 | Flex metric exclusion | manual | Open Rate modal for Flex player — verify no metric inputs appear | ✅ green |
+| 8-02-03 | 02 | 2 | Rate button UI (per-team) | manual | Start a trial match — verify Rate button appears per team, not global Manage | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

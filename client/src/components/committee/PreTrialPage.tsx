@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
-import type { MetricDefinition } from '../../types';
 
 interface PlayerMain {
   id: string;
@@ -196,10 +195,6 @@ const PreTrialPage: React.FC = () => {
   const [totalTimeMins, setTotalTimeMins] = useState<number | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
-  const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
-  const [metricWeight, setMetricWeight] = useState<number>(0);
-  const [metricsExpanded, setMetricsExpanded] = useState(false);
-  const [templateRoles, setTemplateRoles] = useState<string[]>([]);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -253,19 +248,6 @@ const PreTrialPage: React.FC = () => {
       setTrial(data.trial);
       if (data.teamSize) setTeamSize(data.teamSize);
 
-      // Load metrics from template settings
-      if (data.templateSettings?.metrics) {
-        setMetrics(data.templateSettings.metrics);
-        if (data.templateSettings.metrics.length > 0) {
-          setMetricsExpanded(true);
-        }
-      }
-
-      // Extract role names from roleConfig for metric role chips
-      if (data.roleConfig) {
-        const roles = Object.keys(data.roleConfig).filter(r => r.trim() !== '');
-        setTemplateRoles(roles);
-      }
 
       // Load discord config from university defaults
       if (data.discordConfig) {
@@ -336,8 +318,6 @@ const PreTrialPage: React.FC = () => {
             max_rounds: estimatedRounds,
             match_mode: selectedMode || null,
             rank_bias: rankBias,
-            metrics_config: metrics,
-            metric_weight: metricWeight,
             discord_category_id: discordCategoryId || null,
             discord_staging_voice_id: discordStagingVoiceId || null,
             discord_announcements_channel_id: discordAnnouncementsId || null,
@@ -714,194 +694,6 @@ const PreTrialPage: React.FC = () => {
               <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
                 Controls how much a player's in-game rank affects final team recommendations. Higher values mean a high-ranked player who underperformed in trials still gets placed higher.
               </p>
-            </div>
-
-            {/* Player Metrics Section */}
-            <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-              <button
-                type="button"
-                onClick={() => setMetricsExpanded(!metricsExpanded)}
-                className="flex items-center gap-2 w-full text-left"
-              >
-                <svg
-                  className={`w-4 h-4 transition-transform ${metricsExpanded ? 'rotate-90' : ''}`}
-                  fill="none"
-                  stroke={homeTheme.text.secondary}
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-                <label
-                  className="text-sm font-medium cursor-pointer"
-                  style={{ color: homeTheme.text.secondary }}
-                >
-                  Player Metrics
-                </label>
-                {metrics.length > 0 && (
-                  <span
-                    className="text-xs px-2 py-0.5 rounded"
-                    style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
-                  >
-                    {metrics.length}
-                  </span>
-                )}
-              </button>
-
-              {metricsExpanded && (
-                <div className="mt-3 space-y-3">
-                  {/* Metric entries */}
-                  {metrics.map((metric, idx) => (
-                    <div
-                      key={metric.id}
-                      className="flex items-start gap-3 p-3 rounded-lg border"
-                      style={{
-                        backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}22`,
-                      }}
-                    >
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={metric.name}
-                            onChange={(e) => {
-                              const updated = [...metrics];
-                              updated[idx] = { ...metric, name: e.target.value };
-                              setMetrics(updated);
-                            }}
-                            placeholder="Metric name (e.g. Healing, Comms)"
-                            className="flex-1 px-3 py-1.5 rounded border text-sm"
-                            style={{
-                              backgroundColor: homeTheme.background.secondary,
-                              borderColor: `${homeTheme.accents.primary}33`,
-                              color: homeTheme.text.primary,
-                            }}
-                          />
-                          <div className="flex items-center gap-1 flex-shrink-0">
-                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Weight:</span>
-                            <div className="flex gap-0.5">
-                              {[1, 2, 3, 4, 5].map(w => (
-                                <button
-                                  key={w}
-                                  type="button"
-                                  onClick={() => {
-                                    const updated = [...metrics];
-                                    updated[idx] = { ...metric, weight: w };
-                                    setMetrics(updated);
-                                  }}
-                                  className="w-6 h-6 rounded text-xs font-medium transition-all"
-                                  style={{
-                                    backgroundColor: (metric.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
-                                    color: (metric.weight || 1) >= w ? 'white' : homeTheme.text.muted,
-                                  }}
-                                >
-                                  {w}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                        {templateRoles.length > 0 && (
-                          <div>
-                            <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
-                              Applies to{metric.roles.length === 0 ? ' all roles' : ''}:
-                            </p>
-                            <div className="flex flex-wrap gap-1">
-                              {templateRoles.map(role => {
-                                const isSelected = metric.roles.includes(role);
-                                return (
-                                  <button
-                                    key={role}
-                                    type="button"
-                                    onClick={() => {
-                                      const updated = [...metrics];
-                                      const newRoles = isSelected
-                                        ? metric.roles.filter(r => r !== role)
-                                        : [...metric.roles, role];
-                                      updated[idx] = { ...metric, roles: newRoles };
-                                      setMetrics(updated);
-                                    }}
-                                    className="px-2 py-0.5 rounded text-xs transition-colors"
-                                    style={{
-                                      backgroundColor: isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
-                                      color: isSelected ? 'white' : homeTheme.text.muted,
-                                    }}
-                                  >
-                                    {role}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setMetrics(metrics.filter((_, i) => i !== idx))}
-                        className="text-sm px-2 mt-1"
-                        style={{ color: '#ef4444' }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() => setMetrics([...metrics, {
-                      id: `metric_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-                      name: '',
-                      roles: [],
-                      weight: 1,
-                    }])}
-                    className="text-sm font-medium"
-                    style={{ color: homeTheme.accents.primary }}
-                  >
-                    + Add Metric
-                  </button>
-
-                  {/* Metric Weight Slider */}
-                  {metrics.length > 0 && (
-                    <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-                      <label
-                        className="block text-sm font-medium mb-2"
-                        style={{ color: homeTheme.text.secondary }}
-                      >
-                        Metric influence on final teams
-                      </label>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                          Pure trial
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={metricWeight}
-                          onChange={(e) => setMetricWeight(parseInt(e.target.value))}
-                          className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
-                          style={{
-                            background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
-                          }}
-                        />
-                        <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                          Pure metrics
-                        </span>
-                        <span
-                          className="text-sm font-bold min-w-[3ch] text-right"
-                          style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
-                        >
-                          {metricWeight}%
-                        </span>
-                      </div>
-                      <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                        Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Multi-day recommendation for longer trials */}

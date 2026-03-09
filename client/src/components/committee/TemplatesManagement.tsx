@@ -40,6 +40,7 @@ interface Template {
   settings?: {
     version?: number;
     metrics?: MetricDefinition[];
+    metric_weight?: number;
   };
   is_featured: boolean;
   is_official?: boolean;
@@ -76,6 +77,7 @@ const TemplatesManagement: React.FC = () => {
   const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
   const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
   const [editMetrics, setEditMetrics] = useState<MetricDefinition[]>([]);
+  const [editMetricWeight, setEditMetricWeight] = useState<number>(0);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
 
@@ -187,6 +189,7 @@ const TemplatesManagement: React.FC = () => {
     setEditCustomFields(template.custom_fields || []);
     setEditCharacterMappings(template.character_role_mappings || {});
     setEditMetrics(template.settings?.metrics || []);
+    setEditMetricWeight(template.settings?.metric_weight ?? 0);
     setShowEditModal(true);
   };
 
@@ -209,7 +212,7 @@ const TemplatesManagement: React.FC = () => {
     requestBody.custom_fields = editCustomFields;
     requestBody.custom_role_config = roleConfig;
     requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
+    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics, metric_weight: editMetricWeight };
 
     const isNew = !editingTemplate.template_id || editingTemplate.template_id === 0;
     if (isNew) {
@@ -1023,8 +1026,7 @@ const TemplatesManagement: React.FC = () => {
               </div>
               )}
 
-              {/* Metrics Configuration - Admin Only */}
-              {isPlatformAdmin && (
+              {/* Metrics Configuration */}
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
@@ -1144,8 +1146,40 @@ const TemplatesManagement: React.FC = () => {
                     </p>
                   )}
                 </div>
+                {/* Metric Weight Slider */}
+                {editMetrics.length > 0 && (
+                  <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+                    <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                      Metric influence on final teams
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={editMetricWeight}
+                        onChange={(e) => setEditMetricWeight(parseInt(e.target.value))}
+                        className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${homeTheme.accents.primary} ${editMetricWeight}%, ${homeTheme.background.primary} ${editMetricWeight}%)`,
+                        }}
+                      />
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                      <span
+                        className="text-sm font-bold min-w-[3ch] text-right"
+                        style={{ color: editMetricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
+                      >
+                        {editMetricWeight}%
+                      </span>
+                    </div>
+                    <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                      Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
+                    </p>
+                  </div>
+                )}
               </div>
-              )}
 
               {/* Questions Configuration - Admin Only */}
               {isPlatformAdmin && (
