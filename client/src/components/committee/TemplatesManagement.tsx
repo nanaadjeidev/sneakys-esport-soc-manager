@@ -1103,7 +1103,7 @@ const TemplatesManagement: React.FC = () => {
                             Applies to roles {metric.roles.length === 0 ? '(all)' : ''}:
                           </p>
                           <div className="flex flex-wrap gap-1">
-                            {editRoleEntries.map(role => {
+                            {editRoleEntries.filter(role => role.name.toLowerCase() !== 'flex').map(role => {
                               const isSelected = metric.roles.includes(role.name);
                               return (
                                 <button
