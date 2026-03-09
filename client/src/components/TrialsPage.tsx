@@ -508,8 +508,7 @@ const TrialsPage: React.FC = () => {
           return;
         }
         if (response.status === 400) {
-          await dialog.alert({ message: 'Trial is not in progress', variant: 'warning' });
-          navigate('/committee');
+          navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`);
           return;
         }
         throw new Error('Failed to fetch trial data');

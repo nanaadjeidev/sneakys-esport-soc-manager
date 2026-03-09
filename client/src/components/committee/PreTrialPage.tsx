@@ -248,7 +248,8 @@ const PreTrialPage: React.FC = () => {
 
       const data = await response.json();
       setTrial(data.trial);
-      if (data.teamSize) setTeamSize(data.teamSize);
+      const loadedTeamSize = data.teamSize || 5;
+      if (data.teamSize) setTeamSize(loadedTeamSize);
 
       // Load metric info from template settings
       if (data.templateSettings?.metrics?.length > 0) {
@@ -285,6 +286,12 @@ const PreTrialPage: React.FC = () => {
         return Number(b.rating) - Number(a.rating);
       });
       setSignups(sorted);
+
+      // Default lobby count: max fully-filled lobbies given signup count
+      if (sorted.length > 0) {
+        setLobbyCount(Math.max(1, Math.floor(sorted.length / (loadedTeamSize * 2))));
+      }
+
       setLoading(false);
     } catch (err: any) {
       setError(err.message);
@@ -535,32 +542,41 @@ const PreTrialPage: React.FC = () => {
               {/* Divider */}
               <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
 
-              {/* Lobby Mode toggle */}
-              <label className="flex items-center gap-2.5 cursor-pointer select-none group">
-                <div className="relative flex-shrink-0">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={lobbyMode}
-                    onChange={(e) => setLobbyMode(e.target.checked)}
-                  />
-                  <div
-                    className="w-9 h-5 rounded-full transition-colors"
-                    style={{ backgroundColor: lobbyMode ? homeTheme.accents.primary : `${homeTheme.text.muted}44` }}
-                  />
-                  <div
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${lobbyMode ? 'translate-x-4' : ''}`}
-                  />
+              {/* Mode segmented control */}
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex rounded-lg p-0.5 flex-shrink-0"
+                  style={{ backgroundColor: `${homeTheme.text.muted}18`, border: `1px solid ${homeTheme.accents.primary}22` }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLobbyMode(false)}
+                    className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
+                    style={{
+                      backgroundColor: !lobbyMode ? homeTheme.accents.primary : 'transparent',
+                      color: !lobbyMode ? 'white' : homeTheme.text.muted,
+                    }}
+                  >
+                    Team Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLobbyMode(true)}
+                    className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
+                    style={{
+                      backgroundColor: lobbyMode ? homeTheme.accents.primary : 'transparent',
+                      color: lobbyMode ? 'white' : homeTheme.text.muted,
+                    }}
+                  >
+                    Lobby Mode
+                  </button>
                 </div>
-                <span className="text-sm font-medium" style={{ color: lobbyMode ? homeTheme.text.primary : homeTheme.text.secondary }}>
-                  Lobby Mode
+                <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  {lobbyMode
+                    ? 'one operator manages the whole lobby'
+                    : '1 operator manages 1 team in a lobby'}
                 </span>
-                {lobbyMode && (
-                  <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
-                    one operator per lobby
-                  </span>
-                )}
-              </label>
+              </div>
             </div>
           )}
         </div>
