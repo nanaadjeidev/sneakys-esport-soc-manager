@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-07-PLAN.md
-last_updated: "2026-03-15T18:52:00.000Z"
-last_activity: 2026-03-15 — Completed 05-07-PLAN.md (Scrims, Auth, Teams, Trials Public Service Layer Migration)
+stopped_at: Completed 05-08-PLAN.md — checkpoint:human-verify (ARCH-02 sign-off pending)
+last_updated: "2026-03-15T19:19:20Z"
+last_activity: 2026-03-15 — Completed 05-08-PLAN.md Task 1 (Final verification sweep; 29 raw fetch calls migrated; 0 ESLint violations; 106 tests passing)
 progress:
   total_phases: 9
   completed_phases: 5
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-08)
 
 **Core value:** The codebase becomes secure, consistent, and maintainable enough that new features can be added confidently without compounding existing debt.
-**Current focus:** Phase 5 — Frontend Service Layer (Plan 7 of 7 complete — PHASE COMPLETE)
+**Current focus:** Phase 5 — Frontend Service Layer (Plan 8 of 8 — Task 1 complete, awaiting checkpoint:human-verify sign-off on ARCH-02)
 
 ## Current Position
 
 Phase: 5 of 8 (Frontend Service Layer)
-Plan: 7 of 7 completed in current phase
-Status: Phase Complete — ready to begin Phase 6
-Last activity: 2026-03-15 — Completed 05-07-PLAN.md (Scrims, Auth, Teams, Trials Public Service Layer Migration)
+Plan: 8 of 8 in current phase — Task 1 complete, checkpoint awaiting user sign-off
+Status: Checkpoint — checkpoint:human-verify (ARCH-02 sign-off pending)
+Last activity: 2026-03-15 — Completed 05-08-PLAN.md Task 1 (Final verification sweep; 29 raw fetch calls migrated; 0 ESLint violations; 106 tests passing)
 
 Progress: [██████████] 100% (of current phase)
 
@@ -98,6 +98,10 @@ Recent decisions affecting current work:
 - [Phase 05-07]: TrialLoginRequiredError and TrialEmailRequiredError added to trialsService — signup flow differentiates 401 (not logged in) vs 403 (email not verified)
 - [Phase 05-07]: Four Discord trial channel functions added to committeeService — getDiscordTrialChannels, setTrialDiscordCategory, createTrialStagingChannel, setTrialStagingChannel had no stubs
 - [Phase 05-07]: TrialSignupPayload made fully flexible (all optional, custom_responses, index signature) — actual submission shape is custom-field-driven not fixed-schema
+- [Phase 05-08]: BotNotInGuildError thrown before parseResponse — parseResponse discards 4xx body, but inviteUrl must be readable at catch site; raw response read first, then typed error thrown with URL
+- [Phase 05-08]: DiscordChannelMap typed to actual server shape {categories, voiceChannels, textChannels, forumChannels, usedCategoryIds} — old stub {channels: DiscordChannel[]} was wrong
+- [Phase 05-08]: rsvpEvent null-as-DELETE — null status maps to DELETE, string status maps to POST with {status}; two server endpoints unified into one typed function
+- [Phase 05-08]: createTemplateRaw added alongside createTemplate — server uses snake_case payload; new raw variant avoids breaking existing usages
 
 ### Roadmap Evolution
 
@@ -117,6 +121,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T18:52:00.000Z
-Stopped at: Completed 05-07-PLAN.md
+Last session: 2026-03-15T19:19:20Z
+Stopped at: Checkpoint — 05-08-PLAN.md Task 2 (human-verify sign-off on ARCH-02)
 Resume file: None
