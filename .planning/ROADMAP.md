@@ -145,10 +145,15 @@ Plans:
 
 ### Phase 9: Database Backup System — periodic automated backups and manual trigger via admin portal with downloadable backup files
 
-**Goal:** [To be planned]
-**Requirements**: TBD
+**Goal:** Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
+**Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
 **Depends on:** Phase 8
-**Plans:** 0 plans
+**Plans:** 6 plans
 
 Plans:
-- [ ] TBD (run /gsd:plan-phase 9 to break down)
+- [ ] 09-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
+- [ ] 09-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
+- [ ] 09-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
+- [ ] 09-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
+- [ ] 09-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
+- [ ] 09-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
