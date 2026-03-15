@@ -50,7 +50,15 @@ Plans:
   2. Each route group uses a Zod schema defined at the top of the file (or in a sibling schemas file) rather than inline if-checks
   3. No two migration files share the same numeric prefix — all files in database/migrations/ have unique sequential numbers
   4. The PostgreSQL pool performs a periodic health check and logs a warning if the connection is lost
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — validate() middleware + Zod install (VAL-01..05 foundation): server/middleware/validate.js
+- [ ] 02-02-PLAN.md — Migration renaming 083-098 + lint script (FRAG-01): database/migrations/ + scripts/
+- [ ] 02-03-PLAN.md — Pool health check (VAL-06): server/app.js
+- [ ] 02-04-PLAN.md — Zod schemas for auth, scrims, users, settings (VAL-01, VAL-03, VAL-05)
+- [ ] 02-05-PLAN.md — Zod schemas for admin (VAL-04): server/routes/admin.js
+- [ ] 02-06-PLAN.md — Zod schemas for committee (VAL-02): server/routes/committee.js
 
 ### Phase 3: Query Performance
 **Goal**: All identified N+1 query loops are replaced with bulk SQL operations and SELECT * is eliminated on hot paths
