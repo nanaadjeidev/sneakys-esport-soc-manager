@@ -12,27 +12,8 @@ export function validate(schema, target = 'body') {
     const result = schema.safeParse(req[target]);
     if (!result.success) {
       const firstIssue = result.error.issues[0];
-      const message = firstIssue.message;
-      
-      // Known custom messages from auth.js that must match legacy regex tests
-      const customMessages = [
-        'authorization code is required',
-        'university email is required',
-        'code is required',
-        'uni_id and personal_email are required',
-        'Invalid university email format',
-        'Invalid personal email format',
-        'Invalid email format'
-      ];
-
-      const isCustom = customMessages.includes(message);
-      
-      const errorMessage = isCustom 
-        ? message 
-        : `${firstIssue.path.join('.')}: ${message}`;
-
       return res.status(400).json({
-        error: errorMessage,
+        error: firstIssue.message,
         details: result.error.issues,
       });
     }
