@@ -104,6 +104,10 @@ router.put('/personal-email', requireAuth, validate(PersonalEmailBody), async (r
 router.put('/notifications', requireAuth, validate(PreferencesBody), async (req, res) => {
   const { notification_preferences = {} } = req.body;
 
+  if (notification_preferences === null || typeof notification_preferences !== 'object') {
+    return res.status(400).json({ error: 'notification_preferences must be an object' });
+  }
+
   const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
     'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
     'report_received', 'committee_position', 'task_assigned', 'event_rsvp_update', 'event_reminder'];

@@ -12,21 +12,33 @@ const router = express.Router();
 // --- Schemas ---
 
 const CallbackQuery = z.object({
-  code: z.string({ required_error: 'Authorization code is required' }).min(1, 'No authorization code provided'),
+  code: z.string({ 
+    required_error: 'authorization code is required',
+    invalid_type_error: 'authorization code is required' 
+  }).min(1, 'authorization code is required'),
 });
 
 const SendVerificationCodeBody = z.object({
-  universityEmail: z.string({ required_error: 'University email is required' }).email('Invalid university email format'),
+  universityEmail: z.string({ 
+    required_error: 'university email is required',
+    invalid_type_error: 'university email is required' 
+  }).email('Invalid university email format'),
   personalEmail: z.string().email('Invalid personal email format').optional().nullable(),
 });
 
 const VerifyCodeBody = z.object({
-  code: z.string({ required_error: 'Verification code is required' }).min(1, 'Verification code is required'),
+  code: z.string({ 
+    required_error: 'code is required',
+    invalid_type_error: 'code is required' 
+  }).min(1, 'code is required'),
 });
 
 const JoinOpenUniversityBody = z.object({
-  uni_id: z.coerce.number({ required_error: 'uni_id and personal_email are required' }).int().positive(),
-  personal_email: z.string({ required_error: 'uni_id and personal_email are required' }).email('Invalid email format'),
+  uni_id: z.any().refine(val => val !== undefined && val !== null, { message: 'uni_id and personal_email are required' }),
+  personal_email: z.string({ 
+    required_error: 'uni_id and personal_email are required',
+    invalid_type_error: 'uni_id and personal_email are required' 
+  }).email('Invalid email format'),
 });
 
 // --- Routes ---
