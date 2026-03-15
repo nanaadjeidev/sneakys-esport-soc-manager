@@ -2,7 +2,7 @@
 
 ## Overview
 
-This milestone remediates the security vulnerabilities, query inefficiencies, architectural fragility, and test coverage gaps identified in the 2026-03-08 codebase audit. Phases are ordered by risk priority: security and observability first, then systematic validation, then performance, then the high-risk committee.js refactor, then frontend architecture, and finally test coverage to lock in the improvements.
+This milestone remediates the security vulnerabilities, query inefficiencies, architectural fragility, and test coverage gaps identified in the 2008-03-08 codebase audit. Phases are ordered by risk priority: security and observability first, then systematic validation, then performance, then the high-risk committee.js refactor, then frontend architecture, and finally test coverage to lock in the improvements.
 
 ## Phases
 
@@ -54,7 +54,7 @@ Plans:
 
 Plans:
 - [x] 02-01-PLAN.md — validate() middleware + Zod install (VAL-01..05 foundation): server/middleware/validate.js
-- [x] 02-02-PLAN.md — Migration renaming 083-098 + lint script (FRAG-01): database/migrations/ + scripts/
+- [x] 02-02-PLAN.md — Migration renaming 008-098 + lint script (FRAG-01): database/migrations/ + scripts/
 - [x] 02-03-PLAN.md — Pool health check (VAL-06): server/app.js
 - [x] 02-04-PLAN.md — Zod schemas for auth, scrims, users, settings (VAL-01, VAL-03, VAL-05)
 - [x] 02-05-PLAN.md — Zod schemas for admin (VAL-04): server/routes/admin.js
@@ -152,7 +152,7 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -163,31 +163,15 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 5. Frontend Service Layer | 1/8 | In Progress|  |
 | 6. TypeScript Completeness | 0/6 | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
-| 8. Trial Session Fixes | 0/TBD | Not started | - |
-| 9. Database Backup System | 6/6 | Complete | 2026-03-15 |
+| 8. Database Backup System | 6/6 | Complete | 2026-03-15 |
+| 9. SEO Enhancement | 0/TBD | Not started | - |
 
-### Phase 8: Trial Session Fixes
+### Phase 9: SEO enhancement including sitemaps ROBOTS.txt HUMANS.txt etc
 
-**Goal:** Five confirmed bugs in the trial session flow are fixed — stale lobby state on restart, inert VC cleanup, ghost socket presence on unmount, Flex players receiving inapplicable metric inputs, and a stale seed template causing wrong match formats
-**Requirements**: TSF-01, TSF-02, TSF-03, TSF-04, TSF-05, TSF-06
-**Depends on:** Phase 7
-**Plans:** 1/8 plans executed
-
-Plans:
-- [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
-- [ ] 08-02-PLAN.md — Client fixes: socket presence cleanup, Flex metric exclusion, cross-operator real-time rating view
-
-- [x] **Phase 9: Database Backup System** - Periodic automated backups and manual trigger via admin portal with downloadable backup files
-
-**Goal:** Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
-**Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
+**Goal:** [To be planned]
+**Requirements**: TBD
 **Depends on:** Phase 8
-**Plans:** 6 plans
+**Plans:** 0 plans
 
 Plans:
-- [x] 09-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
-- [x] 09-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
-- [x] 09-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
-- [x] 09-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
-- [x] 09-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
-- [x] 09-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
+- [ ] TBD (run /gsd:plan-phase 9 to break down)
