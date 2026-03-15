@@ -4,6 +4,8 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
 import TeamCategoriesManager from './TeamCategoriesManager';
+import * as committeeService from '../../services/committeeService';
+import * as publicService from '../../services/publicService';
 
 interface Team {
   team_id: number;
@@ -29,7 +31,7 @@ interface TeamManagementProps {
 const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
   const [activeSubTab, setActiveSubTab] = useState<'teams' | 'categories'>('teams');
   const [teams, setTeams] = useState<Team[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
   const [games, setGames] = useState<GameOption[]>([]);
   const [canManageAll, setCanManageAll] = useState(false);
@@ -42,27 +44,20 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
 
   const fetchGamesAndTeams = async () => {
     try {
-      const roleParam = selectedRoleId ? `?role_id=${selectedRoleId}` : '';
-      const [gamesRes, teamsRes] = await Promise.all([
-        fetch('/api/games'),
-        fetch(`/api/committee/${uniId}/teams${roleParam}`, { credentials: 'include' }),
+      const roleParam = selectedRoleId ? `role_id=${selectedRoleId}` : undefined;
+      const [gamesData, teamsData] = await Promise.all([
+        publicService.getGames(),
+        committeeService.getCommitteeTeams(uniId, roleParam),
       ]);
 
-      if (gamesRes.ok) {
-        const gamesData = await gamesRes.json();
-        setGames(gamesData.games);
-      }
-
-      if (teamsRes.ok) {
-        const teamsData = await teamsRes.json();
-        setTeams(teamsData.teams);
-        setCanManageAll(teamsData.canManageAll ?? false);
-        setManagedGameIds(teamsData.managed_game_ids ?? null);
-      }
-    } catch (error) {
-      console.error('Error fetching teams:', error);
+      setGames(gamesData.games as unknown as GameOption[]);
+      setTeams(teamsData.teams as unknown as Team[]);
+      setCanManageAll((teamsData as unknown as { canManageAll?: boolean }).canManageAll ?? false);
+      setManagedGameIds((teamsData as unknown as { managed_game_ids?: number[] }).managed_game_ids ?? null);
+    } catch {
+      // Error is non-critical — list stays empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -71,7 +66,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
     ? games
     : games.filter(g => managedGameIds?.includes(g.game_id));
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div
@@ -139,7 +134,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
               onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`; }}
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = showCreateForm ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`; }}
             >
-              {showCreateForm ? '✕ Cancel' : '+ Create Team'}
+              {showCreateForm ? 'Cancel' : '+ Create Team'}
             </button>
           )}
         </div>
@@ -240,16 +235,10 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   const fetchPlayers = async () => {
     setLoadingPlayers(true);
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setPlayers(data.players);
-      }
-    } catch (error) {
-      console.error('Error fetching players:', error);
+      const data = await committeeService.getTeamPlayers(uniId, team.team_id);
+      setPlayers(data.players as unknown as Player[]);
+    } catch {
+      // Non-critical
     } finally {
       setLoadingPlayers(false);
     }
@@ -270,27 +259,15 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
 
     setSaving(true);
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          team_name: newName.trim(),
-          nse_link: newNseLink.trim() || null,
-          nuel_link: newNuelLink.trim() || null,
-        }),
-      });
-
-      if (response.ok) {
-        onUpdate();
-        setIsEditing(false);
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update team name', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error updating team name:', error);
-      await dialog.alert({ message: 'Failed to update team name', variant: 'danger' });
+      await committeeService.updateTeam(uniId, team.team_id, {
+        team_name: newName.trim(),
+        nse_link: newNseLink.trim() || null,
+        nuel_link: newNuelLink.trim() || null,
+      } as Parameters<typeof committeeService.updateTeam>[2]);
+      onUpdate();
+      setIsEditing(false);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update team name', variant: 'danger' });
     } finally {
       setSaving(false);
     }
@@ -298,23 +275,12 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
 
   const handleSetCaptain = async (userId: number | null) => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/captain`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ user_id: userId }),
-      });
-
-      if (response.ok) {
-        onUpdate();
-        fetchPlayers();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update captain', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error updating captain:', error);
-      await dialog.alert({ message: 'Failed to update captain', variant: 'danger' });
+      if (userId === null) return;
+      await committeeService.setTeamCaptain(uniId, team.team_id, userId);
+      onUpdate();
+      fetchPlayers();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update captain', variant: 'danger' });
     }
   };
 
@@ -323,44 +289,22 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players/${userId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        fetchPlayers();
-        onUpdate();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to remove player', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error removing player:', error);
-      await dialog.alert({ message: 'Failed to remove player', variant: 'danger' });
+      await committeeService.removeTeamPlayer(uniId, team.team_id, userId);
+      fetchPlayers();
+      onUpdate();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove player', variant: 'danger' });
     }
   };
 
   const handleUpdateRole = async (userId: number, role: string) => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/teams/${team.team_id}/players/${userId}/role`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ player_role: role || null }),
-      });
-
-      if (response.ok) {
-        setEditingRoleFor(null);
-        setNewRole('');
-        fetchPlayers();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update player role', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error updating player role:', error);
-      await dialog.alert({ message: 'Failed to update player role', variant: 'danger' });
+      await committeeService.updateTeamPlayerRole(uniId, team.team_id, userId, role || null);
+      setEditingRoleFor(null);
+      setNewRole('');
+      fetchPlayers();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update player role', variant: 'danger' });
     }
   };
 
@@ -807,25 +751,15 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
     if (!teamName.trim() || !gameId) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/teams`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          team_name: teamName.trim(),
-          game_id: gameId,
-          team_type: teamType,
-          is_casual: isCasual,
-        }),
-      });
-      if (res.ok) {
-        onSuccess();
-      } else {
-        const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to create team', variant: 'danger' });
-      }
-    } catch {
-      await dialog.alert({ message: 'Failed to create team', variant: 'danger' });
+      await committeeService.createTeam(uniId, {
+        team_name: teamName.trim(),
+        game_id: gameId as number,
+        team_type: teamType,
+        is_casual: isCasual,
+      } as Parameters<typeof committeeService.createTeam>[1]);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to create team', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -912,7 +846,7 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
           className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50 transition-opacity"
           style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
         >
-          {submitting ? 'Creating…' : 'Create Team'}
+          {submitting ? 'Creating...' : 'Create Team'}
         </button>
         <button
           onClick={onCancel}
@@ -934,13 +868,20 @@ interface AddPlayerModalProps {
   onClose: () => void;
 }
 
+interface UniversityMember {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+
 const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayerModalProps) => {
   const dialog = useDialog();
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<UniversityMember[]>([]);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<any | null>(null);
+  const [selected, setSelected] = useState<UniversityMember | null>(null);
   const [playerRole, setPlayerRole] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -953,17 +894,14 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
   }, [isOpen]);
 
   const fetchUsers = async () => {
-    setLoading(true);
+    setIsLoading(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/all-members`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setUsers(data.users);
-      }
-    } catch (err) {
-      console.error('Error fetching members:', err);
+      const data = await committeeService.getAllMembers(uniId);
+      setUsers(data.members as unknown as UniversityMember[]);
+    } catch {
+      // Non-critical — list stays empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -971,21 +909,11 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
     if (!selected) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ user_id: selected.user_id, player_role: playerRole || null }),
-      });
-      if (res.ok) {
-        onSuccess();
-        onClose();
-      } else {
-        const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to add player', variant: 'danger' });
-      }
-    } catch {
-      await dialog.alert({ message: 'Failed to add player', variant: 'danger' });
+      await committeeService.addTeamPlayer(uniId, teamId, selected.user_id, playerRole || null);
+      onSuccess();
+      onClose();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to add player', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -998,7 +926,7 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
     return u.display_name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q);
   });
 
-  const initials = (u: any) => (u.display_name || u.username || '?').slice(0, 2).toUpperCase();
+  const initials = (u: UniversityMember) => (u.display_name || u.username || '?').slice(0, 2).toUpperCase();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
@@ -1040,7 +968,7 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
 
         {/* Grid */}
         <div className="flex-1 overflow-y-auto p-4">
-          {loading ? (
+          {isLoading ? (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
             </div>

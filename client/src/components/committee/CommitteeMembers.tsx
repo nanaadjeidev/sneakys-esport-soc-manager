@@ -4,6 +4,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import { useAuth } from '../../contexts/AuthContext';
 import AddMemberModal from './AddMemberModal';
 import HandoverModal from './HandoverModal';
+import * as committeeService from '../../services/committeeService';
 
 interface Member {
   user_id: number;
@@ -28,7 +29,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const dialog = useDialog();
   const { user } = useAuth();
   const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [removingMember, setRemovingMember] = useState<{ userId: number; roleId: number } | null>(null);
@@ -39,18 +40,12 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
 
   const fetchMembers = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/members`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members);
-      }
-    } catch (error) {
-      console.error('Error fetching members:', error);
+      const data = await committeeService.getMembers(uniId);
+      setMembers(data.members as unknown as Member[]);
+    } catch {
+      // Error is non-critical — list stays empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -61,26 +56,16 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
     setRemovingMember({ userId, roleId });
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        await fetchMembers();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to remove member', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error removing member:', error);
-      await dialog.alert({ message: 'Failed to remove member', variant: 'danger' });
+      await committeeService.removeMemberRole(uniId, userId, roleId);
+      await fetchMembers();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove member', variant: 'danger' });
     } finally {
       setRemovingMember(null);
     }
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div
