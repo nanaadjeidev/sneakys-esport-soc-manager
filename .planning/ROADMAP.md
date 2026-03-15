@@ -174,7 +174,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 6/6 | Complete | 2026-03-15 |
 | 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
-| 5. Frontend Service Layer | 4/8 | In Progress|  |
+| 5. Frontend Service Layer | 6/8 | In Progress|  |
 | 6. TypeScript Completeness | 0/6 | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Database Backup System | 6/6 | Complete | 2026-03-15 |
@@ -185,7 +185,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 **Goal:** [To be planned]
 **Requirements**: TBD
 **Depends on:** Phase 8
-**Plans:** 4/8 plans executed
+**Plans:** 6/8 plans executed
 
 Plans:
 - [ ] TBD (run /gsd:plan-phase 9 to break down)
