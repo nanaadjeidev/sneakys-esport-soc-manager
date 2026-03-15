@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
+import * as adminService from '../../services/adminService';
 
 interface Permission {
   permission_id?: number;
@@ -42,7 +43,7 @@ const AVAILABLE_PERMISSIONS = [
 const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditPermissionsModalProps) => {
   const dialog = useDialog();
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedPermission, setSelectedPermission] = useState('');
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -56,18 +57,12 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
 
   const fetchGames = async () => {
     try {
-      const response = await fetch('/api/admin/games', {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setGames(data.games);
-      }
-    } catch (error) {
-      console.error('Error fetching games:', error);
+      const data = await adminService.getAdminGames();
+      setGames(data.games);
+    } catch {
+      // non-critical — game selector shows empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -83,27 +78,17 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/admin/universities/${uniId}/roles/${role.role_id}/permissions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          permission_type: selectedPermission,
-          game_id: permDef?.game_specific ? (selectedGame === 0 ? null : selectedGame) : null,
-        }),
-      });
-
-      if (response.ok) {
-        setSelectedPermission('');
-        setSelectedGame(null);
-        onSuccess();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to add permission', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error adding permission:', error);
-      await dialog.alert({ message: 'Failed to add permission', variant: 'danger' });
+      await adminService.addRolePermissionByType(
+        uniId,
+        role.role_id,
+        selectedPermission,
+        permDef?.game_specific ? (selectedGame === 0 ? null : selectedGame) : null,
+      );
+      setSelectedPermission('');
+      setSelectedGame(null);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to add permission', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -116,20 +101,10 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
     setRemovingPermId(permissionId);
 
     try {
-      const response = await fetch(`/api/admin/universities/${uniId}/roles/${role.role_id}/permissions/${permissionId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        onSuccess();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to remove permission', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error removing permission:', error);
-      await dialog.alert({ message: 'Failed to remove permission', variant: 'danger' });
+      await adminService.removeRolePermission(uniId, role.role_id, permissionId);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove permission', variant: 'danger' });
     } finally {
       setRemovingPermId(null);
     }

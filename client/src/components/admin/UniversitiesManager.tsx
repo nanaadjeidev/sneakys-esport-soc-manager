@@ -6,6 +6,7 @@ import ConfirmDialog from './shared/ConfirmDialog';
 import AssignRoleModal from './AssignRoleModal';
 import CreateRoleModal from './CreateRoleModal';
 import PremiumBadge from '../shared/PremiumBadge';
+import * as adminService from '../../services/adminService';
 
 interface University {
   uni_id: number;
@@ -77,17 +78,9 @@ const UniversitiesManager = () => {
 
   const fetchUniversities = async () => {
     try {
-      const response = await fetch('/api/admin/universities', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch universities');
-      }
-
-      const data = await response.json();
-      setUniversities(data.universities);
-      setFilteredUniversities(data.universities);
+      const data = await adminService.getAdminUniversities();
+      setUniversities(data.universities as unknown as University[]);
+      setFilteredUniversities(data.universities as unknown as University[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load universities');
     } finally {
@@ -123,40 +116,17 @@ const UniversitiesManager = () => {
 
       // Upload logo file if provided
       if (formData.logo_file) {
-        const uploadFormData = new FormData();
-        uploadFormData.append('logo', formData.logo_file);
-
-        const uploadResponse = await fetch('/api/admin/upload/logo', {
-          method: 'POST',
-          credentials: 'include',
-          body: uploadFormData,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error('Failed to upload logo');
-        }
-
-        const uploadData = await uploadResponse.json();
-        logoUrl = uploadData.path;
+        const uploadData = await adminService.uploadUniversityLogo(formData.logo_file);
+        logoUrl = uploadData.logo_url;
       }
 
-      const response = await fetch('/api/admin/universities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          uni_name: formData.uni_name,
-          society_name: formData.society_name || null,
-          email_domain: formData.open_enrollment ? undefined : formData.email_domain,
-          logo_url: logoUrl,
-          open_enrollment: formData.open_enrollment,
-        }),
+      await adminService.addUniversity({
+        uni_name: formData.uni_name,
+        society_name: formData.society_name || null,
+        email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+        logo_url: logoUrl,
+        open_enrollment: formData.open_enrollment,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to add university');
-      }
 
       await fetchUniversities();
       setShowAddModal(false);
@@ -177,40 +147,16 @@ const UniversitiesManager = () => {
 
       // Upload logo file if provided
       if (formData.logo_file) {
-        const uploadFormData = new FormData();
-        uploadFormData.append('logo', formData.logo_file);
-
-        const uploadResponse = await fetch('/api/admin/upload/logo', {
-          method: 'POST',
-          credentials: 'include',
-          body: uploadFormData,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error('Failed to upload logo');
-        }
-
-        const uploadData = await uploadResponse.json();
-        logoUrl = uploadData.path;
+        const uploadData = await adminService.uploadUniversityLogo(formData.logo_file);
+        logoUrl = uploadData.logo_url;
       }
 
-      const response = await fetch(`/api/admin/universities/${selectedUniversity.uni_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          uni_name: formData.uni_name,
-          society_name: formData.society_name || null,
-          email_domain: formData.open_enrollment ? undefined : formData.email_domain,
-          logo_url: logoUrl,
-          open_enrollment: formData.open_enrollment,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to update university');
-      }
+      await adminService.updateUniversity(selectedUniversity.uni_id, {
+        uni_name: formData.uni_name,
+        society_name: formData.society_name || null,
+        email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+        logo_url: logoUrl,
+      } as Partial<import('../../services/adminService').AdminUniversity>);
 
       await fetchUniversities();
       setShowEditModal(false);
@@ -228,16 +174,7 @@ const UniversitiesManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/universities/${selectedUniversity.uni_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to delete university');
-      }
-
+      await adminService.deleteUniversity(selectedUniversity.uni_id);
       await fetchUniversities();
       setShowDeleteDialog(false);
       setSelectedUniversity(null);
@@ -306,18 +243,12 @@ const UniversitiesManager = () => {
   const toggleUniPremium = async (university: University) => {
     const grant = !university.is_premium;
     try {
-      const res = await fetch(`/api/admin/universities/${university.uni_id}/premium`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ grant }),
-      });
-      if (!res.ok) throw new Error('Failed');
+      await adminService.setUniversityPremium(university.uni_id, grant);
       setUniversities(prev => prev.map(u =>
         u.uni_id === university.uni_id ? { ...u, is_premium: grant } : u
       ));
     } catch {
-      // silent — user sees no feedback on error; a toast system would improve UX
+      // silent — premium toggle failure is non-critical
     }
   };
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface AssignRoleModalProps {
   isOpen: boolean;
@@ -44,16 +45,9 @@ const AssignRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Assig
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/users?uni_id=${uni_id}&verified=true`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch users');
-      }
-
-      const data = await response.json();
-      setUsers(data.users);
+      const params = new URLSearchParams({ uni_id: String(uni_id), verified: 'true' });
+      const data = await adminService.getAdminUsers(params);
+      setUsers(data.users as unknown as User[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load users');
     } finally {
@@ -63,16 +57,8 @@ const AssignRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Assig
 
   const fetchRoles = async () => {
     try {
-      const response = await fetch(`/api/admin/universities/${uni_id}/roles`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch roles');
-      }
-
-      const data = await response.json();
-      setRoles(data.roles);
+      const data = await adminService.getUniversityRoles(uni_id);
+      setRoles(data.roles as unknown as Role[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load roles');
     }
@@ -90,24 +76,11 @@ const AssignRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Assig
     setError(null);
 
     try {
-      const response = await fetch('/api/admin/committee-roles/assign', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          user_id: selectedUserId,
-          role_id: selectedRoleId,
-        }),
+      await adminService.assignCommitteeRole({
+        user_id: selectedUserId,
+        role_id: selectedRoleId,
+        uni_id,
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to assign role');
-      }
-
       onSuccess();
       handleClose();
     } catch (err) {

@@ -4,6 +4,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import EditPermissionsModal from './EditPermissionsModal';
+import * as adminService from '../../services/adminService';
 
 interface University {
   uni_id: number;
@@ -88,17 +89,9 @@ const CommitteeManager = () => {
 
   const fetchUniversities = async () => {
     try {
-      const response = await fetch('/api/admin/universities', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch universities');
-      }
-
-      const data = await response.json();
+      const data = await adminService.getAdminUniversities();
       // Filter out any universities with missing names
-      const validUniversities = data.universities.filter((uni: University) => uni.uni_name && uni.uni_name.trim());
+      const validUniversities = data.universities.filter((uni) => uni.uni_name && uni.uni_name.trim());
       setUniversities(validUniversities);
 
       // Auto-select first university if available
@@ -114,16 +107,8 @@ const CommitteeManager = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/universities/${uniId}/committee`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch committee members');
-      }
-
-      const data = await response.json();
-      setCommitteeMembers(data.committee);
+      const data = await adminService.getUniversityCommittee(uniId);
+      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load committee members');
     } finally {
@@ -133,42 +118,26 @@ const CommitteeManager = () => {
 
   const fetchRoles = async (uniId: number) => {
     try {
-      const response = await fetch(`/api/admin/universities/${uniId}/roles`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch roles');
-      }
-
-      const data = await response.json();
-      setRoles(data.roles);
+      const data = await adminService.getUniversityRoles(uniId);
+      setRoles(data.roles as unknown as Role[]);
 
       // Update selected role if the modal is open so it reflects changes
       if (selectedRoleForPerms) {
-        const updated = data.roles.find((r: Role) => r.role_id === selectedRoleForPerms.role_id);
+        const updated = (data.roles as unknown as Role[]).find((r) => r.role_id === selectedRoleForPerms.role_id);
         if (updated) {
           setSelectedRoleForPerms(updated);
         }
       }
-    } catch (err) {
-      console.error('Error fetching roles:', err);
+    } catch {
+      // non-critical — roles section simply shows empty
     }
   };
 
   const fetchRoleHistory = async (roleId: number) => {
     setIsLoadingHistory(true);
     try {
-      const response = await fetch(`/api/admin/committee-roles/history?role_id=${roleId}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch role history');
-      }
-
-      const data = await response.json();
-      setRoleHistory(data.history);
+      const data = await adminService.getCommitteeRoleHistory(roleId);
+      setRoleHistory(data.history as unknown as RoleHistory[]);
       setShowHistoryModal(true);
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to load role history', variant: 'danger' });
@@ -182,18 +151,11 @@ const CommitteeManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/committee-roles/end`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ user_id: selectedRole.user_id, role_id: selectedRole.role_id }),
+      await adminService.endCommitteeRole({
+        user_id: selectedRole.user_id,
+        role_id: selectedRole.role_id,
+        uni_id: selectedUniversity,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to end role');
-      }
-
       await fetchCommitteeMembers(selectedUniversity);
       setShowEndDialog(false);
       setSelectedRole(null);

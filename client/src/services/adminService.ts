@@ -277,6 +277,21 @@ export async function addRolePermission(uniId: number, roleId: number, permissio
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function addRolePermissionByType(
+  uniId: number,
+  roleId: number,
+  permissionType: string,
+  gameId: number | null,
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/roles/${roleId}/permissions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ permission_type: permissionType, game_id: gameId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 export async function removeRolePermission(uniId: number, roleId: number, permissionId: number): Promise<void> {
   const res = await fetch(`/api/admin/universities/${uniId}/roles/${roleId}/permissions/${permissionId}`, {
     method: 'DELETE',
@@ -294,6 +309,38 @@ export async function uploadUniversityLogo(file: File): Promise<{ logo_url: stri
     body: form,
   });
   return parseResponse<{ logo_url: string }>(res);
+}
+
+export async function addUniversity(payload: {
+  uni_name: string;
+  email_domain?: string;
+  logo_url?: string;
+  society_name?: string | null;
+  open_enrollment?: boolean;
+}): Promise<{ university: AdminUniversity }> {
+  const res = await fetch('/api/admin/universities', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ university: AdminUniversity }>(res);
+}
+
+export async function deleteUniversity(uniId: number): Promise<void> {
+  const res = await fetch(`/api/admin/universities/${uniId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function deleteUser(userId: number): Promise<void> {
+  const res = await fetch(`/api/admin/users/${userId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
 }
 
 // ─── Committee Role Assignment ───────────────────────────────────────────────
@@ -342,14 +389,49 @@ export async function updateAdminGame(gameId: number, payload: Partial<AdminGame
 
 // ─── Team Management ─────────────────────────────────────────────────────────
 
-export async function getAdminTeams(): Promise<{ teams: AdminTeam[] }> {
-  const res = await fetch('/api/admin/teams', { credentials: 'include' });
+export async function getAdminTeams(params?: URLSearchParams): Promise<{ teams: AdminTeam[] }> {
+  const url = params ? `/api/admin/teams?${params}` : '/api/admin/teams';
+  const res = await fetch(url, { credentials: 'include' });
   return parseResponse<{ teams: AdminTeam[] }>(res);
+}
+
+export async function addAdminTeam(payload: {
+  team_name: string;
+  team_rating?: string | null;
+  nse_link?: string | null;
+  nuel_link?: string | null;
+  uni_id: number;
+  game_id: number;
+  captain_id?: number | null;
+}): Promise<{ team: AdminTeam }> {
+  const res = await fetch('/api/admin/teams', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ team: AdminTeam }>(res);
+}
+
+export async function updateAdminTeamFull(teamId: number, payload: {
+  team_name?: string;
+  team_rating?: string | null;
+  nse_link?: string | null;
+  nuel_link?: string | null;
+  captain_id?: number | null;
+}): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/teams/${teamId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
 }
 
 export async function updateAdminTeam(teamId: number, payload: { is_active?: boolean }): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/teams/${teamId}/active`, {
-    method: 'PUT',
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -407,6 +489,16 @@ export async function resolveReport(reportId: number, resolution: string): Promi
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function updateReport(reportId: number, payload: { status: string; resolution_note?: string }): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/reports/${reportId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 // ─── Audit Logs ──────────────────────────────────────────────────────────────
 
 export async function getAdminAuditLogs(params: URLSearchParams): Promise<{ logs: AuditLog[]; total: number }> {
@@ -456,8 +548,16 @@ export async function triggerBackup(): Promise<{ backup: Backup }> {
   return parseResponse<{ backup: Backup }>(res);
 }
 
-export async function downloadBackup(id: string): Promise<Blob> {
+export async function downloadBackup(id: string | number): Promise<Blob> {
   const res = await fetch(`/api/admin/backups/${id}`, { credentials: 'include' });
   if (!res.ok) throw new Error('Download failed');
   return res.blob();
+}
+
+export async function deleteBackup(id: number): Promise<void> {
+  const res = await fetch(`/api/admin/backups/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
 }

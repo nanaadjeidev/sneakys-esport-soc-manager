@@ -5,6 +5,7 @@ import AddUniversityModal from './AddUniversityModal';
 import ManageUsersModal from './ManageUsersModal';
 import AuditLogsModal from './AuditLogsModal';
 import CommitteeManagementModal from './CommitteeManagementModal';
+import * as adminService from '../../services/adminService';
 
 interface Stats {
   universities: number;
@@ -109,16 +110,8 @@ const AdminOverview = () => {
 
   const fetchStats = async () => {
     try {
-      const response = await fetch('/api/admin/stats', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch stats');
-      }
-
-      const data = await response.json();
-      setStats(data.stats);
+      const data = await adminService.getAdminStats();
+      setStats(data.stats as unknown as Stats);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load statistics');
     } finally {
