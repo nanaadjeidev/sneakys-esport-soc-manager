@@ -142,3 +142,13 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 Plans:
 - [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
 - [ ] 08-02-PLAN.md — Client fixes: socket presence cleanup, Flex metric exclusion, cross-operator real-time rating view
+
+### Phase 9: Database Backup System — periodic automated backups and manual trigger via admin portal with downloadable backup files
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 8
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd:plan-phase 9 to break down)

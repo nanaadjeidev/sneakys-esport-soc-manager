@@ -66,6 +66,7 @@ Recent decisions affecting current work:
 
 - Phase 8 added: Trial Session Fixes (rate/manage UI split, template role save bug, lobby state reset, VC cleanup, flex metric removal)
 - CDN phases (9 & 10) removed — feature scrapped
+- Phase 9 added: Database Backup System (periodic automated backups, manual trigger via admin portal, downloadable backup files)
 
 ### Pending Todos
 
