@@ -30,6 +30,12 @@ export interface OpenUniversitiesResponse {
 export interface VerifyCodeResponse {
   success: boolean;
   message?: string;
+  university?: string;
+  user?: {
+    university_email?: string;
+    uni_id?: number;
+    [key: string]: unknown;
+  };
 }
 
 export interface JoinUniversityResponse {
@@ -70,6 +76,13 @@ export async function getOpenUniversities(): Promise<OpenUniversitiesResponse> {
   return parseResponse<OpenUniversitiesResponse>(res);
 }
 
+export class UniversityNotFoundError extends Error {
+  constructor(domain: string) {
+    super(`No university with the email domain "@${domain}" is registered on this platform.`);
+    this.name = 'UniversityNotFoundError';
+  }
+}
+
 export async function sendVerificationCode(universityEmail: string): Promise<{ message: string }> {
   const res = await fetch('/api/auth/send-verification-code', {
     method: 'POST',
@@ -77,7 +90,15 @@ export async function sendVerificationCode(universityEmail: string): Promise<{ m
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ universityEmail }),
   });
-  return parseResponse<{ message: string }>(res);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (data.errorType === 'UNIVERSITY_NOT_FOUND') {
+      const domain = universityEmail.split('@')[1] || universityEmail;
+      throw new UniversityNotFoundError(domain);
+    }
+    throw new Error(data.error || 'Failed to send verification code');
+  }
+  return res.json();
 }
 
 export async function verifyCode(code: string): Promise<VerifyCodeResponse> {
@@ -90,12 +111,12 @@ export async function verifyCode(code: string): Promise<VerifyCodeResponse> {
   return parseResponse<VerifyCodeResponse>(res);
 }
 
-export async function joinOpenUniversity(uniId: number, universityEmail: string): Promise<JoinUniversityResponse> {
+export async function joinOpenUniversity(uni_id: number, personal_email: string): Promise<JoinUniversityResponse> {
   const res = await fetch('/api/auth/join-open-university', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ uniId, universityEmail }),
+    body: JSON.stringify({ uni_id, personal_email }),
   });
   return parseResponse<JoinUniversityResponse>(res);
 }

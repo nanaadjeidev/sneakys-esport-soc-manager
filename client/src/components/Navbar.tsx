@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import homeTheme from '../config/homeTheme';
+import * as notificationsService from '../services/notificationsService';
+import type { Notification } from '../services/notificationsService';
+import { getMyPermissions } from '../services/committeeService';
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -14,7 +17,7 @@ const Navbar = () => {
   const [isCommitteeMember, setIsCommitteeMember] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
-  const [recentNotifs, setRecentNotifs] = useState([]);
+  const [recentNotifs, setRecentNotifs] = useState<Notification[]>([]);
 
   // Add scroll effect
   useEffect(() => {
@@ -34,16 +37,10 @@ const Navbar = () => {
       }
 
       try {
-        const response = await fetch(`/api/committee/${activeUniId}/my-permissions`, {
-          credentials: 'include',
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          setIsCommitteeMember(data.permissions.length > 0);
-        }
-      } catch (error) {
-        console.error('Error checking committee status:', error);
+        const data = await getMyPermissions(activeUniId);
+        setIsCommitteeMember((data.permissions?.length ?? 0) > 0);
+      } catch {
+        // Non-critical — committee status defaults to false
       }
     };
 
@@ -56,12 +53,9 @@ const Navbar = () => {
 
     const fetchCount = async () => {
       try {
-        const res = await fetch('/api/notifications/count', { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          setUnreadCount(data.unread_count || 0);
-        }
-      } catch {}
+        const data = await notificationsService.getNotificationCount();
+        setUnreadCount(data.unread_count || 0);
+      } catch { /* non-critical */ }
     };
 
     fetchCount();
@@ -76,54 +70,41 @@ const Navbar = () => {
 
   const fetchRecentNotifs = async () => {
     try {
-      const res = await fetch('/api/notifications?limit=5', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setRecentNotifs(data.notifications || []);
-        setUnreadCount(data.unread_count || 0);
-        // Mark all fetched notifications as read
-        const unreadIds = (data.notifications || [])
-          .filter(n => !n.is_read)
-          .map(n => n.notification_id);
-        if (unreadIds.length > 0) {
-          fetch('/api/notifications/mark-read', {
-            method: 'POST', credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ notification_ids: unreadIds }),
-          }).then(() => {
+      const data = await notificationsService.getNotifications(5);
+      setRecentNotifs(data.notifications || []);
+      setUnreadCount(data.unread_count || 0);
+      // Mark all fetched notifications as read
+      const unreadIds = (data.notifications || [])
+        .filter(n => !n.is_read)
+        .map(n => n.notification_id);
+      if (unreadIds.length > 0) {
+        notificationsService.markNotificationsRead(unreadIds)
+          .then(() => {
             setUnreadCount(prev => Math.max(0, prev - unreadIds.length));
             setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
-          }).catch(() => {});
-        }
+          })
+          .catch(() => {});
       }
-    } catch {}
+    } catch { /* non-critical */ }
   };
 
-  const markOneRead = (notifId) => {
+  const markOneRead = (notifId: number) => {
     setRecentNotifs(prev => prev.map(n =>
       n.notification_id === notifId ? { ...n, is_read: true } : n
     ));
     setUnreadCount(prev => Math.max(0, prev - 1));
-    fetch('/api/notifications/mark-read', {
-      method: 'POST', credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notification_ids: [notifId] }),
-    }).catch(() => {});
+    notificationsService.markNotificationsRead([notifId]).catch(() => {});
   };
 
   const markAllRead = async () => {
     try {
-      await fetch('/api/notifications/mark-read', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
+      await notificationsService.markNotificationsRead();
       setUnreadCount(0);
       setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
-    } catch {}
+    } catch { /* non-critical */ }
   };
 
-  const relativeTime = (iso) => {
+  const relativeTime = (iso: string) => {
     const diff = Date.now() - new Date(iso).getTime();
     const mins = Math.floor(diff / 60000);
     if (mins < 1) return 'just now';
@@ -370,14 +351,14 @@ const Navbar = () => {
                           onClick={() => {
                             if (!n.is_read) markOneRead(n.notification_id);
                             setShowNotifDropdown(false);
-                            if (n.link_url) navigate(n.link_url);
+                            if (n.link) navigate(n.link);
                           }}
                           className="w-full px-4 py-3 text-left transition-colors"
                           style={{ backgroundColor: n.is_read ? 'transparent' : `${homeTheme.accents.primary}11` }}
                           onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
                           onMouseLeave={e => { e.currentTarget.style.backgroundColor = n.is_read ? 'transparent' : `${homeTheme.accents.primary}11`; }}
                         >
-                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.message}</p>
                           <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
                         </button>
                       ))
@@ -439,7 +420,7 @@ const Navbar = () => {
                   >
                     <button
                       onClick={() => {
-                        navigate(`/user/${user.username}`);
+                        navigate(`/user/${user?.username}`);
                         setShowDropdown(false);
                       }}
                       className="w-full px-4 py-2 text-left text-sm transition-colors"
@@ -550,75 +531,44 @@ const Navbar = () => {
               </button>
             </div>
             <button
-              onClick={() => {
-                navigate('/');
-                setShowMobileMenu(false);
-              }}
+              onClick={() => { navigate('/'); setShowMobileMenu(false); }}
               className="text-left px-4 py-3 rounded-lg transition-colors"
               style={{ color: homeTheme.text.primary }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
             >
               Home
             </button>
             <button
-              onClick={() => {
-                navigate('/universities');
-                setShowMobileMenu(false);
-              }}
+              onClick={() => { navigate('/universities'); setShowMobileMenu(false); }}
               className="text-left px-4 py-3 rounded-lg transition-colors"
               style={{ color: homeTheme.text.primary }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
             >
               Universities
             </button>
             <button
-              onClick={() => {
-                navigate('/scrims');
-                setShowMobileMenu(false);
-              }}
+              onClick={() => { navigate('/scrims'); setShowMobileMenu(false); }}
               className="text-left px-4 py-3 rounded-lg transition-colors"
               style={{ color: homeTheme.text.primary }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
             >
               Scrims Board
             </button>
             <button
-              onClick={() => {
-                navigate('/about');
-                setShowMobileMenu(false);
-              }}
+              onClick={() => { navigate('/about'); setShowMobileMenu(false); }}
               className="text-left px-4 py-3 rounded-lg transition-colors"
               style={{ color: homeTheme.text.primary }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-              }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
             >
               About
             </button>
             {!isAuthenticated && (
               <button
-                onClick={() => {
-                  login();
-                  setShowMobileMenu(false);
-                }}
+                onClick={() => { login(); setShowMobileMenu(false); }}
                 className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
                 style={{
                   backgroundColor: homeTheme.buttons.primary.background,
@@ -632,10 +582,7 @@ const Navbar = () => {
               <>
                 {isPlatformAdmin && (
                   <button
-                    onClick={() => {
-                      navigate('/admin');
-                      setShowMobileMenu(false);
-                    }}
+                    onClick={() => { navigate('/admin'); setShowMobileMenu(false); }}
                     className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
                     style={{
                       backgroundColor: `${homeTheme.accents.secondary}22`,
@@ -647,10 +594,7 @@ const Navbar = () => {
                 )}
                 {isCommitteeMember && (
                   <button
-                    onClick={() => {
-                      navigate('/committee');
-                      setShowMobileMenu(false);
-                    }}
+                    onClick={() => { navigate('/committee'); setShowMobileMenu(false); }}
                     className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
                     style={{
                       background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
@@ -662,10 +606,7 @@ const Navbar = () => {
                 )}
                 {!isCommitteeMember && (
                   <button
-                    onClick={() => {
-                      navigate('/dashboard');
-                      setShowMobileMenu(false);
-                    }}
+                    onClick={() => { navigate('/dashboard'); setShowMobileMenu(false); }}
                     className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
                     style={{
                       backgroundColor: `${homeTheme.accents.primary}22`,
@@ -676,74 +617,38 @@ const Navbar = () => {
                   </button>
                 )}
                 <button
-                  onClick={() => {
-                    navigate(`/user/${user.username}`);
-                    setShowMobileMenu(false);
-                  }}
+                  onClick={() => { navigate(`/user/${user?.username}`); setShowMobileMenu(false); }}
                   className="px-4 py-3 rounded-lg text-left transition-colors"
                   style={{ color: homeTheme.text.secondary }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                    e.currentTarget.style.color = homeTheme.text.primary;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = homeTheme.text.secondary;
-                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = homeTheme.text.secondary; }}
                 >
                   My Profile
                 </button>
                 <button
-                  onClick={() => {
-                    navigate('/dashboard');
-                    setShowMobileMenu(false);
-                  }}
+                  onClick={() => { navigate('/dashboard'); setShowMobileMenu(false); }}
                   className="px-4 py-3 rounded-lg text-left transition-colors"
                   style={{ color: homeTheme.text.secondary }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                    e.currentTarget.style.color = homeTheme.text.primary;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = homeTheme.text.secondary;
-                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = homeTheme.text.secondary; }}
                 >
                   Dashboard
                 </button>
                 <button
-                  onClick={() => {
-                    navigate('/settings');
-                    setShowMobileMenu(false);
-                  }}
+                  onClick={() => { navigate('/settings'); setShowMobileMenu(false); }}
                   className="px-4 py-3 rounded-lg text-left transition-colors"
                   style={{ color: homeTheme.text.secondary }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                    e.currentTarget.style.color = homeTheme.text.primary;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = homeTheme.text.secondary;
-                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = homeTheme.text.secondary; }}
                 >
                   Settings
                 </button>
                 <button
-                  onClick={() => {
-                    logout();
-                    setShowMobileMenu(false);
-                  }}
+                  onClick={() => { logout(); setShowMobileMenu(false); }}
                   className="px-4 py-3 rounded-lg text-left transition-colors"
                   style={{ color: homeTheme.text.secondary }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                    e.currentTarget.style.color = homeTheme.text.primary;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                    e.currentTarget.style.color = homeTheme.text.secondary;
-                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; e.currentTarget.style.color = homeTheme.text.primary; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = homeTheme.text.secondary; }}
                 >
                   Logout
                 </button>
@@ -756,7 +661,9 @@ const Navbar = () => {
   );
 };
 
-const NavLink = ({ children, onClick }) => {
+interface NavLinkProps { children: React.ReactNode; onClick: () => void; }
+
+const NavLink = ({ children, onClick }: NavLinkProps) => {
   return (
     <button
       onClick={onClick}

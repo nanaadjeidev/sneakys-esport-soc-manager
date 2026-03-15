@@ -11,14 +11,15 @@ export interface Notification {
 
 export interface NotificationsResponse {
   notifications: Notification[];
+  unread_count: number;
 }
 
 export interface NotificationCountResponse {
-  count: number;
+  unread_count: number;
 }
 
 export interface PushSubscriptionKeyResponse {
-  key: string;
+  public_key: string;
 }
 
 export async function getNotifications(limit = 5): Promise<NotificationsResponse> {
@@ -56,12 +57,12 @@ export async function deletePushSubscription(endpoint: string): Promise<{ succes
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function createPushSubscription(subscription: PushSubscriptionJSON): Promise<{ success: boolean }> {
+export async function createPushSubscription(subscription: { endpoint: string; keys: Record<string, string> }): Promise<{ success: boolean }> {
   const res = await fetch('/api/notifications/push-subscription', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(subscription),
+    body: JSON.stringify({ endpoint: subscription.endpoint, keys: subscription.keys }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
