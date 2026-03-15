@@ -1,11 +1,35 @@
 import express from 'express';
 import axios from 'axios';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import { getValidDiscordToken, getUserGuilds, getUserProfile } from '../utils/discord.js';
 import { generateVerificationCode, sendVerificationEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx, getIp } from '../utils/logContext.js';
 
 const router = express.Router();
+
+// --- Schemas ---
+
+const CallbackQuery = z.object({
+  code: z.string().min(1),
+});
+
+const SendVerificationCodeBody = z.object({
+  universityEmail: z.string().email(),
+  personalEmail: z.string().email().optional().nullable(),
+});
+
+const VerifyCodeBody = z.object({
+  code: z.string().min(1),
+});
+
+const JoinOpenUniversityBody = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  personal_email: z.string().email(),
+});
+
+// --- Routes ---
 
 // Discord OAuth endpoints
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
@@ -29,12 +53,8 @@ router.get('/discord', (req, res) => {
 
 // Route: GET /api/auth/callback
 // Handles the OAuth callback from Discord after user authorizes
-router.get('/callback', async (req, res) => {
+router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   const { code } = req.query;
-
-  if (!code) {
-    return res.status(400).json({ error: 'No authorization code provided' });
-  }
 
   try {
     // Exchange authorization code for access token
@@ -291,16 +311,12 @@ router.post('/refresh-discord-profile', async (req, res) => {
 
 // Route: POST /api/auth/send-verification-code
 // Sends a verification code to the user's university email
-router.post('/send-verification-code', async (req, res) => {
+router.post('/send-verification-code', validate(SendVerificationCodeBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { universityEmail, personalEmail } = req.body;
-
-  if (!universityEmail) {
-    return res.status(400).json({ error: 'University email is required' });
-  }
 
   try {
     // Rate limiting: Check when the last code was sent
@@ -323,15 +339,6 @@ router.post('/send-verification-code', async (req, res) => {
           retryAfter: waitTime
         });
       }
-    }
-    // Validate email format
-    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
-    if (!emailRegex.test(universityEmail)) {
-      return res.status(400).json({ error: 'Invalid university email format' });
-    }
-
-    if (personalEmail && !emailRegex.test(personalEmail)) {
-      return res.status(400).json({ error: 'Invalid personal email format' });
     }
 
     // Check if university email is already used by another user
@@ -402,16 +409,12 @@ router.post('/send-verification-code', async (req, res) => {
 
 // Route: POST /api/auth/verify-code
 // Verifies the code and completes email verification
-router.post('/verify-code', async (req, res) => {
+router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { code } = req.body;
-
-  if (!code) {
-    return res.status(400).json({ error: 'Verification code is required' });
-  }
 
   try {
     // Get user's pending verification data (including current uni_id to detect university switches)
@@ -562,21 +565,12 @@ router.get('/open-universities', async (req, res) => {
 
 // Route: POST /api/auth/join-open-university
 // Instantly joins an open-enrollment university using a personal email (no uni email required)
-router.post('/join-open-university', async (req, res) => {
+router.post('/join-open-university', validate(JoinOpenUniversityBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { uni_id, personal_email } = req.body;
-
-  if (!uni_id || !personal_email) {
-    return res.status(400).json({ error: 'uni_id and personal_email are required' });
-  }
-
-  const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
-  if (!emailRegex.test(personal_email)) {
-    return res.status(400).json({ error: 'Invalid email format' });
-  }
 
   try {
     // Check user isn't already in a university
