@@ -136,26 +136,17 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     if (statusFilter) params.set('status', statusFilter);
     if (categoryFilter) params.set('category', categoryFilter);
     try {
-      // Using raw fetch here as the backend GET /welfare-tickets returns additional fields
-      // (uni_is_premium, welfare_forum_channel_id, total, status/category filters)
-      // that the typed service stub doesn't expose
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setFetchError(res.status === 403 ? 'You do not have permission to view welfare tickets.' : (err.error || 'Failed to load tickets.'));
-        setTickets([]);
-        setTotal(0);
-        return;
-      }
+      const data = await committeeService.getWelfareTickets(uniId, params);
       setFetchError('');
-      const data = await res.json();
       setTickets(data.tickets || []);
       setTotal(data.total || 0);
       setUniIsPremium(data.uni_is_premium || false);
       setWelfareForumChannelId(data.welfare_forum_channel_id || null);
-    } catch {
-      setFetchError('Failed to load tickets.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load tickets.';
+      setFetchError(msg);
       setTickets([]);
+      setTotal(0);
     } finally {
       setIsLoading(false);
     }

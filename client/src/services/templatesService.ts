@@ -140,6 +140,35 @@ export async function importTemplate(payload: ImportTemplatePayload): Promise<{ 
   return parseResponse<{ template: Template }>(res);
 }
 
+export async function importTemplateData(templateData: unknown): Promise<{ message?: string; template?: Template }> {
+  const res = await fetch('/api/templates/import', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ template_data: templateData }),
+  });
+  return parseResponse<{ message?: string; template?: Template }>(res);
+}
+
+export interface RawCreateTemplatePayload {
+  template_name: string;
+  template_description?: string;
+  game_id: number;
+  custom_role_config?: Record<string, unknown>;
+  custom_fields?: unknown[];
+  character_role_mappings?: Record<string, number[]>;
+}
+
+export async function createTemplateRaw(payload: RawCreateTemplatePayload): Promise<{ template: Template }> {
+  const res = await fetch('/api/templates', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ template: Template }>(res);
+}
+
 export async function reportTemplate(templateId: number, reason: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/templates/${templateId}/report`, {
     method: 'POST',

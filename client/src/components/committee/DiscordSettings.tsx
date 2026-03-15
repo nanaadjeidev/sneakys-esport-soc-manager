@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import * as committeeService from '../../services/committeeService';
+import { BotNotInGuildError } from '../../services/committeeService';
 import * as authService from '../../services/authService';
 import * as committeePageService from '../../services/committeePageService';
 
@@ -235,33 +236,23 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   };
 
   // handleLinkGuild uses raw fetch because bot_not_in_guild returns a non-ok response with
-  // an inviteUrl in the body — committeeService would throw before we could read the URL.
   const handleLinkGuild = async (guildId: string) => {
     setLinkError(null);
     setInviteUrl(null);
     setLinking(true);
     setPendingGuildId(guildId);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ guild_id: guildId }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.error === 'bot_not_in_guild') {
-          setInviteUrl(data.inviteUrl);
-          window.open(data.inviteUrl, '_blank');
-          return;
-        }
-        throw new Error(data.error || 'Failed to link');
-      }
+      await committeeService.linkDiscordGuild(uniId, guildId);
       setShowGuildPicker(false);
       setPendingGuildId(null);
       setInviteUrl(null);
       fetchStatus();
     } catch (err) {
+      if (err instanceof BotNotInGuildError) {
+        setInviteUrl(err.inviteUrl);
+        window.open(err.inviteUrl, '_blank');
+        return;
+      }
       setLinkError(err instanceof Error ? err.message : 'Failed to link server');
     } finally {
       setLinking(false);
@@ -297,31 +288,22 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     }
   };
 
-  // handleLinkCommitteeGuild uses raw fetch for the same reason as handleLinkGuild
   const handleLinkCommitteeGuild = async (guildId: string) => {
     setCommitteeGuildLinkError(null);
     setCommitteeGuildInviteUrl(null);
     setLinkingCommittee(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/committee-link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ guild_id: guildId }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.error === 'bot_not_in_guild') {
-          setCommitteeGuildInviteUrl(data.inviteUrl);
-          window.open(data.inviteUrl, '_blank');
-          return;
-        }
-        throw new Error(data.error || 'Failed to link');
-      }
+      await committeeService.linkCommitteeDiscord(uniId, guildId);
       setShowCommitteeGuildPicker(false);
+      setCommitteeGuildInviteUrl(null);
       fetchStatus();
       fetchCommitteeChannels();
     } catch (err) {
+      if (err instanceof BotNotInGuildError) {
+        setCommitteeGuildInviteUrl(err.inviteUrl);
+        window.open(err.inviteUrl, '_blank');
+        return;
+      }
       setCommitteeGuildLinkError(err instanceof Error ? err.message : 'Failed to link server');
     } finally {
       setLinkingCommittee(false);
@@ -440,14 +422,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       if (currentlyHidden) {
         await committeeService.unhideDiscordMessage(uniId, messageId);
       } else {
-        // Hide endpoint uses { channel_id, message_id } body — kept as raw fetch since
-        // bulkHideDiscordMessages uses a different payload shape ({ message_ids[] })
-        await fetch(`/api/committee/${uniId}/discord/hide-message`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ channel_id: channelId, message_id: messageId }),
-        });
+        await committeeService.hideDiscordMessageWithChannel(uniId, channelId, messageId);
       }
       // Refresh messages
       await fetchAnnouncementMessages();

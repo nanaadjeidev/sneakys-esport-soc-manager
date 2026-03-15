@@ -571,6 +571,21 @@ export async function markSignupNoShow(uniId: number, trialSessionId: number, si
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function getSignupDetail(uniId: number, signupId: number): Promise<{ signup: Record<string, unknown>; comments: unknown[] }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, { credentials: 'include' });
+  return parseResponse<{ signup: Record<string, unknown>; comments: unknown[] }>(res);
+}
+
+export async function updateSignupDetail(uniId: number, signupId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 export async function addSignupComment(uniId: number, signupId: number, comment: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/comments`, {
     method: 'POST',
@@ -606,9 +621,9 @@ export async function deleteTrialObserver(uniId: number, trialSessionId: number,
 
 // ─── Welfare ─────────────────────────────────────────────────────────────────
 
-export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number }> {
+export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
-  return parseResponse<{ tickets: WelfareTicket[]; total: number }>(res);
+  return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }>(res);
 }
 
 export async function createWelfareTicket(uniId: number, payload: { title: string; description?: string | null; priority?: string }): Promise<{ ticket: WelfareTicket }> {
@@ -661,6 +676,15 @@ export async function getDiscordStatus(uniId: number): Promise<DiscordStatus> {
   return parseResponse<DiscordStatus>(res);
 }
 
+export class BotNotInGuildError extends Error {
+  inviteUrl: string;
+  constructor(inviteUrl: string) {
+    super('bot_not_in_guild');
+    this.name = 'BotNotInGuildError';
+    this.inviteUrl = inviteUrl;
+  }
+}
+
 export async function linkDiscordGuild(uniId: number, guildId: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/discord/link`, {
     method: 'POST',
@@ -668,6 +692,12 @@ export async function linkDiscordGuild(uniId: number, guildId: string): Promise<
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ guild_id: guildId }),
   });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (data.error === 'bot_not_in_guild') {
+      throw new BotNotInGuildError(data.inviteUrl);
+    }
+  }
   return parseResponse<{ success: boolean }>(res);
 }
 
@@ -679,14 +709,22 @@ export async function unlinkDiscordGuild(uniId: number): Promise<void> {
   return parseResponse<void>(res);
 }
 
-export async function getDiscordChannels(uniId: number): Promise<{ channels: DiscordChannel[] }> {
-  const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
-  return parseResponse<{ channels: DiscordChannel[] }>(res);
+export interface DiscordChannelMap {
+  categories: { id: string; name: string }[];
+  voiceChannels: { id: string; name: string; parentId?: string | null }[];
+  textChannels: { id: string; name: string; parentId?: string | null }[];
+  forumChannels?: { id: string; name: string; parentId?: string | null }[];
+  usedCategoryIds?: string[];
 }
 
-export async function getDiscordCommitteeChannels(uniId: number): Promise<{ channels: DiscordChannel[] }> {
+export async function getDiscordChannels(uniId: number): Promise<DiscordChannelMap> {
+  const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
+  return parseResponse<DiscordChannelMap>(res);
+}
+
+export async function getDiscordCommitteeChannels(uniId: number): Promise<DiscordChannelMap> {
   const res = await fetch(`/api/committee/${uniId}/discord/committee-channels`, { credentials: 'include' });
-  return parseResponse<{ channels: DiscordChannel[] }>(res);
+  return parseResponse<DiscordChannelMap>(res);
 }
 
 export async function getDiscordRoles(uniId: number): Promise<{ roles: { id: string; name: string }[] }> {
@@ -716,6 +754,16 @@ export async function hideDiscordMessage(uniId: number, messageId: string): Prom
   const res = await fetch(`/api/committee/${uniId}/discord/hide-message/${messageId}`, {
     method: 'POST',
     credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function hideDiscordMessageWithChannel(uniId: number, channelId: string, messageId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/hide-message`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channel_id: channelId, message_id: messageId }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -753,13 +801,19 @@ export async function unhideDiscordMessage(uniId: number, messageId: string): Pr
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function linkCommitteeDiscord(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function linkCommitteeDiscord(uniId: number, guildId: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/discord/committee-link`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ guild_id: guildId }),
   });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (data.error === 'bot_not_in_guild') {
+      throw new BotNotInGuildError(data.inviteUrl);
+    }
+  }
   return parseResponse<{ success: boolean }>(res);
 }
 
@@ -787,34 +841,34 @@ export async function notifyUnsignedMembers(uniId: number): Promise<{ notified: 
   return parseResponse<{ notified: number; already_registered: number; dm_failed: number }>(res);
 }
 
-export async function createDiscordAnnouncementsChannel(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function createDiscordAnnouncementsChannel(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean; channelId: string; channelName: string }> {
   const res = await fetch(`/api/committee/${uniId}/discord/create-announcements`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; channelId: string; channelName: string }>(res);
 }
 
-export async function createDiscordCategory(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function createDiscordCategory(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean; categoryId: string; categoryName: string }> {
   const res = await fetch(`/api/committee/${uniId}/discord/create-category`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; categoryId: string; categoryName: string }>(res);
 }
 
-export async function createDiscordStagingVoice(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function createDiscordStagingVoice(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean; voiceChannelId: string; channelName: string }> {
   const res = await fetch(`/api/committee/${uniId}/discord/create-staging-voice`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; voiceChannelId: string; channelName: string }>(res);
 }
 
 // ─── Events ──────────────────────────────────────────────────────────────────
@@ -915,6 +969,101 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
   return parseResponse<{ logs: AuditLogEntry[]; total: number }>(res);
 }
 
+// ─── Trial Session Live Management ───────────────────────────────────────────
+
+export async function getPreTrialData(uniId: number, trialSessionId: number): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/pre-trial`, { credentials: 'include' });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function startTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function getActiveTrialSession(uniId: number, trialSessionId: number): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/session/${trialSessionId}/active`, { credentials: 'include' });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function saveTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/save-teams`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function summonToStaging(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/summon-to-staging`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function getLobbyState(uniId: number, trialSessionId: number): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/lobby-state`, { credentials: 'include' });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function saveLobbyState(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/lobby-state`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function regenerateTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/regenerate-teams`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function advanceToNextRound(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/next-round`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function finishTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/finish-trial`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<Record<string, unknown>>(res);
+}
+
+export async function closeTrialSession(uniId: number, trialSessionId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/close`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 // ─── Discord Trial Channel Setup ─────────────────────────────────────────────
 
 export interface DiscordTrialCategory {
@@ -928,9 +1077,9 @@ export interface DiscordTrialVoiceChannel {
   parentId?: string | null;
 }
 
-export async function getDiscordTrialChannels(uniId: number): Promise<{ categories: DiscordTrialCategory[]; voiceChannels: DiscordTrialVoiceChannel[] }> {
+export async function getDiscordTrialChannels(uniId: number): Promise<DiscordChannelMap> {
   const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
-  return parseResponse<{ categories: DiscordTrialCategory[]; voiceChannels: DiscordTrialVoiceChannel[] }>(res);
+  return parseResponse<DiscordChannelMap>(res);
 }
 
 export async function setTrialDiscordCategory(uniId: number, trialSessionId: string, categoryId: string): Promise<{ success: boolean }> {

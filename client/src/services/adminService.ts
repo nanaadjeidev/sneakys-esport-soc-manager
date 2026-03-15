@@ -377,6 +377,16 @@ export async function getAdminGames(): Promise<{ games: AdminGame[] }> {
   return parseResponse<{ games: AdminGame[] }>(res);
 }
 
+export interface AdminGameDetail extends AdminGame {
+  team_size: number | null;
+  role_config: Record<string, unknown>;
+}
+
+export async function getAdminGame(gameId: number): Promise<{ game: AdminGameDetail }> {
+  const res = await fetch(`/api/admin/games/${gameId}`, { credentials: 'include' });
+  return parseResponse<{ game: AdminGameDetail }>(res);
+}
+
 export async function updateAdminGame(gameId: number, payload: Partial<AdminGame>): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/games/${gameId}`, {
     method: 'PUT',

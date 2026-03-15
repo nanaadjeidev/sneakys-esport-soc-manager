@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import type { Player, PlayerNotes, RoundNotes, PlayerRatingDelta, MatchHistoryEntry, MetricDefinition, MetricScores } from '../types';
+import * as committeeService from '../services/committeeService';
 
 interface SignupData {
   signup_id: number;
@@ -194,20 +195,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       try {
         setLoading(true);
         setError(null);
-        const response = await fetch(
-          `/api/committee/${uniId}/trials/signups/${player.id}`,
-          { credentials: 'include' }
-        );
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch signup details');
-        }
-
-        const data = await response.json();
-        setSignup(data.signup);
-        setComments(data.comments || []);
+        const data = await committeeService.getSignupDetail(uniId, player.id);
+        setSignup(data.signup as unknown as SignupData);
+        setComments((data.comments || []) as Comment[]);
       } catch (err: any) {
-        setError(err.message);
+        setError(err.message || 'Failed to fetch signup details');
       } finally {
         setLoading(false);
       }
@@ -240,32 +232,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     if (!newComment.trim()) return;
 
     try {
-      const response = await fetch(
-        `/api/committee/${uniId}/trials/signups/${player.id}/comments`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ comment: newComment.trim() }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to add comment');
-      }
-
+      await committeeService.addSignupComment(uniId, player.id, newComment.trim());
       setNewComment('');
       // Refetch comments
-      const refetch = await fetch(
-        `/api/committee/${uniId}/trials/signups/${player.id}`,
-        { credentials: 'include' }
-      );
-      if (refetch.ok) {
-        const data = await refetch.json();
-        setComments(data.comments || []);
-      }
+      const data = await committeeService.getSignupDetail(uniId, player.id);
+      setComments((data.comments || []) as Comment[]);
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Failed to add comment');
     }
   };
 

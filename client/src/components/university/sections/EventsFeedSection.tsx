@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PublicEvent } from '../../../types/universityProfile';
 import { GameBadge } from '../../shared/GameBadge';
+import * as publicService from '../../../services/publicService';
 
 interface EventsFeedSectionProps {
   events: PublicEvent[];
@@ -59,41 +60,31 @@ const EventsFeedSection = ({
     try {
       if (isSame) {
         // Un-RSVP
-        const res = await fetch(`/api/university/${uniSlug}/events/${event.event_id}/rsvp`, {
-          method: 'DELETE', credentials: 'include',
-        });
-        if (res.ok) {
-          setRsvpStatus(p => ({ ...p, [event.event_id]: null }));
-          setRsvpCounts(p => ({
-            ...p,
-            [event.event_id]: {
-              going: newStatus === 'going' ? Math.max(0, getGoing(event) - 1) : getGoing(event),
-              tentative: newStatus === 'tentative' ? Math.max(0, getTentative(event) - 1) : getTentative(event),
-            },
-          }));
-        }
+        await publicService.rsvpEvent(uniSlug, event.event_id, null);
+        setRsvpStatus(p => ({ ...p, [event.event_id]: null }));
+        setRsvpCounts(p => ({
+          ...p,
+          [event.event_id]: {
+            going: newStatus === 'going' ? Math.max(0, getGoing(event) - 1) : getGoing(event),
+            tentative: newStatus === 'tentative' ? Math.max(0, getTentative(event) - 1) : getTentative(event),
+          },
+        }));
       } else {
         // Set or change RSVP
-        const res = await fetch(`/api/university/${uniSlug}/events/${event.event_id}/rsvp`, {
-          method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus }),
-        });
-        if (res.ok) {
-          const prev = getStatus(event);
-          setRsvpStatus(p => ({ ...p, [event.event_id]: newStatus }));
-          setRsvpCounts(p => ({
-            ...p,
-            [event.event_id]: {
-              going: newStatus === 'going'
-                ? getGoing(event) + 1
-                : prev === 'going' ? Math.max(0, getGoing(event) - 1) : getGoing(event),
-              tentative: newStatus === 'tentative'
-                ? getTentative(event) + 1
-                : prev === 'tentative' ? Math.max(0, getTentative(event) - 1) : getTentative(event),
-            },
-          }));
-        }
+        const prev = getStatus(event);
+        await publicService.rsvpEvent(uniSlug, event.event_id, newStatus);
+        setRsvpStatus(p => ({ ...p, [event.event_id]: newStatus }));
+        setRsvpCounts(p => ({
+          ...p,
+          [event.event_id]: {
+            going: newStatus === 'going'
+              ? getGoing(event) + 1
+              : prev === 'going' ? Math.max(0, getGoing(event) - 1) : getGoing(event),
+            tentative: newStatus === 'tentative'
+              ? getTentative(event) + 1
+              : prev === 'tentative' ? Math.max(0, getTentative(event) - 1) : getTentative(event),
+          },
+        }));
       }
     } catch {
       // Non-fatal

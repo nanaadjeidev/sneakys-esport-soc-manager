@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import * as committeeService from '../../services/committeeService';
 
 interface PlayerMain {
   id: string;
@@ -233,20 +234,7 @@ const PreTrialPage: React.FC = () => {
 
   const fetchPreTrialData = async () => {
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/pre-trial`,
-        { credentials: 'include' }
-      );
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          setError('You do not have permission to access this trial');
-          return;
-        }
-        throw new Error('Failed to fetch pre-trial data');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
       setTrial(data.trial);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
@@ -268,10 +256,8 @@ const PreTrialPage: React.FC = () => {
           setDiscordExpanded(true);
           // Fetch available channels
           try {
-            const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
-            if (chRes.ok) {
-              setDiscordChannels(await chRes.json());
-            }
+            const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+            setDiscordChannels(channels);
           } catch {
             // Non-critical
           }
@@ -321,34 +307,20 @@ const PreTrialPage: React.FC = () => {
     if (!ok) return;
 
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/start`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            lobby_count: lobbyCount,
-            max_rounds: estimatedRounds,
-            match_mode: selectedMode || null,
-            rank_bias: rankBias,
-            metric_weight: metricWeight,
-            discord_category_id: discordCategoryId || null,
-            discord_staging_voice_id: discordStagingVoiceId || null,
-            discord_announcements_channel_id: discordAnnouncementsId || null,
-            lobby_mode: lobbyMode,
-          }),
-        }
-      );
-
-      if (response.ok) {
-        navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
-      }
+      await committeeService.startTrial(parseInt(uni_id!), parseInt(trial_session_id!), {
+        lobby_count: lobbyCount,
+        max_rounds: estimatedRounds,
+        match_mode: selectedMode || null,
+        rank_bias: rankBias,
+        metric_weight: metricWeight,
+        discord_category_id: discordCategoryId || null,
+        discord_staging_voice_id: discordStagingVoiceId || null,
+        discord_announcements_channel_id: discordAnnouncementsId || null,
+        lobby_mode: lobbyMode,
+      });
+      navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
     } catch (err) {
-      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to start trials', variant: 'danger' });
     }
   };
 
@@ -357,26 +329,15 @@ const PreTrialPage: React.FC = () => {
     setCreateCategoryState('loading');
     setCreateChannelError(null);
     try {
-      const res = await fetch(`/api/committee/${uni_id}/discord/create-category`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Trials' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCreateCategoryState('error');
-        setCreateChannelError(data.error || 'Failed to create category');
-      } else {
-        setDiscordCategoryId(data.categoryId);
-        setCreateCategoryState('idle');
-        // Refresh channels list so the new category appears
-        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
-        if (chRes.ok) setDiscordChannels(await chRes.json());
-      }
-    } catch {
+      const data = await committeeService.createDiscordCategory(parseInt(uni_id), { name: 'Trials' });
+      setDiscordCategoryId(data.categoryId);
+      setCreateCategoryState('idle');
+      // Refresh channels list so the new category appears
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
       setCreateCategoryState('error');
-      setCreateChannelError('Network error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create category');
     }
   };
 
@@ -385,25 +346,14 @@ const PreTrialPage: React.FC = () => {
     setCreateStagingState('loading');
     setCreateChannelError(null);
     try {
-      const res = await fetch(`/api/committee/${uni_id}/discord/create-staging-voice`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryId: discordCategoryId || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCreateStagingState('error');
-        setCreateChannelError(data.error || 'Failed to create staging voice channel');
-      } else {
-        setDiscordStagingVoiceId(data.voiceChannelId);
-        setCreateStagingState('idle');
-        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
-        if (chRes.ok) setDiscordChannels(await chRes.json());
-      }
-    } catch {
+      const data = await committeeService.createDiscordStagingVoice(parseInt(uni_id), { categoryId: discordCategoryId || null });
+      setDiscordStagingVoiceId(data.voiceChannelId);
+      setCreateStagingState('idle');
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
       setCreateStagingState('error');
-      setCreateChannelError('Network error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create staging voice channel');
     }
   };
 
@@ -412,25 +362,14 @@ const PreTrialPage: React.FC = () => {
     setCreateAnnouncementsState('loading');
     setCreateChannelError(null);
     try {
-      const res = await fetch(`/api/committee/${uni_id}/discord/create-announcements`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryId: discordCategoryId || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCreateAnnouncementsState('error');
-        setCreateChannelError(data.error || 'Failed to create announcements channel');
-      } else {
-        setDiscordAnnouncementsId(data.channelId);
-        setCreateAnnouncementsState('idle');
-        const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
-        if (chRes.ok) setDiscordChannels(await chRes.json());
-      }
-    } catch {
+      const data = await committeeService.createDiscordAnnouncementsChannel(parseInt(uni_id), { categoryId: discordCategoryId || null });
+      setDiscordAnnouncementsId(data.channelId);
+      setCreateAnnouncementsState('idle');
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
       setCreateAnnouncementsState('error');
-      setCreateChannelError('Network error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create announcements channel');
     }
   };
 

@@ -183,14 +183,50 @@ export async function getUniversityAnnouncements(slug: string): Promise<{ channe
   return parseResponse<{ channels: unknown[] }>(res);
 }
 
-export async function rsvpEvent(slug: string, eventId: number, attending: boolean): Promise<{ success: boolean }> {
+export async function rsvpEvent(slug: string, eventId: number, status: 'going' | 'tentative' | null): Promise<{ success: boolean }> {
+  if (status === null) {
+    // DELETE = un-RSVP
+    const res = await fetch(`/api/university/${slug}/events/${eventId}/rsvp`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    return parseResponse<{ success: boolean }>(res);
+  }
   const res = await fetch(`/api/university/${slug}/events/${eventId}/rsvp`, {
-    method: attending ? 'POST' : 'DELETE',
+    method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ attending }),
+    body: JSON.stringify({ status }),
   });
   return parseResponse<{ success: boolean }>(res);
+}
+
+export interface WelfareConcernPayload {
+  subject: string;
+  description: string;
+  category?: string;
+  urgency?: string;
+  subject_username?: string;
+  is_anonymous?: boolean;
+}
+
+export async function submitWelfareConcern(slug: string, payload: WelfareConcernPayload): Promise<{ success: boolean; ticket_ref?: string }> {
+  const res = await fetch(`/api/university/${slug}/report-player`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; ticket_ref?: string }>(res);
+}
+
+export async function reportMatchResult(matchResult: Record<string, unknown>): Promise<{ success: boolean; message?: string }> {
+  const res = await fetch('/api/report-match', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(matchResult),
+  });
+  return parseResponse<{ success: boolean; message?: string }>(res);
 }
 
 export async function reportPlayer(slug: string, reportedUserId: number, reason: string): Promise<{ success: boolean }> {
