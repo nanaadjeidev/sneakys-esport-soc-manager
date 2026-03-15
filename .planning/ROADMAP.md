@@ -70,7 +70,15 @@ Plans:
   3. Trial start notifications are inserted in a single UNNEST bulk INSERT rather than one INSERT per player
   4. Discord role mapping sync updates all mappings in a single bulk UPDATE rather than one UPDATE per mapping
   5. The university profile fetch, auth user fetch, and scrim queries use explicit column lists instead of SELECT *
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — cronReminders.test.js stub (PERF-01 Wave 0 test)
+- [ ] 03-02-PLAN.md — Event reminder cron bulk rewrite (PERF-01)
+- [ ] 03-03-PLAN.md — Trial round + start notification UNNEST rewrites (PERF-02, PERF-03)
+- [ ] 03-04-PLAN.md — Discord role mapping UNNEST bulk UPDATE (PERF-04)
+- [ ] 03-05-PLAN.md — SELECT * elimination on hot paths (PERF-05)
+- [ ] 03-06-PLAN.md — Full suite verification + human sign-off
 
 ### Phase 4: Committee Monolith Split
 **Goal**: The 7,215-line committee.js is split into focused domain route files with no change to existing API contracts
