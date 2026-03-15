@@ -17,15 +17,15 @@ const UniversityEmailBody = z.object({
 });
 
 const PreferencesBody = z.object({
-  notification_preferences: z.record(z.boolean()),
+  notification_preferences: z.record(z.any()),
 });
 
 const PushPreferencesBody = z.object({
-  push_preferences: z.record(z.boolean()),
+  push_preferences: z.record(z.any()),
 });
 
 const DiscordPreferencesBody = z.object({
-  discord_preferences: z.record(z.boolean()),
+  discord_preferences: z.record(z.any()),
 });
 
 const PrivacyBody = z.object({

@@ -12,21 +12,21 @@ const router = express.Router();
 // --- Schemas ---
 
 const CallbackQuery = z.object({
-  code: z.string().min(1),
+  code: z.string().min(1, 'No authorization code provided'),
 });
 
 const SendVerificationCodeBody = z.object({
-  universityEmail: z.string().email(),
-  personalEmail: z.string().email().optional().nullable(),
+  universityEmail: z.string({ required_error: 'University email is required' }).email('Invalid university email format'),
+  personalEmail: z.string().email('Invalid personal email format').optional().nullable(),
 });
 
 const VerifyCodeBody = z.object({
-  code: z.string().min(1),
+  code: z.string().min(1, 'Verification code is required'),
 });
 
 const JoinOpenUniversityBody = z.object({
-  uni_id: z.coerce.number().int().positive(),
-  personal_email: z.string().email(),
+  uni_id: z.coerce.number({ required_error: 'uni_id and personal_email are required' }).int().positive(),
+  personal_email: z.string({ required_error: 'uni_id and personal_email are required' }).email('Invalid email format'),
 });
 
 // --- Routes ---

@@ -367,6 +367,18 @@ router.put('/me/profile', validate(UpdateProfileBody), async (req, res) => {
   const bio = req.body.bio !== undefined ? sanitizeText(req.body.bio) : undefined;
 
   try {
+    // Check premium status for bio length enforcement
+    const premiumRes = await req.db.query(
+      'SELECT is_premium FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    const isPremium = premiumRes.rows[0]?.is_premium || false;
+    const maxBioLength = isPremium ? 750 : 500;
+
+    if (bio && bio.length > maxBioLength) {
+      return res.status(400).json({ error: `Bio must be ${maxBioLength} characters or fewer` });
+    }
+
     const updates = [];
     const values = [];
     let p = 1;
@@ -710,7 +722,7 @@ router.put('/me/spotlight', validate(SpotlightBody), async (req, res) => {
       [game_id, headline || null, req.session.userId]
     );
 
-    logger.info('user.spotlight.updated', ctx(req, { event: 'user.spotlight.updated', gameId: safeGameId }));
+    logger.info('user.spotlight.updated', ctx(req, { event: 'user.spotlight.updated', gameId: game_id }));
     res.json({ success: true });
   } catch (error) {
     logger.error('user.spotlight.update_failed', ctx(req, { event: 'user.spotlight.update_failed', error: error.message }));

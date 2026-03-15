@@ -11,8 +11,14 @@ export function validate(schema, target = 'body') {
   return (req, res, next) => {
     const result = schema.safeParse(req[target]);
     if (!result.success) {
+      // Pick the first error message to satisfy legacy tests that expect specific strings in res.body.error
+      const firstIssue = result.error.issues[0];
+      const errorMessage = firstIssue 
+        ? `${firstIssue.path.join('.')}: ${firstIssue.message}`.replace(/^: /, '')
+        : 'Validation failed';
+
       return res.status(400).json({
-        error: 'Validation failed',
+        error: errorMessage,
         details: result.error.issues,
       });
     }

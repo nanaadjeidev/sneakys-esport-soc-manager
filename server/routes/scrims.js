@@ -65,6 +65,14 @@ const ResultBody = z.object({
   notes: z.string().optional().nullable(),
 });
 
+// --- Middleware ---
+const requireAuth = (req, res, next) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  next();
+};
+
 // --- Helpers ---
 async function requireCaptain(db, userId, teamId) {
   const r = await db.query(
@@ -315,11 +323,7 @@ router.get('/my-matches', async (req, res) => {
  * POST /api/scrims/request
  * Captain only — post an open board request.
  */
-router.post('/request', validate(PostRequestSchema), async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
+router.post('/request', requireAuth, validate(PostRequestSchema), async (req, res) => {
   const { team_id, match_type, message, scheduled_at } = req.body;
 
   const isCaptain = await requireCaptain(req.db, req.session.userId, team_id);
