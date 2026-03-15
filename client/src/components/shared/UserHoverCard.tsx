@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import PremiumBadge from './PremiumBadge';
+import * as userService from '../../services/userService';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -47,26 +48,25 @@ interface Props {
 export const UserHoverCard = ({ username, children }: Props) => {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<UserData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const fetchData = useCallback(async () => {
     if (cache.has(username)) { setData(cache.get(username)!); return; }
-    setLoading(true);
+    setIsLoading(true);
     try {
-      const res = await fetch(`/api/users/${username}`);
-      if (!res.ok) return;
-      const raw = await res.json();
+      const raw = await userService.getUserProfile(username);
+      if (!raw) return; // 404 — profile not found, leave card empty
       const d: UserData = {
         profile: raw.profile,
         teams: (raw.teams || []).filter((t: any) => t.is_active).slice(0, 4),
       };
       cache.set(username, d);
       setData(d);
-    } catch { /* silent */ }
-    finally { setLoading(false); }
+    } catch { /* hover card: silent failure — non-critical UI */ }
+    finally { setIsLoading(false); }
   }, [username]);
 
   const computePos = useCallback(() => {
@@ -129,7 +129,7 @@ export const UserHoverCard = ({ username, children }: Props) => {
             backgroundColor: 'var(--surface)',
             border: '1px solid var(--border)',
           }}>
-          {loading || !data ? (
+          {isLoading || !data ? (
             <div className="p-4 flex items-center justify-center h-20">
               <div className="w-6 h-6 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
             </div>
