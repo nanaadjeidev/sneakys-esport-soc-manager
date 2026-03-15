@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-03-15T18:19:55.440Z"
-last_activity: 2026-03-15 — Completed 05-02-PLAN.md (Committee Component Service Layer Migration)
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-03-15T18:32:16.000Z"
+last_activity: 2026-03-15 — Completed 05-04-PLAN.md (Admin Component Service Layer Migration)
 progress:
   total_phases: 9
   completed_phases: 5
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-08)
 
 **Core value:** The codebase becomes secure, consistent, and maintainable enough that new features can be added confidently without compounding existing debt.
-**Current focus:** Phase 5 — Frontend Service Layer (Plan 2 of 5 complete)
+**Current focus:** Phase 5 — Frontend Service Layer (Plan 4 of 5 complete)
 
 ## Current Position
 
 Phase: 5 of 8 (Frontend Service Layer)
-Plan: 2 of 5 completed in current phase
+Plan: 4 of 5 completed in current phase
 Status: In Progress
-Last activity: 2026-03-15 — Completed 05-02-PLAN.md (Committee Component Service Layer Migration)
+Last activity: 2026-03-15 — Completed 05-04-PLAN.md (Admin Component Service Layer Migration)
 
 Progress: [██████████] 100% (of current phase)
 
@@ -63,6 +63,7 @@ Progress: [██████████] 100% (of current phase)
 
 *Updated after each plan completion*
 | Phase 05 P03 | 25 | 2 tasks | 8 files |
+| Phase 05 P04 | 45 | 2 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -83,6 +84,8 @@ Recent decisions affecting current work:
 - [Phase 05]: getPageArticle stub added to committeePageService — ArticlesManager needed single-article GET but no service function existed
 - [Phase 05]: updateAchievement/updatePageArticle return { success: boolean } — components use optimistic local merge instead of server echo
 - [Phase 05]: committee/page/ directory clean (0 raw fetch); 18 pre-existing raw fetch calls remain in non-page/ committee files (deliberate exceptions from 05-02)
+- [Phase 05-04]: BackupsManager 409 conflict check absorbed by parseResponse ServerError — no component-level status code check needed
+- [Phase 05-04]: ReportsManager local updateReport renamed handleUpdateReport to avoid shadowing adminService.updateReport import
 
 ### Roadmap Evolution
 
@@ -102,6 +105,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T18:19:55.437Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-03-15T18:32:16.000Z
+Stopped at: Completed 05-04-PLAN.md
 Resume file: None
