@@ -173,14 +173,14 @@ export async function getUniversityInternalSections(slug: string): Promise<{ sec
   return parseResponse<{ sections: InternalSection[] }>(res);
 }
 
-export async function getUniversityCommittee(slug: string): Promise<{ members: CommitteeMember[] } | null> {
+export async function getUniversityCommittee(slug: string): Promise<{ committee: CommitteeMember[] } | null> {
   const res = await fetch(`/api/university/${slug}/committee`);
-  return parseResponse<{ members: CommitteeMember[] }>(res);
+  return parseResponse<{ committee: CommitteeMember[] }>(res);
 }
 
-export async function getUniversityAnnouncements(slug: string): Promise<{ announcements: DiscordAnnouncement[] } | null> {
+export async function getUniversityAnnouncements(slug: string): Promise<{ channels: unknown[] } | null> {
   const res = await fetch(`/api/university/${slug}/announcements`);
-  return parseResponse<{ announcements: DiscordAnnouncement[] }>(res);
+  return parseResponse<{ channels: unknown[] }>(res);
 }
 
 export async function rsvpEvent(slug: string, eventId: number, attending: boolean): Promise<{ success: boolean }> {

@@ -43,9 +43,17 @@ export interface TemplateGame {
   game_image_url: string | null;
 }
 
+export interface TemplatesPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface TemplatesResponse {
   templates: Template[];
   total: number;
+  pagination: TemplatesPagination;
 }
 
 export interface CreateTemplatePayload {

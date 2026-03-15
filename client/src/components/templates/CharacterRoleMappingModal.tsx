@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGameCharacters } from '../../services/trialsService';
 
 interface Character {
   character_id: number;
@@ -69,15 +70,10 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
   const fetchCharacters = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/characters`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch characters:', err);
+      const data = await getGameCharacters(gameId);
+      setCharacters((data?.characters ?? []) as Character[]);
+    } catch {
+      // Non-critical — character list will be empty
     } finally {
       setIsLoading(false);
     }
