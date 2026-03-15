@@ -258,27 +258,6 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     }
   };
 
-  const handleStartTrials = async () => {
-    const ok = await dialog.confirm({ message: 'Are you sure you want to start trials? This will lock signups and open the trials organiser.', variant: 'warning' });
-    if (!ok) return;
-
-    try {
-      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        // Navigate to trials organisation page
-        navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`);
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
-      }
-    } catch (err) {
-      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
-    }
-  };
 
   const handleCloseTrials = async () => {
     const ok = await dialog.confirm({ message: 'Are you sure you want to close this trial? This cannot be undone.', variant: 'danger' });
@@ -518,16 +497,6 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     }}
                   >
                     Pre-Trial Setup
-                  </button>
-                  <button
-                    onClick={handleStartTrials}
-                    className="px-4 py-2 rounded-lg font-medium transition-colors"
-                    style={{
-                      backgroundColor: '#f59e0b',
-                      color: 'white',
-                    }}
-                  >
-                    Start Trials
                   </button>
                 </>
               )}

@@ -271,6 +271,9 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
         const discordUserIds = computeVoicePresence(discordTrialBot, trialSessionId);
         socket.emit('voice-presence', { discordUserIds });
 
+        // Send current rate modal state so reconnecting clients get accurate data
+        socket.emit('rate-modal-state', getRateModalUsers(trialSessionId));
+
         // Send recent chat history to newly joined operator
         socket.emit('chat-history', getChatHistory(trialSessionId));
 
@@ -592,37 +595,47 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
     socket.on('rate-modal-close', ({ trialSessionId }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
       clearRateModalForSocket(trialSessionId, socket.id);
-      socket.to(`trial:${trialSessionId}`).emit('rate-modal-state', getRateModalUsers(trialSessionId));
+      // Broadcast to the full room including the sender so their own UI clears the ghost indicator
+      trialsNsp.to(`trial:${trialSessionId}`).emit('rate-modal-state', getRateModalUsers(trialSessionId));
     });
 
-    socket.on('trial-finished', ({ trialSessionId, finalTeams, matchHistory, updatedPlayers }) => {
+    socket.on('trial-finished', ({ trialSessionId, finalTeams, matchHistory, updatedPlayers, isEarlyEnd }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
       // Broadcast to all OTHER operators so they see the finished state
-      socket.to(`trial:${trialSessionId}`).emit('trial-finished', { finalTeams, matchHistory, updatedPlayers });
+      socket.to(`trial:${trialSessionId}`).emit('trial-finished', { finalTeams, matchHistory, updatedPlayers, isEarlyEnd });
     });
 
-    socket.on('metric-scores-update', async ({ trialSessionId, metricScores }) => {
+    socket.on('metric-scores-update', async ({ trialSessionId, metricScores, isDraft }) => {
       if (!currentTrialSessionId || currentTrialSessionId !== trialSessionId) return;
       if (!metricScores || typeof metricScores !== 'object') return;
 
       try {
-        await pool.query(
-          `UPDATE TrialSession
-           SET lobby_state = jsonb_set(
-             COALESCE(lobby_state, '{}'),
-             '{metricScores}',
-             $1::jsonb
-           )
-           WHERE trial_session_id = $2`,
-          [JSON.stringify(metricScores), trialSessionId]
-        );
-
         const presenceForMetric = sessionPresence.get(trialSessionId);
         const metricUserInfo = presenceForMetric?.get(socket.id);
-        socket.to(`trial:${trialSessionId}`).emit('metric-scores-updated', {
-          metricScores,
-          submittedBy: metricUserInfo?.displayName || `User ${userId}`,
-        });
+
+        if (!isDraft) {
+          // Final submit: persist to DB
+          await pool.query(
+            `UPDATE TrialSession
+             SET lobby_state = jsonb_set(
+               COALESCE(lobby_state, '{}'),
+               '{metricScores}',
+               $1::jsonb
+             )
+             WHERE trial_session_id = $2`,
+            [JSON.stringify(metricScores), trialSessionId]
+          );
+          // Broadcast with submittedBy to trigger chat message on receivers
+          socket.to(`trial:${trialSessionId}`).emit('metric-scores-updated', {
+            metricScores,
+            submittedBy: metricUserInfo?.displayName || `User ${userId}`,
+          });
+        } else {
+          // Draft/live update: broadcast scores without submittedBy (no chat message)
+          socket.to(`trial:${trialSessionId}`).emit('metric-scores-updated', {
+            metricScores,
+          });
+        }
       } catch (error) {
         logger.error('socket.trial.metric_scores_update_failed', { event: 'socket.trial.metric_scores_update_failed', error: error.message });
       }

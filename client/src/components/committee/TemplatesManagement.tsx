@@ -22,6 +22,7 @@ interface RoleEntry {
   name: string;
   count: number;
   strictness: number;
+  description?: string;
 }
 
 interface CharacterRoleMappings {
@@ -40,6 +41,7 @@ interface Template {
   settings?: {
     version?: number;
     metrics?: MetricDefinition[];
+    metric_weight?: number;
   };
   is_featured: boolean;
   is_official?: boolean;
@@ -54,6 +56,7 @@ interface Template {
 interface Game {
   game_id: number;
   game_name: string;
+  max_team_size?: number;
 }
 
 const TemplatesManagement: React.FC = () => {
@@ -76,6 +79,7 @@ const TemplatesManagement: React.FC = () => {
   const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
   const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
   const [editMetrics, setEditMetrics] = useState<MetricDefinition[]>([]);
+  const [editMetricWeight, setEditMetricWeight] = useState<number>(0);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
 
@@ -176,17 +180,24 @@ const TemplatesManagement: React.FC = () => {
 
   const openEditModal = (template: Template) => {
     setEditingTemplate(template);
-    // Convert role config to entries
-    const entries: RoleEntry[] = Object.entries(template.custom_role_config || {}).map(([name, config]) => ({
+    // Convert role config to entries, always ensuring Flex is present
+    const rawEntries: RoleEntry[] = Object.entries(template.custom_role_config || {}).map(([name, config]) => ({
       id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
       count: config.count,
       strictness: (config as any).strictness ?? 0,
+      description: (config as any).description ?? '',
     }));
+    const hasFlex = rawEntries.some(r => r.name.toLowerCase() === 'flex');
+    const entries = hasFlex ? rawEntries : [
+      { id: 'role_flex', name: 'Flex', count: 0, strictness: 0, description: 'Any role or character — used for preference-only sign-ups.' },
+      ...rawEntries,
+    ];
     setEditRoleEntries(entries);
     setEditCustomFields(template.custom_fields || []);
     setEditCharacterMappings(template.character_role_mappings || {});
     setEditMetrics(template.settings?.metrics || []);
+    setEditMetricWeight(template.settings?.metric_weight ?? 0);
     setShowEditModal(true);
   };
 
@@ -200,16 +211,20 @@ const TemplatesManagement: React.FC = () => {
     };
 
     // Build role config — all template owners can update roles on their own templates
-    const roleConfig: Record<string, { count: number; strictness: number }> = {};
+    const roleConfig: Record<string, { count: number; strictness: number; description?: string }> = {};
     editRoleEntries.forEach(entry => {
       if (entry.name.trim()) {
-        roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
+        roleConfig[entry.name.trim()] = {
+          count: entry.count,
+          strictness: entry.strictness,
+          ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
+        };
       }
     });
     requestBody.custom_fields = editCustomFields;
     requestBody.custom_role_config = roleConfig;
     requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
+    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics, metric_weight: editMetricWeight };
 
     const isNew = !editingTemplate.template_id || editingTemplate.template_id === 0;
     if (isNew) {
@@ -249,6 +264,7 @@ const TemplatesManagement: React.FC = () => {
       name: `Role ${editRoleEntries.length + 1}`,
       count: 1,
       strictness: 0,
+      description: '',
     }]);
   };
 
@@ -860,37 +876,53 @@ const TemplatesManagement: React.FC = () => {
                   </button>
                 </div>
                 <div className="space-y-2">
-                  {editRoleEntries.map(role => (
+                  {editRoleEntries.map(role => {
+                    const isFlex = role.name.toLowerCase() === 'flex';
+                    return (
                     <div
                       key={role.id}
                       className="flex flex-col gap-2 p-3 rounded-lg border"
                       style={{
                         backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}22`,
-                        opacity: role.count === 0 ? 0.7 : 1,
+                        borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
+                        opacity: role.count === 0 ? 0.85 : 1,
                       }}
                     >
                       <div className="flex items-center gap-3">
-                        <input
-                          type="text"
-                          value={role.name}
-                          onChange={(e) => updateRole(role.id, { name: e.target.value })}
-                          className="flex-1 px-3 py-1 rounded border text-sm"
-                          style={{
-                            backgroundColor: homeTheme.background.secondary,
-                            borderColor: `${homeTheme.accents.primary}33`,
-                            color: homeTheme.text.primary,
-                          }}
-                          placeholder="Role name"
-                        />
-                        {role.count === 0 && (
+                        {isFlex ? (
                           <span
-                            className="text-xs px-2 py-0.5 rounded"
-                            style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                            className="flex-1 px-3 py-1 rounded border text-sm font-medium"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.secondary}11`,
+                              borderColor: `${homeTheme.accents.secondary}33`,
+                              color: homeTheme.accents.secondary,
+                            }}
                           >
-                            preference only
+                            Flex
                           </span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={role.name}
+                            onChange={(e) => updateRole(role.id, { name: e.target.value })}
+                            className="flex-1 px-3 py-1 rounded border text-sm"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                            }}
+                            placeholder="Role name"
+                          />
                         )}
+                        <span
+                          className="text-xs px-2 py-0.5 rounded flex-shrink-0"
+                          style={{
+                            backgroundColor: role.count === 0 ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}15`,
+                            color: role.count === 0 ? homeTheme.accents.secondary : homeTheme.accents.primary,
+                          }}
+                        >
+                          {role.count === 0 ? 'preference only' : `${role.count} slot${role.count !== 1 ? 's' : ''}`}
+                        </span>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -907,47 +939,66 @@ const TemplatesManagement: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => updateRole(role.id, { count: role.count + 1 })}
-                            className="w-8 h-8 rounded flex items-center justify-center"
+                            disabled={editRoleEntries.reduce((s, r) => s + r.count, 0) >= (games.find(g => g.game_id === editingTemplate?.game_id)?.max_team_size ?? 99)}
+                            className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
                             style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
                           >
                             +
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeRole(role.id)}
-                          className="text-sm px-2"
-                          style={{ color: '#ef4444' }}
-                        >
-                          Remove
-                        </button>
+                        {!isFlex && (
+                          <button
+                            type="button"
+                            onClick={() => removeRole(role.id)}
+                            className="text-sm px-2"
+                            style={{ color: '#ef4444' }}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
-                      {/* Strictness slider */}
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs w-16 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
-                          Strictness
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={role.strictness}
-                          onChange={(e) => updateRole(role.id, { strictness: Number(e.target.value) })}
-                          className="flex-1 h-1.5 rounded appearance-none cursor-pointer"
-                          style={{ accentColor: homeTheme.accents.primary }}
-                        />
-                        <span className="text-xs font-mono w-8 text-right" style={{
-                          color: role.strictness === 0 ? homeTheme.text.muted : role.strictness >= 80 ? '#f87171' : homeTheme.accents.primary,
-                        }}>
-                          {role.strictness}%
-                        </span>
-                        <span className="text-xs w-20 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
-                          {role.strictness === 0 ? 'Flex (any)' : role.strictness >= 80 ? 'Strict' : 'Preferred'}
-                        </span>
-                      </div>
+                      {/* Description */}
+                      <input
+                        type="text"
+                        value={role.description ?? ''}
+                        onChange={(e) => updateRole(role.id, { description: e.target.value })}
+                        className="w-full px-3 py-1 rounded border text-xs"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          borderColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.text.secondary,
+                        }}
+                        placeholder={isFlex ? 'Any role or character — preference-only sign-ups' : 'Role description (shown to players on sign-up)'}
+                      />
+                      {/* Strictness slider — hidden for Flex */}
+                      {!isFlex && (
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs w-16 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
+                            Strictness
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={role.strictness}
+                            onChange={(e) => updateRole(role.id, { strictness: Number(e.target.value) })}
+                            className="flex-1 h-1.5 rounded appearance-none cursor-pointer"
+                            style={{ accentColor: homeTheme.accents.primary }}
+                          />
+                          <span className="text-xs font-mono w-8 text-right" style={{
+                            color: role.strictness === 0 ? homeTheme.text.muted : role.strictness >= 80 ? '#f87171' : homeTheme.accents.primary,
+                          }}>
+                            {role.strictness}%
+                          </span>
+                          <span className="text-xs w-20 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
+                            {role.strictness === 0 ? 'Overall only' : role.strictness >= 80 ? 'Strict' : 'Preferred'}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                   {editRoleEntries.length === 0 && (
                     <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
                       No roles defined.
@@ -955,7 +1006,8 @@ const TemplatesManagement: React.FC = () => {
                   )}
                   {editRoleEntries.length > 0 && (
                     <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
-                      Set count to 0 to make a role selectable as a preference without requiring team slots.
+                      Strictness controls how much a player's role-specific skill matters when assigning them to a slot. 0% = overall skill only, 100% = role skill only.
+                      Set count to 0 to make a role preference-only with no reserved team slots.
                     </p>
                   )}
                 </div>
@@ -1023,8 +1075,7 @@ const TemplatesManagement: React.FC = () => {
               </div>
               )}
 
-              {/* Metrics Configuration - Admin Only */}
-              {isPlatformAdmin && (
+              {/* Metrics Configuration */}
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
@@ -1101,7 +1152,7 @@ const TemplatesManagement: React.FC = () => {
                             Applies to roles {metric.roles.length === 0 ? '(all)' : ''}:
                           </p>
                           <div className="flex flex-wrap gap-1">
-                            {editRoleEntries.map(role => {
+                            {editRoleEntries.filter(role => role.name.toLowerCase() !== 'flex').map(role => {
                               const isSelected = metric.roles.includes(role.name);
                               return (
                                 <button
@@ -1144,8 +1195,40 @@ const TemplatesManagement: React.FC = () => {
                     </p>
                   )}
                 </div>
+                {/* Metric Weight Slider */}
+                {editMetrics.length > 0 && (
+                  <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+                    <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                      Metric influence on final teams
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={editMetricWeight}
+                        onChange={(e) => setEditMetricWeight(parseInt(e.target.value))}
+                        className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${homeTheme.accents.primary} ${editMetricWeight}%, ${homeTheme.background.primary} ${editMetricWeight}%)`,
+                        }}
+                      />
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                      <span
+                        className="text-sm font-bold min-w-[3ch] text-right"
+                        style={{ color: editMetricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
+                      >
+                        {editMetricWeight}%
+                      </span>
+                    </div>
+                    <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                      Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
+                    </p>
+                  </div>
+                )}
               </div>
-              )}
 
               {/* Questions Configuration - Admin Only */}
               {isPlatformAdmin && (

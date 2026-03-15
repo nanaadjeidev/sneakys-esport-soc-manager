@@ -2997,7 +2997,7 @@ router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
  */
 router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
+  const { lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
           discord_category_id, discord_staging_voice_id, discord_announcements_channel_id,
           lobby_mode } = req.body;
 
@@ -3032,7 +3032,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   try {
     // Get trial info and check permissions
     const trialResult = await req.db.query(
-      'SELECT game_id, status FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      'SELECT game_id, status, template_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
       [trial_session_id, uni_id]
     );
 
@@ -3054,13 +3054,24 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
       return res.status(400).json({ error: 'Trial is not open' });
     }
 
-    // Build initial lobby_state with metrics config if provided
+    // Build initial lobby_state pulling metrics config from template settings
     const initialLobbyState = {};
-    if (metrics_config && Array.isArray(metrics_config) && metrics_config.length > 0) {
-      initialLobbyState.metricsConfig = metrics_config;
-    }
-    if (metric_weight != null && parseInt(metric_weight) > 0) {
-      initialLobbyState.metricWeight = parseInt(metric_weight);
+    if (trial.template_id) {
+      const templateResult = await req.db.query(
+        'SELECT settings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      if (templateResult.rows.length > 0) {
+        const settings = templateResult.rows[0].settings || {};
+        if (Array.isArray(settings.metrics) && settings.metrics.length > 0) {
+          initialLobbyState.metricsConfig = settings.metrics;
+        }
+        // metric_weight from request overrides template default
+        const resolvedWeight = metric_weight != null ? parseInt(metric_weight) : (settings.metric_weight != null ? parseInt(settings.metric_weight) : 0);
+        if (resolvedWeight > 0) {
+          initialLobbyState.metricWeight = resolvedWeight;
+        }
+      }
     }
 
     // Sanitize discord channel IDs (VARCHAR(30))
