@@ -41,3 +41,4 @@ server/public/logos/*
 server/public/uploads/*
 server/public/icons/*
 !server/public/icons/README.md
+server/backups/*.sql.gz
