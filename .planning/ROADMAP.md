@@ -89,7 +89,14 @@ Plans:
   2. All committee API endpoints respond identically to before the split (no contract changes)
   3. The backend test suite remains fully green after the split
   4. No single new route file exceeds 1,000 lines
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 04-01-PLAN.md — Wave 0: verify committee smoke test coverage baseline (17 tests)
+- [ ] 04-02-PLAN.md — Wave 1: create members.js, roles.js, teams.js, team-categories.js, tasks.js
+- [ ] 04-03-PLAN.md — Wave 1: create trials.js, trials-conduct.js, trials-live.js, trials-signups.js
+- [ ] 04-04-PLAN.md — Wave 2: create page.js, welfare.js, events.js, discord.js + wire thin index + rename discord-integration.js
+- [ ] 04-05-PLAN.md — Wave 3: final line-count check + full suite + human sign-off
 
 ### Phase 5: Frontend Service Layer
 **Goal**: All 316 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
@@ -134,7 +141,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. Security Hardening | 5/5 | Complete | - |
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 0/TBD | Not started | - |
-| 4. Committee Monolith Split | 0/TBD | Not started | - |
+| 4. Committee Monolith Split | 0/5 | Not started | - |
 | 5. Frontend Service Layer | 0/TBD | Not started | - |
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
