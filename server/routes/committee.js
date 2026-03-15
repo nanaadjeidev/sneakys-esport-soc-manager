@@ -996,11 +996,18 @@ router.patch('/:uni_id/roles/discord-mappings', requirePresident(), validate(Uni
   const { mappings } = req.body;
 
   try {
-    for (const { role_id, discord_role_id } of mappings) {
-      if (!role_id) continue;
+    const validMappings = mappings.filter(m => m.role_id);
+    if (validMappings.length > 0) {
       await req.db.query(
-        `UPDATE committeerole SET discord_role_id = $1 WHERE role_id = $2 AND uni_id = $3`,
-        [discord_role_id || null, role_id, uni_id]
+        `UPDATE committeerole AS cr
+         SET discord_role_id = v.discord_role_id
+         FROM UNNEST($1::int[], $2::text[]) AS v(role_id, discord_role_id)
+         WHERE cr.role_id = v.role_id AND cr.uni_id = $3`,
+        [
+          validMappings.map(m => m.role_id),
+          validMappings.map(m => m.discord_role_id || null),
+          uni_id,
+        ]
       );
     }
     res.json({ success: true });
@@ -3343,12 +3350,17 @@ router.put('/:uni_id/trials/:trial_session_id/start', validate(UniTrialParams, '
 
         // In-app notification + push + Discord DM for each signed-up player
         const botClient = req.app.locals.discordBot?.client;
-        for (const { user_id } of signupsRes.rows) {
+        const userIds = signupsRes.rows.map(r => r.user_id);
+        if (userIds.length > 0) {
           await req.db.query(
             `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
-             VALUES ($1, $2, 'trial_updates', $3, $4, $5)`,
-            [user_id, parseInt(uni_id), notifTitle, notifBody, trialUrl]
+             SELECT v.user_id, $2, 'trial_updates', $3, $4, $5
+             FROM UNNEST($1::int[]) AS v(user_id)`,
+            [userIds, parseInt(uni_id), notifTitle, notifBody, trialUrl]
           );
+        }
+        // sendPushToUser and sendDiscordDMToUser stay in a loop — they are NOT DB writes
+        for (const { user_id } of signupsRes.rows) {
           sendPushToUser(req.db, user_id, { title: notifTitle, body: notifBody, url: trialUrl }, 'trial_updates');
           sendDiscordDMToUser(req.db, botClient, user_id, { title: notifTitle, body: notifBody, url: `${process.env.PLATFORM_URL || ''}${trialUrl}` }, 'trial_updates');
         }
@@ -4198,10 +4210,17 @@ router.post('/:uni_id/trials/:trial_session_id/next-round', async (req, res) => 
     });
 
     // Write updated ratings and per-role TrueSkill data to DB
-    for (const { playerId, newRating, roleRatings } of updatedRatings) {
+    if (updatedRatings.length > 0) {
       await req.db.query(
-        'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
-        [newRating, JSON.stringify(roleRatings), playerId]
+        `UPDATE TrialSignup AS ts
+         SET rating = v.new_rating, role_ratings = v.role_ratings
+         FROM UNNEST($1::int[], $2::numeric[], $3::jsonb[]) AS v(signup_id, new_rating, role_ratings)
+         WHERE ts.signup_id = v.signup_id`,
+        [
+          updatedRatings.map(r => r.playerId),
+          updatedRatings.map(r => r.newRating),
+          updatedRatings.map(r => JSON.stringify(r.roleRatings)),
+        ]
       );
     }
 

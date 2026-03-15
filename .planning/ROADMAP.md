@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
 - [x] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
-- [ ] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
+- [x] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
 - [ ] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
 - [ ] **Phase 5: Frontend Service Layer** - Replace 316 raw fetch calls with a typed API service layer
 - [ ] **Phase 6: TypeScript Completeness** - Convert remaining .jsx files to .tsx, eliminate any types, and add ErrorBoundary
@@ -73,12 +73,12 @@ Plans:
 **Plans**: 6 plans
 
 Plans:
-- [ ] 03-01-PLAN.md — cronReminders.test.js stub (PERF-01 Wave 0 test)
-- [ ] 03-02-PLAN.md — Event reminder cron bulk rewrite (PERF-01)
-- [ ] 03-03-PLAN.md — Trial round + start notification UNNEST rewrites (PERF-02, PERF-03)
-- [ ] 03-04-PLAN.md — Discord role mapping UNNEST bulk UPDATE (PERF-04)
-- [ ] 03-05-PLAN.md — SELECT * elimination on hot paths (PERF-05)
-- [ ] 03-06-PLAN.md — Full suite verification + human sign-off
+- [x] 03-01-PLAN.md — cronReminders.test.js stub (PERF-01 Wave 0 test)
+- [x] 03-02-PLAN.md — Event reminder cron bulk rewrite (PERF-01)
+- [x] 03-03-PLAN.md — Trial round + start notification UNNEST rewrites (PERF-02, PERF-03)
+- [x] 03-04-PLAN.md — Discord role mapping UNNEST bulk UPDATE (PERF-04)
+- [x] 03-05-PLAN.md — SELECT * elimination on hot paths (PERF-05)
+- [x] 03-06-PLAN.md — Full suite verification + human sign-off
 
 ### Phase 4: Committee Monolith Split
 **Goal**: The 7,215-line committee.js is split into focused domain route files with no change to existing API contracts
@@ -140,7 +140,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Security Hardening | 5/5 | Complete | - |
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
-| 3. Query Performance | 0/TBD | Not started | - |
+| 3. Query Performance | 6/6 | Complete | 2026-03-15 |
 | 4. Committee Monolith Split | 0/5 | Not started | - |
 | 5. Frontend Service Layer | 0/TBD | Not started | - |
 | 6. TypeScript Completeness | 0/TBD | Not started | - |

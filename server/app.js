@@ -220,29 +220,48 @@ function setupCron(pool) {
   // Runs every minute; processes up to 100 due reminders per tick
   cron.schedule('* * * * *', async () => {
     try {
-      const due = await pool.query(
-        `SELECT er.*, ue.title AS event_title, ue.event_date, ue.location
-         FROM event_reminder er
-         JOIN universityevent ue ON ue.event_id = er.event_id
-         WHERE er.sent = FALSE AND er.remind_at <= NOW()
-         LIMIT 100`
+      const joined = await pool.query(
+        `WITH due AS (
+           SELECT er.reminder_id, er.event_id, er.uni_id, er.offset_label,
+                  ue.title AS event_title, ue.event_date, ue.location
+           FROM event_reminder er
+           JOIN universityevent ue ON ue.event_id = er.event_id
+           WHERE er.sent = FALSE AND er.remind_at <= NOW()
+           LIMIT 100
+         )
+         SELECT d.*, ev.user_id
+         FROM due d
+         JOIN event_rsvp ev ON ev.event_id = d.event_id`
       );
-      if (due.rows.length === 0) return;
+      if (joined.rows.length === 0) return;
 
-      for (const r of due.rows) {
-        const rsvps = await pool.query(
-          `SELECT user_id FROM event_rsvp WHERE event_id = $1`,
-          [r.event_id]
-        );
-        for (const { user_id } of rsvps.rows) {
-          await pool.query(
-            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
-             VALUES ($1, $2, 'event_reminder', $3, $4, $5)`,
-            [user_id, r.uni_id,
-             `Reminder: ${r.event_title}`,
-             `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
-             '/dashboard']
-          );
+      // Group by reminder_id for email/push dispatch
+      const byReminder = new Map();
+      for (const row of joined.rows) {
+        if (!byReminder.has(row.reminder_id)) {
+          byReminder.set(row.reminder_id, { ...row, userIds: [] });
+        }
+        byReminder.get(row.reminder_id).userIds.push(row.user_id);
+      }
+
+      // Bulk INSERT all notifications in one round-trip
+      const notifRows = joined.rows;
+      await pool.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         SELECT v.user_id, v.uni_id, 'event_reminder', v.title, v.body, '/dashboard'
+         FROM UNNEST($1::int[], $2::int[], $3::text[], $4::text[])
+           AS v(user_id, uni_id, title, body)`,
+        [
+          notifRows.map(r => r.user_id),
+          notifRows.map(r => r.uni_id),
+          notifRows.map(r => `Reminder: ${r.event_title}`),
+          notifRows.map(r => `${r.offset_label || 'Upcoming'}: ${r.event_title}`),
+        ]
+      );
+
+      // Fire-and-forget email/push — NOT DB round-trips, leave as loop
+      for (const [, r] of byReminder) {
+        for (const user_id of r.userIds) {
           sendEmailIfPreferred(pool, user_id, 'event_reminder', () =>
             buildEventReminderEmail({
               eventTitle: r.event_title,
@@ -257,11 +276,15 @@ function setupCron(pool) {
             url: '/dashboard',
           }, 'event_reminder');
         }
-        await pool.query(
-          `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,
-          [r.reminder_id]
-        );
       }
+
+      // Bulk UPDATE reminders as sent in one round-trip
+      const reminderIds = [...byReminder.keys()];
+      await pool.query(
+        `UPDATE event_reminder SET sent = TRUE, sent_at = NOW()
+         WHERE reminder_id = ANY($1::int[])`,
+        [reminderIds]
+      );
     } catch (err) {
       logger.error('[cron/reminders] Error processing reminders', { error: err.message });
     }

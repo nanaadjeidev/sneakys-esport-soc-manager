@@ -423,7 +423,9 @@ router.post('/board/:request_id/apply', validate(RequestIdParams, 'params'), val
 
   try {
     const rResult = await req.db.query(
-      "SELECT * FROM scrim_request WHERE request_id = $1 AND status = 'open'",
+      `SELECT request_id, team_id, game_id, uni_id, match_type, message,
+              scheduled_at, status, created_by, created_at
+       FROM scrim_request WHERE request_id = $1 AND status = 'open'`,
       [requestId]
     );
     if (rResult.rows.length === 0) {
@@ -623,7 +625,10 @@ router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondB
 
   try {
     const mResult = await req.db.query(
-      "SELECT * FROM scrim_match WHERE match_id = $1 AND status = 'pending'",
+      `SELECT match_id, challenger_team_id, challenged_team_id, game_id,
+              match_type, scheduled_at, status, notes, request_id,
+              created_by, created_at
+       FROM scrim_match WHERE match_id = $1 AND status = 'pending'`,
       [matchId]
     );
     if (mResult.rows.length === 0) {
@@ -667,7 +672,10 @@ router.put('/match/:id/cancel', validate(IdParams, 'params'), async (req, res) =
 
   try {
     const mResult = await req.db.query(
-      "SELECT * FROM scrim_match WHERE match_id = $1 AND status IN ('pending','accepted')",
+      `SELECT match_id, challenger_team_id, challenged_team_id, game_id,
+              match_type, scheduled_at, status, notes, request_id,
+              created_by, created_at
+       FROM scrim_match WHERE match_id = $1 AND status IN ('pending','accepted')`,
       [matchId]
     );
     if (mResult.rows.length === 0) {
@@ -716,7 +724,10 @@ router.post('/match/:id/result', validate(IdParams, 'params'), validate(ResultBo
 
   try {
     const mResult = await req.db.query(
-      "SELECT * FROM scrim_match WHERE match_id = $1 AND status = 'accepted'",
+      `SELECT match_id, challenger_team_id, challenged_team_id, game_id,
+              match_type, scheduled_at, status, notes, request_id,
+              created_by, created_at
+       FROM scrim_match WHERE match_id = $1 AND status = 'accepted'`,
       [matchId]
     );
     if (mResult.rows.length === 0) {
