@@ -160,7 +160,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 6/6 | Complete | 2026-03-15 |
 | 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
-| 5. Frontend Service Layer | 0/8 | Not started | - |
+| 5. Frontend Service Layer | 1/8 | In Progress|  |
 | 6. TypeScript Completeness | 0/6 | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Trial Session Fixes | 0/TBD | Not started | - |
@@ -171,7 +171,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 **Goal:** Five confirmed bugs in the trial session flow are fixed — stale lobby state on restart, inert VC cleanup, ghost socket presence on unmount, Flex players receiving inapplicable metric inputs, and a stale seed template causing wrong match formats
 **Requirements**: TSF-01, TSF-02, TSF-03, TSF-04, TSF-05, TSF-06
 **Depends on:** Phase 7
-**Plans:** 2 plans
+**Plans:** 1/8 plans executed
 
 Plans:
 - [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
