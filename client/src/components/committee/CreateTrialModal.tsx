@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
+import * as committeeService from '../../services/committeeService';
+import * as publicService from '../../services/publicService';
 
 interface CharacterRoleMappings {
   [roleName: string]: number[];
@@ -67,7 +69,7 @@ interface Template {
 
 const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated }) => {
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdTrialUrl, setCreatedTrialUrl] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
@@ -176,8 +178,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     if (isOpen) {
       fetchManagedGames();
       // Check if a Discord server is linked so we can show the scheduled event option
-      fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' })
-        .then(r => r.ok ? r.json() : null)
+      committeeService.getDiscordStatus(uniId)
         .then(data => setDiscordGuildLinked(data?.linked === true))
         .catch(() => {});
     }
@@ -243,6 +244,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   // Fetch game configuration (team size, default roles)
+  // Uses admin route — kept as raw fetch (no adminService equivalent available)
   const fetchGameConfig = async (gameId: number) => {
     try {
       const response = await fetch(`/api/admin/games/${gameId}`, {
@@ -258,23 +260,18 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         setSelectedGameConfig(config);
         setRoleEntries(roleConfigToEntries(config.roleConfig));
       }
-    } catch (err) {
-      console.error('Error fetching game config:', err);
+    } catch {
+      // Non-critical — role config defaults will be used
     }
   };
 
   const fetchManagedGames = async () => {
     try {
-      // Fetch user's permissions to get games they can manage
-      const permissionsRes = await fetch(`/api/committee/${uniId}/my-permissions`, {
-        credentials: 'include',
-      });
+      const [permissionsData, gamesData] = await Promise.all([
+        committeeService.getMyPermissions(uniId),
+        publicService.getGames(),
+      ]);
 
-      if (!permissionsRes.ok) {
-        throw new Error('Failed to fetch permissions');
-      }
-
-      const permissionsData = await permissionsRes.json();
       const permissions = permissionsData.permissions;
 
       // Get unique game IDs where user has manage_teams permission.
@@ -293,30 +290,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         }
       });
 
-      // Fetch all games
-      const gamesRes = await fetch('/api/games', {
-        credentials: 'include',
-      });
+      const allGames = gamesData.games;
 
-      if (gamesRes.ok) {
-        const gamesData = await gamesRes.json();
-        const allGames = gamesData.games;
+      // Filter to only games user can manage (or all if admin)
+      const filteredGames = managedGameIds.has(-1)
+        ? allGames
+        : allGames.filter((game: Game) => managedGameIds.has(game.game_id));
 
-        // Filter to only games user can manage (or all if admin)
-        const filteredGames = managedGameIds.has(-1)
-          ? allGames
-          : allGames.filter((game: Game) => managedGameIds.has(game.game_id));
+      setGames(filteredGames);
 
-        setGames(filteredGames);
-
-        // Auto-select if only one game
-        if (filteredGames.length === 1) {
-          setFormData(prev => ({ ...prev, game_id: filteredGames[0].game_id.toString() }));
-        }
+      // Auto-select if only one game
+      if (filteredGames.length === 1) {
+        setFormData(prev => ({ ...prev, game_id: filteredGames[0].game_id.toString() }));
       }
-    } catch (err) {
-      console.error('Error fetching games:', err);
-      setError('Failed to load games. Please try again.');
+    } catch (err: any) {
+      setError(err.message || 'Failed to load games. Please try again.');
     }
   };
 
@@ -560,11 +548,11 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       return;
     }
 
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
 
     try {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         game_id: parseInt(formData.game_id),
         title: formData.title.trim(),
         description: formData.description.trim() || undefined,
@@ -578,30 +566,17 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         create_discord_scheduled_event: formData.create_discord_scheduled_event,
       };
 
-      const response = await fetch(`/api/committee/${uniId}/trials`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to create trial');
-      }
+      const data = await committeeService.createTrial(uniId, payload);
 
       // Success - show the trial URL
       if (data.public_url) {
         setCreatedTrialUrl(data.public_url);
       }
       onTrialCreated();
-      setLoading(false);
+      setIsLoading(false);
     } catch (err: any) {
       setError(err.message);
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -613,8 +588,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       await navigator.clipboard.writeText(fullUrl);
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } catch {
+      // Non-critical — clipboard API may be blocked in some contexts
     }
   };
 
@@ -1763,7 +1738,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             <button
               type="button"
               onClick={() => setShowSaveTemplateModal(true)}
-              disabled={loading || !formData.game_id}
+              disabled={isLoading || !formData.game_id}
               className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
               style={{
                 backgroundColor: `${homeTheme.accents.secondary}22`,
@@ -1777,7 +1752,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={loading}
+                disabled={isLoading}
                 className="px-6 py-2 rounded-lg font-medium transition-colors"
                 style={{
                   backgroundColor: homeTheme.background.tertiary,
@@ -1788,14 +1763,14 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               </button>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={isLoading}
                 className="px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
                 style={{
                   backgroundColor: homeTheme.accents.primary,
                   color: 'white',
                 }}
               >
-                {loading ? 'Creating...' : 'Create Trial'}
+                {isLoading ? 'Creating...' : 'Create Trial'}
               </button>
             </div>
           </div>

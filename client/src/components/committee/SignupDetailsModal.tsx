@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface SignupDetailsModalProps {
   isOpen: boolean;
@@ -68,7 +69,7 @@ const getRatingColor = (rating: number): string => {
 
 const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose, uniId, signupId, onSignupUpdated }) => {
   const [signup, setSignup] = useState<SignupDetails | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -85,7 +86,9 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
 
   const fetchSignupDetails = async () => {
     try {
-      setLoading(true);
+      setIsLoading(true);
+      // Note: GET /api/committee/:uniId/trials/signups/:signupId is a legacy endpoint
+      // not yet migrated to the new committee sub-router structure
       const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
         credentials: 'include',
       });
@@ -101,10 +104,10 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
       setRating(data.signup.rating);
       setEvaluatorNotes(data.signup.evaluator_notes || '');
       setStatus(data.signup.status);
-      setLoading(false);
     } catch (err: any) {
       setError(err.message);
-      setLoading(false);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -113,17 +116,13 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
       setSaving(true);
       setError(null);
 
+      // Note: PUT /api/committee/:uniId/trials/signups/:signupId is a legacy endpoint
+      // not yet migrated to the new committee sub-router structure
       const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          rating,
-          evaluator_notes: evaluatorNotes,
-          status,
-        }),
+        body: JSON.stringify({ rating, evaluator_notes: evaluatorNotes, status }),
       });
 
       if (!response.ok) {
@@ -133,9 +132,9 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
 
       await fetchSignupDetails();
       onSignupUpdated();
-      setSaving(false);
     } catch (err: any) {
       setError(err.message);
+    } finally {
       setSaving(false);
     }
   };
@@ -144,22 +143,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
     if (!newComment.trim()) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/comments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          comment: newComment.trim(),
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to add comment');
-      }
-
+      await committeeService.addSignupComment(uniId, signupId, newComment.trim());
       setNewComment('');
       await fetchSignupDetails();
     } catch (err: any) {
@@ -180,7 +164,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
           <div className="flex justify-between items-start">
             <div>
               <h2 className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>
-                {loading ? 'Loading...' : signup?.player_name}
+                {isLoading ? 'Loading...' : signup?.player_name}
               </h2>
               {signup && (
                 <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
@@ -208,7 +192,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
 
         {/* Content */}
         <div className="p-6">
-          {loading && (
+          {isLoading && (
             <div className="text-center py-12">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
             </div>
@@ -220,7 +204,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
             </div>
           )}
 
-          {!loading && signup && (
+          {!isLoading && signup && (
             <div className="space-y-6">
               {/* Player Information */}
               <div>

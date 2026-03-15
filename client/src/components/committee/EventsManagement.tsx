@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { GameBadge, GameSelect } from '../shared/GameBadge';
 import type { GameOption } from '../shared/GameBadge';
+import * as committeeService from '../../services/committeeService';
+import * as publicService from '../../services/publicService';
 
 interface DiscordScheduledEvent {
   id: string;
@@ -100,7 +102,7 @@ interface Props {
 
 const EventsManagement = ({ uniId, canManage }: Props) => {
   const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [games, setGames] = useState<GameOption[]>([]);
 
@@ -140,28 +142,24 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
 
   useEffect(() => {
     fetchEvents();
-    fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : { linked: false })
-      .catch(() => ({ linked: false }))
-      .then(ds => setGuildLinked(!!ds.linked));
-    fetch('/api/games')
-      .then(r => r.ok ? r.json() : { games: [] })
-      .catch(() => ({ games: [] }))
-      .then(d => setGames(d.games || []));
+    committeeService.getDiscordStatus(uniId)
+      .then(ds => setGuildLinked(!!ds?.linked))
+      .catch(() => {});
+    publicService.getGames()
+      .then(d => setGames(d.games || []))
+      .catch(() => {});
   }, [uniId]);
 
   const fetchEvents = async () => {
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/events`, { credentials: 'include' });
-      if (!res.ok) { setError('Failed to load events'); return; }
-      const data = await res.json();
-      setEvents(data.events || []);
-    } catch {
-      setError('Failed to load events');
+      const data = await committeeService.getEvents(uniId);
+      setEvents((data.events as Event[]) || []);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load events');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -179,12 +177,10 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setImportError('');
     setLoadingDiscordEvents(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/events`, { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to fetch Discord events');
-      setDiscordEvents(data.events || []);
+      const data = await committeeService.getDiscordEvents(uniId);
+      setDiscordEvents((data.events as DiscordScheduledEvent[]) || []);
     } catch (err: any) {
-      setImportError(err.message);
+      setImportError(err.message || 'Failed to fetch Discord events');
     } finally {
       setLoadingDiscordEvents(false);
     }
@@ -269,36 +265,26 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     };
 
     try {
-      const url = editingEvent
-        ? `/api/committee/${uniId}/events/${editingEvent.event_id}`
-        : `/api/committee/${uniId}/events`;
-      const res = await fetch(url, {
-        method: editingEvent ? 'PUT' : 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setFormError(data.message || data.error || 'Failed to save event');
-        return;
+      let eventId: number | undefined;
+
+      if (editingEvent) {
+        await committeeService.updateEvent(uniId, editingEvent.event_id, payload);
+        eventId = editingEvent.event_id;
+      } else {
+        const data = await committeeService.createEvent(uniId, payload);
+        eventId = data.event?.event_id;
       }
 
       // Save reminders if any
-      if (form.reminders.length > 0 && data.event?.event_id) {
-        const evId = data.event.event_id;
-        await fetch(`/api/committee/${uniId}/events/${evId}/reminders`, {
-          method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ offsets: form.reminders }),
-        });
+      if (form.reminders.length > 0 && eventId) {
+        await committeeService.addEventReminders(uniId, eventId, form.reminders);
       }
 
       setShowForm(false);
       setSourceDiscordEventId(null);
       fetchEvents();
-    } catch {
-      setFormError('Failed to save event');
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to save event');
     } finally {
       setFormSaving(false);
     }
@@ -307,11 +293,11 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   const deleteEvent = async (ev: Event) => {
     if (!confirm(`Delete "${ev.title}"?`)) return;
     try {
-      await fetch(`/api/committee/${uniId}/events/${ev.event_id}`, {
-        method: 'DELETE', credentials: 'include',
-      });
+      await committeeService.deleteEvent(uniId, ev.event_id);
       fetchEvents();
-    } catch {}
+    } catch {
+      // Non-critical display error handled by fetchEvents refresh
+    }
   };
 
   const openRsvps = async (ev: Event) => {
@@ -320,12 +306,11 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setBlastFeedback(null);
     setRsvpLoading(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/events/${ev.event_id}/rsvps`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setRsvpGoing(data.going || []);
-        setRsvpTentative(data.tentative || []);
-      }
+      const data = await committeeService.getEventRsvps(uniId, ev.event_id);
+      setRsvpGoing(data.going || []);
+      setRsvpTentative(data.tentative || []);
+    } catch {
+      // Non-critical
     } finally {
       setRsvpLoading(false);
     }
@@ -336,20 +321,11 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setBlasting(true);
     setBlastFeedback(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/events/${rsvpEvent.event_id}/blast`, {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: blastMessage.trim() }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setBlastFeedback(`Sent to ${data.recipients} attendees.`);
-        setBlastMessage('');
-      } else {
-        setBlastFeedback(data.error || 'Failed to send blast');
-      }
-    } catch {
-      setBlastFeedback('Failed to send blast');
+      const data = await committeeService.sendEventBlast(uniId, rsvpEvent.event_id, blastMessage.trim());
+      setBlastFeedback(`Sent to ${data.recipients} attendees.`);
+      setBlastMessage('');
+    } catch (err: any) {
+      setBlastFeedback(err.message || 'Failed to send blast');
     } finally {
       setBlasting(false);
     }
@@ -370,19 +346,13 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     if (!editingEvent) return;
     setBannerUploading(true);
     setBannerError(null);
-    const fd = new FormData();
-    fd.append('banner', file);
     try {
-      const res = await fetch(`/api/committee/${uniId}/events/${editingEvent.event_id}/banner`, {
-        method: 'POST', credentials: 'include', body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) { setBannerError(data.error || 'Upload failed'); return; }
+      const data = await committeeService.uploadEventBanner(uniId, editingEvent.event_id, file);
       const updated = { ...editingEvent, banner_image_url: data.banner_image_url };
       setEditingEvent(updated);
       setEvents(evs => evs.map(e => e.event_id === updated.event_id ? updated : e));
-    } catch {
-      setBannerError('Upload failed');
+    } catch (err: any) {
+      setBannerError(err.message || 'Upload failed');
     } finally {
       setBannerUploading(false);
     }
@@ -393,21 +363,18 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setBannerUploading(true);
     setBannerError(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/events/${editingEvent.event_id}/banner`, {
-        method: 'DELETE', credentials: 'include',
-      });
-      if (!res.ok) { setBannerError('Failed to remove banner'); return; }
+      await committeeService.removeEventBanner(uniId, editingEvent.event_id);
       const updated = { ...editingEvent, banner_image_url: undefined };
       setEditingEvent(updated);
       setEvents(evs => evs.map(e => e.event_id === updated.event_id ? updated : e));
-    } catch {
-      setBannerError('Failed to remove banner');
+    } catch (err: any) {
+      setBannerError(err.message || 'Failed to remove banner');
     } finally {
       setBannerUploading(false);
     }
   };
 
-  if (loading) return (
+  if (isLoading) return (
     <div className="p-6 text-center" style={{ color: homeTheme.text.muted }}>Loading events...</div>
   );
 

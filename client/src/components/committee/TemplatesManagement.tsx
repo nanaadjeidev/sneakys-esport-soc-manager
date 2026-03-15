@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useDialog } from '../../contexts/DialogContext';
 import { CharacterRoleMappingModal } from '../templates';
 import type { MetricDefinition } from '../../types';
+import * as templatesService from '../../services/templatesService';
 
 interface CustomField {
   field_id: string;
@@ -65,7 +66,7 @@ const TemplatesManagement: React.FC = () => {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [officialTemplates, setOfficialTemplates] = useState<Template[]>([]);
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [filterGame, setFilterGame] = useState<string>('all');
@@ -97,12 +98,9 @@ const TemplatesManagement: React.FC = () => {
 
   const fetchGames = async () => {
     try {
-      const response = await fetch('/api/templates/games', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setGames(data.games);
-      }
-    } catch (err) {
+      const data = await templatesService.getTemplateGames();
+      setGames(data.games as Game[]);
+    } catch {
       // Non-critical
     }
   };
@@ -111,18 +109,15 @@ const TemplatesManagement: React.FC = () => {
     try {
       const params = new URLSearchParams();
       if (filterGame !== 'all') params.append('game_id', filterGame);
-      const response = await fetch(`/api/templates/official?${params}`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setOfficialTemplates(data.templates || []);
-      }
-    } catch (err) {
+      const data = await templatesService.getOfficialTemplates(params);
+      setOfficialTemplates((data.templates || []) as unknown as Template[]);
+    } catch {
       // Non-critical
     }
   };
 
   const fetchTemplates = async () => {
-    setLoading(true);
+    setIsLoading(true);
     try {
       const params = new URLSearchParams();
       if (filterGame !== 'all') params.append('game_id', filterGame);
@@ -130,30 +125,20 @@ const TemplatesManagement: React.FC = () => {
       params.append('sort', sortBy);
       params.append('limit', '50');
 
-      const response = await fetch(`/api/templates?${params}`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setTemplates(data.templates);
-      } else {
-        setError('Failed to fetch templates');
-      }
-    } catch (err) {
+      const data = await templatesService.getTemplates(params);
+      setTemplates(data.templates as unknown as Template[]);
+    } catch {
       setError('Failed to fetch templates');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const handleFavourite = async (templateId: number) => {
     try {
-      const response = await fetch(`/api/templates/${templateId}/favourite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (response.ok) {
-        fetchTemplates();
-      }
-    } catch (err) {
+      await templatesService.toggleTemplateFavourite(templateId);
+      fetchTemplates();
+    } catch {
       // Non-critical
     }
   };
@@ -163,18 +148,10 @@ const TemplatesManagement: React.FC = () => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/templates/${templateId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (response.ok) {
-        fetchTemplates();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to delete template', variant: 'danger' });
-      }
+      await templatesService.deleteTemplate(templateId);
+      fetchTemplates();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to delete template', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete template', variant: 'danger' });
     }
   };
 
@@ -235,25 +212,16 @@ const TemplatesManagement: React.FC = () => {
     void isPlatformAdmin; // retained for future gating if needed
 
     try {
-      const url = isNew ? '/api/templates' : `/api/templates/${editingTemplate.template_id}`;
-      const method = isNew ? 'POST' : 'PUT';
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
-
-      if (response.ok) {
-        setShowEditModal(false);
-        setEditingTemplate(null);
-        fetchTemplates();
+      if (isNew) {
+        await templatesService.createTemplate(requestBody as any);
       } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to save template', variant: 'danger' });
+        await templatesService.updateTemplate(editingTemplate.template_id, requestBody as any);
       }
+      setShowEditModal(false);
+      setEditingTemplate(null);
+      fetchTemplates();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to save template', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to save template', variant: 'danger' });
     }
   };
 
@@ -434,7 +402,7 @@ const TemplatesManagement: React.FC = () => {
     reader.readAsText(file);
   };
 
-  if (loading && templates.length === 0) {
+  if (isLoading && templates.length === 0) {
     return (
       <div className="text-center py-12">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>

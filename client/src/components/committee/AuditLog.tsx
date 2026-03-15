@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface AuditLogEntry {
   log_id: number;
@@ -22,7 +23,8 @@ interface AuditLogProps {
 
 const AuditLog = ({ uniId }: AuditLogProps) => {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const limit = 50;
@@ -32,21 +34,16 @@ const AuditLog = ({ uniId }: AuditLogProps) => {
   }, [uniId, offset]);
 
   const fetchLogs = async () => {
-    setLoading(true);
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await fetch(`/api/committee/${uniId}/audit-log?limit=${limit}&offset=${offset}`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setLogs(data.logs);
-        setTotal(data.total);
-      }
-    } catch (error) {
-      console.error('Error fetching audit log:', error);
+      const data = await committeeService.getAuditLog(uniId, limit, offset);
+      setLogs(data.logs);
+      setTotal(data.total);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load audit log');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -111,13 +108,24 @@ const AuditLog = ({ uniId }: AuditLogProps) => {
   const hasNextPage = offset + limit < total;
   const hasPrevPage = offset > 0;
 
-  if (loading && logs.length === 0) {
+  if (isLoading && logs.length === 0) {
     return (
       <div className="text-center py-12">
         <div
           className="inline-block animate-spin rounded-full h-8 w-8 border-b-2"
           style={{ borderColor: homeTheme.accents.primary }}
         ></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <span>{error}</span>
       </div>
     );
   }

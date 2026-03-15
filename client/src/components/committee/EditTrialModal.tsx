@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 import { CharacterRoleMappingModal } from '../templates';
 
 interface RoleEntry {
@@ -48,7 +49,7 @@ interface EditTrialModalProps {
 
 const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId, trialSessionId, onTrialUpdated }) => {
   const [trial, setTrial] = useState<TrialDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,18 +70,11 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
   }, [isOpen, trialSessionId]);
 
   const loadTrialDetail = async () => {
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/detail`, {
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to load trial');
-      }
-      const data = await res.json();
-      const t: TrialDetail = data.trial;
+      const data = await committeeService.getTrialDetail(uniId, trialSessionId);
+      const t: TrialDetail = (data as any).trial;
       setTrial(t);
       setTitle(t.title);
       setDescription(t.description || '');
@@ -107,7 +101,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
     } catch (err: any) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -165,25 +159,15 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         }
       });
 
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || null,
-          max_signups: maxSignups ? parseInt(maxSignups) : null,
-          signup_deadline: signupDeadline || null,
-          custom_role_config: Object.keys(custom_role_config).length > 0 ? custom_role_config : null,
-          custom_fields: customFields,
-          character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : null,
-        }),
+      await committeeService.updateTrial(uniId, trialSessionId, {
+        title: title.trim(),
+        description: description.trim() || null,
+        max_signups: maxSignups ? parseInt(maxSignups) : null,
+        signup_deadline: signupDeadline || null,
+        custom_role_config: Object.keys(custom_role_config).length > 0 ? custom_role_config : null,
+        custom_fields: customFields,
+        character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : null,
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to save');
-      }
 
       onTrialUpdated();
       onClose();
@@ -222,19 +206,19 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
 
         {/* Body */}
         <div className="p-6 space-y-5">
-          {loading && (
+          {isLoading && (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
             </div>
           )}
 
-          {!loading && error && (
+          {!isLoading && error && (
             <div className="p-4 rounded-lg border text-sm" style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', color: '#7f1d1d' }}>
               {error}
             </div>
           )}
 
-          {!loading && trial && (
+          {!isLoading && trial && (
             <>
               {/* Warning for active trials */}
               {trial.status !== 'open' && (
@@ -421,7 +405,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         </div>
 
         {/* Footer */}
-        {!loading && trial && (
+        {!isLoading && trial && (
           <div className="p-6 border-t flex justify-end gap-3 sticky bottom-0" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
             <button
               type="button"

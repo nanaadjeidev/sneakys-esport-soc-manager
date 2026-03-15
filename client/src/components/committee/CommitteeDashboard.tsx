@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 import CommitteeSidebar from './CommitteeSidebar';
 import CommitteeMembers from './CommitteeMembers';
 import RolesManagement from './RolesManagement';
@@ -33,14 +34,14 @@ const CommitteeDashboard = () => {
   const [canManageTasks, setCanManageTasks] = useState(false);
   const [canManageWelfare, setCanManageWelfare] = useState(false);
   const [canManageEvents, setCanManageEvents] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (activeUniId) {
       // Reset state when university changes to prevent stale data flash
-      setLoading(true);
+      setIsLoading(true);
       setIsCommitteeMember(false);
       setIsPresident(false);
       setIsActualPresident(false);
@@ -60,75 +61,70 @@ const CommitteeDashboard = () => {
 
   const fetchPermissionsAndRoles = async () => {
     try {
-      const [permissionsRes, rolesRes] = await Promise.all([
-        fetch(`/api/committee/${activeUniId}/my-permissions`, { credentials: 'include' }),
-        fetch(`/api/committee/${activeUniId}/my-roles`, { credentials: 'include' }),
+      const [permissionsData, rolesData] = await Promise.all([
+        committeeService.getMyPermissions(activeUniId!),
+        committeeService.getMyRoles(activeUniId!),
       ]);
 
-      if (permissionsRes.ok) {
-        const data = await permissionsRes.json();
-        // Note: Initial permissions will be overwritten by updatePermissionsForRole
-        // which is called in the useEffect that depends on roles
-        setPermissions(data.permissions);
+      // Note: Initial permissions will be overwritten by updatePermissionsForRole
+      // which is called in the useEffect that depends on roles
+      setPermissions(permissionsData.permissions as any[]);
 
-        // isCommitteeMember is set later from the roles response (which doesn't
-        // require permissions to be configured, unlike the permissions JOIN)
+      // isCommitteeMember is set later from the roles response (which doesn't
+      // require permissions to be configured, unlike the permissions JOIN)
 
-        // Check if user is president (set both states initially)
-        const hasPresidentRole = data.permissions.some(
-          (p: any) => p.role_name.toLowerCase() === 'president'
-        );
-        setIsPresident(hasPresidentRole);
-        setIsActualPresident(hasPresidentRole); // This never changes after initial load
+      // Check if user is president (set both states initially)
+      const hasPresidentRole = (permissionsData.permissions as any[]).some(
+        (p: any) => p.role_name?.toLowerCase() === 'president'
+      );
+      setIsPresident(hasPresidentRole);
+      setIsActualPresident(hasPresidentRole); // This never changes after initial load
 
-        // Check if user has manage_tasks permission
-        const hasManageTasksPerm = data.permissions.some(
-          (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
-        );
-        setCanManageTasks(hasManageTasksPerm);
-        const hasManageWelfarePerm = data.permissions.some(
-          (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
-        );
-        setCanManageWelfare(hasManageWelfarePerm);
-        const hasManageEventsPerm = data.permissions.some(
-          (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
-        );
-        setCanManageEvents(hasManageEventsPerm);
-      }
+      // Check if user has manage_tasks permission
+      const hasManageTasksPerm = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
+      );
+      setCanManageTasks(hasManageTasksPerm);
+      const hasManageWelfarePerm = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
+      );
+      setCanManageWelfare(hasManageWelfarePerm);
+      const hasManageEventsPerm = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
+      );
+      setCanManageEvents(hasManageEventsPerm);
 
-      if (rolesRes.ok) {
-        const data = await rolesRes.json();
-        setRoles(data.roles);
-        setIsCommitteeMember(data.roles.length > 0);
-        setIsActualPresident(data.isPresident); // Set the actual president status from API
+      const rolesWithMeta = rolesData as any; // includes isPresident field from API
+      setRoles(rolesData.roles as any[]);
+      setIsCommitteeMember(rolesData.roles.length > 0);
+      setIsActualPresident(rolesWithMeta.isPresident); // Set the actual president status from API
 
-        // Set default role view for all users with roles
-        if (data.roles.length > 0) {
-          // Check if there's a saved role view
-          const savedRoleId = localStorage.getItem(`committee_view_role_${activeUniId}`);
-          if (savedRoleId && data.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
-            setSelectedRoleId(parseInt(savedRoleId));
-          } else {
-            // For presidents, default to President role
-            if (data.isPresident) {
-              const presidentRole = data.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
-              if (presidentRole) {
-                setSelectedRoleId(presidentRole.role_id);
-              } else {
-                // Fallback to first role if president role not found
-                setSelectedRoleId(data.roles[0].role_id);
-              }
+      // Set default role view for all users with roles
+      if (rolesData.roles.length > 0) {
+        // Check if there's a saved role view
+        const savedRoleId = localStorage.getItem(`committee_view_role_${activeUniId}`);
+        if (savedRoleId && rolesData.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
+          setSelectedRoleId(parseInt(savedRoleId));
+        } else {
+          // For presidents, default to President role
+          if (rolesWithMeta.isPresident) {
+            const presidentRole = rolesData.roles.find((r: any) => r.role_name.toLowerCase() === 'president');
+            if (presidentRole) {
+              setSelectedRoleId(presidentRole.role_id);
             } else {
-              // For non-presidents, default to first role
-              setSelectedRoleId(data.roles[0].role_id);
+              // Fallback to first role if president role not found
+              setSelectedRoleId(rolesData.roles[0].role_id);
             }
+          } else {
+            // For non-presidents, default to first role
+            setSelectedRoleId(rolesData.roles[0].role_id);
           }
         }
       }
-    } catch (error) {
-      console.error('Error fetching permissions and roles:', error);
+    } catch {
+      // Non-critical — user will see "not a committee member" state
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -233,7 +229,7 @@ const CommitteeDashboard = () => {
     );
   }
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: homeTheme.background.primary }}>
         <div
