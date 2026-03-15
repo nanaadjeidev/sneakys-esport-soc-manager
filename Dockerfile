@@ -25,7 +25,7 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # su-exec lets the entrypoint (running as root) drop to the app user after
 # fixing volume-mounted directory ownership at container startup.
-RUN apk add --no-cache su-exec \
+RUN apk add --no-cache su-exec postgresql-client \
   && addgroup -S app && adduser -S app -G app \
   && chown -R app:app /app \
   && chmod +x /usr/local/bin/docker-entrypoint.sh
