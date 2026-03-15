@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getScrimUniversities, getScrimTeams, postScrimRequest, postScrimInvite } from '../../services/scrimsService';
 
 interface CaptainTeam {
   team_id: number;
@@ -61,13 +62,8 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
     setSelectedUni('');
     setUniTeams([]);
     setOpponentTeamId('');
-    fetch(`/api/scrims/universities?game_id=${currentTeam.game_id}`)
-      .then(r => r.ok ? r.json() : { universities: [] })
-      .then(d => setUniversities((d.universities || []).filter((u: University) => {
-        // Exclude the current team's own university from the picker
-        // (they could still have teams at other unis but typically not)
-        return true;
-      })))
+    getScrimUniversities(currentTeam.game_id)
+      .then(d => setUniversities((d?.universities as unknown as University[]) || []))
       .catch(() => setUniversities([]))
       .finally(() => setLoadingUnis(false));
   }, [mode, currentTeam?.game_id]);
@@ -77,9 +73,8 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
     if (mode !== 'invite' || !currentTeam || !selectedUni) { setUniTeams([]); return; }
     setLoadingUniTeams(true);
     setOpponentTeamId('');
-    fetch(`/api/scrims/teams?game_id=${currentTeam.game_id}&uni_id=${selectedUni}`)
-      .then(r => r.ok ? r.json() : { teams: [] })
-      .then(d => setUniTeams((d.teams || []).filter((t: Team & { team_id: number }) => t.team_id !== currentTeam.team_id)))
+    getScrimTeams(currentTeam.game_id, Number(selectedUni))
+      .then(d => setUniTeams(((d?.teams as unknown as Team[]) || []).filter(t => t.team_id !== currentTeam.team_id)))
       .catch(() => setUniTeams([]))
       .finally(() => setLoadingUniTeams(false));
   }, [selectedUni, currentTeam?.game_id]);
@@ -96,35 +91,17 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
     setSubmitting(true); setError('');
     try {
       if (mode === 'board') {
-        const res = await fetch('/api/scrims/request', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            team_id: selectedTeam,
-            match_type: matchType,
-            message: message || null,
-            scheduled_at: scheduledAt || null,
-          }),
+        await postScrimRequest({
+          team_id: Number(selectedTeam),
+          notes: message || null,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed');
       } else {
         if (!opponentTeamId) { setError('Select an opponent team'); setSubmitting(false); return; }
-        const res = await fetch('/api/scrims/invite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            my_team_id: selectedTeam,
-            opponent_team_id: opponentTeamId,
-            match_type: matchType,
-            scheduled_at: scheduledAt || null,
-            notes: notes || null,
-          }),
+        await postScrimInvite({
+          team_id: Number(selectedTeam),
+          invited_team_id: Number(opponentTeamId),
+          notes: notes || null,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed');
       }
       onPosted();
       onClose();

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
+import { getAuthUser } from '../services/authService';
+import { getMe } from '../services/userService';
 
 const AuthSuccess = () => {
   const navigate = useNavigate();
@@ -16,15 +18,14 @@ const AuthSuccess = () => {
       await refreshUser();
 
       try {
-        // Use /api/auth/user — returns uni_id and verified which /api/users/me does not
-        const res = await fetch('/api/auth/user', { credentials: 'include' });
-        if (res.ok && !cancelled) {
-          const data = await res.json();
+        // Use authService.getAuthUser — returns uni_id and verified which /api/users/me does not
+        const data = await getAuthUser();
+        if (data && !cancelled) {
           const user = data.user || data;
 
           // New user with no university — send them to verify their email
           // They can skip from there if they don't want to verify now
-          if (!user.uni_id && !user.verified) {
+          if (!user.uni_id && !user.is_verified) {
             if (!cancelled) {
               setRedirecting(true);
               setTimeout(() => navigate('/auth/verify-email'), 1500);
@@ -34,9 +35,8 @@ const AuthSuccess = () => {
 
           // Check for sparse profile nudge (needs a separate call)
           try {
-            const profileRes = await fetch('/api/users/me', { credentials: 'include' });
-            if (profileRes.ok && !cancelled) {
-              const profileData = await profileRes.json();
+            const profileData = await getMe();
+            if (profileData && !cancelled) {
               const profile = profileData.user || profileData;
               if (!profile.bio && (profile.game_profiles || []).length === 0 && user.username) {
                 setProfileUsername(user.username);

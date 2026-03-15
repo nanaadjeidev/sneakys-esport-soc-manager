@@ -1,4 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import {
+  getDiscordTrialChannels,
+  setTrialDiscordCategory,
+  createTrialStagingChannel,
+  setTrialStagingChannel,
+} from '../services/committeeService';
 
 interface Channel {
   id: string;
@@ -60,12 +66,10 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
     if (!isOpen) return;
     setLoading(true);
     setError(null);
-    fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' })
-      .then(r => r.json())
+    getDiscordTrialChannels(Number(uniId))
       .then(data => {
-        if (data.error) { setError(data.error); return; }
-        setCategories(data.categories || []);
-        setVoiceChannels(data.voiceChannels || []);
+        setCategories(data?.categories || []);
+        setVoiceChannels(data?.voiceChannels || []);
       })
       .catch(() => setError('Failed to load Discord channels'))
       .finally(() => setLoading(false));
@@ -97,20 +101,10 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
     setSavingCategory(true);
     setCategoryError(null);
     try {
-      const res = await fetch(
-        `/api/committee/${uniId}/discord/trials/${trialSessionId}/set-category`,
-        {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ categoryId: selectedCategoryId }),
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) { setCategoryError(data.error || 'Failed to save'); return; }
+      await setTrialDiscordCategory(Number(uniId), trialSessionId, selectedCategoryId);
       onUpdated({ categoryId: selectedCategoryId });
-    } catch {
-      setCategoryError('Network error');
+    } catch (e) {
+      setCategoryError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
       setSavingCategory(false);
     }
@@ -120,15 +114,10 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
     setCreatingStaging(true);
     setStagingError(null);
     try {
-      const res = await fetch(
-        `/api/committee/${uniId}/discord/trials/${trialSessionId}/create-staging`,
-        { method: 'POST', credentials: 'include' }
-      );
-      const data = await res.json();
-      if (!res.ok) { setStagingError(data.error || 'Failed to create'); return; }
+      const data = await createTrialStagingChannel(Number(uniId), trialSessionId);
       onUpdated({ stagingVoiceId: data.stagingVoiceId });
-    } catch {
-      setStagingError('Network error');
+    } catch (e) {
+      setStagingError(e instanceof Error ? e.message : 'Failed to create staging channel');
     } finally {
       setCreatingStaging(false);
     }
@@ -139,20 +128,10 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
     setSavingStaging(true);
     setStagingError(null);
     try {
-      const res = await fetch(
-        `/api/committee/${uniId}/discord/trials/${trialSessionId}/set-staging`,
-        {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stagingVoiceId: selectedStagingId }),
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) { setStagingError(data.error || 'Failed to save'); return; }
+      await setTrialStagingChannel(Number(uniId), trialSessionId, selectedStagingId);
       onUpdated({ stagingVoiceId: selectedStagingId });
-    } catch {
-      setStagingError('Network error');
+    } catch (e) {
+      setStagingError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
       setSavingStaging(false);
     }

@@ -83,18 +83,33 @@ export class UniversityNotFoundError extends Error {
   }
 }
 
-export async function sendVerificationCode(universityEmail: string): Promise<{ message: string }> {
+export class RateLimitError extends Error {
+  retryAfter: number;
+  constructor(retryAfter: number) {
+    super(`Too many requests — please wait ${retryAfter}s before trying again`);
+    this.name = 'RateLimitError';
+    this.retryAfter = retryAfter;
+  }
+}
+
+export async function sendVerificationCode(
+  universityEmail: string,
+  personalEmail?: string | null,
+): Promise<{ message: string; university?: string }> {
   const res = await fetch('/api/auth/send-verification-code', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ universityEmail }),
+    body: JSON.stringify({ universityEmail, personalEmail: personalEmail || null }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     if (data.errorType === 'UNIVERSITY_NOT_FOUND') {
       const domain = universityEmail.split('@')[1] || universityEmail;
       throw new UniversityNotFoundError(domain);
+    }
+    if (res.status === 429 && data.retryAfter) {
+      throw new RateLimitError(data.retryAfter);
     }
     throw new Error(data.error || 'Failed to send verification code');
   }

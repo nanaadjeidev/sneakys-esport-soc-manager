@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamHoverCard } from '../shared/TeamHoverCard';
+import { applyToScrimBoard, deleteScrimRequest } from '../../services/scrimsService';
 
 interface ScrimRequest {
   request_id: number;
@@ -66,14 +67,7 @@ export const ScrimRequestCard = ({ request, captainTeams, appliedRequestIds, onA
     if (!applyTeamId) { setError('Select which team to apply with'); return; }
     setApplying(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/board/${request.request_id}/apply`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ my_team_id: applyTeamId, message: applyMessage || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await applyToScrimBoard(request.request_id, applyMessage || null);
       setShowApplyForm(false);
       onApplied();
     } catch (e) {
@@ -86,12 +80,7 @@ export const ScrimRequestCard = ({ request, captainTeams, appliedRequestIds, onA
   const cancel = async () => {
     setCancelling(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/request/${request.request_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await deleteScrimRequest(request.request_id);
       onCancelled();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
