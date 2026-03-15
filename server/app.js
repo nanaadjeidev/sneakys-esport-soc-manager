@@ -822,6 +822,22 @@ export async function createApp({
     setupCron(pool);
   }
 
+  if (process.env.NODE_ENV !== 'test') {
+    let poolHealthy = true;
+    setInterval(async () => {
+      try {
+        await pool.query('SELECT 1');
+        if (!poolHealthy) {
+          logger.info('db.pool.recovered', { event: 'db.pool.recovered' });
+          poolHealthy = true;
+        }
+      } catch (err) {
+        poolHealthy = false;
+        logger.warn('db.pool.unreachable', { event: 'db.pool.unreachable', error: err.message });
+      }
+    }, 30_000);
+  }
+
   let discordTrialBot = null;
   if (enableDiscordBot) {
     discordTrialBot = await initDiscordTrialBot(pool);
