@@ -146,6 +146,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Trial Session Fixes | 0/TBD | Not started | - |
+| 9. Database Backup System | 6/6 | Complete | 2026-03-15 |
 
 ### Phase 8: Trial Session Fixes
 
@@ -158,7 +159,7 @@ Plans:
 - [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
 - [ ] 08-02-PLAN.md — Client fixes: socket presence cleanup, Flex metric exclusion, cross-operator real-time rating view
 
-### Phase 9: Database Backup System — periodic automated backups and manual trigger via admin portal with downloadable backup files
+- [x] **Phase 9: Database Backup System** - Periodic automated backups and manual trigger via admin portal with downloadable backup files
 
 **Goal:** Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
 **Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
@@ -166,9 +167,9 @@ Plans:
 **Plans:** 6 plans
 
 Plans:
-- [ ] 09-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
-- [ ] 09-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
-- [ ] 09-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
-- [ ] 09-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
-- [ ] 09-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
-- [ ] 09-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
+- [x] 09-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
+- [x] 09-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
+- [x] 09-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
+- [x] 09-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
+- [x] 09-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
+- [x] 09-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
