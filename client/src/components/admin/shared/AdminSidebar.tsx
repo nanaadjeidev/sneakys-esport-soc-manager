@@ -55,6 +55,13 @@ const ServerLogsIcon = () => (
   </svg>
 );
 
+const BackupsIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+      d="M4 7v10c0 1.1.9 2 2 2h12a2 2 0 002-2V7M4 7h16M4 7l2-3h8l2 3" />
+  </svg>
+);
+
 const TemplatesIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6M5 8h14M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z" />
@@ -75,6 +82,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
     { path: '/admin/templates', label: 'Templates', icon: <TemplatesIcon /> },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: <AuditLogsIcon /> },
     { path: '/admin/server-logs', label: 'Server Logs', icon: <ServerLogsIcon /> },
+    { path: '/admin/backups', label: 'Backups', icon: <BackupsIcon /> },
   ];
 
   const isActive = (path: string) => {
