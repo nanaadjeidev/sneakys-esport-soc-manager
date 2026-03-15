@@ -15,8 +15,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
 - [x] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
 - [x] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
-- [ ] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
-- [ ] **Phase 5: Frontend Service Layer** - Replace 316 raw fetch calls with a typed API service layer
+- [x] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
+- [ ] **Phase 5: Frontend Service Layer** - Consolidate frontend fetch calls into a unified service layer with unified error handling
 - [ ] **Phase 6: TypeScript Completeness** - Convert remaining .jsx files to .tsx, eliminate any types, and add ErrorBoundary
 - [ ] **Phase 7: Test Coverage** - Raise coverage on committee, trials, admin, and Discord routes to defensible levels
 
@@ -92,11 +92,11 @@ Plans:
 **Plans**: 5 plans
 
 Plans:
-- [ ] 04-01-PLAN.md — Wave 0: verify committee smoke test coverage baseline (17 tests)
-- [ ] 04-02-PLAN.md — Wave 1: create members.js, roles.js, teams.js, team-categories.js, tasks.js
-- [ ] 04-03-PLAN.md — Wave 1: create trials.js, trials-conduct.js, trials-live.js, trials-signups.js
-- [ ] 04-04-PLAN.md — Wave 2: create page.js, welfare.js, events.js, discord.js + wire thin index + rename discord-integration.js
-- [ ] 04-05-PLAN.md — Wave 3: final line-count check + full suite + human sign-off
+- [x] 04-01-PLAN.md — Wave 0: verify committee smoke test coverage baseline (17 tests)
+- [x] 04-02-PLAN.md — Wave 1: create members.js, roles.js, teams.js, team-categories.js, tasks.js
+- [x] 04-03-PLAN.md — Wave 1: create trials.js, trials-conduct.js, trials-live.js, trials-signups.js
+- [x] 04-04-PLAN.md — Wave 2: create page.js, welfare.js, events.js, discord.js + wire thin index + rename discord-integration.js
+- [x] 04-05-PLAN.md — Wave 3: final line-count check + full suite + human sign-off
 
 ### Phase 5: Frontend Service Layer
 **Goal**: All 316 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
@@ -141,7 +141,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. Security Hardening | 5/5 | Complete | - |
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 6/6 | Complete | 2026-03-15 |
-| 4. Committee Monolith Split | 0/5 | Not started | - |
+| 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
 | 5. Frontend Service Layer | 0/TBD | Not started | - |
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
