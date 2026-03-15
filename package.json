@@ -10,7 +10,8 @@
     "dev:server": "npm run dev --prefix server",
     "build": "npm run build --prefix client",
     "start": "npm run build && npm run start --prefix server",
-    "lint": "cd client && npm run lint"
+    "lint": "cd client && npm run lint",
+    "lint:migrations": "node server/scripts/check-migration-prefixes.js"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

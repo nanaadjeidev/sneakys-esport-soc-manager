@@ -574,6 +574,12 @@ AskUserQuestion with options: Squash merge (Recommended), Merge with history, De
 CURRENT_BRANCH=$(git branch --show-current)
 git checkout main
 
+# Increment version numbers
+npm version patch --no-git-tag-version
+cd server && npm version patch --no-git-tag-version && cd ..
+cd client && npm version patch --no-git-tag-version && cd ..
+git add package.json server/package.json client/package.json
+
 if [ "$BRANCHING_STRATEGY" = "phase" ]; then
   for branch in $PHASE_BRANCHES; do
     git merge --squash "$branch"
@@ -602,6 +608,12 @@ git checkout "$CURRENT_BRANCH"
 ```bash
 CURRENT_BRANCH=$(git branch --show-current)
 git checkout main
+
+# Increment version numbers
+npm version patch --no-git-tag-version
+cd server && npm version patch --no-git-tag-version && cd ..
+cd client && npm version patch --no-git-tag-version && cd ..
+git add package.json server/package.json client/package.json
 
 if [ "$BRANCHING_STRATEGY" = "phase" ]; then
   for branch in $PHASE_BRANCHES; do

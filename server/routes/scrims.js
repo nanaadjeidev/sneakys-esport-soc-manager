@@ -1,13 +1,79 @@
 import express from 'express';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import { sendEmailIfPreferred, buildScrimResultEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
 
-/**
- * Check whether userId is the captain of teamId.
- */
+// --- Schemas ---
+
+const IdParams = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+const RequestIdParams = z.object({
+  request_id: z.coerce.number().int().positive(),
+});
+
+const TeamIdParams = z.object({
+  team_id: z.coerce.number().int().positive(),
+});
+
+const BoardQuery = z.object({
+  game_id: z.coerce.number().int().positive().optional(),
+  match_type: z.enum(['scrim', 'exhibition']).optional(),
+});
+
+const UniversitiesQuery = z.object({
+  game_id: z.coerce.number().int().positive(),
+});
+
+const TeamsQuery = z.object({
+  game_id: z.coerce.number().int().positive(),
+  uni_id: z.coerce.number().int().positive().optional(),
+});
+
+const PostRequestSchema = z.object({
+  team_id: z.coerce.number().int().positive(),
+  match_type: z.enum(['scrim', 'exhibition']),
+  message: z.string().optional().nullable(),
+  scheduled_at: z.string().optional().nullable(),
+});
+
+const ApplyBody = z.object({
+  my_team_id: z.coerce.number().int().positive(),
+  message: z.string().optional().nullable(),
+});
+
+const RespondBody = z.object({
+  response: z.enum(['accepted', 'declined']),
+});
+
+const InviteBody = z.object({
+  my_team_id: z.coerce.number().int().positive(),
+  opponent_team_id: z.coerce.number().int().positive(),
+  match_type: z.enum(['scrim', 'exhibition']),
+  scheduled_at: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+const ResultBody = z.object({
+  winner_team_id: z.coerce.number().int().positive().optional().nullable(),
+  score: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+// --- Middleware ---
+const requireAuth = (req, res, next) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  next();
+};
+
+// --- Helpers ---
 async function requireCaptain(db, userId, teamId) {
   const r = await db.query(
     'SELECT team_id FROM team WHERE team_id = $1 AND captain_id = $2',
@@ -22,16 +88,16 @@ async function requireCaptain(db, userId, teamId) {
  * GET /api/scrims/board
  * Open board requests with team/uni/game info.
  */
-router.get('/board', async (req, res) => {
+router.get('/board', validate(BoardQuery, 'query'), async (req, res) => {
   const { game_id, match_type } = req.query;
   const conditions = ["sr.status = 'open'"];
   const params = [];
 
   if (game_id) {
-    params.push(Number(game_id));
+    params.push(game_id);
     conditions.push(`sr.game_id = $${params.length}`);
   }
-  if (match_type && ['scrim', 'exhibition'].includes(match_type)) {
+  if (match_type) {
     params.push(match_type);
     conditions.push(`sr.match_type = $${params.length}`);
   }
@@ -66,9 +132,8 @@ router.get('/board', async (req, res) => {
  * GET /api/scrims/universities?game_id=X
  * Universities that have teams in a given game (for hierarchical picker).
  */
-router.get('/universities', async (req, res) => {
+router.get('/universities', validate(UniversitiesQuery, 'query'), async (req, res) => {
   const { game_id } = req.query;
-  if (!game_id) return res.status(400).json({ error: 'game_id is required' });
 
   try {
     const result = await req.db.query(
@@ -77,7 +142,7 @@ router.get('/universities', async (req, res) => {
        JOIN team t ON t.uni_id = u.uni_id
        WHERE t.game_id = $1
        ORDER BY u.uni_name`,
-      [Number(game_id)]
+      [game_id]
     );
     res.json({ universities: result.rows });
   } catch (error) {
@@ -90,14 +155,13 @@ router.get('/universities', async (req, res) => {
  * GET /api/scrims/teams?game_id=X&uni_id=Y
  * Teams for a given game, optionally filtered by university.
  */
-router.get('/teams', async (req, res) => {
+router.get('/teams', validate(TeamsQuery, 'query'), async (req, res) => {
   const { game_id, uni_id } = req.query;
-  if (!game_id) return res.status(400).json({ error: 'game_id is required' });
 
   const conditions = ['t.game_id = $1'];
-  const params = [Number(game_id)];
+  const params = [game_id];
   if (uni_id) {
-    params.push(Number(uni_id));
+    params.push(uni_id);
     conditions.push(`t.uni_id = $${params.length}`);
   }
 
@@ -124,8 +188,8 @@ router.get('/teams', async (req, res) => {
  * GET /api/scrims/team/:team_id/results
  * Public exhibition results for a team (confirmed only).
  */
-router.get('/team/:team_id/results', async (req, res) => {
-  const teamId = Number(req.params.team_id);
+router.get('/team/:team_id/results', validate(TeamIdParams, 'params'), async (req, res) => {
+  const { team_id } = req.params;
 
   try {
     const result = await req.db.query(
@@ -147,7 +211,7 @@ router.get('/team/:team_id/results', async (req, res) => {
          AND (sm.challenger_team_id = $1 OR sm.challenged_team_id = $1)
          AND sm.status = 'completed'
        ORDER BY sm.scheduled_at DESC, sm.created_at DESC`,
-      [teamId]
+      [team_id]
     );
     res.json({ results: result.rows });
   } catch (error) {
@@ -259,19 +323,8 @@ router.get('/my-matches', async (req, res) => {
  * POST /api/scrims/request
  * Captain only — post an open board request.
  */
-router.post('/request', async (req, res) => {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-
+router.post('/request', requireAuth, validate(PostRequestSchema), async (req, res) => {
   const { team_id, match_type, message, scheduled_at } = req.body;
-
-  if (!team_id || !match_type) {
-    return res.status(400).json({ error: 'team_id and match_type are required' });
-  }
-  if (!['scrim', 'exhibition'].includes(match_type)) {
-    return res.status(400).json({ error: 'Invalid match_type' });
-  }
 
   const isCaptain = await requireCaptain(req.db, req.session.userId, team_id);
   if (!isCaptain) {
@@ -315,12 +368,12 @@ router.post('/request', async (req, res) => {
  * DELETE /api/scrims/request/:id
  * Captain (owner) — cancel own board request.
  */
-router.delete('/request/:id', async (req, res) => {
+router.delete('/request/:id', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const requestId = Number(req.params.id);
+  const { id: requestId } = req.params;
 
   try {
     const rResult = await req.db.query(
@@ -355,17 +408,13 @@ router.delete('/request/:id', async (req, res) => {
  * POST /api/scrims/board/:request_id/apply
  * Captain — apply to a board post to request a match.
  */
-router.post('/board/:request_id/apply', async (req, res) => {
+router.post('/board/:request_id/apply', validate(RequestIdParams, 'params'), validate(ApplyBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const requestId = Number(req.params.request_id);
+  const { request_id: requestId } = req.params;
   const { my_team_id, message } = req.body;
-
-  if (!my_team_id) {
-    return res.status(400).json({ error: 'my_team_id is required' });
-  }
 
   const isCaptain = await requireCaptain(req.db, req.session.userId, my_team_id);
   if (!isCaptain) {
@@ -417,17 +466,13 @@ router.post('/board/:request_id/apply', async (req, res) => {
  * Poster captain — accept or decline an incoming application.
  * Accepting creates the match and declines all other pending applications for that request.
  */
-router.put('/application/:id/respond', async (req, res) => {
+router.put('/application/:id/respond', validate(IdParams, 'params'), validate(RespondBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const applicationId = Number(req.params.id);
+  const { id: applicationId } = req.params;
   const { response } = req.body; // 'accepted' | 'declined'
-
-  if (!['accepted', 'declined'].includes(response)) {
-    return res.status(400).json({ error: "response must be 'accepted' or 'declined'" });
-  }
 
   try {
     const appResult = await req.db.query(
@@ -512,19 +557,13 @@ router.put('/application/:id/respond', async (req, res) => {
  * POST /api/scrims/invite
  * Captain — send a direct invite to a specific team.
  */
-router.post('/invite', async (req, res) => {
+router.post('/invite', validate(InviteBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { my_team_id, opponent_team_id, match_type, scheduled_at, notes } = req.body;
 
-  if (!my_team_id || !opponent_team_id || !match_type) {
-    return res.status(400).json({ error: 'my_team_id, opponent_team_id, and match_type are required' });
-  }
-  if (!['scrim', 'exhibition'].includes(match_type)) {
-    return res.status(400).json({ error: 'Invalid match_type' });
-  }
   if (Number(my_team_id) === Number(opponent_team_id)) {
     return res.status(400).json({ error: 'Cannot invite your own team' });
   }
@@ -574,17 +613,13 @@ router.post('/invite', async (req, res) => {
  * PUT /api/scrims/match/:id/respond
  * Captain (challenged team) — accept or decline a direct invite.
  */
-router.put('/match/:id/respond', async (req, res) => {
+router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const matchId = Number(req.params.id);
+  const { id: matchId } = req.params;
   const { response } = req.body;
-
-  if (!['accepted', 'declined'].includes(response)) {
-    return res.status(400).json({ error: "response must be 'accepted' or 'declined'" });
-  }
 
   try {
     const mResult = await req.db.query(
@@ -623,12 +658,12 @@ router.put('/match/:id/respond', async (req, res) => {
  * PUT /api/scrims/match/:id/cancel
  * Captain (either team) — cancel a pending or accepted match.
  */
-router.put('/match/:id/cancel', async (req, res) => {
+router.put('/match/:id/cancel', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const matchId = Number(req.params.id);
+  const { id: matchId } = req.params;
 
   try {
     const mResult = await req.db.query(
@@ -671,12 +706,12 @@ router.put('/match/:id/cancel', async (req, res) => {
  * Captain (either side) — submit a result for confirmation by the other team.
  * Match stays 'accepted'; result gets result_status='pending' until the other team confirms.
  */
-router.post('/match/:id/result', async (req, res) => {
+router.post('/match/:id/result', validate(IdParams, 'params'), validate(ResultBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const matchId = Number(req.params.id);
+  const { id: matchId } = req.params;
   const { winner_team_id, score, notes } = req.body;
 
   try {
@@ -743,12 +778,12 @@ router.post('/match/:id/result', async (req, res) => {
  * Captain of the team that did NOT submit the result — confirm it.
  * Once confirmed, match becomes 'completed'.
  */
-router.put('/match/:id/confirm-result', async (req, res) => {
+router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const matchId = Number(req.params.id);
+  const { id: matchId } = req.params;
 
   try {
     const mResult = await req.db.query(
@@ -837,12 +872,12 @@ router.put('/match/:id/confirm-result', async (req, res) => {
  * Captain of the team that did NOT submit — dispute and clear the pending result.
  * Either team can then resubmit.
  */
-router.put('/match/:id/dispute-result', async (req, res) => {
+router.put('/match/:id/dispute-result', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const matchId = Number(req.params.id);
+  const { id: matchId } = req.params;
 
   try {
     const mResult = await req.db.query(

@@ -12,8 +12,8 @@ This milestone remediates the security vulnerabilities, query inefficiencies, ar
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
-- [ ] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
+- [x] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
+- [x] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
 - [ ] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
 - [ ] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
 - [ ] **Phase 5: Frontend Service Layer** - Replace 316 raw fetch calls with a typed API service layer
@@ -35,11 +35,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 5 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Startup env guards (SEC-01, SEC-04): validateProductionEnv() in app.js
-- [ ] 01-02-PLAN.md — Replace console.log/error with structured logger (OBS-01): server/index.js + discordBot
-- [ ] 01-03-PLAN.md — SVG upload block + trial rate limit (SEC-02, SEC-05): committee.js + trials.js
-- [ ] 01-04-PLAN.md — is_president migration + full code sweep (SEC-03): migration 081 + 6 files
-- [ ] 01-05-PLAN.md — sanitize-html installation + all write paths (SEC-06): sanitize utility + 3 route files
+- [x] 01-01-PLAN.md — Startup env guards (SEC-01, SEC-04): validateProductionEnv() in app.js
+- [x] 01-02-PLAN.md — Replace console.log/error with structured logger (OBS-01): server/index.js + discordBot
+- [x] 01-03-PLAN.md — SVG upload block + trial rate limit (SEC-02, SEC-05): committee.js + trials.js
+- [x] 01-04-PLAN.md — is_president migration + full code sweep (SEC-03): migration 081 + 6 files
+- [x] 01-05-PLAN.md — sanitize-html installation + all write paths (SEC-06): sanitize utility + 3 route files
 
 ### Phase 2: Validation and Migration Integrity
 **Goal**: All route groups validate input with Zod schemas, the database pool is health-checked, and migration file numbering is unambiguous
@@ -50,7 +50,15 @@ Plans:
   2. Each route group uses a Zod schema defined at the top of the file (or in a sibling schemas file) rather than inline if-checks
   3. No two migration files share the same numeric prefix — all files in database/migrations/ have unique sequential numbers
   4. The PostgreSQL pool performs a periodic health check and logs a warning if the connection is lost
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [x] 02-01-PLAN.md — validate() middleware + Zod install (VAL-01..05 foundation): server/middleware/validate.js
+- [x] 02-02-PLAN.md — Migration renaming 083-098 + lint script (FRAG-01): database/migrations/ + scripts/
+- [x] 02-03-PLAN.md — Pool health check (VAL-06): server/app.js
+- [x] 02-04-PLAN.md — Zod schemas for auth, scrims, users, settings (VAL-01, VAL-03, VAL-05)
+- [x] 02-05-PLAN.md — Zod schemas for admin (VAL-04): server/routes/admin.js
+- [x] 02-06-PLAN.md — Zod schemas for committee (VAL-02): server/routes/committee.js
 
 ### Phase 3: Query Performance
 **Goal**: All identified N+1 query loops are replaced with bulk SQL operations and SELECT * is eliminated on hot paths
@@ -62,7 +70,15 @@ Plans:
   3. Trial start notifications are inserted in a single UNNEST bulk INSERT rather than one INSERT per player
   4. Discord role mapping sync updates all mappings in a single bulk UPDATE rather than one UPDATE per mapping
   5. The university profile fetch, auth user fetch, and scrim queries use explicit column lists instead of SELECT *
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — cronReminders.test.js stub (PERF-01 Wave 0 test)
+- [ ] 03-02-PLAN.md — Event reminder cron bulk rewrite (PERF-01)
+- [ ] 03-03-PLAN.md — Trial round + start notification UNNEST rewrites (PERF-02, PERF-03)
+- [ ] 03-04-PLAN.md — Discord role mapping UNNEST bulk UPDATE (PERF-04)
+- [ ] 03-05-PLAN.md — SELECT * elimination on hot paths (PERF-05)
+- [ ] 03-06-PLAN.md — Full suite verification + human sign-off
 
 ### Phase 4: Committee Monolith Split
 **Goal**: The 7,215-line committee.js is split into focused domain route files with no change to existing API contracts
@@ -73,7 +89,14 @@ Plans:
   2. All committee API endpoints respond identically to before the split (no contract changes)
   3. The backend test suite remains fully green after the split
   4. No single new route file exceeds 1,000 lines
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 04-01-PLAN.md — Wave 0: verify committee smoke test coverage baseline (17 tests)
+- [ ] 04-02-PLAN.md — Wave 1: create members.js, roles.js, teams.js, team-categories.js, tasks.js
+- [ ] 04-03-PLAN.md — Wave 1: create trials.js, trials-conduct.js, trials-live.js, trials-signups.js
+- [ ] 04-04-PLAN.md — Wave 2: create page.js, welfare.js, events.js, discord.js + wire thin index + rename discord-integration.js
+- [ ] 04-05-PLAN.md — Wave 3: final line-count check + full suite + human sign-off
 
 ### Phase 5: Frontend Service Layer
 **Goal**: All 316 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
@@ -115,10 +138,10 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Security Hardening | 0/5 | Planning done | - |
-| 2. Validation and Migration Integrity | 0/TBD | Not started | - |
+| 1. Security Hardening | 5/5 | Complete | - |
+| 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 0/TBD | Not started | - |
-| 4. Committee Monolith Split | 0/TBD | Not started | - |
+| 4. Committee Monolith Split | 0/5 | Not started | - |
 | 5. Frontend Service Layer | 0/TBD | Not started | - |
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
@@ -134,3 +157,18 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 Plans:
 - [ ] 08-01-PLAN.md — Server fixes: lobby_state direct assignment, discordTrialBot wrapper, seed template migration
 - [ ] 08-02-PLAN.md — Client fixes: socket presence cleanup, Flex metric exclusion, cross-operator real-time rating view
+
+### Phase 9: Database Backup System — periodic automated backups and manual trigger via admin portal with downloadable backup files
+
+**Goal:** Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
+**Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
+**Depends on:** Phase 8
+**Plans:** 6 plans
+
+Plans:
+- [ ] 09-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
+- [ ] 09-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
+- [ ] 09-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
+- [ ] 09-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
+- [ ] 09-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
+- [ ] 09-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
