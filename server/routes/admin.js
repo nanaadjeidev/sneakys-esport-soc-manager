@@ -9,12 +9,112 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
 import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
+
+// --- Schemas ---
+
+const IdParams = z.object({ id: z.coerce.number().int().positive() });
+const UserIdParams = z.object({ user_id: z.coerce.number().int().positive() });
+const UniIdParams = z.object({ uni_id: z.coerce.number().int().positive() });
+const RoleIdParams = z.object({ role_id: z.coerce.number().int().positive() });
+const PermissionIdParams = z.object({ permission_id: z.coerce.number().int().positive() });
+const TeamIdParams = z.object({ team_id: z.coerce.number().int().positive() });
+const GameIdParams = z.object({ game_id: z.coerce.number().int().positive() });
+const CharacterIdParams = z.object({ character_id: z.coerce.number().int().positive() });
+const ReportIdParams = z.object({ report_id: z.coerce.number().int().positive() });
+
+const UniversityBody = z.object({
+  uni_name: z.string().min(1),
+  email_domain: z.string().optional(),
+  logo_url: z.string().url().or(z.string().length(0)).optional().nullable(),
+  society_name: z.string().optional().nullable(),
+  url_slug: z.string().min(3).max(100).optional(),
+  open_enrollment: z.boolean().optional(),
+});
+
+const UniversityUpdateBody = UniversityBody.partial();
+
+const GrantBody = z.object({ grant: z.boolean() });
+
+const UserAlumniBody = z.object({ is_alumni: z.boolean() });
+
+const UserUniversityBody = z.object({
+  uni_id: z.coerce.number().int().positive().nullable(),
+});
+
+const AssignManagerBody = z.object({
+  uni_id: z.coerce.number().int().positive(),
+});
+
+const SecondaryUniBody = z.object({
+  secondary_uni_id: z.coerce.number().int().positive().nullable(),
+});
+
+const CommitteeEndBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const CommitteeRoleBody = z.object({
+  role_name: z.string().min(1),
+  role_description: z.string().optional().nullable(),
+  role_order: z.coerce.number().int().optional(),
+  is_president: z.boolean().optional(),
+});
+
+const PermissionBody = z.object({
+  permission_type: z.string().min(1),
+  game_id: z.coerce.number().int().optional().nullable(),
+});
+
+const AssignRoleBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const TeamBody = z.object({
+  team_name: z.string().min(1),
+  nse_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+  nuel_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+  uni_id: z.coerce.number().int().positive(),
+  game_id: z.coerce.number().int().positive(),
+  captain_id: z.coerce.number().int().optional().nullable(),
+  team_rating: z.coerce.number().int().optional().nullable(),
+});
+
+const TeamUpdateBody = TeamBody.partial();
+
+const TeamActiveBody = z.object({ is_active: z.boolean() });
+
+const CharacterBody = z.object({
+  character_name: z.string().min(1),
+  character_type: z.string().optional().nullable(),
+  icon_url: z.string().optional().nullable(),
+  display_order: z.coerce.number().int().optional(),
+});
+
+const CharacterUpdateBody = CharacterBody.partial().extend({
+  is_active: z.boolean().optional(),
+});
+
+const ReportUpdateBody = z.object({
+  status: z.enum(['open', 'reviewing', 'resolved', 'dismissed']),
+  resolution_note: z.string().optional().nullable(),
+});
+
+const TemplateFlagsBody = z.object({
+  is_official: z.boolean().optional(),
+  is_featured: z.boolean().optional(),
+});
+
+// --- Config ---
 
 // Get __dirname equivalent in ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -151,15 +251,15 @@ router.get('/universities', async (req, res) => {
  * POST /api/admin/universities
  * Add a new university
  */
-router.post('/universities', async (req, res) => {
+router.post('/universities', validate(UniversityBody), async (req, res) => {
   const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
-  const isOpenEnrollment = open_enrollment === true || open_enrollment === 'true';
+  const isOpenEnrollment = open_enrollment === true;
 
   // Validation: email_domain not required when open_enrollment is true
-  if (!uni_name || (!isOpenEnrollment && !email_domain)) {
+  if (!isOpenEnrollment && !email_domain) {
     return res.status(400).json({
       error: 'Missing required fields',
-      required: isOpenEnrollment ? ['uni_name'] : ['uni_name', 'email_domain']
+      required: ['email_domain']
     });
   }
 
@@ -244,7 +344,7 @@ router.post('/universities', async (req, res) => {
  * PUT /api/admin/universities/:uni_id
  * Update university details
  */
-router.put('/universities/:uni_id', async (req, res) => {
+router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
   const { uni_id } = req.params;
   const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
 
@@ -343,7 +443,7 @@ router.put('/universities/:uni_id', async (req, res) => {
  * DELETE /api/admin/universities/:uni_id
  * Delete university (cascade deletes users, teams, roles)
  */
-router.delete('/universities/:uni_id', async (req, res) => {
+router.delete('/universities/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -488,7 +588,7 @@ router.get('/users', async (req, res) => {
  * GET /api/admin/users/:user_id
  * Get detailed user information including roles and teams
  */
-router.get('/users/:user_id', async (req, res) => {
+router.get('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -570,7 +670,7 @@ router.get('/users/:user_id', async (req, res) => {
  * POST /api/admin/users/:user_id/promote-admin
  * Promote user to platform admin
  */
-router.post('/users/:user_id/promote-admin', async (req, res) => {
+router.post('/users/:user_id/promote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -606,7 +706,7 @@ router.post('/users/:user_id/promote-admin', async (req, res) => {
  * POST /api/admin/users/:user_id/demote-admin
  * Remove platform admin status
  */
-router.post('/users/:user_id/demote-admin', async (req, res) => {
+router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -647,7 +747,7 @@ router.post('/users/:user_id/demote-admin', async (req, res) => {
  * PATCH /api/admin/users/:user_id/toggle-alumni
  * Toggle user's alumni status
  */
-router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
+router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), validate(UserAlumniBody), async (req, res) => {
   const { user_id } = req.params;
   const { is_alumni } = req.body;
 
@@ -684,7 +784,7 @@ router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
  * DELETE /api/admin/users/:user_id
  * Delete (unregister) a user from the platform
  */
-router.delete('/users/:user_id', async (req, res) => {
+router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   // Prevent self-deletion
@@ -731,7 +831,7 @@ router.delete('/users/:user_id', async (req, res) => {
  * Switch a user's university. Marks them inactive on active teams from the old university.
  * Pass uni_id: null to remove from all universities.
  */
-router.patch('/users/:user_id/university', async (req, res) => {
+router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), validate(UserUniversityBody), async (req, res) => {
   const { user_id } = req.params;
   const { uni_id } = req.body; // null to clear, or a uni_id number
 
@@ -799,13 +899,9 @@ router.patch('/users/:user_id/university', async (req, res) => {
  * POST /api/admin/users/:user_id/assign-manager
  * Assign user as university manager
  */
-router.post('/users/:user_id/assign-manager', async (req, res) => {
+router.post('/users/:user_id/assign-manager', validate(UserIdParams, 'params'), validate(AssignManagerBody), async (req, res) => {
   const { user_id } = req.params;
   const { uni_id } = req.body;
-
-  if (!uni_id) {
-    return res.status(400).json({ error: 'uni_id is required' });
-  }
 
   try {
     // Check if already assigned
@@ -846,7 +942,7 @@ router.post('/users/:user_id/assign-manager', async (req, res) => {
  * DELETE /api/admin/users/:user_id/university-manager/:uni_id
  * Remove university manager assignment
  */
-router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => {
+router.delete('/users/:user_id/university-manager/:uni_id', validate(UserIdParams.merge(UniIdParams), 'params'), async (req, res) => {
   const { user_id, uni_id } = req.params;
 
   try {
@@ -887,13 +983,9 @@ router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => 
  * Grant or revoke premium for a user
  * body: { grant: boolean }
  */
-router.put('/users/:user_id/premium', async (req, res) => {
+router.put('/users/:user_id/premium', validate(UserIdParams, 'params'), validate(GrantBody), async (req, res) => {
   const { user_id } = req.params;
   const { grant } = req.body;
-
-  if (typeof grant !== 'boolean') {
-    return res.status(400).json({ error: 'grant must be a boolean' });
-  }
 
   try {
     const userResult = await req.db.query(
@@ -933,7 +1025,7 @@ router.put('/users/:user_id/premium', async (req, res) => {
  * Set or clear a user's secondary university enrollment (dual enrollment).
  * body: { secondary_uni_id: number | null }
  */
-router.put('/users/:user_id/secondary-university', async (req, res) => {
+router.put('/users/:user_id/secondary-university', validate(UserIdParams, 'params'), validate(SecondaryUniBody), async (req, res) => {
   const { user_id } = req.params;
   const { secondary_uni_id } = req.body;
 
@@ -983,13 +1075,9 @@ router.put('/users/:user_id/secondary-university', async (req, res) => {
  * Grant or revoke premium for a university
  * body: { grant: boolean }
  */
-router.put('/universities/:uni_id/premium', async (req, res) => {
+router.put('/universities/:uni_id/premium', validate(UniIdParams, 'params'), validate(GrantBody), async (req, res) => {
   const { uni_id } = req.params;
   const { grant } = req.body;
-
-  if (typeof grant !== 'boolean') {
-    return res.status(400).json({ error: 'grant must be a boolean' });
-  }
 
   try {
     const uniResult = await req.db.query(
@@ -1032,7 +1120,7 @@ router.put('/universities/:uni_id/premium', async (req, res) => {
  * GET /api/admin/universities/:uni_id/committee
  * View active committee structure for a university
  */
-router.get('/universities/:uni_id/committee', async (req, res) => {
+router.get('/universities/:uni_id/committee', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -1071,12 +1159,8 @@ router.get('/universities/:uni_id/committee', async (req, res) => {
  * Manually end a committee role assignment (for term endings)
  * Body: { user_id, role_id }
  */
-router.post('/committee-roles/end', async (req, res) => {
+router.post('/committee-roles/end', validate(CommitteeEndBody), async (req, res) => {
   const { user_id, role_id } = req.body;
-
-  if (!user_id || !role_id) {
-    return res.status(400).json({ error: 'user_id and role_id are required' });
-  }
 
   try {
     // Find the active assignment
@@ -1182,7 +1266,7 @@ router.get('/committee-roles/history', async (req, res) => {
  * GET /api/admin/universities/:uni_id/roles
  * Get all committee roles for a university
  */
-router.get('/universities/:uni_id/roles', async (req, res) => {
+router.get('/universities/:uni_id/roles', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -1227,13 +1311,9 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
  * Create a new committee role for a university
  * Body: { role_name, role_description, role_order, is_president }
  */
-router.post('/universities/:uni_id/roles', async (req, res) => {
+router.post('/universities/:uni_id/roles', validate(UniIdParams, 'params'), validate(CommitteeRoleBody), async (req, res) => {
   const { uni_id } = req.params;
   const { role_name, role_description, role_order, is_president } = req.body;
-
-  if (!role_name || !role_name.trim()) {
-    return res.status(400).json({ error: 'role_name is required' });
-  }
 
   try {
     // Check if role name already exists for this university
@@ -1281,13 +1361,9 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
  * Add a permission to a role
  * Body: { permission_type, game_id }
  */
-router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res) => {
+router.post('/universities/:uni_id/roles/:role_id/permissions', validate(UniIdParams.merge(RoleIdParams), 'params'), validate(PermissionBody), async (req, res) => {
   const { uni_id, role_id } = req.params;
   const { permission_type, game_id } = req.body;
-
-  if (!permission_type) {
-    return res.status(400).json({ error: 'permission_type is required' });
-  }
 
   try {
     // Verify role exists and belongs to this university
@@ -1362,7 +1438,7 @@ router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res)
  * DELETE /api/admin/universities/:uni_id/roles/:role_id/permissions/:permission_id
  * Remove a permission from a role
  */
-router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', async (req, res) => {
+router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', validate(UniIdParams.merge(RoleIdParams).merge(PermissionIdParams), 'params'), async (req, res) => {
   const { uni_id, role_id, permission_id } = req.params;
 
   try {
@@ -1430,12 +1506,8 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
  * Assign a committee role to a user
  * Body: { user_id, role_id }
  */
-router.post('/committee-roles/assign', async (req, res) => {
+router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res) => {
   const { user_id, role_id } = req.body;
-
-  if (!user_id || !role_id) {
-    return res.status(400).json({ error: 'user_id and role_id are required' });
-  }
 
   try {
     // Check if user exists and get their info
@@ -1628,15 +1700,8 @@ router.get('/teams', async (req, res) => {
  * POST /api/admin/teams
  * Create a new team
  */
-router.post('/teams', async (req, res) => {
+router.post('/teams', validate(TeamBody), async (req, res) => {
   const { team_name, nse_link, nuel_link, uni_id, game_id, captain_id, team_rating } = req.body;
-
-  if (!team_name || !uni_id || !game_id) {
-    return res.status(400).json({
-      error: 'Missing required fields',
-      required: ['team_name', 'uni_id', 'game_id']
-    });
-  }
 
   try {
     // Check if team name already exists for this uni/game combination
@@ -1680,7 +1745,7 @@ router.post('/teams', async (req, res) => {
  * PUT /api/admin/teams/:team_id
  * Update a team
  */
-router.put('/teams/:team_id', async (req, res) => {
+router.put('/teams/:team_id', validate(TeamIdParams, 'params'), validate(TeamUpdateBody), async (req, res) => {
   const { team_id } = req.params;
   const { team_name, nse_link, nuel_link, captain_id, team_rating } = req.body;
 
@@ -1750,7 +1815,7 @@ router.put('/teams/:team_id', async (req, res) => {
  * DELETE /api/admin/teams/:team_id
  * Delete a team
  */
-router.delete('/teams/:team_id', async (req, res) => {
+router.delete('/teams/:team_id', validate(TeamIdParams, 'params'), async (req, res) => {
   const { team_id } = req.params;
 
   try {
@@ -1798,13 +1863,9 @@ router.delete('/teams/:team_id', async (req, res) => {
  * PATCH /api/admin/teams/:team_id/active
  * Activate or deactivate a team.
  */
-router.patch('/teams/:team_id/active', async (req, res) => {
+router.patch('/teams/:team_id/active', validate(TeamIdParams, 'params'), validate(TeamActiveBody), async (req, res) => {
   const { team_id } = req.params;
   const { is_active } = req.body;
-
-  if (typeof is_active !== 'boolean') {
-    return res.status(400).json({ error: 'is_active must be a boolean' });
-  }
 
   try {
     const result = await req.db.query(
@@ -1847,7 +1908,7 @@ router.get('/games', async (req, res) => {
  * GET /api/admin/games/:game_id
  * Get a single game with configuration
  */
-router.get('/games/:game_id', async (req, res) => {
+router.get('/games/:game_id', validate(GameIdParams, 'params'), async (req, res) => {
   const { game_id } = req.params;
   try {
     const result = await req.db.query(
@@ -1868,7 +1929,7 @@ router.get('/games/:game_id', async (req, res) => {
  * GET /api/admin/university-users/:uni_id
  * Get users for a specific university (for captain selection)
  */
-router.get('/university-users/:uni_id', async (req, res) => {
+router.get('/university-users/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -2037,7 +2098,7 @@ router.get('/audit-logs', async (req, res) => {
  * GET /api/admin/games/:game_id/characters
  * Get all characters for a game (admin view - includes inactive)
  */
-router.get('/games/:game_id/characters', async (req, res) => {
+router.get('/games/:game_id/characters', validate(GameIdParams, 'params'), async (req, res) => {
   const { game_id } = req.params;
 
   try {
@@ -2072,16 +2133,9 @@ router.get('/games/:game_id/characters', async (req, res) => {
  * POST /api/admin/games/:game_id/characters
  * Add new character to a game
  */
-router.post('/games/:game_id/characters', async (req, res) => {
+router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), validate(CharacterBody), async (req, res) => {
   const { game_id } = req.params;
   const { character_name, character_type, icon_url, display_order } = req.body;
-
-  // Validation
-  if (!character_name || character_name.trim().length === 0) {
-    return res.status(400).json({
-      error: 'Character name is required'
-    });
-  }
 
   try {
     // Check if game exists
@@ -2156,16 +2210,9 @@ router.post('/games/:game_id/characters', async (req, res) => {
  * PUT /api/admin/games/:game_id/characters/:character_id
  * Update an existing character
  */
-router.put('/games/:game_id/characters/:character_id', async (req, res) => {
+router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.merge(CharacterIdParams), 'params'), validate(CharacterUpdateBody), async (req, res) => {
   const { game_id, character_id } = req.params;
   const { character_name, character_type, icon_url, display_order, is_active } = req.body;
-
-  // Validation
-  if (character_name !== undefined && character_name.trim().length === 0) {
-    return res.status(400).json({
-      error: 'Character name cannot be empty'
-    });
-  }
 
   try {
     // Get existing character data
@@ -2274,7 +2321,7 @@ router.put('/games/:game_id/characters/:character_id', async (req, res) => {
  * DELETE /api/admin/games/:game_id/characters/:character_id
  * Soft delete a character (set is_active = false)
  */
-router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
+router.delete('/games/:game_id/characters/:character_id', validate(GameIdParams.merge(CharacterIdParams), 'params'), async (req, res) => {
   const { game_id, character_id } = req.params;
 
   try {
@@ -2382,14 +2429,9 @@ router.get('/reports', requirePlatformAdmin, async (req, res) => {
  * PUT /api/admin/reports/:report_id
  * Update report status / resolution note.
  */
-router.put('/reports/:report_id', requirePlatformAdmin, async (req, res) => {
+router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams, 'params'), validate(ReportUpdateBody), async (req, res) => {
   const { report_id } = req.params;
   const { status, resolution_note } = req.body;
-
-  const VALID_STATUSES = ['open', 'reviewing', 'resolved', 'dismissed'];
-  if (!status || !VALID_STATUSES.includes(status)) {
-    return res.status(400).json({ error: 'Invalid status' });
-  }
 
   try {
     const isClosing = status === 'resolved' || status === 'dismissed';
@@ -2601,7 +2643,7 @@ router.get('/templates', async (req, res) => {
  * Set is_official and/or is_featured flags on a template.
  * Body: { is_official?: boolean, is_featured?: boolean }
  */
-router.put('/templates/:id/flags', async (req, res) => {
+router.put('/templates/:id/flags', validate(IdParams, 'params'), validate(TemplateFlagsBody), async (req, res) => {
   const { id } = req.params;
   const { is_official, is_featured } = req.body;
 
@@ -2669,7 +2711,7 @@ router.put('/templates/:id/flags', async (req, res) => {
  * DELETE /api/admin/templates/:id
  * Force-delete any template (including official ones). Requires platform admin.
  */
-router.delete('/templates/:id', async (req, res) => {
+router.delete('/templates/:id', validate(IdParams, 'params'), async (req, res) => {
   const { id } = req.params;
 
   try {
