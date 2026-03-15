@@ -123,8 +123,8 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Security Hardening | 0/5 | Planning done | - |
-| 2. Validation and Migration Integrity | 0/TBD | Not started | - |
+| 1. Security Hardening | 5/5 | Complete | - |
+| 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 0/TBD | Not started | - |
 | 4. Committee Monolith Split | 0/TBD | Not started | - |
 | 5. Frontend Service Layer | 0/TBD | Not started | - |
