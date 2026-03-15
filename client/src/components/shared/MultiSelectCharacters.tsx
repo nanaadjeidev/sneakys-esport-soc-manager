@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { homeTheme } from '../../config/homeTheme';
+import { getGameCharacters } from '../../services/trialsService';
 
 interface Character {
   character_id: number;
@@ -81,17 +82,9 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
   const fetchCharacters = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/trials/games/${gameId}/characters`, {
-        credentials: 'include'
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to fetch characters');
-      }
-
-      const data = await res.json();
+      const data = await getGameCharacters(gameId);
       /* v8 ignore next -- `|| []` defensive fallback; API always returns characters array */
-      setCharacters(data.characters || []);
+      setCharacters((data?.characters as unknown as Character[]) || []);
     } catch (err) {
       console.error('Failed to fetch characters:', err);
       setCharacters([]);
