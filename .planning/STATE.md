@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-06-PLAN.md
-last_updated: "2026-03-15T18:38:08.810Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-03-15T18:38:40.250Z"
 last_activity: 2026-03-15 — Completed 05-04-PLAN.md (Admin Component Service Layer Migration)
 progress:
   total_phases: 9
@@ -65,6 +65,7 @@ Progress: [██████████] 100% (of current phase)
 | Phase 05 P03 | 25 | 2 tasks | 8 files |
 | Phase 05 P04 | 45 | 2 tasks | 18 files |
 | Phase 05-frontend-service-layer P06 | 45 | 2 tasks | 8 files |
+| Phase 05-frontend-service-layer P05 | 14 | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -89,6 +90,9 @@ Recent decisions affecting current work:
 - [Phase 05-04]: ReportsManager local updateReport renamed handleUpdateReport to avoid shadowing adminService.updateReport import
 - [Phase 05-06]: GameProfilePayload, SpotlightPayload, updateProfileBgFullPage, notification service response shapes: 8 API contract bugs fixed in service stubs during migration (field names corrected to match backend Zod schemas)
 - [Phase 05-06]: UniversityNotFoundError class added to authService to preserve UNIVERSITY_NOT_FOUND errorType through service boundary; SettingsPage.jsx and Navbar.jsx deleted (renamed to .tsx)
+- [Phase 05-05]: EventsFeedSection RSVP raw fetches retained — publicService.rsvpEvent() takes boolean but API needs going/tentative status string; service signature mismatch
+- [Phase 05-05]: WelfareReportModal raw fetch retained — custom multi-field welfare ticket body has no matching publicService function
+- [Phase 05-05]: TemplateBoardPage file import raw fetch retained — file-based import distinct from templatesService.importTemplate (ID-based); no service function exists
 
 ### Roadmap Evolution
 
@@ -108,6 +112,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T18:38:08.808Z
-Stopped at: Completed 05-06-PLAN.md
+Last session: 2026-03-15T18:38:40.248Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
