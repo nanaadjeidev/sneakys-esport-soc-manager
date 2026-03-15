@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import * as adminService from '../../services/adminService';
 
 interface ManageUsersModalProps {
   isOpen: boolean;
@@ -42,21 +43,12 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
       const params = new URLSearchParams({
         search: searchTerm,
         page: page.toString(),
-        limit: '20'
+        limit: '20',
       });
 
-      const response = await fetch(`/api/admin/users?${params}`, {
-        credentials: 'include'
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch users');
-      }
-
-      setUsers(data.users);
-      setTotalPages(data.pagination.pages);
+      const data = await adminService.getAdminUsers(params);
+      setUsers(data.users as unknown as User[]);
+      setTotalPages((data as unknown as { pagination: { pages: number } }).pagination?.pages ?? 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -69,16 +61,7 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/admin/users/${userId}/promote-admin`, {
-        method: 'POST',
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to promote user');
-      }
-
+      await adminService.promoteUserAdmin(userId);
       fetchUsers();
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to promote user', variant: 'danger' });
@@ -90,16 +73,7 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/admin/users/${userId}/demote-admin`, {
-        method: 'POST',
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to demote user');
-      }
-
+      await adminService.demoteUserAdmin(userId);
       fetchUsers();
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to demote user', variant: 'danger' });

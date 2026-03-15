@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import * as adminService from '../../services/adminService';
 
 interface CommitteeManagementModalProps {
   isOpen: boolean;
@@ -46,18 +47,9 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
 
   const fetchUniversities = async () => {
     try {
-      const response = await fetch('/api/admin/universities', {
-        credentials: 'include'
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch universities');
-      }
-
+      const data = await adminService.getAdminUniversities();
       // Filter out any universities with missing names
-      const validUniversities = data.universities.filter((uni: University) => uni.uni_name && uni.uni_name.trim());
+      const validUniversities = data.universities.filter((uni) => uni.uni_name && uni.uni_name.trim());
       setUniversities(validUniversities);
       if (validUniversities.length > 0) {
         setSelectedUniId(validUniversities[0].uni_id);
@@ -74,17 +66,8 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
     setError(null);
 
     try {
-      const response = await fetch(`/api/admin/universities/${selectedUniId}/committee`, {
-        credentials: 'include'
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch committee');
-      }
-
-      setCommitteeMembers(data.committee);
+      const data = await adminService.getUniversityCommittee(selectedUniId);
+      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -97,21 +80,7 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
     if (!ok) return;
 
     try {
-      const response = await fetch('/api/admin/committee-roles/end', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify({ user_id: userId, role_id: roleId })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to end role');
-      }
-
+      await adminService.endCommitteeRole({ user_id: userId, role_id: roleId, uni_id: selectedUniId! });
       fetchCommittee();
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to end role', variant: 'danger' });

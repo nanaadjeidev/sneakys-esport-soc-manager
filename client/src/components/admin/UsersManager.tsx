@@ -4,6 +4,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import PremiumBadge from '../shared/PremiumBadge';
+import * as adminService from '../../services/adminService';
 
 interface User {
   user_id: number;
@@ -80,11 +81,8 @@ const UsersManager = () => {
 
   const fetchUniversities = async () => {
     try {
-      const res = await fetch('/api/admin/universities', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setUniversities(data.universities || []);
-      }
+      const data = await adminService.getAdminUniversities();
+      setUniversities(data.universities || []);
     } catch { /* non-critical */ }
   };
 
@@ -131,17 +129,9 @@ const UsersManager = () => {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/admin/users', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch users');
-      }
-
-      const data = await response.json();
-      setUsers(data.users);
-      setFilteredUsers(data.users);
+      const data = await adminService.getAdminUsers(new URLSearchParams());
+      setUsers(data.users as unknown as User[]);
+      setFilteredUsers(data.users as unknown as User[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load users');
     } finally {
@@ -152,17 +142,11 @@ const UsersManager = () => {
   const fetchUserDetails = async (userId: number) => {
     setIsLoadingUser(true);
     try {
-      const response = await fetch(`/api/admin/users/${userId}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch user details');
+      const data = await adminService.getAdminUser(userId);
+      if (data) {
+        setSelectedUser(data.user as unknown as UserDetails);
+        setShowUserModal(true);
       }
-
-      const data = await response.json();
-      setSelectedUser(data.user);
-      setShowUserModal(true);
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to load user details', variant: 'danger' });
     } finally {
@@ -175,16 +159,7 @@ const UsersManager = () => {
 
     setIsActionSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/promote-admin`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to promote user');
-      }
-
+      await adminService.promoteUserAdmin(selectedUser.user_id);
       await fetchUsers();
       await fetchUserDetails(selectedUser.user_id);
       setShowPromoteDialog(false);
@@ -200,16 +175,7 @@ const UsersManager = () => {
 
     setIsActionSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/demote-admin`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to demote user');
-      }
-
+      await adminService.demoteUserAdmin(selectedUser.user_id);
       await fetchUsers();
       await fetchUserDetails(selectedUser.user_id);
       setShowDemoteDialog(false);
@@ -225,18 +191,7 @@ const UsersManager = () => {
 
     setIsActionSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/toggle-alumni`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ is_alumni: !selectedUser.is_alumni }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to update alumni status');
-      }
-
+      await adminService.toggleUserAlumni(selectedUser.user_id);
       await fetchUsers();
       await fetchUserDetails(selectedUser.user_id);
       setShowAlumniDialog(false);
@@ -251,14 +206,7 @@ const UsersManager = () => {
     if (!selectedUser) return;
     setIsActionSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/users/${selectedUser.user_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to delete user');
-      }
+      await adminService.deleteUser(selectedUser.user_id);
       setShowUserModal(false);
       setSelectedUser(null);
       await fetchUsers();
@@ -274,16 +222,10 @@ const UsersManager = () => {
     if (!selectedUser) return;
     setIsActionSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/users/${selectedUser.user_id}/university`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ uni_id: switchUniTarget === '' ? null : switchUniTarget }),
-      });
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to switch university');
-      }
+      await adminService.updateUserUniversity(
+        selectedUser.user_id,
+        switchUniTarget === '' ? null : Number(switchUniTarget),
+      );
       await fetchUsers();
       await fetchUserDetails(selectedUser.user_id);
       setShowSwitchUniDialog(false);
@@ -299,16 +241,10 @@ const UsersManager = () => {
     if (!selectedUser) return;
     setSavingSecondaryUni(true);
     try {
-      const res = await fetch(`/api/admin/users/${selectedUser.user_id}/secondary-university`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ secondary_uni_id: secondaryUniTarget === '' ? null : secondaryUniTarget }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to set secondary university');
-      }
+      await adminService.updateUserSecondaryUniversity(
+        selectedUser.user_id,
+        secondaryUniTarget === '' ? null : Number(secondaryUniTarget),
+      );
       await fetchUsers();
       await fetchUserDetails(selectedUser.user_id);
       setSecondaryUniTarget('');
@@ -323,19 +259,13 @@ const UsersManager = () => {
     if (!selectedUser) return;
     const grant = !selectedUser.is_premium;
     try {
-      const res = await fetch(`/api/admin/users/${selectedUser.user_id}/premium`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ grant }),
-      });
-      if (!res.ok) throw new Error('Failed');
+      await adminService.setUserPremium(selectedUser.user_id, grant);
       setUsers(prev => prev.map(u =>
         u.user_id === selectedUser.user_id ? { ...u, is_premium: grant } : u
       ));
       setSelectedUser(prev => prev ? { ...prev, is_premium: grant } : prev);
     } catch {
-      // silent
+      // silent — premium toggle failure is non-critical
     }
   };
 
