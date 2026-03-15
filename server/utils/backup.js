@@ -144,8 +144,13 @@ export async function runBackup(pool, type, triggeredByUserId, existingRowId, op
       );
     }
 
+    const databaseUrl = process.env.DATABASE_URL || process.env.TEST_DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+
     const { pg_dump_version, database_name } = await runPgDump({
-      databaseUrl: process.env.DATABASE_URL,
+      databaseUrl,
       outputPath,
       spawnFn,
     });

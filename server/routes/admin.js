@@ -2818,8 +2818,18 @@ router.post('/backups/trigger', requirePlatformAdmin, validate(TriggerBackupBody
       return res.status(409).json({ error: 'A backup is already in progress' });
     }
 
-    const databaseUrl = process.env.DATABASE_URL;
-    const dbName = new URL(databaseUrl).pathname.slice(1);
+    const databaseUrl = process.env.DATABASE_URL || process.env.TEST_DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+
+    let dbName = 'unknown';
+    try {
+      dbName = new URL(databaseUrl).pathname.slice(1);
+    } catch (_) {
+      // Fallback for non-standard connection strings
+    }
+
     const timestamp = new Date().toISOString().replace(/:/g, '-').replace(/\..+/, '');
     const filename = `manual_${timestamp}.sql.gz`;
     const filePath = path.join(BACKUPS_DIR, filename);

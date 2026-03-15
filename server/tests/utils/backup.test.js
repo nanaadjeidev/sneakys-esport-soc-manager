@@ -129,7 +129,7 @@ describe('backup utility', () => {
         if (cmd === 'gunzip') return makeMockProcess({ exitCode: 0 });
       });
 
-      process.env.DATABASE_URL = testDbUrl;
+      process.env.TEST_DATABASE_URL = testDbUrl;
       await runBackup(mockPool, 'manual', 1, null, { spawnFn });
 
       expect(mockPool.query).toHaveBeenCalledWith(
@@ -139,7 +139,7 @@ describe('backup utility', () => {
       
       const updateCall = mockPool.query.mock.calls.find(c => c[0].includes("SET status = 'completed'"));
       expect(updateCall).toBeDefined();
-      expect(updateCall[1]).toEqual(expect.arrayContaining([1024, '16.2', 'dbname', 123]));
+      expect(updateCall[1]).toEqual(expect.arrayContaining([1024, '16.2', 'esports_manager', 123]));
     });
   });
 });
