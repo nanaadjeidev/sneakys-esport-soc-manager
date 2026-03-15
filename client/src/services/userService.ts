@@ -8,6 +8,7 @@ export interface UserProfile {
   bio: string | null;
   social_links: Record<string, string>;
   real_name: string | null;
+  show_real_name: boolean;
   graduation_year: number | null;
   course: string | null;
   banner_color: string | null;
@@ -82,9 +83,10 @@ export interface GameProfile {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
-  rank: string | null;
-  ign: string | null;
-  role: string | null;
+  rank_label: string | null;
+  role_label: string | null;
+  tracker_url: string | null;
+  main_character_ids: number[];
   characters: GameCharacter[];
 }
 
@@ -117,11 +119,12 @@ export interface UserPublicProfileResponse {
 
 export interface UserPrivateProfile {
   show_real_name: boolean;
+  real_name: string | null;
 }
 
 export interface SpotlightPayload {
   game_id: number | null;
-  spotlight_headline: string | null;
+  spotlight_headline: string | null; // sent as 'headline' to API
 }
 
 export interface FocalPayload {
@@ -131,10 +134,10 @@ export interface FocalPayload {
 
 export interface GameProfilePayload {
   game_id: number;
-  rank: string | null;
-  ign: string | null;
-  role: string | null;
-  character_ids: number[];
+  rank_label: string | null;
+  role_label: string | null;
+  main_character_ids: number[];
+  tracker_url?: string | null;
 }
 
 export async function getUserProfile(username: string): Promise<UserPublicProfileResponse | null> {
@@ -167,7 +170,7 @@ export async function updateSpotlight(payload: SpotlightPayload): Promise<{ succ
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ game_id: payload.game_id, headline: payload.spotlight_headline }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -207,7 +210,7 @@ export async function updateProfileBgFullPage(profile_bg_full_page: boolean): Pr
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ profile_bg_full_page }),
+    body: JSON.stringify({ full_page: profile_bg_full_page }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -217,7 +220,13 @@ export async function upsertGameProfile(payload: GameProfilePayload): Promise<{ 
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      game_id: payload.game_id,
+      rank_label: payload.rank_label,
+      role_label: payload.role_label,
+      main_character_ids: payload.main_character_ids,
+      tracker_url: payload.tracker_url ?? null,
+    }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -228,4 +237,42 @@ export async function deleteGameProfile(gameId: number): Promise<void> {
     credentials: 'include',
   });
   return parseResponse<void>(res);
+}
+
+export async function uploadBannerImage(file: File): Promise<{ banner_image_url: string }> {
+  const fd = new FormData();
+  fd.append('image', file);
+  const res = await fetch('/api/users/me/banner-image', {
+    method: 'POST',
+    credentials: 'include',
+    body: fd,
+  });
+  return parseResponse<{ banner_image_url: string }>(res);
+}
+
+export async function removeBannerImage(): Promise<{ success: boolean }> {
+  const res = await fetch('/api/users/me/banner-image', {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function uploadProfileBg(file: File): Promise<{ profile_bg_url: string }> {
+  const fd = new FormData();
+  fd.append('image', file);
+  const res = await fetch('/api/users/me/profile-bg', {
+    method: 'POST',
+    credentials: 'include',
+    body: fd,
+  });
+  return parseResponse<{ profile_bg_url: string }>(res);
+}
+
+export async function removeProfileBg(): Promise<{ success: boolean }> {
+  const res = await fetch('/api/users/me/profile-bg', {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
 }

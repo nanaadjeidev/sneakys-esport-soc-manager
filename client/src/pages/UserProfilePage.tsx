@@ -8,6 +8,8 @@ import { useAuth } from '../contexts/AuthContext';
 import ShareButton from '../components/shared/ShareButton';
 import PremiumBadge from '../components/shared/PremiumBadge';
 import FocalPointPicker from '../components/shared/FocalPointPicker';
+import * as userService from '../services/userService';
+import { getGames, getGameCharacters } from '../services/publicService';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -263,40 +265,54 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const [bgFocalSaving, setBgFocalSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const uploadFile = async (endpoint: string, field: string, file: File, setLoading: (v: boolean) => void) => {
-    setLoading(true); setMsg('');
+  const uploadBanner = async (file: File) => {
+    setBannerUploading(true); setMsg('');
     try {
-      const fd = new FormData();
-      fd.append(field, file);
-      const res = await fetch(endpoint, { method: 'POST', credentials: 'include', body: fd });
-      if (!res.ok) throw new Error((await res.json()).error || 'Upload failed');
+      await userService.uploadBannerImage(file);
       setMsg('Saved! Refresh to see changes.');
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Upload failed');
-    } finally { setLoading(false); }
+    } finally { setBannerUploading(false); }
   };
 
-  const removeImage = async (endpoint: string, setLoading: (v: boolean) => void) => {
-    setLoading(true); setMsg('');
+  const removeBanner = async () => {
+    setBannerRemoving(true); setMsg('');
     try {
-      const res = await fetch(endpoint, { method: 'DELETE', credentials: 'include' });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed to remove');
+      await userService.removeBannerImage();
       setMsg('Image removed.');
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed to remove');
-    } finally { setLoading(false); }
+    } finally { setBannerRemoving(false); }
+  };
+
+  const uploadBg = async (file: File) => {
+    setBgUploading(true); setMsg('');
+    try {
+      await userService.uploadProfileBg(file);
+      setMsg('Saved! Refresh to see changes.');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Upload failed');
+    } finally { setBgUploading(false); }
+  };
+
+  const removeBg = async () => {
+    setBgRemoving(true); setMsg('');
+    try {
+      await userService.removeProfileBg();
+      setMsg('Image removed.');
+      onSaved();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed to remove');
+    } finally { setBgRemoving(false); }
   };
 
   const saveSpotlight = async () => {
     setSpotlightSaving(true); setMsg('');
     try {
-      const res = await fetch('/api/users/me/spotlight', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ game_id: spotlightGameId || null, headline: spotlightHeadline || null }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      await userService.updateSpotlight({ game_id: spotlightGameId || null, spotlight_headline: spotlightHeadline || null });
       setMsg(spotlightGameId ? 'Spotlight saved!' : 'Spotlight cleared!');
       onSaved();
     } catch (e) {
@@ -307,11 +323,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const saveFocal = async () => {
     setFocalSaving(true); setMsg('');
     try {
-      const res = await fetch('/api/users/me/banner-focal', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ focal_x: focalX, focal_y: focalY }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      await userService.updateBannerFocal({ focal_x: focalX, focal_y: focalY });
       setMsg('Banner focus point saved!');
       onSaved();
     } catch (e) {
@@ -322,11 +334,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const saveBgFocal = async () => {
     setBgFocalSaving(true); setMsg('');
     try {
-      const res = await fetch('/api/users/me/profile-bg-focal', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ focal_x: bgFocalX, focal_y: bgFocalY }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      await userService.updateProfileBgFocal({ focal_x: bgFocalX, focal_y: bgFocalY });
       setMsg('Background focus point saved!');
       onSaved();
     } catch (e) {
@@ -337,11 +345,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
   const saveAccent = async () => {
     setAccentSaving(true); setMsg('');
     try {
-      const res = await fetch('/api/users/me/accent-color', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ accent_color: accentColor }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      await userService.updateAccentColor(accentColor);
       setMsg('Accent colour saved!');
       onSaved();
     } catch (e) {
@@ -353,11 +357,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
     setBgFullPage(val);
     setBgFullPageSaving(true);
     try {
-      const res = await fetch('/api/users/me/profile-bg-full-page', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ full_page: val }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
+      await userService.updateProfileBgFullPage(val);
       onSaved();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed');
@@ -393,9 +393,9 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         <div className="flex items-center gap-2">
           <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
             disabled={bannerUploading}
-            onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/banner-image', 'image', e.target.files[0], setBannerUploading)} />
+            onChange={e => e.target.files?.[0] && uploadBanner(e.target.files[0])} />
           {profile.banner_image_url && (
-            <RemoveBtn onClick={() => removeImage('/api/users/me/banner-image', setBannerRemoving)} loading={bannerRemoving} />
+            <RemoveBtn onClick={removeBanner} loading={bannerRemoving} />
           )}
         </div>
         {bannerUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
@@ -423,9 +423,9 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
         <div className="flex items-center gap-2">
           <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className={inputFileCls}
             disabled={bgUploading}
-            onChange={e => e.target.files?.[0] && uploadFile('/api/users/me/profile-bg', 'image', e.target.files[0], setBgUploading)} />
+            onChange={e => e.target.files?.[0] && uploadBg(e.target.files[0])} />
           {profile.profile_bg_url && (
-            <RemoveBtn onClick={() => removeImage('/api/users/me/profile-bg', setBgRemoving)} loading={bgRemoving} />
+            <RemoveBtn onClick={removeBg} loading={bgRemoving} />
           )}
         </div>
         {bgUploading && <p className="text-xs text-white/30 mt-1">Uploading…</p>}
@@ -557,8 +557,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
 
   // Fetch own real_name (since public API hides it if show_real_name=false)
   useEffect(() => {
-    fetch('/api/users/me/profile-private', { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
+    userService.getMyPrivateProfile()
       .then(d => {
         if (d) {
           setRealName(d.real_name || '');
@@ -569,7 +568,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
   }, []);
 
   useEffect(() => {
-    fetch('/api/games').then(r => r.ok ? r.json() : { games: [] }).then(d => setAllGames(d.games || []));
+    getGames().then(d => setAllGames(d.games || [])).catch(() => {});
   }, []);
 
   const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
@@ -579,37 +578,35 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
   const saveProfile = async () => {
     setSaving(true); setError('');
     try {
-      const res = await fetch('/api/users/me/profile', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          display_name: displayName,
-          bio,
-          social_links: socials,
-          real_name: realName,
-          show_real_name: showRealName,
-          graduation_year: graduationYear ? Number(graduationYear) : null,
-          course: course || null,
-          banner_color: bannerColor || null,
-          preferred_playstyle: playstyle || null,
-          pronouns: pronouns || null,
-        }),
+      await userService.updateMyProfile({
+        display_name: displayName,
+        bio,
+        social_links: socials,
+        real_name: realName,
+        show_real_name: showRealName,
+        graduation_year: graduationYear ? Number(graduationYear) : null,
+        course: course || null,
+        banner_color: bannerColor || null,
+        preferred_playstyle: playstyle || null,
+        pronouns: pronouns || null,
       });
-      if (!res.ok) throw new Error((await res.json()).error || 'Failed');
       onSaved(); onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setSaving(false); }
   };
 
   const saveGame = async (game_id: number, rank: string | null, role: string | null, charIds: number[], trackerUrl?: string | null) => {
-    const res = await fetch('/api/users/me/game-profile', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ game_id, rank_label: rank, role_label: role, main_character_ids: charIds, tracker_url: trackerUrl ?? null }),
+    await userService.upsertGameProfile({
+      game_id,
+      rank_label: rank,
+      role_label: role,
+      main_character_ids: charIds,
+      tracker_url: trackerUrl ?? null,
     });
-    if (!res.ok) throw new Error(`Failed to save game profile (${res.status})`);
   };
 
   const removeGame = async (gameId: number) => {
-    await fetch(`/api/users/me/game-profile/${gameId}`, { method: 'DELETE', credentials: 'include' });
+    await userService.deleteGameProfile(gameId);
     setGames(prev => prev.filter(g => g.game_id !== gameId));
   };
 
@@ -894,8 +891,7 @@ const CharacterPicker = ({
 
   useEffect(() => {
     setLoadingChars(true);
-    fetch(`/api/games/${gameId}/characters`)
-      .then(r => r.ok ? r.json() : { characters: [] })
+    getGameCharacters(gameId)
       .then(d => {
         const list = d.characters || [];
         setChars(list);
@@ -1093,7 +1089,7 @@ const UserProfilePage = () => {
   const [exhibitionResults, setExhibitionResults] = useState<ExhibitionResult[]>([]);
   const [exhibitionResultsTruncated, setExhibitionResultsTruncated] = useState(false);
   const [gameCharAvailable, setGameCharAvailable] = useState<Record<number, boolean>>({});
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [serverError, setServerError] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -1111,19 +1107,17 @@ const UserProfilePage = () => {
   const fetchProfile = useCallback(async () => {
     if (!username) return;
     try {
-      const res = await fetch(`/api/users/${username}`);
-      if (res.status === 404) { setNotFound(true); return; }
-      if (!res.ok) { setServerError(true); return; }
-      const data = await res.json();
+      const data = await userService.getUserProfile(username);
+      if (!data) { setNotFound(true); setIsLoading(false); return; }
       setProfile(data.profile);
       setTeams(data.teams || []);
       setAchievements(data.achievements || []);
       setGameProfiles(data.game_profiles || []);
       setCommitteeRoles(data.committee_roles || []);
       setExhibitionResults(data.exhibition_results || []);
-      setExhibitionResultsTruncated(data.exhibition_results_truncated || false);
+      setExhibitionResultsTruncated((data as any).exhibition_results_truncated || false);
     } catch { setServerError(true); }
-    finally { setLoading(false); }
+    finally { setIsLoading(false); }
   }, [username]);
 
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
@@ -1132,14 +1126,13 @@ const UserProfilePage = () => {
   useEffect(() => {
     if (gameProfiles.length === 0) return;
     gameProfiles.forEach(g => {
-      fetch(`/api/games/${g.game_id}/characters`)
-        .then(r => r.ok ? r.json() : { characters: [] })
+      getGameCharacters(g.game_id)
         .then(d => setGameCharAvailable(prev => ({ ...prev, [g.game_id]: (d.characters || []).length > 0 })))
         .catch(() => setGameCharAvailable(prev => ({ ...prev, [g.game_id]: false })));
     });
   }, [gameProfiles]);
 
-  if (loading) return (
+  if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
     </div>
