@@ -90,7 +90,7 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
 
     // Check if user already exists in database
     const existingUserResult = await req.db.query(
-      'SELECT * FROM "User" WHERE discord_id = $1',
+      'SELECT user_id FROM "User" WHERE discord_id = $1',
       [discordUser.id]
     );
 
