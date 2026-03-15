@@ -9,6 +9,3 @@ ADD COLUMN IF NOT EXISTS logo_url VARCHAR(500);
 UPDATE University
 SET logo_url = 'https://www.port.ac.uk/assets/img/apple-touch-icon-180x180.png'
 WHERE uni_handle = 'portsmouth' AND logo_url IS NULL;
-
--- Verify the change
-SELECT uni_id, uni_name, uni_handle, logo_url FROM University;
