@@ -110,8 +110,8 @@ Plans:
 **Plans**: 8 plans
 
 Plans:
-- [ ] 05-01-PLAN.md — Wave 1 foundation: services/api.ts + all 12 domain stubs + trialsSocketService + ESLint config + api.test.ts
-- [ ] 05-02-PLAN.md — Wave 2: migrate 20 committee/*.tsx callers to committeeService
+- [x] 05-01-PLAN.md — Wave 1 foundation: services/api.ts + all 12 domain stubs + trialsSocketService + ESLint config + api.test.ts
+- [x] 05-02-PLAN.md — Wave 2: migrate 20 committee/*.tsx callers to committeeService
 - [ ] 05-03-PLAN.md — Wave 2: migrate 8 committee/page/*.tsx callers to committeePageService
 - [ ] 05-04-PLAN.md — Wave 3: migrate 17 admin/*.tsx callers to adminService
 - [ ] 05-05-PLAN.md — Wave 3: migrate public pages + university sections + templates to publicService/templatesService

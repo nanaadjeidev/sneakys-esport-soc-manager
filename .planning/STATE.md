@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-03-15T15:30:59.236Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-03-15T15:55:00.000Z"
 last_activity: 2026-03-15 — Completed Phase 9 (Database Backup System)
 progress:
   total_phases: 8
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-08)
 
 **Core value:** The codebase becomes secure, consistent, and maintainable enough that new features can be added confidently without compounding existing debt.
-**Current focus:** Phase 5 — Frontend Service Layer (Resuming after Phase 9 skip)
+**Current focus:** Phase 5 — Frontend Service Layer (Plan 2 of 5 complete)
 
 ## Current Position
 
-Phase: 9 of 8 (Database Backup System)
-Plan: 6 of 6 completed in current phase
-Status: Idle (Phase 9 complete — out of sequence)
-Last activity: 2026-03-15 — Completed Phase 9 (Database Backup System)
+Phase: 5 of 8 (Frontend Service Layer)
+Plan: 2 of 5 completed in current phase
+Status: In Progress
+Last activity: 2026-03-15 — Completed 05-02-PLAN.md (Committee Component Service Layer Migration)
 
 Progress: [██████████] 100% (of current phase)
 
@@ -77,6 +77,8 @@ Recent decisions affecting current work:
 - Phase 2: Systematically added Zod validation to all route files (auth, scrims, users, settings, admin, committee) using a reusable factory middleware.
 - [Phase 05-01]: committeeService split from committeePageService — page builder, achievements, events, articles scoped to committeePageService to keep file sizes manageable
 - [Phase 05-01]: trialsSocketService.ts is thin re-export only — UseTrialSocketOptions/UseTrialSocketReturn not exported from useTrialSocket.ts so only hook and TrialSocketEvents const exported
+- [Phase 05-02]: Legacy GET/PUT /trials/signups/:id endpoints (pre-committee-split) kept as raw fetch — routes not in current sub-router; CSV export blob response also kept raw
+- [Phase 05-02]: Service stub return types must match actual backend JSON shapes — 8 stubs were wrong and corrected during migration (markSignupNoShow path, updateWelfareTicket method, addWelfareNote return, createTrial return, createTrialObserver params, getTrialSignups stats, sendEventBlast message, uploadEventBanner field name)
 
 ### Roadmap Evolution
 
@@ -96,6 +98,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T14:58:14.637Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-03-15T15:55:00.000Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
