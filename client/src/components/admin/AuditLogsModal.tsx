@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface AuditLogsModalProps {
   isOpen: boolean;
@@ -41,18 +42,9 @@ const AuditLogsModal = ({ isOpen, onClose }: AuditLogsModalProps) => {
         limit: '20'
       });
 
-      const response = await fetch(`/api/admin/audit-logs?${params}`, {
-        credentials: 'include'
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to fetch audit logs');
-      }
-
-      setLogs(data.logs);
-      setTotalPages(data.pagination.pages);
+      const data = await adminService.getAdminAuditLogs(params);
+      setLogs(data.logs as unknown as AuditLog[]);
+      setTotalPages((data as unknown as { pagination: { pages: number } }).pagination?.pages ?? 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {

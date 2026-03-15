@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface BackupFile {
   id: number;
@@ -54,31 +55,25 @@ function timeAgo(dateStr: string) {
 const BackupsManager = () => {
   const [backups, setBackups] = useState<BackupFile[]>([]);
   const [diskStatus, setDiskStatus] = useState<DiskStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [triggering, setTriggering] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
 
   const fetchBackups = useCallback(async (isPolling = false) => {
-    if (!isPolling) setLoading(true);
+    if (!isPolling) setIsLoading(true);
     try {
-      const [backupsRes, diskRes] = await Promise.all([
-        fetch('/api/admin/backups', { credentials: 'include' }),
-        fetch('/api/admin/backups/disk-status', { credentials: 'include' })
+      const [backupsData, diskData] = await Promise.all([
+        adminService.getBackups(),
+        adminService.getDiskStatus(),
       ]);
 
-      if (!backupsRes.ok) throw new Error('Failed to fetch backups');
-      if (!diskRes.ok) throw new Error('Failed to fetch disk status');
-
-      const backupsData = await backupsRes.json();
-      const diskData = await diskRes.json();
-
-      setBackups(backupsData.backups);
-      setDiskStatus(diskData);
+      setBackups(backupsData.backups as unknown as BackupFile[]);
+      setDiskStatus(diskData as unknown as DiskStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
-      if (!isPolling) setLoading(false);
+      if (!isPolling) setIsLoading(false);
     }
   }, []);
 
@@ -102,17 +97,7 @@ const BackupsManager = () => {
     setTriggering(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/backups/trigger', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-      });
-
-      if (res.status === 409) {
-        throw new Error('A backup is already in progress');
-      }
-      if (!res.ok) throw new Error('Failed to trigger backup');
-
+      await adminService.triggerBackup();
       await fetchBackups(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger backup');
@@ -134,11 +119,7 @@ const BackupsManager = () => {
     }
 
     try {
-      const res = await fetch(`/api/admin/backups/${id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-      if (!res.ok) throw new Error('Failed to delete backup');
+      await adminService.deleteBackup(id);
       setDeleteConfirm(null);
       fetchBackups();
     } catch (err) {
@@ -235,7 +216,7 @@ const BackupsManager = () => {
               </tr>
             </thead>
             <tbody className="divide-y" style={{ dividerColor: `${homeTheme.accents.primary}10` }}>
-              {loading && backups.length === 0 ? (
+              {isLoading && backups.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center" style={{ color: homeTheme.text.muted }}>
                     Loading backups...
