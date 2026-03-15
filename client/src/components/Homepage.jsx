@@ -6,6 +6,7 @@ import ParticleBackground from './ParticleBackground';
 import GridBackground from './GridBackground';
 import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
+import { getPlatformStats } from '../services/publicService';
 
 const Homepage = () => {
   const navigate = useNavigate();
@@ -15,8 +16,7 @@ const Homepage = () => {
   const [stats, setStats] = useState(null);
 
   useEffect(() => {
-    fetch('/api/stats')
-      .then(r => r.ok ? r.json() : null)
+    getPlatformStats()
       .then(d => { if (d) setStats(d); })
       .catch(() => {});
   }, []);

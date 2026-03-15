@@ -914,3 +914,49 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
   const res = await fetch(`/api/committee/${uniId}/audit-log?limit=${limit}&offset=${offset}`, { credentials: 'include' });
   return parseResponse<{ logs: AuditLogEntry[]; total: number }>(res);
 }
+
+// ─── Discord Trial Channel Setup ─────────────────────────────────────────────
+
+export interface DiscordTrialCategory {
+  id: string;
+  name: string;
+}
+
+export interface DiscordTrialVoiceChannel {
+  id: string;
+  name: string;
+  parentId?: string | null;
+}
+
+export async function getDiscordTrialChannels(uniId: number): Promise<{ categories: DiscordTrialCategory[]; voiceChannels: DiscordTrialVoiceChannel[] }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
+  return parseResponse<{ categories: DiscordTrialCategory[]; voiceChannels: DiscordTrialVoiceChannel[] }>(res);
+}
+
+export async function setTrialDiscordCategory(uniId: number, trialSessionId: string, categoryId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/trials/${trialSessionId}/set-category`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ categoryId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function createTrialStagingChannel(uniId: number, trialSessionId: string): Promise<{ stagingVoiceId: string }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/trials/${trialSessionId}/create-staging`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ stagingVoiceId: string }>(res);
+}
+
+export async function setTrialStagingChannel(uniId: number, trialSessionId: string, stagingVoiceId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/trials/${trialSessionId}/set-staging`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stagingVoiceId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}

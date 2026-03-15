@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TeamHoverCard } from '../shared/TeamHoverCard';
+import { respondToApplication } from '../../services/scrimsService';
 
 interface Application {
   application_id: number;
@@ -38,14 +39,7 @@ export const ApplicationCard = ({ application, onResponded }: Props) => {
   const respond = async (response: 'accepted' | 'declined') => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/application/${application.application_id}/respond`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ response }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await respondToApplication(application.application_id, response === 'accepted' ? 'accept' : 'decline');
       onResponded();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
