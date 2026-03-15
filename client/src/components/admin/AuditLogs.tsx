@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface AuditLog {
   log_id: number;
@@ -66,17 +67,10 @@ const AuditLogs = () => {
 
   const fetchAuditLogs = async () => {
     try {
-      const response = await fetch('/api/admin/audit-logs', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch audit logs');
-      }
-
-      const data = await response.json();
-      setLogs(data.logs);
-      setFilteredLogs(data.logs);
+      const params = new URLSearchParams({ limit: '500' });
+      const data = await adminService.getAdminAuditLogs(params);
+      setLogs(data.logs as unknown as AuditLog[]);
+      setFilteredLogs(data.logs as unknown as AuditLog[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load audit logs');
     } finally {

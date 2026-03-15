@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface Template {
   template_id: number;
@@ -74,11 +75,8 @@ const TemplatesManager: React.FC = () => {
 
   const fetchGames = async () => {
     try {
-      const res = await fetch('/api/admin/games', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setGames(data.games || []);
-      }
+      const data = await adminService.getAdminGames();
+      setGames(data.games as unknown as Game[]);
     } catch {}
   };
 
@@ -93,13 +91,11 @@ const TemplatesManager: React.FC = () => {
     if (featuredOnly) params.append('featured_only', 'true');
 
     try {
-      const res = await fetch(`/api/admin/templates?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch templates');
-      const data = await res.json();
-      setTemplates(data.templates);
-      setPagination(data.pagination);
-    } catch (err: any) {
-      setError(err.message);
+      const data = await adminService.getAdminTemplates(params);
+      setTemplates(data.templates as unknown as Template[]);
+      setPagination((data as unknown as { pagination: Pagination }).pagination);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch templates');
     } finally {
       setIsLoading(false);
     }
@@ -123,25 +119,14 @@ const TemplatesManager: React.FC = () => {
     setTogglingFlags((prev) => ({ ...prev, [template.template_id]: key }));
 
     try {
-      const res = await fetch(`/api/admin/templates/${template.template_id}/flags`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ [flag]: !template[flag] }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to update flag');
-      }
-
+      await adminService.updateAdminTemplateFlags(template.template_id, { [flag]: !template[flag] });
       setTemplates((prev) =>
         prev.map((t) =>
           t.template_id === template.template_id ? { ...t, [flag]: !t[flag] } : t
         )
       );
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update flag');
     } finally {
       setTogglingFlags((prev) => ({ ...prev, [template.template_id]: null }));
     }
@@ -153,21 +138,12 @@ const TemplatesManager: React.FC = () => {
     setDeleteError(null);
 
     try {
-      const res = await fetch(`/api/admin/templates/${deleteConfirm.template_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to delete template');
-      }
-
+      await adminService.deleteAdminTemplate(deleteConfirm.template_id);
       setTemplates((prev) => prev.filter((t) => t.template_id !== deleteConfirm.template_id));
       setPagination((prev) => ({ ...prev, total: prev.total - 1 }));
       setDeleteConfirm(null);
-    } catch (err: any) {
-      setDeleteError(err.message);
+    } catch (err: unknown) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete template');
     } finally {
       setIsDeleting(false);
     }

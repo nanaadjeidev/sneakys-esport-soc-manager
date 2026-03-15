@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface ServerLog {
   id: number;
@@ -60,11 +61,9 @@ const ServerLogs = () => {
       if (startDate) params.set('start_date', startDate);
       if (endDate) params.set('end_date', endDate);
 
-      const res = await fetch(`/api/admin/server-logs?${params}`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch server logs');
-      const data = await res.json();
-      setLogs(data.logs);
-      setPagination(data.pagination);
+      const data = await adminService.getServerLogs(params);
+      setLogs(data.logs as unknown as ServerLog[]);
+      setPagination((data as unknown as { pagination: Pagination }).pagination);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -91,11 +90,7 @@ const ServerLogs = () => {
   const clearLogs = async () => {
     setClearing(true);
     try {
-      const res = await fetch('/api/admin/server-logs?older_than_days=0', {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error('Failed to clear logs');
+      await adminService.deleteOldServerLogs(0);
       setClearConfirm(false);
       setPage(1);
       fetchLogs();
