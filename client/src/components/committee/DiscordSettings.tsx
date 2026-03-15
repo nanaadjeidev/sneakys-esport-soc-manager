@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import * as committeeService from '../../services/committeeService';
+import * as authService from '../../services/authService';
+import * as committeePageService from '../../services/committeePageService';
 
 interface Guild {
   id: string;
@@ -67,7 +70,7 @@ interface DiscordSettingsProps {
 const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const dialog = useDialog();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Link flow
@@ -135,14 +138,11 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch status');
-      const data: DiscordStatus = await res.json();
+      const data = await committeeService.getDiscordStatus(uniId) as unknown as DiscordStatus;
       setStatus(data);
-      // Fetch premium status alongside status
-      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' })
-        .then(r => r.ok ? r.json() : null)
-        .then(d => { if (d?.is_premium) setUniIsPremium(true); })
+      // Fetch premium status alongside status (non-critical)
+      committeePageService.getPageConfig(uniId)
+        .then(d => { if ((d as unknown as { is_premium?: boolean }).is_premium) setUniIsPremium(true); })
         .catch(() => {});
       if (data.defaults) {
         setCategoryId(data.defaults.categoryId || '');
@@ -161,73 +161,59 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       if (data.committeeGuild) {
         fetchCommitteeChannels();
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load Discord status');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const fetchChannels = async () => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
-      if (res.ok) setChannels(await res.json());
+      const data = await committeeService.getDiscordChannels(uniId);
+      setChannels(data as unknown as typeof channels);
     } catch { /* non-critical */ }
   };
 
   const fetchCommitteeChannels = async () => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/committee-channels`, { credentials: 'include' });
-      if (res.ok) setCommitteeChannels(await res.json());
+      const data = await committeeService.getDiscordCommitteeChannels(uniId);
+      setCommitteeChannels(data as unknown as typeof committeeChannels);
     } catch { /* non-critical */ }
   };
 
   const fetchDiscordRoles = async () => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/roles`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setDiscordRoles(data.roles || []);
-      }
+      const data = await committeeService.getDiscordRoles(uniId);
+      setDiscordRoles(data.roles as unknown as RoleOption[]);
     } catch { /* non-critical */ }
   };
 
   const fetchCommitteeRoles = async () => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/roles`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        const roles: CommitteeRole[] = data.roles || [];
-        setCommitteeRoles(roles);
-        const map: Record<number, string> = {};
-        roles.forEach(r => { map[r.role_id] = r.discord_role_id || ''; });
-        setRoleMappings(map);
-      }
+      const data = await committeeService.getRoles(uniId);
+      const roles: CommitteeRole[] = data.roles as unknown as CommitteeRole[];
+      setCommitteeRoles(roles);
+      const map: Record<number, string> = {};
+      roles.forEach(r => { map[r.role_id] = r.discord_role_id || ''; });
+      setRoleMappings(map);
     } catch { /* non-critical */ }
   };
 
   const fetchAnnouncementMessages = async () => {
     setLoadingAnnMessages(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/announcement-messages`, { credentials: 'include' });
-      if (res.ok) setAnnMessages((await res.json()).channels || []);
+      const data = await committeeService.getDiscordAnnouncements(uniId);
+      setAnnMessages((data as unknown as { channels?: AnnouncementChannel[] }).channels || []);
     } catch { /* non-critical */ }
     finally { setLoadingAnnMessages(false); }
   };
 
-  // Fetch the user's Discord guilds, surfacing a clear reconnect prompt on token expiry
+  // Fetch the user's Discord guilds — uses authService, special reconnect handling
   const fetchDiscordGuilds = async (): Promise<Guild[] | null> => {
-    const res = await fetch('/api/auth/discord-guilds', { credentials: 'include' });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      if (body.reconnect_required) {
-        throw new Error('Your Discord session has expired. Please go to your profile settings and reconnect your Discord account.');
-      }
-      throw new Error('Failed to fetch your Discord servers');
-    }
-    const data = await res.json();
+    const data = await authService.getDiscordGuilds();
     const MANAGE_GUILD = 0x20;
-    return (data.guilds || []).filter(
+    return ((data as unknown as { guilds?: Guild[] }).guilds || []).filter(
       (g: Guild) => (parseInt(g.permissions) & MANAGE_GUILD) !== 0
     );
   };
@@ -241,13 +227,15 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       const manageable = await fetchDiscordGuilds();
       setGuilds(manageable ?? []);
       setShowGuildPicker(true);
-    } catch (err: any) {
-      setLinkError(err.message);
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : 'Failed to load servers');
     } finally {
       setLoadingGuilds(false);
     }
   };
 
+  // handleLinkGuild uses raw fetch because bot_not_in_guild returns a non-ok response with
+  // an inviteUrl in the body — committeeService would throw before we could read the URL.
   const handleLinkGuild = async (guildId: string) => {
     setLinkError(null);
     setInviteUrl(null);
@@ -273,8 +261,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       setPendingGuildId(null);
       setInviteUrl(null);
       fetchStatus();
-    } catch (err: any) {
-      setLinkError(err.message);
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : 'Failed to link server');
     } finally {
       setLinking(false);
     }
@@ -283,13 +271,14 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const handleUnlink = async () => {
     if (!await dialog.confirm({ message: 'Are you sure you want to unlink this Discord server? Channel defaults will be cleared.', variant: 'warning' })) return;
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/link`, { method: 'DELETE', credentials: 'include' });
-      if (!res.ok) { const data = await res.json(); throw new Error(data.error || 'Failed to unlink'); }
+      await committeeService.unlinkDiscordGuild(uniId);
       setStatus(null);
       setChannels(null);
       setCategoryId(''); setStagingVoiceId(''); setAnnouncementsId('');
       fetchStatus();
-    } catch (err: any) { setError(err.message); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to unlink');
+    }
   };
 
   // ---- Committee guild link/unlink ----
@@ -301,13 +290,14 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       const manageable = await fetchDiscordGuilds();
       setGuilds(manageable ?? []);
       setShowCommitteeGuildPicker(true);
-    } catch (err: any) {
-      setCommitteeGuildLinkError(err.message);
+    } catch (err) {
+      setCommitteeGuildLinkError(err instanceof Error ? err.message : 'Failed to load servers');
     } finally {
       setLinkingCommittee(false);
     }
   };
 
+  // handleLinkCommitteeGuild uses raw fetch for the same reason as handleLinkGuild
   const handleLinkCommitteeGuild = async (guildId: string) => {
     setCommitteeGuildLinkError(null);
     setCommitteeGuildInviteUrl(null);
@@ -331,8 +321,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       setShowCommitteeGuildPicker(false);
       fetchStatus();
       fetchCommitteeChannels();
-    } catch (err: any) {
-      setCommitteeGuildLinkError(err.message);
+    } catch (err) {
+      setCommitteeGuildLinkError(err instanceof Error ? err.message : 'Failed to link server');
     } finally {
       setLinkingCommittee(false);
     }
@@ -341,88 +331,65 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const handleUnlinkCommitteeGuild = async () => {
     if (!await dialog.confirm({ message: 'Unlink the committee Discord server?', variant: 'warning' })) return;
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/committee-link`, { method: 'DELETE', credentials: 'include' });
-      if (!res.ok) { const data = await res.json(); throw new Error(data.error || 'Failed to unlink'); }
+      await committeeService.unlinkCommitteeDiscord(uniId);
       setCommitteeChannels(null);
       fetchStatus();
-    } catch (err: any) { setError(err.message); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to unlink');
+    }
   };
+
+  const buildDefaultsPayload = () => ({
+    categoryId: categoryId || null,
+    stagingVoiceId: stagingVoiceId || null,
+    announcementsId: announcementsId || null,
+    verified_role_id: verifiedRoleId || null,
+    announcement_channel_ids: announcementChannelIds,
+    welfare_forum_channel_id: welfareForum || null,
+    audit_log_channel_id: auditLogChannel || null,
+  });
 
   // ---- Save defaults (trial channels + verified role + announcement channels) ----
   const handleSaveDefaults = async () => {
     setSavingDefaults(true);
     setDefaultsSaved(false);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          categoryId: categoryId || null,
-          stagingVoiceId: stagingVoiceId || null,
-          announcementsId: announcementsId || null,
-          verified_role_id: verifiedRoleId || null,
-          announcement_channel_ids: announcementChannelIds,
-          welfare_forum_channel_id: welfareForum || null,
-          audit_log_channel_id: auditLogChannel || null,
-        }),
-      });
-      if (!res.ok) throw new Error('Failed to save');
+      await committeeService.saveDiscordDefaults(uniId, buildDefaultsPayload());
       setDefaultsSaved(true);
       setTimeout(() => setDefaultsSaved(false), 3000);
-    } catch (err: any) { setError(err.message); }
-    finally { setSavingDefaults(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save defaults');
+    } finally {
+      setSavingDefaults(false);
+    }
   };
 
-  // convenience save wrappers that flush everything at once
   const handleSaveVerifiedRole = async () => {
     setSavingVerifiedRole(true);
     setVerifiedRoleSaved(false);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          categoryId: categoryId || null,
-          stagingVoiceId: stagingVoiceId || null,
-          announcementsId: announcementsId || null,
-          verified_role_id: verifiedRoleId || null,
-          announcement_channel_ids: announcementChannelIds,
-          welfare_forum_channel_id: welfareForum || null,
-          audit_log_channel_id: auditLogChannel || null,
-        }),
-      });
-      if (!res.ok) throw new Error('Failed to save');
+      await committeeService.saveDiscordDefaults(uniId, buildDefaultsPayload());
       setVerifiedRoleSaved(true);
       setTimeout(() => setVerifiedRoleSaved(false), 3000);
-    } catch (err: any) { setError(err.message); }
-    finally { setSavingVerifiedRole(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save verified role');
+    } finally {
+      setSavingVerifiedRole(false);
+    }
   };
 
   const handleSaveAnnChannels = async () => {
     setSavingAnnChannels(true);
     setAnnChannelsSaved(false);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/defaults`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          categoryId: categoryId || null,
-          stagingVoiceId: stagingVoiceId || null,
-          announcementsId: announcementsId || null,
-          verified_role_id: verifiedRoleId || null,
-          announcement_channel_ids: announcementChannelIds,
-          welfare_forum_channel_id: welfareForum || null,
-          audit_log_channel_id: auditLogChannel || null,
-        }),
-      });
-      if (!res.ok) throw new Error('Failed to save');
+      await committeeService.saveDiscordDefaults(uniId, buildDefaultsPayload());
       setAnnChannelsSaved(true);
       setTimeout(() => setAnnChannelsSaved(false), 3000);
-    } catch (err: any) { setError(err.message); }
-    finally { setSavingAnnChannels(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save announcement channels');
+    } finally {
+      setSavingAnnChannels(false);
+    }
   };
 
   const handleSaveMappings = async () => {
@@ -433,55 +400,48 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         role_id: r.role_id,
         discord_role_id: roleMappings[r.role_id] || null,
       }));
-      const res = await fetch(`/api/committee/${uniId}/roles/discord-mappings`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ mappings }),
-      });
-      if (!res.ok) throw new Error('Failed to save mappings');
+      await committeeService.saveDiscordRoleMappings(uniId, mappings);
       setMappingsSaved(true);
       setTimeout(() => setMappingsSaved(false), 3000);
-    } catch (err: any) { setError(err.message); }
-    finally { setSavingMappings(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save mappings');
+    } finally {
+      setSavingMappings(false);
+    }
   };
 
   const handleSyncAll = async () => {
     setSyncingAll(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/users/sync-all`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Sync failed');
+      const data = await committeeService.syncAllDiscordUsers(uniId);
       await dialog.confirm({ message: `Synced ${data.synced} user(s) successfully.`, variant: 'info' });
-    } catch (err: any) { setError(err.message); }
-    finally { setSyncingAll(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sync failed');
+    } finally {
+      setSyncingAll(false);
+    }
   };
 
   const handleNotifyUnsigned = async () => {
     setNotifyingUnsigned(true);
     setNotifyUnsignedResult(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/notify-unsigned`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to notify');
+      const data = await committeeService.notifyUnsignedMembers(uniId);
       setNotifyUnsignedResult(data);
-    } catch (err: any) { setError(err.message); }
-    finally { setNotifyingUnsigned(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to notify');
+    } finally {
+      setNotifyingUnsigned(false);
+    }
   };
 
   const toggleHideMessage = async (channelId: string, messageId: string, currentlyHidden: boolean) => {
     try {
       if (currentlyHidden) {
-        await fetch(`/api/committee/${uniId}/discord/hide-message/${messageId}`, {
-          method: 'DELETE', credentials: 'include',
-        });
+        await committeeService.unhideDiscordMessage(uniId, messageId);
       } else {
+        // Hide endpoint uses { channel_id, message_id } body — kept as raw fetch since
+        // bulkHideDiscordMessages uses a different payload shape ({ message_ids[] })
         await fetch(`/api/committee/${uniId}/discord/hide-message`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -500,7 +460,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     );
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
@@ -856,7 +816,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   <thead>
                     <tr style={{ backgroundColor: `${homeTheme.accents.primary}11` }}>
                       <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>Committee Role</th>
-                      <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>→ Discord Role</th>
+                      <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>Discord Role</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1015,7 +975,6 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
             {status?.committeeGuild ? ' Channels shown are from your committee server.' : ''}
           </p>
 
-          {/* Use committee channels if available, otherwise main channels */}
           {(committeeChannels || channels) ? (
             <div className="flex items-center gap-3 flex-wrap">
               <select

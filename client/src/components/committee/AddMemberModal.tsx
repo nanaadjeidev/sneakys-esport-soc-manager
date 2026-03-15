@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface Role {
   role_id: number;
@@ -27,41 +28,34 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
   const [selectedUser, setSelectedUser] = useState<number | null>(null);
   const [selectedRole, setSelectedRole] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchData();
   }, [uniId]);
 
   const fetchData = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      const [rolesRes, usersRes] = await Promise.all([
-        fetch(`/api/committee/${uniId}/roles`, { credentials: 'include' }),
-        fetch(`/api/committee/${uniId}/all-members`, { credentials: 'include' }),
+      const [rolesData, usersData] = await Promise.all([
+        committeeService.getRoles(uniId),
+        committeeService.getAllMembers(uniId),
       ]);
-
-      if (rolesRes.ok) {
-        const rolesData = await rolesRes.json();
-        setRoles(rolesData.roles);
-      }
-
-      if (usersRes.ok) {
-        const usersData = await usersRes.json();
-        setUsers(usersData.users);
-      }
-    } catch (error) {
-      console.error('Error fetching data:', error);
-      setError('Failed to load data');
+      setRoles(rolesData.roles as unknown as Role[]);
+      setUsers(usersData.members as unknown as User[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError(null);
 
     if (!selectedUser || !selectedRole) {
       setError('Please select both a user and a role');
@@ -71,26 +65,10 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/members`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          user_id: selectedUser,
-          role_id: selectedRole,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        onSuccess();
-      } else {
-        setError(data.error || 'Failed to add member');
-      }
-    } catch (error) {
-      console.error('Error adding member:', error);
-      setError('Failed to add member');
+      await committeeService.assignMemberRole(uniId, selectedUser, selectedRole);
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add member');
     } finally {
       setSubmitting(false);
     }
@@ -130,7 +108,7 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
           </button>
         </div>
 
-        {loading ? (
+        {isLoading ? (
           <div className="text-center py-12">
             <div
               className="inline-block animate-spin rounded-full h-8 w-8 border-b-2"
@@ -247,8 +225,11 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
 
             {/* Error Message */}
             {error && (
-              <div className="p-3 rounded-lg" style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}>
-                <p className="text-sm">{error}</p>
+              <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span>{error}</span>
               </div>
             )}
 

@@ -182,8 +182,8 @@ export interface DiscordDefaults {
 }
 
 export interface HandoverPayload {
-  new_president_user_id: number;
-  handover_notes: string | null;
+  target_user_id: number;
+  confirm_username: string;
 }
 
 export interface AuditLogEntry {
@@ -248,12 +248,12 @@ export async function deleteRole(uniId: number, roleId: number): Promise<void> {
   return parseResponse<void>(res);
 }
 
-export async function updateRoleOrder(uniId: number, roleId: number, display_order: number): Promise<{ success: boolean }> {
+export async function updateRoleOrder(uniId: number, roleId: number, roleOrder: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/roles/${roleId}/order`, {
-    method: 'PUT',
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ display_order }),
+    body: JSON.stringify({ role_order: roleOrder }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -263,12 +263,12 @@ export async function getRolePermissions(uniId: number, roleId: number): Promise
   return parseResponse<{ permissions: string[] }>(res);
 }
 
-export async function addRolePermission(uniId: number, roleId: number, permissionId: number): Promise<{ success: boolean }> {
+export async function addRolePermission(uniId: number, roleId: number, permissionType: string, gameId: number | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/roles/${roleId}/permissions`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ permission_id: permissionId }),
+    body: JSON.stringify({ permission_type: permissionType, game_id: gameId }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -284,6 +284,16 @@ export async function removeRolePermission(uniId: number, roleId: number, permis
 export async function getDiscordRoleMappings(uniId: number): Promise<{ mappings: DiscordRoleMapping[] }> {
   const res = await fetch(`/api/committee/${uniId}/roles/discord-mappings`, { credentials: 'include' });
   return parseResponse<{ mappings: DiscordRoleMapping[] }>(res);
+}
+
+export async function saveDiscordRoleMappings(uniId: number, mappings: { role_id: number; discord_role_id: string | null }[]): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/discord-mappings`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mappings }),
+  });
+  return parseResponse<{ success: boolean }>(res);
 }
 
 // ─── Members ─────────────────────────────────────────────────────────────────
@@ -355,12 +365,12 @@ export async function getTeamPlayers(uniId: number, teamId: number): Promise<{ p
   return parseResponse<{ players: CommitteeTeamPlayer[] }>(res);
 }
 
-export async function addTeamPlayer(uniId: number, teamId: number, userId: number): Promise<{ success: boolean }> {
+export async function addTeamPlayer(uniId: number, teamId: number, userId: number, playerRole?: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: userId }),
+    body: JSON.stringify({ user_id: userId, player_role: playerRole ?? null }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -393,12 +403,12 @@ export async function setTeamCaptain(uniId: number, teamId: number, userId: numb
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function assignTeamCategory(uniId: number, teamId: number, categoryId: number | null): Promise<{ success: boolean }> {
+export async function assignTeamCategory(uniId: number, teamId: number, categoryId: number | null, categoryRank?: number | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/category`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ category_id: categoryId }),
+    body: JSON.stringify({ category_id: categoryId, category_rank: categoryRank ?? null }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -440,8 +450,12 @@ export async function deleteTeamCategory(uniId: number, categoryId: number): Pro
 
 // ─── Tasks ───────────────────────────────────────────────────────────────────
 
-export async function getTasks(uniId: number): Promise<{ tasks: CommitteeTask[] }> {
-  const res = await fetch(`/api/committee/${uniId}/tasks`, { credentials: 'include' });
+export async function getTasks(uniId: number, params?: { status?: string; assigned_to?: string | number }): Promise<{ tasks: CommitteeTask[] }> {
+  const qs = new URLSearchParams();
+  if (params?.status && params.status !== 'all') qs.set('status', params.status);
+  if (params?.assigned_to && params.assigned_to !== 'all') qs.set('assigned_to', String(params.assigned_to));
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await fetch(`/api/committee/${uniId}/tasks${query}`, { credentials: 'include' });
   return parseResponse<{ tasks: CommitteeTask[] }>(res);
 }
 
@@ -719,6 +733,24 @@ export async function bulkHideDiscordMessages(uniId: number, messageIds: string[
 export async function getDiscordDefaults(uniId: number): Promise<{ defaults: DiscordDefaults }> {
   const res = await fetch(`/api/committee/${uniId}/discord/defaults`, { credentials: 'include' });
   return parseResponse<{ defaults: DiscordDefaults }>(res);
+}
+
+export async function saveDiscordDefaults(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/defaults`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function unhideDiscordMessage(uniId: number, messageId: string): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/hide-message/${messageId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
 }
 
 export async function linkCommitteeDiscord(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {

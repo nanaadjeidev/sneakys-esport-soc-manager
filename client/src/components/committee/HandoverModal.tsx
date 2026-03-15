@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface Member {
   user_id: number;
@@ -22,9 +23,9 @@ const HandoverModal = ({ uniId, currentUserId, onClose }: HandoverModalProps) =>
   const [selectedUser, setSelectedUser] = useState<Member | null>(null);
   const [confirmUsername, setConfirmUsername] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchMembers();
@@ -32,55 +33,38 @@ const HandoverModal = ({ uniId, currentUserId, onClose }: HandoverModalProps) =>
 
   const fetchMembers = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/members`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        // Filter out current user and deduplicate by user_id
-        const seen = new Set<number>();
-        const filtered: Member[] = [];
-        for (const m of data.members) {
-          if (m.user_id !== currentUserId && !seen.has(m.user_id)) {
-            seen.add(m.user_id);
-            filtered.push(m);
-          }
+      const data = await committeeService.getMembers(uniId);
+      // Filter out current user and deduplicate by user_id
+      const seen = new Set<number>();
+      const filtered: Member[] = [];
+      for (const m of data.members as unknown as Member[]) {
+        if (m.user_id !== currentUserId && !seen.has(m.user_id)) {
+          seen.add(m.user_id);
+          filtered.push(m);
         }
-        setMembers(filtered);
       }
-    } catch (err) {
-      console.error('Error fetching members:', err);
+      setMembers(filtered);
+    } catch {
       setError('Failed to load members');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser) return;
-    setError('');
+    setError(null);
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/handover`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          target_user_id: selectedUser.user_id,
-          confirm_username: confirmUsername,
-        }),
+      await committeeService.performHandover(uniId, {
+        target_user_id: selectedUser.user_id,
+        confirm_username: confirmUsername,
       });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        window.location.reload();
-      } else {
-        setError(data.error || 'Failed to hand over presidency');
-      }
+      window.location.reload();
     } catch (err) {
-      console.error('Error during handover:', err);
-      setError('Failed to hand over presidency');
+      setError(err instanceof Error ? err.message : 'Failed to hand over presidency');
     } finally {
       setSubmitting(false);
     }
@@ -125,7 +109,7 @@ const HandoverModal = ({ uniId, currentUserId, onClose }: HandoverModalProps) =>
           </button>
         </div>
 
-        {loading ? (
+        {isLoading ? (
           <div className="text-center py-12">
             <div
               className="inline-block animate-spin rounded-full h-8 w-8 border-b-2"
@@ -259,8 +243,11 @@ const HandoverModal = ({ uniId, currentUserId, onClose }: HandoverModalProps) =>
 
             {/* Error Message */}
             {error && (
-              <div className="p-3 rounded-lg" style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}>
-                <p className="text-sm">{error}</p>
+              <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span>{error}</span>
               </div>
             )}
 

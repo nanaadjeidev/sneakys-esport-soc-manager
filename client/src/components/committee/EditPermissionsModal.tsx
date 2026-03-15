@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import * as committeeService from '../../services/committeeService';
+import * as adminService from '../../services/adminService';
 
 interface Permission {
   permission_id?: number;
@@ -41,7 +43,7 @@ const AVAILABLE_PERMISSIONS = [
 const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident }: EditPermissionsModalProps) => {
   const dialog = useDialog();
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedPermission, setSelectedPermission] = useState('');
   const [selectedGame, setSelectedGame] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -52,19 +54,14 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
   }, []);
 
   const fetchGames = async () => {
+    setIsLoading(true);
     try {
-      const response = await fetch('/api/admin/games', {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setGames(data.games);
-      }
-    } catch (error) {
-      console.error('Error fetching games:', error);
+      const data = await adminService.getAdminGames();
+      setGames(data.games as unknown as Game[]);
+    } catch {
+      // Games failing to load is non-critical
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -80,27 +77,13 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles/${role.role_id}/permissions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          permission_type: selectedPermission,
-          game_id: permDef?.game_specific ? (selectedGame === 0 ? null : selectedGame) : null,
-        }),
-      });
-
-      if (response.ok) {
-        setSelectedPermission('');
-        setSelectedGame(null);
-        onSuccess();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to add permission', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error adding permission:', error);
-      await dialog.alert({ message: 'Failed to add permission', variant: 'danger' });
+      const gameId = permDef?.game_specific ? (selectedGame === 0 ? null : selectedGame) : null;
+      await committeeService.addRolePermission(uniId, role.role_id, selectedPermission, gameId);
+      setSelectedPermission('');
+      setSelectedGame(null);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to add permission', variant: 'danger' });
     } finally {
       setSubmitting(false);
     }
@@ -113,20 +96,10 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
     setRemovingPermId(permissionId);
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles/${role.role_id}/permissions/${permissionId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        onSuccess();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to remove permission', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error removing permission:', error);
-      await dialog.alert({ message: 'Failed to remove permission', variant: 'danger' });
+      await committeeService.removeRolePermission(uniId, role.role_id, permissionId);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove permission', variant: 'danger' });
     } finally {
       setRemovingPermId(null);
     }
