@@ -234,15 +234,17 @@ describe('Backup endpoints', () => {
   });
 
   it('POST /api/admin/backups/trigger — returns 409 when one already in_progress', async () => {
-    // First trigger
-    await request(authed.app).post('/api/admin/backups/trigger');
+    // Manually insert an in_progress row to guarantee conflict
+    await authed.pool.query(
+      "INSERT INTO backup_file (filename, file_path, type, status) VALUES ('test.sql.gz', '/tmp/test.sql.gz', 'manual', 'in_progress')"
+    );
+    
     // Second trigger while first is in_progress
     const res = await request(authed.app).post('/api/admin/backups/trigger');
     expect(res.status).toBe(409);
-    // Clean up: mark all in_progress as failed so other tests are unaffected
-    await authed.pool.query(
-      "UPDATE backup_file SET status = 'failed', error_message = 'test cleanup' WHERE status = 'in_progress'"
-    );
+    
+    // Clean up
+    await authed.pool.query("DELETE FROM backup_file WHERE filename = 'test.sql.gz'");
   });
 
   it('GET /api/admin/backups/:id/download — returns 404 for nonexistent id', async () => {
