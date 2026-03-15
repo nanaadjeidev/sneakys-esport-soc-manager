@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-03-15T18:38:40.250Z"
-last_activity: 2026-03-15 — Completed 05-04-PLAN.md (Admin Component Service Layer Migration)
+stopped_at: Completed 05-07-PLAN.md
+last_updated: "2026-03-15T18:52:00.000Z"
+last_activity: 2026-03-15 — Completed 05-07-PLAN.md (Scrims, Auth, Teams, Trials Public Service Layer Migration)
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 42
-  completed_plans: 34
-  percent: 100
+  completed_plans: 36
+  percent: 86
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-08)
 
 **Core value:** The codebase becomes secure, consistent, and maintainable enough that new features can be added confidently without compounding existing debt.
-**Current focus:** Phase 5 — Frontend Service Layer (Plan 4 of 5 complete)
+**Current focus:** Phase 5 — Frontend Service Layer (Plan 7 of 7 complete — PHASE COMPLETE)
 
 ## Current Position
 
 Phase: 5 of 8 (Frontend Service Layer)
-Plan: 4 of 5 completed in current phase
-Status: In Progress
-Last activity: 2026-03-15 — Completed 05-04-PLAN.md (Admin Component Service Layer Migration)
+Plan: 7 of 7 completed in current phase
+Status: Phase Complete — ready to begin Phase 6
+Last activity: 2026-03-15 — Completed 05-07-PLAN.md (Scrims, Auth, Teams, Trials Public Service Layer Migration)
 
 Progress: [██████████] 100% (of current phase)
 
@@ -66,6 +66,7 @@ Progress: [██████████] 100% (of current phase)
 | Phase 05 P04 | 45 | 2 tasks | 18 files |
 | Phase 05-frontend-service-layer P06 | 45 | 2 tasks | 8 files |
 | Phase 05-frontend-service-layer P05 | 14 | 2 tasks | 12 files |
+| Phase 05-frontend-service-layer P07 | 90 | 2 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,10 @@ Recent decisions affecting current work:
 - [Phase 05-05]: EventsFeedSection RSVP raw fetches retained — publicService.rsvpEvent() takes boolean but API needs going/tentative status string; service signature mismatch
 - [Phase 05-05]: WelfareReportModal raw fetch retained — custom multi-field welfare ticket body has no matching publicService function
 - [Phase 05-05]: TemplateBoardPage file import raw fetch retained — file-based import distinct from templatesService.importTemplate (ID-based); no service function exists
+- [Phase 05-07]: RateLimitError class added to authService with retryAfter field — VerifyEmail needs the cooldown seconds value at component level
+- [Phase 05-07]: TrialLoginRequiredError and TrialEmailRequiredError added to trialsService — signup flow differentiates 401 (not logged in) vs 403 (email not verified)
+- [Phase 05-07]: Four Discord trial channel functions added to committeeService — getDiscordTrialChannels, setTrialDiscordCategory, createTrialStagingChannel, setTrialStagingChannel had no stubs
+- [Phase 05-07]: TrialSignupPayload made fully flexible (all optional, custom_responses, index signature) — actual submission shape is custom-field-driven not fixed-schema
 
 ### Roadmap Evolution
 
@@ -112,6 +117,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T18:38:40.248Z
-Stopped at: Completed 05-05-PLAN.md
+Last session: 2026-03-15T18:52:00.000Z
+Stopped at: Completed 05-07-PLAN.md
 Resume file: None
