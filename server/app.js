@@ -19,7 +19,7 @@ import templatesRoutes from './routes/templates.js';
 import publicRoutes from './routes/public.js';
 import usersRoutes from './routes/users.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
-import discordRoutes from './routes/discord.js';
+import discordRoutes from './routes/discord-integration.js';
 import scrimsRoutes from './routes/scrims.js';
 import teamsRoutes from './routes/teams.js';
 import settingsRoutes from './routes/settings.js';
