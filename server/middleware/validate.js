@@ -12,8 +12,14 @@ export function validate(schema, target = 'body') {
     const result = schema.safeParse(req[target]);
     if (!result.success) {
       const firstIssue = result.error.issues[0];
+      const path = firstIssue.path.join('.');
+      const message = firstIssue.message;
+      
+      // Standard format: "field: message"
+      const errorMessage = path ? `${path}: ${message}` : message;
+
       return res.status(400).json({
-        error: firstIssue.message,
+        error: errorMessage,
         details: result.error.issues,
       });
     }
