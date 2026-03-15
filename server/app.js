@@ -27,7 +27,7 @@ import statsRoutes from './routes/stats.js';
 import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
-import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
+import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
 import { sendPushToUser } from './utils/push.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
 import { runMigrations } from './utils/runMigrations.js';
@@ -216,6 +216,25 @@ function buildOgHtml({ title, description, imageUrl, pageUrl }) {
 </html>`;
 }
 
+async function notifyAdminsOfBackupFailure(pool, errorMessage, backupId) {
+  try {
+    const admins = await pool.query(
+      `SELECT personal_email, username FROM "User"
+       WHERE is_platform_admin = TRUE AND personal_email IS NOT NULL`
+    );
+    for (const admin of admins.rows) {
+      const { subject, html } = buildBackupFailureEmail({
+        username: admin.username,
+        errorMessage,
+        backupId,
+      });
+      await sendAdminEmail(admin.personal_email, subject, html).catch(() => {});
+    }
+  } catch (emailErr) {
+    logger.error('[cron/backup] Failed to send failure notification emails', { error: emailErr.message });
+  }
+}
+
 function setupCron(pool) {
   // Runs every minute; processes up to 100 due reminders per tick
   cron.schedule('* * * * *', async () => {
@@ -291,7 +310,32 @@ function setupCron(pool) {
   });
 
   // Prune server_log rows older than 30 days — runs daily at 03:00
+  // Log pruning and backup — daily at 03:00
   cron.schedule('0 3 * * *', async () => {
+    // --- Automated database backup ---
+    try {
+      logger.info('[cron/backup] Starting scheduled automated backup');
+      await runBackup(pool, 'auto', null, null);
+      logger.info('[cron/backup] Automated backup completed successfully');
+
+      // Prune auto backups — keep last 14 completed
+      const pruned = await pool.query(`
+        DELETE FROM backup_file
+        WHERE id IN (
+          SELECT id FROM backup_file
+          WHERE type = 'auto' AND status = 'completed'
+          ORDER BY created_at DESC OFFSET 14
+        )
+      `);
+      if (pruned.rowCount > 0) {
+        logger.info(`[cron/backup] Pruned ${pruned.rowCount} old auto backup(s)`);
+      }
+    } catch (backupErr) {
+      logger.error('[cron/backup] Automated backup failed', { error: backupErr.message });
+      await notifyAdminsOfBackupFailure(pool, backupErr.message, null);
+    }
+
+    // --- Prune server_log ---
     try {
       const result = await pool.query(
         `DELETE FROM server_log WHERE created_at < NOW() - INTERVAL '30 days'`
@@ -332,6 +376,25 @@ export async function createApp({
   const pool = new Pool({ connectionString: databaseUrl });
 
   logger.add(new DbLogTransport(pool, { level: 'warn' }));
+
+  // Clean up any in_progress backup rows from a previous interrupted run
+  try {
+    await pool.query(
+      "UPDATE backup_file SET status = 'failed', error_message = 'Interrupted by server restart' WHERE status = 'in_progress'"
+    );
+  } catch (_) {
+    // Table may not exist yet on first boot (migration hasn't run); ignore
+  }
+
+  // Ensure backups directory exists
+  try {
+    const { BACKUPS_DIR } = await import('./utils/backup.js');
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    }
+  } catch (err) {
+    logger.error('[startup] Failed to initialize backups directory', { error: err.message });
+  }
 
   // Run pending migrations before accepting any traffic
   if (process.env.NODE_ENV !== 'test') {
