@@ -127,7 +127,15 @@ Plans:
   1. App.jsx, Navbar.jsx, Homepage.jsx, SettingsPage.jsx, DashboardPage.jsx, AboutPage.jsx, VerifyEmail.jsx, and AuthSuccess.jsx are .tsx files with typed props and state
   2. No component in client/src/components/templates/ or client/src/components/committee/page/ uses any as a type annotation
   3. An ErrorBoundary component wraps the router in App.tsx — an unhandled component error shows a fallback UI rather than a blank page
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [ ] 06-01-PLAN.md — Wave 0: ErrorBoundary test scaffold (FRAG-02 RED tests)
+- [ ] 06-02-PLAN.md — Wave 1: ErrorBoundary component + App.jsx → App.tsx (FRAG-02, ARCH-03)
+- [ ] 06-03-PLAN.md — Wave 1: JSX → TSX bulk conversion — Navbar, DashboardPage, Homepage, VerifyEmail, AuthSuccess, AboutPage, SettingsPage (ARCH-03)
+- [ ] 06-04-PLAN.md — Wave 2: any elimination in templates/ + CustomField/TemplatePayload/TemplateSettings to templatesService.ts (ARCH-04)
+- [ ] 06-05-PLAN.md — Wave 2: any elimination in committee/page/ — co-located form interfaces + local team/event types (ARCH-04)
+- [ ] 06-06-PLAN.md — Wave 3: full verification sweep + human sign-off (ARCH-03, ARCH-04, FRAG-02)
 
 ### Phase 7: Test Coverage
 **Goal**: Committee, trials, admin, and Discord route test coverage reaches 60%+, 60%+, 60%+, and 50%+ respectively
@@ -153,7 +161,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 3. Query Performance | 6/6 | Complete | 2026-03-15 |
 | 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
 | 5. Frontend Service Layer | 0/8 | Not started | - |
-| 6. TypeScript Completeness | 0/TBD | Not started | - |
+| 6. TypeScript Completeness | 0/6 | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Trial Session Fixes | 0/TBD | Not started | - |
 | 9. Database Backup System | 6/6 | Complete | 2026-03-15 |
