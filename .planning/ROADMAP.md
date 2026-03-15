@@ -99,7 +99,7 @@ Plans:
 - [x] 04-05-PLAN.md — Wave 3: final line-count check + full suite + human sign-off
 
 ### Phase 5: Frontend Service Layer
-**Goal**: All 316 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
+**Goal**: All 319 raw fetch calls are replaced with typed service modules in client/src/services/ with consistent error handling
 **Depends on**: Phase 4
 **Requirements**: ARCH-02
 **Success Criteria** (what must be TRUE):
@@ -107,7 +107,17 @@ Plans:
   2. No component file contains a direct fetch('/api/...') call — all API calls go through service modules
   3. All service functions return typed responses (no untyped fetch Response objects handed to components)
   4. Error handling is consistent across all service calls — a shared parse-error utility handles non-ok responses
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — Wave 1 foundation: services/api.ts + all 12 domain stubs + trialsSocketService + ESLint config + api.test.ts
+- [ ] 05-02-PLAN.md — Wave 2: migrate 20 committee/*.tsx callers to committeeService
+- [ ] 05-03-PLAN.md — Wave 2: migrate 8 committee/page/*.tsx callers to committeePageService
+- [ ] 05-04-PLAN.md — Wave 3: migrate 17 admin/*.tsx callers to adminService
+- [ ] 05-05-PLAN.md — Wave 3: migrate public pages + university sections + templates to publicService/templatesService
+- [ ] 05-06-PLAN.md — Wave 3: migrate UserProfilePage + SettingsPage + Navbar to userService/settingsService/notificationsService
+- [ ] 05-07-PLAN.md — Wave 3: migrate scrims + auth + teams + trials public + MultiSelectCharacters
+- [ ] 05-08-PLAN.md — Wave 4: exhaustive verification sweep + human sign-off
 
 ### Phase 6: TypeScript Completeness
 **Goal**: All frontend files are TypeScript, any types are replaced with explicit interfaces, and the app is protected by an ErrorBoundary
@@ -142,7 +152,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
 | 3. Query Performance | 6/6 | Complete | 2026-03-15 |
 | 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
-| 5. Frontend Service Layer | 0/TBD | Not started | - |
+| 5. Frontend Service Layer | 0/8 | Not started | - |
 | 6. TypeScript Completeness | 0/TBD | Not started | - |
 | 7. Test Coverage | 0/TBD | Not started | - |
 | 8. Trial Session Fixes | 0/TBD | Not started | - |
