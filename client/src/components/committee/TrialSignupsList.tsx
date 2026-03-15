@@ -255,20 +255,14 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const handleExportCSV = async () => {
     setExportMsg('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/export`, { credentials: 'include' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setExportMsg(err.premium_required ? 'Trial export is a premium feature. Contact a platform admin to upgrade.' : (err.error || 'Export failed'));
-        return;
-      }
-      const blob = await res.blob();
+      const blob = await committeeService.exportTrial(uniId, trialSessionId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = `trial-${trialSessionId}-export.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      setExportMsg('Export failed');
+    } catch (err) {
+      setExportMsg(err instanceof Error ? err.message : 'Export failed');
     }
   };
 
@@ -321,41 +315,17 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     });
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ rating }),
-      });
-
-      if (response.ok) {
-        fetchSignups();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update rating', variant: 'danger' });
-      }
+      await committeeService.updateSignup(uniId, signupId, { rating });
+      fetchSignups();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to update rating', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update rating', variant: 'danger' });
     }
   };
 
   const handleQuickStatus = async (signupId: number, status: string) => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ status }),
-      });
-
-      if (response.ok) {
-        fetchSignups();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update status', variant: 'danger' });
-      }
+      await committeeService.updateSignup(uniId, signupId, { status });
+      fetchSignups();
     } catch (err) {
       await dialog.alert({ message: 'Failed to update status', variant: 'danger' });
     }

@@ -234,20 +234,7 @@ const TemplateBoardPage: React.FC = () => {
           return;
         }
 
-        const response = await fetch('/api/templates/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ template_data: parsed }),
-        });
-
-        const data = await response.json() as { error?: string; message?: string };
-
-        if (!response.ok) {
-          setImportError(data.error || 'Failed to import template.');
-          return;
-        }
-
+        const data = await templatesService.importTemplateData(parsed);
         setImportSuccess(data.message || 'Template imported successfully.');
         fetchTemplates();
       } catch (err) {

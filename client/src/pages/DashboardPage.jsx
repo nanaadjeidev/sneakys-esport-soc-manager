@@ -3,6 +3,9 @@ import { useNavigate, Link } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 import { useAuth } from '../contexts/AuthContext';
 import Navbar from '../components/Navbar';
+import * as userService from '../services/userService';
+import * as publicService from '../services/publicService';
+import * as notificationsService from '../services/notificationsService';
 
 // ─── Utility ─────────────────────────────────────────────────────────────────
 
@@ -142,14 +145,10 @@ const DashboardPage = () => {
   const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/dashboard', { credentials: 'include' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to load dashboard');
-      }
-      setData(await res.json());
+      const data = await userService.getDashboard();
+      setData(data);
     } catch (e) {
-      setError(e.message);
+      setError(e instanceof Error ? e.message : 'Failed to load dashboard');
     } finally {
       setLoading(false);
     }
@@ -171,18 +170,10 @@ const DashboardPage = () => {
     try {
       if (current === newStatus) {
         // Un-RSVP
-        await fetch(`/api/university/${data.uni_slug}/events/${eventId}/rsvp`, {
-          method: 'DELETE',
-          credentials: 'include',
-        });
+        await publicService.rsvpEvent(data.uni_slug, eventId, null);
         setRsvpOverrides(o => ({ ...o, [eventId]: null }));
       } else {
-        await fetch(`/api/university/${data.uni_slug}/events/${eventId}/rsvp`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus }),
-        });
+        await publicService.rsvpEvent(data.uni_slug, eventId, newStatus);
         setRsvpOverrides(o => ({ ...o, [eventId]: newStatus }));
       }
     } catch {
@@ -196,12 +187,7 @@ const DashboardPage = () => {
   const markNotifRead = async (notifId) => {
     setReadIds(s => new Set([...s, notifId]));
     try {
-      await fetch('/api/notifications/mark-read', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notification_ids: [notifId] }),
-      });
+      await notificationsService.markNotificationsRead([notifId]);
     } catch {
       // Non-fatal
     }

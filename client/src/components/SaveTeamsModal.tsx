@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import type { FinalTeam, EditableFinalTeam } from '../types';
+import * as committeeService from '../services/committeeService';
 
 interface TeamConfig {
   name: string;
@@ -66,39 +67,23 @@ export const SaveTeamsModal: React.FC<SaveTeamsModalProps> = ({
     setError(null);
 
     try {
-      const response = await fetch(
-        `/api/committee/${uniId}/trials/${trialSessionId}/save-teams`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            teams: teamConfigs.map(tc => ({
-              name: tc.name,
-              rating: tc.rating,
-              isCasual: tc.isCasual,
-              enabled: tc.enabled,
-              players: tc.playerIds.map(id => ({
-                signupId: id,
-                isSub: tc.subs.includes(id),
-                role: tc.playerRoles[id] || null,
-              })),
-            })),
-            mode,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || 'Failed to save teams');
-        return;
-      }
-
-      setResult(data);
+      const data = await committeeService.saveTeams(uniId, trialSessionId, {
+        teams: teamConfigs.map(tc => ({
+          name: tc.name,
+          rating: tc.rating,
+          isCasual: tc.isCasual,
+          enabled: tc.enabled,
+          players: tc.playerIds.map(id => ({
+            signupId: id,
+            isSub: tc.subs.includes(id),
+            role: tc.playerRoles[id] || null,
+          })),
+        })),
+        mode,
+      });
+      setResult(data as Record<string, unknown>);
     } catch (err) {
-      setError('Network error. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to save teams');
     } finally {
       setSaving(false);
     }

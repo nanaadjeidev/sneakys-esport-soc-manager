@@ -28,6 +28,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useTrialSocket } from '../hooks/useTrialSocket';
 import { getTrialInitGame } from '../services/trialsService';
+import * as committeeService from '../services/committeeService';
+import * as publicService from '../services/publicService';
 import type {
   Player,
   Lobby,
@@ -497,25 +499,7 @@ const TrialsPage: React.FC = () => {
   const fetchGameData = async (trialSessionId: number, uniId: number) => {
     setIsLoading(true);
     try {
-      const response = await fetch(
-        `/api/committee/${uniId}/trials/session/${trialSessionId}/active`,
-        { credentials: 'include' }
-      );
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          await dialog.alert({ message: 'You do not have permission to manage this trial', variant: 'danger' });
-          navigate('/committee');
-          return;
-        }
-        if (response.status === 400) {
-          navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`);
-          return;
-        }
-        throw new Error('Failed to fetch trial data');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.getActiveTrialSession(uniId, trialSessionId);
       setCurrentGame(data.trial.game);
       setGameId(data.trial.game_id);
       setGameConfig(data.gameConfig);
@@ -609,17 +593,9 @@ const TrialsPage: React.FC = () => {
     if (!trial_session_id || !uni_id || summonState === 'loading') return;
     setSummonState('loading');
     try {
-      const res = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/summon-to-staging`,
-        { method: 'POST', credentials: 'include' }
-      );
-      if (res.ok) {
-        setSummonState('success');
-        setTimeout(() => setSummonState('idle'), 3000);
-      } else {
-        setSummonState('error');
-        setTimeout(() => setSummonState('idle'), 4000);
-      }
+      await committeeService.summonToStaging(parseInt(uni_id), parseInt(trial_session_id), {});
+      setSummonState('success');
+      setTimeout(() => setSummonState('idle'), 3000);
     } catch {
       setSummonState('error');
       setTimeout(() => setSummonState('idle'), 4000);
@@ -630,29 +606,18 @@ const TrialsPage: React.FC = () => {
     if (!trial_session_id || !uni_id) return;
 
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/lobby-state`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            lobbies: lobbies,
-            currentRound: currentRound,
-            ...(editableFinalTeams ? { editableFinalTeams } : {}),
-            ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
-            ...(metricWeight > 0 ? { metricWeight } : {}),
-            ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
-            ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
-          })
-        }
-      );
-
-      if (response.ok) {
-        setHasUnsavedChanges(false);
-      }
-    } catch (error) {
-      console.error('Failed to save lobby state:', error);
+      await committeeService.saveLobbyState(parseInt(uni_id), parseInt(trial_session_id), {
+        lobbies: lobbies,
+        currentRound: currentRound,
+        ...(editableFinalTeams ? { editableFinalTeams } : {}),
+        ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
+        ...(metricWeight > 0 ? { metricWeight } : {}),
+        ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
+        ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
+      });
+      setHasUnsavedChanges(false);
+    } catch {
+      // Non-critical save failure — state preserved locally
     }
   };
 
@@ -988,15 +953,7 @@ const TrialsPage: React.FC = () => {
         teamB: { players: extractPlayers(match?.teamB) }
       };
 
-      const response = await fetch('/api/report-match', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(matchResult)
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to report match result');
-      }
+      await publicService.reportMatchResult(matchResult);
 
       // Update match status to completed
       setLobbies(prevLobbies => {
@@ -1052,27 +1009,17 @@ const TrialsPage: React.FC = () => {
   const handleRegenerateTeams = async (updatedScores: MetricScores) => {
     if (!trial_session_id || !uni_id) return;
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/regenerate-teams`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            metricScores: updatedScores,
-            metricWeight,
-          }),
-        }
-      );
-      if (!response.ok) return;
-      const data = await response.json();
-      if (data.finalTeams) {
-        setFinalTeams(data.finalTeams);
-        setEditableFinalTeams(buildEditableTeams(data.finalTeams));
+      const data = await committeeService.regenerateTeams(parseInt(uni_id), parseInt(trial_session_id), {
+        metricScores: updatedScores,
+        metricWeight,
+      });
+      if ((data as any).finalTeams) {
+        setFinalTeams((data as any).finalTeams);
+        setEditableFinalTeams(buildEditableTeams((data as any).finalTeams));
         setUnassignedFromTeams([]);
       }
-    } catch (error) {
-      console.error('Failed to regenerate teams:', error);
+    } catch {
+      // Non-critical — teams remain as-is
     }
   };
 
@@ -1432,17 +1379,7 @@ const TrialsPage: React.FC = () => {
     });
     if (!confirmed) return;
     try {
-      const res = await fetch(`/api/committee/${uni_id}/trials/signups/${player.id}/no-show`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ no_show: true }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to mark not present', variant: 'danger' });
-        return;
-      }
+      await committeeService.markSignupNoShow(parseInt(uni_id!), parseInt(trial_session_id!), player.id, true);
       // Clear from any assigned lobby slots and sync
       setLobbies(prevLobbies => {
         const updated = prevLobbies.map(lobby => ({
@@ -1482,17 +1419,7 @@ const TrialsPage: React.FC = () => {
   const handleMarkPresent = async (player: Player): Promise<void> => {
     if (!uni_id) return;
     try {
-      const res = await fetch(`/api/committee/${uni_id}/trials/signups/${player.id}/no-show`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ no_show: false }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to mark present', variant: 'danger' });
-        return;
-      }
+      await committeeService.markSignupNoShow(parseInt(uni_id), parseInt(trial_session_id!), player.id, false);
       setAllUnassignedPlayers(prev => prev.map(p => p.id === player.id ? { ...p, notPresent: false } : p));
     } catch {
       await dialog.alert({ message: 'Failed to mark present', variant: 'danger' });
@@ -1772,43 +1699,28 @@ const TrialsPage: React.FC = () => {
 
     setIsProcessingNextRound(true);
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/finish-trial`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            metricScores,
-            metricWeight,
-          }),
-        }
-      );
+      const data = await committeeService.finishTrial(parseInt(uni_id), parseInt(trial_session_id), {
+        metricScores,
+        metricWeight,
+      });
 
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({ error: 'Request failed' }));
-        throw new Error(data.error || 'Failed to finish trial');
+      if ((data as any).updatedPlayers) {
+        setAllUnassignedPlayers((data as any).updatedPlayers);
+      }
+      if ((data as any).matchHistory) {
+        setMatchHistory((data as any).matchHistory);
       }
 
-      const data = await response.json();
-
-      if (data.updatedPlayers) {
-        setAllUnassignedPlayers(data.updatedPlayers);
-      }
-      if (data.matchHistory) {
-        setMatchHistory(data.matchHistory);
-      }
-
-      setFinalTeams(data.finalTeams);
-      setEditableFinalTeams(buildEditableTeams(data.finalTeams));
+      setFinalTeams((data as any).finalTeams);
+      setEditableFinalTeams(buildEditableTeams((data as any).finalTeams));
       setUnassignedFromTeams([]);
       setIsShowingFinalTeams(true);
       addSystemMessage('Trial complete — team recommendations generated', 'finish');
       if (isConnected) {
         emitTrialFinished({
-          finalTeams: data.finalTeams,
-          matchHistory: data.matchHistory ?? [],
-          updatedPlayers: data.updatedPlayers ?? [],
+          finalTeams: (data as any).finalTeams,
+          matchHistory: (data as any).matchHistory ?? [],
+          updatedPlayers: (data as any).updatedPlayers ?? [],
           isEarlyEnd,
         });
       }
@@ -1825,16 +1737,7 @@ const TrialsPage: React.FC = () => {
 
     setIsProcessingNextRound(true);
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/close`,
-        { method: 'PUT', credentials: 'include' }
-      );
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({ error: 'Failed to end trial' }));
-        throw new Error(data.error || 'Failed to end trial');
-      }
-
+      await committeeService.closeTrialSession(parseInt(uni_id), parseInt(trial_session_id));
       navigate('/committee');
     } catch (err: any) {
       await dialog.alert({ message: err.message || 'An unexpected error occurred', variant: 'danger' });
@@ -1906,21 +1809,7 @@ const TrialsPage: React.FC = () => {
     setIsProcessingNextRound(true);
 
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/next-round`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({ error: 'Request failed' }));
-        throw new Error(data.error || 'Failed to process next round');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.advanceToNextRound(parseInt(uni_id!), parseInt(trial_session_id!), {});
 
       // Snapshot current round before advancing
       roundSnapshotsRef.current.set(currentRound, {

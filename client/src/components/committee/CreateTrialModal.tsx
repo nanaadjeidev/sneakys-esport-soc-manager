@@ -4,6 +4,8 @@ import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
 import * as committeeService from '../../services/committeeService';
 import * as publicService from '../../services/publicService';
+import * as adminService from '../../services/adminService';
+import * as templatesService from '../../services/templatesService';
 
 interface CharacterRoleMappings {
   [roleName: string]: number[];
@@ -244,22 +246,16 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   // Fetch game configuration (team size, default roles)
-  // Uses admin route — kept as raw fetch (no adminService equivalent available)
   const fetchGameConfig = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/admin/games/${gameId}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const config = {
-          teamSize: data.game.default_team_size || data.game.team_size || 5,
-          maxTeamSize: data.game.team_size || 6,
-          roleConfig: data.game.role_config || {}
-        };
-        setSelectedGameConfig(config);
-        setRoleEntries(roleConfigToEntries(config.roleConfig));
-      }
+      const data = await adminService.getAdminGame(gameId);
+      const config = {
+        teamSize: data.game.team_size || 5,
+        maxTeamSize: data.game.team_size || 6,
+        roleConfig: (data.game.role_config as Record<string, unknown>) || {}
+      };
+      setSelectedGameConfig(config);
+      setRoleEntries(roleConfigToEntries(config.roleConfig));
     } catch {
       // Non-critical — role config defaults will be used
     }
@@ -670,21 +666,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
       };
 
-      const response = await fetch('/api/templates', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || data.message || 'Failed to save template');
-      }
-
+      await templatesService.createTemplateRaw(payload);
       // Success - close the save template modal
       setShowSaveTemplateModal(false);
       setTemplateName('');

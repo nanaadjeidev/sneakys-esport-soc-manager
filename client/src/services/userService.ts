@@ -276,3 +276,8 @@ export async function removeProfileBg(): Promise<{ success: boolean }> {
   });
   return parseResponse<{ success: boolean }>(res);
 }
+
+export async function getDashboard(): Promise<Record<string, unknown>> {
+  const res = await fetch('/api/dashboard', { credentials: 'include' });
+  return parseResponse<Record<string, unknown>>(res);
+}

@@ -87,25 +87,15 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
   const fetchSignupDetails = async () => {
     try {
       setIsLoading(true);
-      // Note: GET /api/committee/:uniId/trials/signups/:signupId is a legacy endpoint
-      // not yet migrated to the new committee sub-router structure
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch signup details');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.getSignupDetail(uniId, signupId);
       // Attach comments to signup object
       const signupWithComments = { ...data.signup, comments: data.comments || [] };
-      setSignup(signupWithComments);
-      setRating(data.signup.rating);
-      setEvaluatorNotes(data.signup.evaluator_notes || '');
-      setStatus(data.signup.status);
+      setSignup(signupWithComments as unknown as SignupDetails);
+      setRating((data.signup.rating as number) ?? null);
+      setEvaluatorNotes((data.signup.evaluator_notes as string) || '');
+      setStatus((data.signup.status as string) || 'pending');
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Failed to fetch signup details');
     } finally {
       setIsLoading(false);
     }
@@ -115,25 +105,11 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
     try {
       setSaving(true);
       setError(null);
-
-      // Note: PUT /api/committee/:uniId/trials/signups/:signupId is a legacy endpoint
-      // not yet migrated to the new committee sub-router structure
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ rating, evaluator_notes: evaluatorNotes, status }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to save evaluation');
-      }
-
+      await committeeService.updateSignupDetail(uniId, signupId, { rating, evaluator_notes: evaluatorNotes, status });
       await fetchSignupDetails();
       onSignupUpdated();
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Failed to save evaluation');
     } finally {
       setSaving(false);
     }

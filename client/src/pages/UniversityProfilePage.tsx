@@ -115,15 +115,8 @@ const WelfareReportModal = ({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/university/${uniSlug}/report-player`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
-      setFeedback({ ok: true, msg: `Welfare concern submitted (ref: ${(data as { ticket_ref?: string }).ticket_ref}). Thank you for letting us know.` });
+      const data = await publicService.submitWelfareConcern(uniSlug, form);
+      setFeedback({ ok: true, msg: `Welfare concern submitted (ref: ${data.ticket_ref}). Thank you for letting us know.` });
     } catch (e) {
       setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
     } finally {
