@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface WelfareTicket {
   ticket_id: number;
@@ -89,7 +90,7 @@ interface WelfareTrackingProps {
 const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [tickets, setTickets] = useState<WelfareTicket[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [uniIsPremium, setUniIsPremium] = useState(false);
   const [welfareForumChannelId, setWelfareForumChannelId] = useState<string | null>(null);
@@ -130,11 +131,14 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [noteError, setNoteError] = useState('');
 
   const fetchTickets = useCallback(async () => {
-    setLoading(true);
+    setIsLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
     if (statusFilter) params.set('status', statusFilter);
     if (categoryFilter) params.set('category', categoryFilter);
     try {
+      // Using raw fetch here as the backend GET /welfare-tickets returns additional fields
+      // (uni_is_premium, welfare_forum_channel_id, total, status/category filters)
+      // that the typed service stub doesn't expose
       const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -153,26 +157,23 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       setFetchError('Failed to load tickets.');
       setTickets([]);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   }, [uniId, statusFilter, categoryFilter, page]);
 
   useEffect(() => { fetchTickets(); }, [fetchTickets]);
 
   useEffect(() => {
-    fetch(`/api/committee/${uniId}/members`, { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => setCommitteeMembers(d.members || []))
+    committeeService.getMembers(uniId)
+      .then(d => setCommitteeMembers(d.members as CommitteeMember[]))
       .catch(() => {});
   }, [uniId]);
 
   const fetchActivity = useCallback(async (ticketId: number) => {
     setActivityLoading(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/activity`, { credentials: 'include' });
-      if (!res.ok) return;
-      const data = await res.json();
-      setActivity(data.activity || []);
+      const data = await committeeService.getWelfareTicketActivity(uniId, ticketId);
+      setActivity((data.activity || []) as WelfareActivity[]);
     } catch {
       // silently fail — activity is supplementary
     } finally {
@@ -195,14 +196,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setFormSaving(true);
     setFormError('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create ticket');
+      await committeeService.createWelfareTicket(uniId, form as any);
       setShowForm(false);
       setForm({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '' });
       fetchTickets();
@@ -217,14 +211,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setDetailSaving(true);
     setDetailError('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update ticket');
+      await committeeService.updateWelfareTicket(uniId, ticketId, patch);
       // Keep panel open — optimistically reflect changes and refresh activity
       if (patch.status) {
         setSelected(prev => prev ? { ...prev, status: patch.status as WelfareTicket['status'] } : prev);
@@ -254,16 +241,9 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setNoteSaving(true);
     setNoteError('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${selected.ticket_id}/notes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ content: noteText.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add note');
+      const data = await committeeService.addWelfareNote(uniId, selected.ticket_id, noteText.trim());
       setNoteText('');
-      setActivity(prev => [...prev, data.activity]);
+      setActivity(prev => [...prev, data.activity as WelfareActivity]);
     } catch (e) {
       setNoteError(e instanceof Error ? e.message : 'Failed to add note');
     } finally {
@@ -276,12 +256,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setImportError('');
     setImportResult(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/welfare-tickets/import-discord`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Import failed');
+      const data = await committeeService.importWelfareFromDiscord(uniId) as any;
       setImportResult({ imported: data.imported, skipped: data.skipped, totalFound: data.total_found, debug: data.debug });
       if (data.imported > 0) fetchTickets();
     } catch (e) {
@@ -475,7 +450,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       </div>
 
       {/* Ticket List */}
-      {loading ? (
+      {isLoading ? (
         <div className="text-center py-12" style={{ color: homeTheme.text.muted }}>Loading...</div>
       ) : fetchError ? (
         <div className="text-center py-12" style={{ color: '#f87171' }}>{fetchError}</div>

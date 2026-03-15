@@ -504,7 +504,7 @@ export async function getTrialDetail(uniId: number, trialSessionId: number): Pro
   return parseResponse<{ trial: TrialSession & { signups: TrialSignup[] } }>(res);
 }
 
-export async function createTrial(uniId: number, payload: Record<string, unknown>): Promise<{ trial: TrialSession }> {
+export async function createTrial(uniId: number, payload: Record<string, unknown>): Promise<{ success: boolean; trial_session_id: number; public_url: string; message: string }> {
   const res = await fetch(`/api/committee/${uniId}/trials`, {
     method: 'POST',
     credentials: 'include',
@@ -546,9 +546,9 @@ export async function exportTrial(uniId: number, trialSessionId: number): Promis
   return res.blob();
 }
 
-export async function getTrialSignups(uniId: number, trialSessionId: number): Promise<{ signups: TrialSignup[] }> {
+export async function getTrialSignups(uniId: number, trialSessionId: number): Promise<{ signups: TrialSignup[]; stats: Record<string, unknown> }> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups`, { credentials: 'include' });
-  return parseResponse<{ signups: TrialSignup[] }>(res);
+  return parseResponse<{ signups: TrialSignup[]; stats: Record<string, unknown> }>(res);
 }
 
 export async function updateSignup(uniId: number, signupId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -561,9 +561,9 @@ export async function updateSignup(uniId: number, signupId: number, payload: Rec
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function markSignupNoShow(uniId: number, signupId: number, noShow: boolean): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/no-show`, {
-    method: 'PUT',
+export async function markSignupNoShow(uniId: number, trialSessionId: number, signupId: number, noShow: boolean): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups/${signupId}/no-show`, {
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ no_show: noShow }),
@@ -586,17 +586,17 @@ export async function getTrialObservers(uniId: number, trialSessionId: number): 
   return parseResponse<{ tokens: TrialObserverToken[] }>(res);
 }
 
-export async function createTrialObserver(uniId: number, trialSessionId: number, label: string | null): Promise<{ token: TrialObserverToken }> {
+export async function createTrialObserver(uniId: number, trialSessionId: number, options: { label: string | null; expires_in_hours?: number }): Promise<{ token: TrialObserverToken }> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label }),
+    body: JSON.stringify(options),
   });
   return parseResponse<{ token: TrialObserverToken }>(res);
 }
 
-export async function deleteTrialObserver(uniId: number, trialSessionId: number, tokenId: number): Promise<void> {
+export async function deleteTrialObserver(uniId: number, trialSessionId: number, tokenId: number | string): Promise<void> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers/${tokenId}`, {
     method: 'DELETE',
     credentials: 'include',
@@ -621,9 +621,9 @@ export async function createWelfareTicket(uniId: number, payload: { title: strin
   return parseResponse<{ ticket: WelfareTicket }>(res);
 }
 
-export async function updateWelfareTicket(uniId: number, ticketId: number, payload: Partial<WelfareTicket>): Promise<{ success: boolean }> {
+export async function updateWelfareTicket(uniId: number, ticketId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}`, {
-    method: 'PUT',
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -636,14 +636,14 @@ export async function getWelfareTicketActivity(uniId: number, ticketId: number):
   return parseResponse<{ activity: unknown[] }>(res);
 }
 
-export async function addWelfareNote(uniId: number, ticketId: number, content: string): Promise<{ note: WelfareNote }> {
+export async function addWelfareNote(uniId: number, ticketId: number, content: string): Promise<{ activity: unknown }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/notes`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content }),
   });
-  return parseResponse<{ note: WelfareNote }>(res);
+  return parseResponse<{ activity: unknown }>(res);
 }
 
 export async function importWelfareFromDiscord(uniId: number): Promise<{ imported: number }> {
@@ -824,7 +824,7 @@ export async function getEvents(uniId: number): Promise<{ events: unknown[] }> {
   return parseResponse<{ events: unknown[] }>(res);
 }
 
-export async function createEvent(uniId: number, payload: Record<string, unknown>): Promise<{ event: unknown }> {
+export async function createEvent(uniId: number, payload: Record<string, unknown>): Promise<{ event: { event_id: number } & Record<string, unknown> }> {
   const res = await fetch(`/api/committee/${uniId}/events`, {
     method: 'POST',
     credentials: 'include',
@@ -852,7 +852,7 @@ export async function deleteEvent(uniId: number, eventId: number): Promise<void>
   return parseResponse<void>(res);
 }
 
-export async function uploadEventBanner(uniId: number, eventId: number, file: File): Promise<{ banner_url: string }> {
+export async function uploadEventBanner(uniId: number, eventId: number, file: File): Promise<{ banner_image_url: string }> {
   const form = new FormData();
   form.append('banner', file);
   const res = await fetch(`/api/committee/${uniId}/events/${eventId}/banner`, {
@@ -860,28 +860,40 @@ export async function uploadEventBanner(uniId: number, eventId: number, file: Fi
     credentials: 'include',
     body: form,
   });
-  return parseResponse<{ banner_url: string }>(res);
+  return parseResponse<{ banner_image_url: string }>(res);
 }
 
-export async function getEventRsvps(uniId: number, eventId: number): Promise<{ rsvps: unknown[] }> {
+export async function removeEventBanner(uniId: number, eventId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/events/${eventId}/banner`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getEventRsvps(uniId: number, eventId: number): Promise<{ going: unknown[]; tentative: unknown[] }> {
   const res = await fetch(`/api/committee/${uniId}/events/${eventId}/rsvps`, { credentials: 'include' });
-  return parseResponse<{ rsvps: unknown[] }>(res);
+  return parseResponse<{ going: unknown[]; tentative: unknown[] }>(res);
 }
 
-export async function sendEventReminders(uniId: number, eventId: number): Promise<{ sent: number }> {
+export async function addEventReminders(uniId: number, eventId: number, offsets: Array<{ hours_before: number; label: string }>): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/events/${eventId}/reminders`, {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ offsets }),
   });
-  return parseResponse<{ sent: number }>(res);
+  return parseResponse<{ success: boolean }>(res);
 }
 
-export async function sendEventBlast(uniId: number, eventId: number): Promise<{ sent: number }> {
+export async function sendEventBlast(uniId: number, eventId: number, message: string): Promise<{ recipients: number }> {
   const res = await fetch(`/api/committee/${uniId}/events/${eventId}/blast`, {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
   });
-  return parseResponse<{ sent: number }>(res);
+  return parseResponse<{ recipients: number }>(res);
 }
 
 // ─── Handover ────────────────────────────────────────────────────────────────

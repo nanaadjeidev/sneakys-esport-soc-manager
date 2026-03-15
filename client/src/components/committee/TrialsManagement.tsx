@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
+import * as committeePageService from '../../services/committeePageService';
 import CreateTrialModal from './CreateTrialModal';
 import EditTrialModal from './EditTrialModal';
 import TrialSignupsList from './TrialSignupsList';
@@ -33,7 +35,7 @@ interface Trial {
 const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
   const navigate = useNavigate();
   const [trials, setTrials] = useState<Trial[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingTrialId, setEditingTrialId] = useState<number | null>(null);
@@ -45,9 +47,8 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
 
   useEffect(() => {
     fetchTrials();
-    fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.is_premium) setUniIsPremium(true); })
+    committeePageService.getPageConfig(uniId)
+      .then(d => { if ((d as any)?.is_premium) setUniIsPremium(true); })
       .catch(() => {});
   }, [uniId]);
 
@@ -65,20 +66,12 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
 
   const fetchTrials = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch trials');
-      }
-
-      const data = await response.json();
-      setTrials(data.trials);
-      setLoading(false);
+      const data = await committeeService.getTrials(uniId);
+      setTrials(data.trials as unknown as Trial[]);
     } catch (err: any) {
       setError(err.message);
-      setLoading(false);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -115,8 +108,8 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
       await navigator.clipboard.writeText(fullUrl);
       setCopiedTrialId(trial.trial_session_id);
       setTimeout(() => setCopiedTrialId(null), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } catch {
+      // Non-critical clipboard error
     }
   };
 
@@ -129,16 +122,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
     if (!deletingTrialId) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/${deletingTrialId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.message || 'Failed to delete trial');
-      }
-
+      await committeeService.deleteTrial(uniId, deletingTrialId);
       // Refresh trials list
       await fetchTrials();
       setShowDeleteConfirm(false);
@@ -155,7 +139,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
     setDeletingTrialId(null);
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
