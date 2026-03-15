@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: completed
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-03-15T15:55:00.000Z"
-last_activity: 2026-03-15 — Completed Phase 9 (Database Backup System)
+status: executing
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-03-15T18:19:55.440Z"
+last_activity: 2026-03-15 — Completed 05-02-PLAN.md (Committee Component Service Layer Migration)
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 5
   total_plans: 42
-  completed_plans: 29
+  completed_plans: 31
   percent: 100
 ---
 
@@ -62,6 +62,7 @@ Progress: [██████████] 100% (of current phase)
 - Trend: Accelerated (Parallel execution + known patterns)
 
 *Updated after each plan completion*
+| Phase 05 P03 | 25 | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,9 @@ Recent decisions affecting current work:
 - [Phase 05-01]: trialsSocketService.ts is thin re-export only — UseTrialSocketOptions/UseTrialSocketReturn not exported from useTrialSocket.ts so only hook and TrialSocketEvents const exported
 - [Phase 05-02]: Legacy GET/PUT /trials/signups/:id endpoints (pre-committee-split) kept as raw fetch — routes not in current sub-router; CSV export blob response also kept raw
 - [Phase 05-02]: Service stub return types must match actual backend JSON shapes — 8 stubs were wrong and corrected during migration (markSignupNoShow path, updateWelfareTicket method, addWelfareNote return, createTrial return, createTrialObserver params, getTrialSignups stats, sendEventBlast message, uploadEventBanner field name)
+- [Phase 05]: getPageArticle stub added to committeePageService — ArticlesManager needed single-article GET but no service function existed
+- [Phase 05]: updateAchievement/updatePageArticle return { success: boolean } — components use optimistic local merge instead of server echo
+- [Phase 05]: committee/page/ directory clean (0 raw fetch); 18 pre-existing raw fetch calls remain in non-page/ committee files (deliberate exceptions from 05-02)
 
 ### Roadmap Evolution
 
@@ -98,6 +102,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T15:55:00.000Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-03-15T18:19:55.437Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
