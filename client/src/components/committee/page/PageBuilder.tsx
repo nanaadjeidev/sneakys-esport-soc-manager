@@ -21,6 +21,14 @@ import type { PageSection, SectionType, PageConfig, SocialLinks } from '../../..
 import ImageUpload from './ImageUpload';
 import Modal from '../../admin/shared/Modal';
 import FocalPointPicker from '../../shared/FocalPointPicker';
+import {
+  getPageConfig,
+  getPageSections,
+  updatePageConfig,
+  updatePageSections,
+} from '../../../services/committeePageService';
+import { getTeamCategories } from '../../../services/committeeService';
+import { getUniversityTeams } from '../../../services/publicService';
 
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
@@ -172,9 +180,8 @@ const CategorySelector = ({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/committee/${uniId}/team-categories`, { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => setCategories(d.categories || []))
+    getTeamCategories(uniId)
+      .then(d => setCategories((d.categories || []) as unknown as CategoryOption[]))
       .finally(() => setLoading(false));
   }, [uniId]);
 
@@ -218,9 +225,8 @@ const TeamsSelector = ({
   const [loadingTeams, setLoadingTeams] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/university/${uniId}/teams`)
-      .then(r => r.json())
-      .then(d => setTeams((d.teams || []) as TeamOption[]))
+    getUniversityTeams(String(uniId))
+      .then(d => setTeams(((d?.teams || []) as unknown[]) as TeamOption[]))
       .finally(() => setLoadingTeams(false));
   }, [uniId]);
 
@@ -712,13 +718,13 @@ const PageBuilder = ({ uniId }: Props) => {
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/committee/${uniId}/page/sections`, { credentials: 'include' }).then(r => r.json()),
-      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' }).then(r => r.json()),
+      getPageSections(uniId),
+      getPageConfig(uniId),
     ]).then(([sec, cfg]) => {
-      const s = (sec.sections || []).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
+      const s = ((sec.sections || []) as PageSection[]).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
       setSections(s);
-      setConfig(cfg.config || {});
-      setUniIsPremium(cfg.is_premium || false);
+      setConfig((cfg as any).config || {});
+      setUniIsPremium((cfg as any).is_premium || false);
     }).finally(() => setLoading(false));
   }, [uniId]);
 
@@ -784,21 +790,11 @@ const PageBuilder = ({ uniId }: Props) => {
       config: s.config,
     }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/page/sections`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ sections: positioned }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `Save failed (${res.status})`);
-      }
-      const data = await res.json();
+      const data = await updatePageSections(uniId, positioned);
       // Sync section_ids from server so state stays in sync with DB
-      if (data.sections) {
+      if ((data as any).sections) {
         setSections(prev => {
-          const saved: PageSection[] = data.sections;
+          const saved: PageSection[] = (data as any).sections;
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
@@ -831,13 +827,7 @@ const PageBuilder = ({ uniId }: Props) => {
     // Update local state too so input shows the full URL
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/page/config`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(configToSave),
-      });
-      if (!res.ok) throw new Error(`Save failed (${res.status})`);
+      await updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>);
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -876,29 +866,13 @@ const PageBuilder = ({ uniId }: Props) => {
     }));
 
     try {
-      const [cfgRes, secRes] = await Promise.all([
-        fetch(`/api/committee/${uniId}/page/config`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify(configToSave),
-        }),
-        fetch(`/api/committee/${uniId}/page/sections`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ sections: positioned }),
-        }),
+      const [, secData] = await Promise.all([
+        updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>),
+        updatePageSections(uniId, positioned),
       ]);
-      if (!cfgRes.ok) throw new Error(`Config save failed (${cfgRes.status})`);
-      if (!secRes.ok) {
-        const errData = await secRes.json().catch(() => ({}));
-        throw new Error(errData.message || `Layout save failed (${secRes.status})`);
-      }
-      const secData = await secRes.json();
-      if (secData.sections) {
+      if ((secData as any).sections) {
         setSections(prev => {
-          const saved: PageSection[] = secData.sections;
+          const saved: PageSection[] = (secData as any).sections;
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }

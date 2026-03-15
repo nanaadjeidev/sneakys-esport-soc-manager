@@ -3,6 +3,18 @@ import homeTheme from '../../../config/homeTheme';
 import EventModal from './EventModal';
 import { EventPayload } from '../../../types/universityProfile';
 import PremiumBadge from '../../shared/PremiumBadge';
+import {
+  getPageEvents,
+  createPageEvent,
+  updatePageEvent,
+  deletePageEvent,
+} from '../../../services/committeePageService';
+import {
+  getDiscordStatus,
+  getDiscordEvents,
+  importDiscordEvent,
+} from '../../../services/committeeService';
+import { getGames } from '../../../services/publicService';
 
 interface Props { uniId: number; }
 
@@ -30,7 +42,7 @@ const EventsManager = ({ uniId }: Props) => {
   const [events, setEvents] = useState<any[]>([]);
   const [trialEvents, setTrialEvents] = useState<any[]>([]);
   const [games, setGames] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [error, setError] = useState('');
@@ -49,54 +61,52 @@ const EventsManager = ({ uniId }: Props) => {
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/committee/${uniId}/page/events`, { credentials: 'include' }).then(r => r.json()),
-      fetch('/api/games').then(r => r.json()).catch(() => ({ games: [] })),
-      fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' }).then(r => r.ok ? r.json() : { linked: false }).catch(() => ({ linked: false })),
+      getPageEvents(uniId),
+      getGames().catch(() => ({ games: [] })),
+      getDiscordStatus(uniId).catch(() => ({ linked: false, guild_id: null, guild_name: null, guild_icon: null })),
     ]).then(([ev, gm, ds]) => {
-      setEvents(ev.events || []);
-      setTrialEvents(ev.trial_events || []);
+      setEvents((ev as any).events || []);
+      setTrialEvents((ev as any).trial_events || []);
       setGames(gm.games || []);
       setGuildLinked(!!ds.linked);
-    }).finally(() => setLoading(false));
+    }).finally(() => setIsLoading(false));
   }, [uniId]);
 
   const handleSave = async (data: EventPayload) => {
-    const url = editing
-      ? `/api/committee/${uniId}/page/events/${editing.event_id}`
-      : `/api/committee/${uniId}/page/events`;
     const payload = {
       ...data,
       ...(editing ? { discord_event_sync: discordEventSync } : { create_discord_event: createDiscordEvent }),
     };
-    const res = await fetch(url, {
-      method: editing ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.premium_required
-        ? json.message || 'Upgrade to premium to add more events.'
-        : (json.error || 'Failed to save'));
-      return;
+    try {
+      if (editing) {
+        const json = await updatePageEvent(uniId, editing.event_id, payload as any);
+        if ((json as any).event) {
+          setEvents(prev => prev.map(e => e.event_id === editing.event_id ? (json as any).event : e));
+        } else {
+          setEvents(prev => prev.map(e => e.event_id === editing.event_id ? { ...e, ...data } : e));
+        }
+      } else {
+        const json = await createPageEvent(uniId, payload as any);
+        setEvents(prev => [(json as any).event, ...prev]);
+      }
+      setShowModal(false);
+      setEditing(null);
+      setCreateDiscordEvent(false);
+      setDiscordEventSync(false);
+      setError('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save');
     }
-    if (editing) {
-      setEvents(prev => prev.map(e => e.event_id === editing.event_id ? json.event : e));
-    } else {
-      setEvents(prev => [json.event, ...prev]);
-    }
-    setShowModal(false);
-    setEditing(null);
-    setCreateDiscordEvent(false);
-    setDiscordEventSync(false);
-    setError('');
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Delete this event?')) return;
-    await fetch(`/api/committee/${uniId}/page/events/${id}`, { method: 'DELETE', credentials: 'include' });
-    setEvents(prev => prev.filter(e => e.event_id !== id));
+    try {
+      await deletePageEvent(uniId, id);
+      setEvents(prev => prev.filter(e => e.event_id !== id));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
   const handleOpenImport = async () => {
@@ -104,12 +114,10 @@ const EventsManager = ({ uniId }: Props) => {
     setImportError('');
     setLoadingDiscordEvents(true);
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/events`, { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to fetch Discord events');
-      setDiscordEvents(data.events || []);
-    } catch (err: any) {
-      setImportError(err.message);
+      const data = await getDiscordEvents(uniId);
+      setDiscordEvents((data.events || []) as unknown as DiscordScheduledEvent[]);
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : 'Failed to fetch Discord events');
     } finally {
       setLoadingDiscordEvents(false);
     }
@@ -119,22 +127,19 @@ const EventsManager = ({ uniId }: Props) => {
     setImportingId(discordEventId);
     setImportError('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/discord/events/${discordEventId}/import`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Import failed');
-      setEvents(prev => [data.event, ...prev]);
+      const data = await importDiscordEvent(uniId, discordEventId);
+      if ((data as any).event) {
+        setEvents(prev => [(data as any).event, ...prev]);
+      }
       setDiscordEvents(prev => prev.filter(e => e.id !== discordEventId));
-    } catch (err: any) {
-      setImportError(err.message);
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : 'Import failed');
     } finally {
       setImportingId(null);
     }
   };
 
-  if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
+  if (isLoading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
   return (
     <div>
@@ -161,9 +166,12 @@ const EventsManager = ({ uniId }: Props) => {
         </div>
       </div>
       {error && (
-        <div className="flex items-center gap-2 mb-4">
+        <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm mb-4">
           {error.toLowerCase().includes('premium') && <PremiumBadge variant="uni" size={12} />}
-          <p className="text-red-400 text-sm">{error}</p>
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <span>{error}</span>
         </div>
       )}
 

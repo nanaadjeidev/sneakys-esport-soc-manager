@@ -4,6 +4,14 @@ import homeTheme from '../../../config/homeTheme';
 import AchievementModal from './AchievementModal';
 import { PublicAchievement, AchievementPayload } from '../../../types/universityProfile';
 import { GameBadge, GameOption } from '../../shared/GameBadge';
+import {
+  getAchievements,
+  createAchievement,
+  updateAchievement,
+  deleteAchievement,
+} from '../../../services/committeePageService';
+import { getGames } from '../../../services/publicService';
+import { getCommitteeTeams } from '../../../services/committeeService';
 
 interface TeamOption {
   team_id: number;
@@ -26,52 +34,55 @@ const AchievementsManager = ({ uniId }: Props) => {
   const [achievements, setAchievements] = useState<PublicAchievement[]>([]);
   const [games, setGames] = useState<GameOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<PublicAchievement | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/committee/${uniId}/page/achievements`, { credentials: 'include' }).then(r => r.json()),
-      fetch('/api/games').then(r => r.json()).catch(() => ({ games: [] })),
-      fetch(`/api/university/${uniId}/teams`).then(r => r.json()).catch(() => ({ teams: [] })),
+      getAchievements(uniId),
+      getGames().catch(() => ({ games: [] })),
+      getCommitteeTeams(uniId).catch(() => ({ teams: [] })),
     ]).then(([ach, gm, tm]) => {
       setAchievements(ach.achievements || []);
       setGames(gm.games || []);
       setTeams(tm.teams || []);
-    }).finally(() => setLoading(false));
+    }).finally(() => setIsLoading(false));
   }, [uniId]);
 
   const handleSave = async (data: AchievementPayload) => {
-    const url = editing
-      ? `/api/committee/${uniId}/page/achievements/${editing.achievement_id}`
-      : `/api/committee/${uniId}/page/achievements`;
-    const res = await fetch(url, {
-      method: editing ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(data),
-    });
-    const json = await res.json();
-    if (!res.ok) { setError(json.error || 'Failed to save'); return; }
-    if (editing) {
-      setAchievements(prev => prev.map(a => a.achievement_id === editing.achievement_id ? json.achievement : a));
-    } else {
-      setAchievements(prev => [...prev, json.achievement]);
+    try {
+      if (editing) {
+        await updateAchievement(uniId, editing.achievement_id, data);
+        setAchievements(prev => prev.map(a =>
+          a.achievement_id === editing.achievement_id
+            ? { ...a, ...data, game_name: games.find(g => g.game_id === data.game_id)?.game_name ?? a.game_name }
+            : a
+        ));
+      } else {
+        const json = await createAchievement(uniId, data);
+        setAchievements(prev => [...prev, json.achievement as unknown as PublicAchievement]);
+      }
+      setShowModal(false);
+      setEditing(null);
+      setError('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save');
     }
-    setShowModal(false);
-    setEditing(null);
-    setError('');
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Delete this achievement?')) return;
-    await fetch(`/api/committee/${uniId}/page/achievements/${id}`, { method: 'DELETE', credentials: 'include' });
-    setAchievements(prev => prev.filter(a => a.achievement_id !== id));
+    try {
+      await deleteAchievement(uniId, id);
+      setAchievements(prev => prev.filter(a => a.achievement_id !== id));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
-  if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
+  if (isLoading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
   return (
     <div>
@@ -83,7 +94,14 @@ const AchievementsManager = ({ uniId }: Props) => {
           + Add Achievement
         </button>
       </div>
-      {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
+      {error && (
+        <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm mb-4">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <span>{error}</span>
+        </div>
+      )}
       {achievements.length === 0 ? (
         <p className="text-center py-12 text-sm" style={{ color: homeTheme.text.muted }}>No achievements yet. Add your first!</p>
       ) : (

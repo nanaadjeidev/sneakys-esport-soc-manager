@@ -2,6 +2,14 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import ArticleEditor from './ArticleEditor';
 import { ArticleSummary, ArticlePayload } from '../../../types/universityProfile';
+import {
+  getPageArticles,
+  getPageArticle,
+  createPageArticle,
+  updatePageArticle,
+  publishPageArticle,
+  deletePageArticle,
+} from '../../../services/committeePageService';
 
 interface Props { uniId: number; }
 
@@ -10,64 +18,67 @@ const formatDate = (iso: string) =>
 
 const ArticlesManager = ({ uniId }: Props) => {
   const [articles, setArticles] = useState<ArticleSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
   const [showEditor, setShowEditor] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetch(`/api/committee/${uniId}/page/articles`, { credentials: 'include' })
-      .then(r => r.json())
+    getPageArticles(uniId)
       .then(d => setArticles(d.articles || []))
-      .finally(() => setLoading(false));
+      .finally(() => setIsLoading(false));
   }, [uniId]);
 
   const openNew = () => { setEditing(null); setShowEditor(true); };
 
   const openEdit = async (a: ArticleSummary) => {
-    const res = await fetch(`/api/committee/${uniId}/page/articles/${a.article_id}`, { credentials: 'include' });
-    const json = await res.json();
-    setEditing(json.article);
-    setShowEditor(true);
+    try {
+      const json = await getPageArticle(uniId, a.article_id);
+      setEditing(json.article);
+      setShowEditor(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load article');
+    }
   };
 
   const handleSave = async (data: ArticlePayload) => {
-    const url = editing
-      ? `/api/committee/${uniId}/page/articles/${editing.article_id}`
-      : `/api/committee/${uniId}/page/articles`;
-    const res = await fetch(url, {
-      method: editing ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(data),
-    });
-    const json = await res.json();
-    if (!res.ok) { setError(json.error || 'Failed to save'); return; }
-    if (editing) {
-      setArticles(prev => prev.map(a => a.article_id === editing.article_id ? json.article : a));
-    } else {
-      setArticles(prev => [json.article, ...prev]);
+    try {
+      if (editing) {
+        await updatePageArticle(uniId, editing.article_id, data);
+        setArticles(prev => prev.map(a =>
+          a.article_id === editing.article_id ? { ...a, ...data } : a
+        ));
+      } else {
+        const json = await createPageArticle(uniId, data);
+        setArticles(prev => [json.article as unknown as ArticleSummary, ...prev]);
+      }
+      setShowEditor(false);
+      setEditing(null);
+      setError('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save');
     }
-    setShowEditor(false);
-    setEditing(null);
-    setError('');
   };
 
   const handleTogglePublish = async (a: ArticleSummary) => {
-    const res = await fetch(`/api/committee/${uniId}/page/articles/${a.article_id}/publish`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ is_published: !a.is_published }),
-    });
-    const json = await res.json();
-    if (res.ok) setArticles(prev => prev.map(x => x.article_id === a.article_id ? { ...x, ...json.article } : x));
+    try {
+      await publishPageArticle(uniId, a.article_id, !a.is_published);
+      setArticles(prev => prev.map(x =>
+        x.article_id === a.article_id ? { ...x, is_published: !a.is_published } : x
+      ));
+    } catch {
+      // Toggle failed silently — user can retry
+    }
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('Delete this article?')) return;
-    await fetch(`/api/committee/${uniId}/page/articles/${id}`, { method: 'DELETE', credentials: 'include' });
-    setArticles(prev => prev.filter(a => a.article_id !== id));
+    try {
+      await deletePageArticle(uniId, id);
+      setArticles(prev => prev.filter(a => a.article_id !== id));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
   if (showEditor) {
@@ -81,7 +92,7 @@ const ArticlesManager = ({ uniId }: Props) => {
     );
   }
 
-  if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
+  if (isLoading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
   return (
     <div>
@@ -92,7 +103,14 @@ const ArticlesManager = ({ uniId }: Props) => {
           + New Article
         </button>
       </div>
-      {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
+      {error && (
+        <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm mb-4">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <span>{error}</span>
+        </div>
+      )}
       {articles.length === 0 ? (
         <p className="text-center py-12 text-sm" style={{ color: homeTheme.text.muted }}>
           No articles yet. Write your first!

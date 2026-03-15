@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import CropModal from './CropModal';
+import { uploadPageImage } from '../../../services/committeePageService';
 
 interface Props {
   value: string;
@@ -22,18 +23,10 @@ const ImageUpload = ({ value, onChange, uniId, placeholder = 'Image URL' }: Prop
     setError('');
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('image', file);
-      const res = await fetch(`/api/committee/${uniId}/page/upload-image`, {
-        method: 'POST',
-        credentials: 'include',
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const data = await uploadPageImage(uniId, file, 'general');
       onChange(data.url);
-    } catch (err: any) {
-      setError(err.message || 'Upload failed');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
