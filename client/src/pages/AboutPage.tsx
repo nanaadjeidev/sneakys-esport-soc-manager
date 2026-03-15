@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
+import { getPlatformStats, PlatformStats } from '../services/publicService';
 
 // Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
-const useCountUp = (target) => {
+const useCountUp = (target: number | null) => {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (target == null) return;
     const duration = 1200;
-    let startTime = null;
-    const animate = (timestamp) => {
+    let startTime: number | null = null;
+    const animate = (timestamp: number) => {
       if (!startTime) startTime = timestamp;
       const elapsed = timestamp - startTime;
       const progress = Math.min(elapsed / duration, 1);
@@ -80,7 +81,7 @@ const TrophyIcon = () => (
 );
 
 // ─── Count-up stat cell ────────────────────────────────────────────────────────
-const CountUpStatCell = ({ target, label }) => {
+const CountUpStatCell = ({ target, label }: { target: number | null; label: string }) => {
   const count = useCountUp(target);
   return (
     <div className="text-center">
@@ -94,7 +95,7 @@ const CountUpStatCell = ({ target, label }) => {
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
-const SectionCard = ({ icon, title, items }) => (
+const SectionCard = ({ icon, title, items }: { icon: React.ReactNode; title: string; items: string[] }) => (
   <div
     className="rounded-2xl p-6 sm:p-8 border"
     style={{
@@ -122,7 +123,7 @@ const SectionCard = ({ icon, title, items }) => (
   </div>
 );
 
-const ProseSection = ({ title, children }) => (
+const ProseSection = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div className="mb-10 sm:mb-14">
     <h2 className="text-xl sm:text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
       {title}
@@ -137,11 +138,10 @@ const ProseSection = ({ title, children }) => (
 
 const AboutPage = () => {
   const navigate = useNavigate();
-  const [stats, setStats] = useState(null);
+  const [stats, setStats] = useState<PlatformStats | null>(null);
 
   useEffect(() => {
-    fetch('/api/stats')
-      .then(r => r.ok ? r.json() : null)
+    getPlatformStats()
       .then(d => { if (d) setStats(d); })
       .catch(() => {});
   }, []);
@@ -206,13 +206,13 @@ const AboutPage = () => {
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 sm:gap-8">
             {[
-              { key: 'total_users',          label: 'Users' },
-              { key: 'total_universities',   label: 'Universities' },
-              { key: 'total_teams',          label: 'Teams' },
-              { key: 'total_trials_run',     label: 'Trials Run' },
-              { key: 'total_matches_played', label: 'Matches Played' },
+              { key: 'total_users' as keyof PlatformStats,          label: 'Users' },
+              { key: 'total_universities' as keyof PlatformStats,   label: 'Universities' },
+              { key: 'total_teams' as keyof PlatformStats,          label: 'Teams' },
+              { key: 'total_trials_run' as keyof PlatformStats,     label: 'Trials Run' },
+              { key: 'total_matches_played' as keyof PlatformStats, label: 'Matches Played' },
             ].map(({ key, label }) => (
-              <CountUpStatCell key={key} target={stats ? stats[key] : null} label={label} />
+              <CountUpStatCell key={key} target={stats ? (stats[key] as number) : null} label={label} />
             ))}
           </div>
         </div>

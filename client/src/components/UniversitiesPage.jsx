@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
+import { getUniversities } from '../services/publicService';
 
 const UniversitiesPage = () => {
   const [universities, setUniversities] = useState([]);
@@ -12,17 +13,10 @@ const UniversitiesPage = () => {
   useEffect(() => {
     const fetchUniversities = async () => {
       try {
-        const response = await fetch('/api/universities');
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || 'Failed to fetch universities');
-        }
-
-        setUniversities(data.universities);
+        const data = await getUniversities();
+        setUniversities(data?.universities ?? []);
       } catch (err) {
-        console.error('Error fetching universities:', err);
-        setError(err.message);
+        setError(err instanceof Error ? err.message : 'Failed to fetch universities');
       } finally {
         setIsLoading(false);
       }
