@@ -202,6 +202,11 @@ export async function getPageArticles(uniId: number): Promise<{ articles: PageAr
   return parseResponse<{ articles: PageArticle[] }>(res);
 }
 
+export async function getPageArticle(uniId: number, articleId: number): Promise<{ article: PageArticle }> {
+  const res = await fetch(`/api/committee/${uniId}/page/articles/${articleId}`, { credentials: 'include' });
+  return parseResponse<{ article: PageArticle }>(res);
+}
+
 export async function createPageArticle(uniId: number, payload: PageArticlePayload): Promise<{ article: PageArticle }> {
   const res = await fetch(`/api/committee/${uniId}/page/articles`, {
     method: 'POST',
