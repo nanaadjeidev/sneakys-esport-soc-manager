@@ -12,7 +12,7 @@ const router = express.Router();
 // --- Schemas ---
 
 const CallbackQuery = z.object({
-  code: z.string().min(1, 'No authorization code provided'),
+  code: z.string({ required_error: 'Authorization code is required' }).min(1, 'No authorization code provided'),
 });
 
 const SendVerificationCodeBody = z.object({
@@ -21,7 +21,7 @@ const SendVerificationCodeBody = z.object({
 });
 
 const VerifyCodeBody = z.object({
-  code: z.string().min(1, 'Verification code is required'),
+  code: z.string({ required_error: 'Verification code is required' }).min(1, 'Verification code is required'),
 });
 
 const JoinOpenUniversityBody = z.object({

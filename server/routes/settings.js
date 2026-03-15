@@ -102,7 +102,7 @@ router.put('/personal-email', requireAuth, validate(PersonalEmailBody), async (r
  * Update the user's notification preferences
  */
 router.put('/notifications', requireAuth, validate(PreferencesBody), async (req, res) => {
-  const { notification_preferences } = req.body;
+  const { notification_preferences = {} } = req.body;
 
   const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
     'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
