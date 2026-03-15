@@ -149,6 +149,20 @@ Plans:
   5. The total backend test count is materially higher than the starting 271 tests
 **Plans**: TBD
 
+### Phase 8: Database Backup System
+**Goal**: Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
+**Depends on**: Phase 7
+**Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
+**Plans**: 6 plans
+
+Plans:
+- [x] 08-01-PLAN.md — Wave 0 test stubs: backup.js stub + backup.test.js + adminRoutes backup describes
+- [x] 08-02-PLAN.md — Migration 102 + full backup.js utility (runPgDump, verifyBackupFile, runBackup)
+- [x] 08-03-PLAN.md — Admin API endpoints: GET /backups, GET /disk-status, POST /trigger, GET /:id/download, DELETE /:id
+- [x] 08-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
+- [x] 08-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
+- [x] 08-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
+
 ## Progress
 
 **Execution Order:**
