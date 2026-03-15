@@ -12,8 +12,8 @@ This milestone remediates the security vulnerabilities, query inefficiencies, ar
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
-- [ ] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
+- [x] **Phase 1: Security Hardening** - Eliminate the six security vulnerabilities and replace console.log in production
+- [x] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
 - [ ] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
 - [ ] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
 - [ ] **Phase 5: Frontend Service Layer** - Replace 316 raw fetch calls with a typed API service layer
@@ -35,11 +35,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 5 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Startup env guards (SEC-01, SEC-04): validateProductionEnv() in app.js
-- [ ] 01-02-PLAN.md — Replace console.log/error with structured logger (OBS-01): server/index.js + discordBot
-- [ ] 01-03-PLAN.md — SVG upload block + trial rate limit (SEC-02, SEC-05): committee.js + trials.js
-- [ ] 01-04-PLAN.md — is_president migration + full code sweep (SEC-03): migration 081 + 6 files
-- [ ] 01-05-PLAN.md — sanitize-html installation + all write paths (SEC-06): sanitize utility + 3 route files
+- [x] 01-01-PLAN.md — Startup env guards (SEC-01, SEC-04): validateProductionEnv() in app.js
+- [x] 01-02-PLAN.md — Replace console.log/error with structured logger (OBS-01): server/index.js + discordBot
+- [x] 01-03-PLAN.md — SVG upload block + trial rate limit (SEC-02, SEC-05): committee.js + trials.js
+- [x] 01-04-PLAN.md — is_president migration + full code sweep (SEC-03): migration 081 + 6 files
+- [x] 01-05-PLAN.md — sanitize-html installation + all write paths (SEC-06): sanitize utility + 3 route files
 
 ### Phase 2: Validation and Migration Integrity
 **Goal**: All route groups validate input with Zod schemas, the database pool is health-checked, and migration file numbering is unambiguous
@@ -53,12 +53,12 @@ Plans:
 **Plans**: 6 plans
 
 Plans:
-- [ ] 02-01-PLAN.md — validate() middleware + Zod install (VAL-01..05 foundation): server/middleware/validate.js
-- [ ] 02-02-PLAN.md — Migration renaming 083-098 + lint script (FRAG-01): database/migrations/ + scripts/
-- [ ] 02-03-PLAN.md — Pool health check (VAL-06): server/app.js
-- [ ] 02-04-PLAN.md — Zod schemas for auth, scrims, users, settings (VAL-01, VAL-03, VAL-05)
-- [ ] 02-05-PLAN.md — Zod schemas for admin (VAL-04): server/routes/admin.js
-- [ ] 02-06-PLAN.md — Zod schemas for committee (VAL-02): server/routes/committee.js
+- [x] 02-01-PLAN.md — validate() middleware + Zod install (VAL-01..05 foundation): server/middleware/validate.js
+- [x] 02-02-PLAN.md — Migration renaming 083-098 + lint script (FRAG-01): database/migrations/ + scripts/
+- [x] 02-03-PLAN.md — Pool health check (VAL-06): server/app.js
+- [x] 02-04-PLAN.md — Zod schemas for auth, scrims, users, settings (VAL-01, VAL-03, VAL-05)
+- [x] 02-05-PLAN.md — Zod schemas for admin (VAL-04): server/routes/admin.js
+- [x] 02-06-PLAN.md — Zod schemas for committee (VAL-02): server/routes/committee.js
 
 ### Phase 3: Query Performance
 **Goal**: All identified N+1 query loops are replaced with bulk SQL operations and SELECT * is eliminated on hot paths
