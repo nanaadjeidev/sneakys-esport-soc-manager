@@ -12,6 +12,7 @@ import {
   ArticleFull,
 } from '../types/universityProfile';
 import { useAuth } from '../contexts/AuthContext';
+import * as publicService from '../services/publicService';
 import ShareButton from '../components/shared/ShareButton';
 import HeroSection from '../components/university/sections/HeroSection';
 import TeamsGridSection from '../components/university/sections/TeamsGridSection';
@@ -122,7 +123,7 @@ const WelfareReportModal = ({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to submit report');
-      setFeedback({ ok: true, msg: `Welfare concern submitted (ref: ${data.ticket_ref}). Thank you for letting us know.` });
+      setFeedback({ ok: true, msg: `Welfare concern submitted (ref: ${(data as { ticket_ref?: string }).ticket_ref}). Thank you for letting us know.` });
     } catch (e) {
       setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
     } finally {
@@ -273,14 +274,7 @@ const UniReportModal = ({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/university/${uniSlug}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ reason, description }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      await publicService.reportUniversity(uniSlug, reason);
       setFeedback({ ok: true, msg: 'Report submitted. Thank you.' });
     } catch (e) {
       setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
@@ -377,7 +371,7 @@ const UniversityProfilePage = () => {
   const [uniMembers, setUniMembers] = useState<{ username: string; display_name: string; avatar_url: string | null }[]>([]);
   const [publicMembers, setPublicMembers] = useState<{ username: string; display_name: string; avatar_url: string | null }[]>([]);
   const [memberListDisabled, setMemberListDisabled] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [welfareReportOpen, setWelfareReportOpen] = useState(false);
@@ -395,82 +389,74 @@ const UniversityProfilePage = () => {
   // Fetch profile on mount
   useEffect(() => {
     if (!slug) return;
-    setLoading(true);
-    fetch(`/api/university/${slug}`)
-      .then((r) => {
-        if (r.status === 404) throw new Error('This university page does not exist.');
-        if (!r.ok) throw new Error('Failed to load university profile.');
-        return r.json();
-      })
+    setIsLoading(true);
+    publicService.getUniversityProfile(slug)
       .then((data) => {
-        if (data.error) throw new Error(data.error);
+        if (!data) {
+          setError('This university page does not exist.');
+          return;
+        }
         setProfile(data);
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load university profile.'))
+      .finally(() => setIsLoading(false));
   }, [slug]);
 
   // Fetch tab-specific data
   useEffect(() => {
     if (!slug || !profile) return;
-    const safeJson = (r: Response) => { if (!r.ok) throw new Error(); return r.json(); };
 
     if (tab === 'teams') {
-      fetch(`/api/university/${slug}/teams`)
-        .then(safeJson)
-        .then((d) => setTeams(d.teams || []))
+      publicService.getUniversityTeams(slug)
+        .then((d) => setTeams(d?.teams ?? []))
         .catch(() => {});
     } else if (tab === 'events') {
-      fetch(`/api/university/${slug}/events`)
-        .then(safeJson)
-        .then((d) => setEvents(d.events || []))
+      publicService.getUniversityEvents(slug)
+        .then((d) => setEvents(d?.events ?? []))
         .catch(() => {});
     } else if (tab === 'articles') {
-      fetch(`/api/university/${slug}/articles`)
-        .then(safeJson)
-        .then((d) => setArticles(d.articles || []))
+      publicService.getUniversityArticles(slug)
+        .then((d) => setArticles(d?.articles ?? []))
         .catch(() => {});
     } else if (tab === 'article') {
       const parts = location.pathname.split('/articles/');
       const articleSlug = parts[1];
       if (articleSlug) {
-        fetch(`/api/university/${slug}/articles/${articleSlug}`)
-          .then(safeJson)
-          .then((d) => setArticle(d.article || null))
+        publicService.getUniversityArticle(slug, articleSlug)
+          .then((d) => setArticle(d?.article ?? null))
           .catch(() => {});
       }
     } else if (tab === 'members') {
       // Public members list — no auth required
-      fetch(`/api/university/${slug}/members`)
-        .then(safeJson)
+      publicService.getUniversityMembers(slug)
         .then((d) => {
-          setPublicMembers(d.members || []);
-          setMemberListDisabled(d.disabled === true);
+          setPublicMembers((d as { members?: { username: string; display_name: string; avatar_url: string | null }[]; disabled?: boolean } | null)?.members ?? []);
+          setMemberListDisabled((d as { disabled?: boolean } | null)?.disabled === true);
         })
         .catch(() => {});
     } else if (tab === 'members-only' && isMember) {
       Promise.all([
-        fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' }).then(safeJson),
-        fetch(`/api/university/${slug}/members`, { credentials: 'include' }).then(safeJson),
+        publicService.getUniversityInternalSections(slug),
+        publicService.getUniversityMembersAuth(slug),
       ]).then(([sectionsData, membersData]) => {
-        setInternalSections(sectionsData.sections || []);
-        setUniMembers(membersData.members || []);
+        setInternalSections((sectionsData?.sections ?? []) as PageSection[]);
+        setUniMembers((membersData as { members?: { username: string; display_name: string; avatar_url: string | null }[] } | null)?.members ?? []);
       }).catch(() => {});
     } else if (tab === 'home') {
       // Fetch all data for home sections
       Promise.all([
-        fetch(`/api/university/${slug}/teams`).then(safeJson),
-        fetch(`/api/university/${slug}/events`).then(safeJson),
-        fetch(`/api/university/${slug}/achievements`).then(safeJson),
+        publicService.getUniversityTeams(slug),
+        publicService.getUniversityEvents(slug),
+        publicService.getUniversityAchievements(slug),
       ]).then(([t, e, a]) => {
-        setTeams(t.teams || []);
-        setEvents(e.events || []);
-        setAchievements(a.achievements || []);
+        setTeams(t?.teams ?? []);
+        setEvents(e?.events ?? []);
+        setAchievements(a?.achievements ?? []);
       }).catch(() => {});
     }
   }, [slug, tab, profile, location.pathname, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2" style={{ borderColor: '#6366f1' }} />

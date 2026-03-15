@@ -105,12 +105,11 @@ export interface DiscordAnnouncement {
 }
 
 export interface PlatformStats {
-  university_count: number;
-  team_count: number;
-  user_count: number;
-  trial_session_count: number;
-  scrim_match_count: number;
-  template_count: number;
+  total_users: number;
+  total_universities: number;
+  total_teams: number;
+  total_trials_run: number;
+  total_matches_played: number;
 }
 
 export interface Game {
@@ -227,4 +226,21 @@ export async function getGames(): Promise<{ games: Game[] }> {
 export async function getGameCharacters(gameId: number): Promise<{ characters: { character_id: number; character_name: string; icon_url: string | null }[] }> {
   const res = await fetch(`/api/games/${gameId}/characters`);
   return parseResponse<{ characters: { character_id: number; character_name: string; icon_url: string | null }[] }>(res);
+}
+
+export interface UniversityListItem {
+  uni_id: number;
+  uni_name: string;
+  society_name: string | null;
+  email_domain: string;
+  logo_url: string | null;
+  url_slug: string | null;
+  team_count: string;
+  member_count: string;
+  is_premium: boolean;
+}
+
+export async function getUniversities(): Promise<{ universities: UniversityListItem[] }> {
+  const res = await fetch('/api/universities');
+  return parseResponse<{ universities: UniversityListItem[] }>(res);
 }
