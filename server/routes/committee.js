@@ -8,6 +8,8 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import { requirePermission, requirePresident, hasPermission, getUserPermissions } from '../middleware/permissions.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
@@ -23,6 +25,231 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = express.Router();
+
+// --- Schemas ---
+
+const UniIdParams = z.object({ uni_id: z.coerce.number().int().positive() });
+const UniAndIdParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  id: z.coerce.number().int().positive(),
+});
+const UniTeamUserParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  team_id: z.coerce.number().int().positive(),
+  user_id: z.coerce.number().int().positive(),
+});
+const UniTeamParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  team_id: z.coerce.number().int().positive(),
+});
+const UniTrialParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  trial_session_id: z.coerce.number().int().positive(),
+});
+const UniGameParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  game_id: z.coerce.number().int().positive(),
+});
+const UniTaskParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  task_id: z.coerce.number().int().positive(),
+});
+const UniTicketParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  ticket_id: z.coerce.number().int().positive(),
+});
+
+const AssignRoleBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const HandoverBody = z.object({
+  target_user_id: z.coerce.number().int().positive(),
+  confirm_username: z.string().min(1),
+});
+
+const RoleBody = z.object({
+  role_name: z.string().min(1).max(100),
+  role_description: z.string().optional().nullable(),
+  role_order: z.coerce.number().int().optional(),
+});
+
+const RoleOrderBody = z.object({
+  role_order: z.coerce.number().int(),
+});
+
+const DiscordMappingsBody = z.object({
+  mappings: z.array(z.object({
+    role_id: z.coerce.number().int().positive(),
+    discord_role_id: z.string().optional().nullable(),
+  })),
+});
+
+const PermissionBody = z.object({
+  permission_type: z.string().min(1),
+  game_id: z.coerce.number().int().optional().nullable(),
+});
+
+const TeamBody = z.object({
+  team_name: z.string().min(1).max(100),
+  game_id: z.coerce.number().int().positive(),
+  team_type: z.enum(['student', 'alumni']).optional(),
+  is_casual: z.boolean().optional(),
+});
+
+const TeamUpdateBody = z.object({
+  team_name: z.string().min(1).max(100),
+  nse_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+  nuel_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+});
+
+const TeamPlayerBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  player_role: z.string().optional().nullable(),
+});
+
+const TeamPlayerRoleBody = z.object({
+  player_role: z.string().optional().nullable(),
+});
+
+const TeamCaptainBody = z.object({
+  user_id: z.coerce.number().int().positive().optional().nullable(),
+});
+
+const TaskBody = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().optional().nullable(),
+  priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+  assigned_to: z.coerce.number().int().positive().optional().nullable(),
+  assigned_to_role: z.coerce.number().int().positive().optional().nullable(),
+  due_date: z.string().optional().nullable(),
+});
+
+const TaskUpdateBody = TaskBody.partial().extend({
+  status: z.enum(['pending', 'in_progress', 'completed', 'cancelled']).optional(),
+});
+
+const CommentBody = z.object({
+  comment: z.string().min(1),
+});
+
+const TrialBody = z.object({
+  game_id: z.coerce.number().int().positive(),
+  title: z.string().min(1).max(200),
+  description: z.string().optional().nullable(),
+  max_signups: z.coerce.number().int().positive().optional().nullable(),
+  signup_deadline: z.string().optional().nullable(),
+  custom_fields: z.array(z.any()).optional(),
+  auto_accept: z.boolean().optional(),
+  custom_role_config: z.record(z.any()).optional().nullable(),
+  character_role_mappings: z.record(z.any()).optional().nullable(),
+  template_id: z.coerce.number().int().positive().optional().nullable(),
+  create_discord_scheduled_event: z.boolean().optional(),
+});
+
+const TrialUpdateBody = TrialBody.partial();
+
+const TrialStartBody = z.object({
+  lobby_count: z.coerce.number().int().min(1).max(8).optional(),
+  max_rounds: z.coerce.number().int().min(1).max(100).optional().nullable(),
+  match_mode: z.string().max(50).optional().nullable(),
+  rank_bias: z.coerce.number().int().min(0).max(100).optional(),
+  metric_weight: z.coerce.number().int().optional().nullable(),
+  discord_category_id: z.string().max(30).optional().nullable(),
+  discord_staging_voice_id: z.string().max(30).optional().nullable(),
+  discord_announcements_channel_id: z.string().max(30).optional().nullable(),
+  lobby_mode: z.boolean().optional(),
+});
+
+const RankingsBody = z.object({
+  rankings: z.array(z.object({
+    signup_id: z.coerce.number().int().positive(),
+    rank: z.coerce.number().int(),
+  })),
+});
+
+const ObserverTokenBody = z.object({
+  label: z.string().max(100).optional().nullable(),
+  expires_in_hours: z.coerce.number().positive().optional().nullable(),
+});
+
+const LobbyStateBody = z.object({
+  lobbies: z.array(z.any()),
+  currentRound: z.coerce.number().int().positive().optional(),
+  editableFinalTeams: z.array(z.any()).optional(),
+  metricScores: z.record(z.any()).optional(),
+  metricsConfig: z.array(z.any()).optional(),
+  metricWeight: z.coerce.number().int().optional(),
+  roundNotes: z.record(z.any()).optional(),
+});
+
+const WelfareTicketBody = z.object({
+  subject: z.string().min(1).max(200),
+  description: z.string().min(1),
+  priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+  category: z.string().optional().nullable(),
+  anonymous: z.boolean().optional(),
+});
+
+const WelfareUpdateBody = z.object({
+  status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(),
+  urgency: z.enum(['low', 'medium', 'high']).optional(),
+  assigned_to: z.coerce.number().int().positive().optional().nullable(),
+});
+
+const WelfareCommentBody = z.object({
+  comment: z.string().min(1),
+  is_internal: z.boolean().optional(),
+});
+
+const DiscordRoleBody = z.object({
+  discord_role_id: z.string().min(1).max(100),
+});
+
+const TeamCategoryBody = z.object({
+  name: z.string().min(1).max(100),
+  game_id: z.coerce.number().int().positive().optional().nullable(),
+});
+
+const TeamCategoryUpdateBody = z.object({
+  name: z.string().min(1).max(100).optional(),
+  display_order: z.coerce.number().int().optional(),
+});
+
+const TeamCategoryAssignBody = z.object({
+  category_id: z.coerce.number().int().positive().nullable(),
+  category_rank: z.coerce.number().int().positive().nullable(),
+});
+
+const EventBody = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().optional().nullable(),
+  event_date: z.string(),
+  end_date: z.string().optional().nullable(),
+  location: z.string().optional().nullable(),
+  game_id: z.coerce.number().int().positive().optional().nullable(),
+  event_type: z.string().optional(),
+  link_url: z.string().url().or(z.string().length(0)).optional().nullable(),
+  is_visible: z.boolean().optional(),
+  create_discord_event: z.boolean().optional(),
+  source_discord_event_id: z.string().optional().nullable(),
+});
+
+const EventUpdateBody = EventBody.partial().extend({
+  discord_event_sync: z.boolean().optional(),
+});
+
+const EventBlastBody = z.object({
+  message: z.string().min(1),
+});
+
+const EventRemindersBody = z.object({
+  offsets: z.array(z.object({
+    hours_before: z.coerce.number().positive(),
+    label: z.string().optional().nullable(),
+  })),
+});
 
 // ---- Image upload (for page builder) ----
 const uploadsDir = process.env.UPLOADS_DIR
@@ -61,7 +288,7 @@ const imageUpload = multer({
  * GET /api/committee/:uni_id/all-members
  * All university members (not just committee) — for team roster management.
  */
-router.get('/:uni_id/all-members', async (req, res) => {
+router.get('/:uni_id/all-members', validate(UniIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   const { uni_id } = req.params;
@@ -91,7 +318,7 @@ router.get('/:uni_id/all-members', async (req, res) => {
   }
 });
 
-router.get('/:uni_id/members', async (req, res) => {
+router.get('/:uni_id/members', validate(UniIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -147,13 +374,9 @@ router.get('/:uni_id/members', async (req, res) => {
  * POST /api/committee/:uni_id/members
  * Assign a user to a committee role (President only)
  */
-router.post('/:uni_id/members', requirePresident(), async (req, res) => {
+router.post('/:uni_id/members', requirePresident(), validate(UniIdParams, 'params'), validate(AssignRoleBody), async (req, res) => {
   const { uni_id } = req.params;
   const { user_id, role_id } = req.body;
-
-  if (!user_id || !role_id) {
-    return res.status(400).json({ error: 'user_id and role_id are required' });
-  }
 
   try {
     // Verify user belongs to this university
@@ -285,7 +508,7 @@ router.post('/:uni_id/members', requirePresident(), async (req, res) => {
  * DELETE /api/committee/:uni_id/members/:user_id/:role_id
  * Remove a user from a committee role (President only)
  */
-router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (req, res) => {
+router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), validate(UniTeamUserParams, 'params'), async (req, res) => {
   const { uni_id, user_id, role_id } = req.params;
 
   try {
@@ -374,14 +597,10 @@ router.delete('/:uni_id/members/:user_id/:role_id', requirePresident(), async (r
  * POST /api/committee/:uni_id/handover
  * Transfer presidency to another committee member (President only)
  */
-router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
+router.post('/:uni_id/handover', requirePresident(), validate(UniIdParams, 'params'), validate(HandoverBody), async (req, res) => {
   const { uni_id } = req.params;
   const { target_user_id, confirm_username } = req.body;
   const currentUserId = req.session.userId;
-
-  if (!target_user_id || !confirm_username) {
-    return res.status(400).json({ error: 'target_user_id and confirm_username are required' });
-  }
 
   if (parseInt(target_user_id) === currentUserId) {
     return res.status(400).json({ error: 'Cannot hand over presidency to yourself' });
@@ -488,7 +707,7 @@ router.post('/:uni_id/handover', requirePresident(), async (req, res) => {
  * GET /api/committee/:uni_id/roles
  * Get all roles for a university
  */
-router.get('/:uni_id/roles', async (req, res) => {
+router.get('/:uni_id/roles', validate(UniIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -563,13 +782,9 @@ router.get('/:uni_id/roles', async (req, res) => {
  * POST /api/committee/:uni_id/roles
  * Create a new custom role (President only)
  */
-router.post('/:uni_id/roles', requirePresident(), async (req, res) => {
+router.post('/:uni_id/roles', requirePresident(), validate(UniIdParams, 'params'), validate(RoleBody), async (req, res) => {
   const { uni_id } = req.params;
   const { role_name, role_description, role_order } = req.body;
-
-  if (!role_name || !role_name.trim()) {
-    return res.status(400).json({ error: 'role_name is required' });
-  }
 
   try {
     // Check if role name already exists
@@ -605,8 +820,8 @@ router.post('/:uni_id/roles', requirePresident(), async (req, res) => {
  * PUT /api/committee/:uni_id/roles/:role_id
  * Update a role (President only)
  */
-router.put('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
-  const { uni_id, role_id } = req.params;
+router.put('/:uni_id/roles/:role_id', requirePresident(), validate(UniAndIdParams, 'params'), validate(RoleBody.partial()), async (req, res) => {
+  const { uni_id, id: role_id } = req.params;
   const { role_name, role_description, role_order } = req.body;
 
   try {
@@ -668,8 +883,8 @@ router.put('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
  * DELETE /api/committee/:uni_id/roles/:role_id
  * Delete a custom role (President only)
  */
-router.delete('/:uni_id/roles/:role_id', requirePresident(), async (req, res) => {
-  const { uni_id, role_id } = req.params;
+router.delete('/:uni_id/roles/:role_id', requirePresident(), validate(UniAndIdParams, 'params'), async (req, res) => {
+  const { uni_id, id: role_id } = req.params;
 
   try {
     // Check if role exists and belongs to this university
@@ -719,17 +934,13 @@ router.delete('/:uni_id/roles/:role_id', requirePresident(), async (req, res) =>
  * PATCH /api/committee/:uni_id/roles/:role_id/order
  * Update role display order — only allowed for roles ranked below the requesting user
  */
-router.patch('/:uni_id/roles/:role_id/order', async (req, res) => {
+router.patch('/:uni_id/roles/:role_id/order', validate(UniAndIdParams, 'params'), validate(RoleOrderBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { uni_id, role_id } = req.params;
+  const { uni_id, id: role_id } = req.params;
   const { role_order } = req.body;
-
-  if (role_order === undefined || role_order === null || isNaN(Number(role_order))) {
-    return res.status(400).json({ error: 'role_order is required and must be a number' });
-  }
 
   try {
     // Get user's minimum role_order for this university
@@ -780,13 +991,9 @@ router.patch('/:uni_id/roles/:role_id/order', async (req, res) => {
  * Bulk-update discord_role_id for committee roles (President only)
  * Body: { mappings: [{ role_id, discord_role_id }] }
  */
-router.patch('/:uni_id/roles/discord-mappings', requirePresident(), async (req, res) => {
+router.patch('/:uni_id/roles/discord-mappings', requirePresident(), validate(UniIdParams, 'params'), validate(DiscordMappingsBody), async (req, res) => {
   const { uni_id } = req.params;
   const { mappings } = req.body;
-
-  if (!Array.isArray(mappings)) {
-    return res.status(400).json({ error: 'mappings must be an array' });
-  }
 
   try {
     for (const { role_id, discord_role_id } of mappings) {
@@ -811,13 +1018,9 @@ router.patch('/:uni_id/roles/discord-mappings', requirePresident(), async (req, 
  * POST /api/committee/:uni_id/roles/:role_id/permissions
  * Add a permission to a role (President only)
  */
-router.post('/:uni_id/roles/:role_id/permissions', requirePresident(), async (req, res) => {
-  const { uni_id, role_id } = req.params;
+router.post('/:uni_id/roles/:role_id/permissions', requirePresident(), validate(UniAndIdParams, 'params'), validate(PermissionBody), async (req, res) => {
+  const { uni_id, id: role_id } = req.params;
   const { permission_type, game_id } = req.body;
-
-  if (!permission_type) {
-    return res.status(400).json({ error: 'permission_type is required' });
-  }
 
   try {
     // Verify role exists and belongs to this university
@@ -892,7 +1095,11 @@ router.post('/:uni_id/roles/:role_id/permissions', requirePresident(), async (re
  * DELETE /api/committee/:uni_id/roles/:role_id/permissions/:permission_id
  * Remove a permission from a role (President only)
  */
-router.delete('/:uni_id/roles/:role_id/permissions/:permission_id', requirePresident(), async (req, res) => {
+router.delete('/:uni_id/roles/:role_id/permissions/:permission_id', requirePresident(), validate(z.object({
+  uni_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+  permission_id: z.coerce.number().int().positive(),
+}), 'params'), async (req, res) => {
   const { uni_id, role_id, permission_id } = req.params;
 
   try {
@@ -1261,23 +1468,13 @@ router.get('/:uni_id/teams', async (req, res) => {
  * POST /api/committee/:uni_id/teams
  * Create a new team (requires manage_teams permission for the specified game)
  */
-router.post('/:uni_id/teams', async (req, res) => {
+router.post('/:uni_id/teams', validate(UniIdParams, 'params'), validate(TeamBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { uni_id } = req.params;
   const { team_name, game_id, team_type = 'student', is_casual = false } = req.body;
-
-  if (!team_name || !String(team_name).trim()) {
-    return res.status(400).json({ error: 'team_name is required' });
-  }
-  if (!game_id) {
-    return res.status(400).json({ error: 'game_id is required' });
-  }
-  if (!['student', 'alumni'].includes(team_type)) {
-    return res.status(400).json({ error: "team_type must be 'student' or 'alumni'" });
-  }
 
   try {
     // Verify game exists
@@ -1312,25 +1509,13 @@ router.post('/:uni_id/teams', async (req, res) => {
  * PUT /api/committee/:uni_id/teams/:team_id
  * Update a team (requires manage_teams permission for that team's game)
  */
-router.put('/:uni_id/teams/:team_id', async (req, res) => {
+router.put('/:uni_id/teams/:team_id', validate(UniTeamParams, 'params'), validate(TeamUpdateBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { uni_id, team_id } = req.params;
   const { team_name, nse_link, nuel_link } = req.body;
-
-  if (!team_name || !team_name.trim()) {
-    return res.status(400).json({ error: 'team_name is required' });
-  }
-
-  // Basic URL validation for optional links
-  const urlOrNull = (val) => {
-    if (!val || !val.trim()) return null;
-    try { new URL(val.trim()); return val.trim(); } catch { return null; }
-  };
-  const cleanNse = urlOrNull(nse_link);
-  const cleanNuel = urlOrNull(nuel_link);
 
   try {
     // Get the team to check its game_id
@@ -1405,7 +1590,7 @@ router.put('/:uni_id/teams/:team_id', async (req, res) => {
  * GET /api/committee/:uni_id/teams/:team_id/players
  * Get all players in a team
  */
-router.get('/:uni_id/teams/:team_id/players', async (req, res) => {
+router.get('/:uni_id/teams/:team_id/players', validate(UniTeamParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -1469,17 +1654,13 @@ router.get('/:uni_id/teams/:team_id/players', async (req, res) => {
  * POST /api/committee/:uni_id/teams/:team_id/players
  * Add a player to a team
  */
-router.post('/:uni_id/teams/:team_id/players', async (req, res) => {
+router.post('/:uni_id/teams/:team_id/players', validate(UniTeamParams, 'params'), validate(TeamPlayerBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { uni_id, team_id } = req.params;
   const { user_id, player_role } = req.body;
-
-  if (!user_id) {
-    return res.status(400).json({ error: 'user_id is required' });
-  }
 
   try {
     // Get the team to check its game_id
@@ -1606,7 +1787,7 @@ router.post('/:uni_id/teams/:team_id/players', async (req, res) => {
  * DELETE /api/committee/:uni_id/teams/:team_id/players/:user_id
  * Remove a player from a team
  */
-router.delete('/:uni_id/teams/:team_id/players/:user_id', async (req, res) => {
+router.delete('/:uni_id/teams/:team_id/players/:user_id', validate(UniTeamUserParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -1697,7 +1878,7 @@ router.delete('/:uni_id/teams/:team_id/players/:user_id', async (req, res) => {
  * PUT /api/committee/:uni_id/teams/:team_id/players/:user_id/role
  * Update a player's role/position on the team
  */
-router.put('/:uni_id/teams/:team_id/players/:user_id/role', async (req, res) => {
+router.put('/:uni_id/teams/:team_id/players/:user_id/role', validate(UniTeamUserParams, 'params'), validate(TeamPlayerRoleBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -1792,7 +1973,7 @@ router.put('/:uni_id/teams/:team_id/players/:user_id/role', async (req, res) => 
  * PUT /api/committee/:uni_id/teams/:team_id/captain
  * Set or update team captain
  */
-router.put('/:uni_id/teams/:team_id/captain', async (req, res) => {
+router.put('/:uni_id/teams/:team_id/captain', validate(UniTeamParams, 'params'), validate(TeamCaptainBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -1993,13 +2174,9 @@ router.get('/:uni_id/tasks', async (req, res) => {
  * POST /api/committee/:uni_id/tasks
  * Create a new task (requires manage_tasks permission)
  */
-router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res) => {
+router.post('/:uni_id/tasks', requirePermission('manage_tasks'), validate(UniIdParams, 'params'), validate(TaskBody), async (req, res) => {
   const { uni_id } = req.params;
   const { title, description, priority, assigned_to, assigned_to_role, due_date } = req.body;
-
-  if (!title || !title.trim()) {
-    return res.status(400).json({ error: 'Title is required' });
-  }
 
   // Ensure task is assigned to either a user OR a role, not both
   if (assigned_to && assigned_to_role) {
@@ -2120,7 +2297,7 @@ router.post('/:uni_id/tasks', requirePermission('manage_tasks'), async (req, res
  * PUT /api/committee/:uni_id/tasks/:task_id
  * Update a task (requires manage_tasks permission or being the assignee)
  */
-router.put('/:uni_id/tasks/:task_id', async (req, res) => {
+router.put('/:uni_id/tasks/:task_id', validate(UniTaskParams, 'params'), validate(TaskUpdateBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
@@ -2307,7 +2484,7 @@ router.put('/:uni_id/tasks/:task_id', async (req, res) => {
  * DELETE /api/committee/:uni_id/tasks/:task_id
  * Delete a task (requires manage_tasks permission)
  */
-router.delete('/:uni_id/tasks/:task_id', requirePermission('manage_tasks'), async (req, res) => {
+router.delete('/:uni_id/tasks/:task_id', requirePermission('manage_tasks'), validate(UniTaskParams, 'params'), async (req, res) => {
   const { uni_id, task_id } = req.params;
 
   try {
@@ -2401,17 +2578,13 @@ router.get('/:uni_id/tasks/:task_id/comments', async (req, res) => {
  * POST /api/committee/:uni_id/tasks/:task_id/comments
  * Add a comment to a task
  */
-router.post('/:uni_id/tasks/:task_id/comments', async (req, res) => {
+router.post('/:uni_id/tasks/:task_id/comments', validate(UniTaskParams, 'params'), validate(CommentBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { uni_id, task_id } = req.params;
   const { comment } = req.body;
-
-  if (!comment || !comment.trim()) {
-    return res.status(400).json({ error: 'Comment is required' });
-  }
 
   try {
     // Verify task exists and belongs to university
@@ -2550,7 +2723,7 @@ router.get('/:uni_id/audit-log', async (req, res) => {
  * GET /:uni_id/trials
  * Get all trials for the university
  */
-router.get('/:uni_id/trials', async (req, res) => {
+router.get('/:uni_id/trials', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   // Authentication check
@@ -2611,7 +2784,7 @@ router.get('/:uni_id/trials', async (req, res) => {
  * GET /:uni_id/trials/:game_id/active
  * Get the active trial for a specific game
  */
-router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
+router.get('/:uni_id/trials/:game_id/active', validate(UniGameParams, 'params'), async (req, res) => {
   const { uni_id, game_id } = req.params;
 
   // Authentication check
@@ -2674,7 +2847,7 @@ router.get('/:uni_id/trials/:game_id/active', async (req, res) => {
  * POST /:uni_id/trials
  * Create a new trial session
  */
-router.post('/:uni_id/trials', async (req, res) => {
+router.post('/:uni_id/trials', validate(UniIdParams, 'params'), validate(TrialBody), async (req, res) => {
   const { uni_id } = req.params;
   const { game_id, title, description, max_signups, signup_deadline, custom_fields, auto_accept, custom_role_config, character_role_mappings, template_id, create_discord_scheduled_event } = req.body;
 
@@ -2684,9 +2857,6 @@ router.post('/:uni_id/trials', async (req, res) => {
   }
 
   // Validation
-  if (!game_id || !title || !title.trim()) {
-    return res.status(400).json({ error: 'game_id and title are required' });
-  }
   if (create_discord_scheduled_event && !signup_deadline) {
     return res.status(400).json({ error: 'signup_deadline is required when creating a Discord scheduled event' });
   }
@@ -2858,16 +3028,12 @@ router.post('/:uni_id/trials', async (req, res) => {
  * PUT /:uni_id/trials/:trial_session_id
  * Edit an existing trial's settings (title, description, limits, roles, custom fields, character mappings)
  */
-router.put('/:uni_id/trials/:trial_session_id', async (req, res) => {
+router.put('/:uni_id/trials/:trial_session_id', validate(UniTrialParams, 'params'), validate(TrialUpdateBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { title, description, max_signups, signup_deadline, custom_role_config, custom_fields, character_role_mappings } = req.body;
 
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  if (!title || !title.trim()) {
-    return res.status(400).json({ error: 'Title is required' });
   }
 
   try {
@@ -2958,7 +3124,7 @@ router.put('/:uni_id/trials/:trial_session_id', async (req, res) => {
  * GET /:uni_id/trials/:trial_session_id/detail
  * Get full trial detail (for editing)
  */
-router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
+router.get('/:uni_id/trials/:trial_session_id/detail', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
 
   if (!req.session.userId) {
@@ -2995,7 +3161,7 @@ router.get('/:uni_id/trials/:trial_session_id/detail', async (req, res) => {
  * PUT /:uni_id/trials/:trial_session_id/start
  * Start trials (lock signups, begin evaluation)
  */
-router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
+router.put('/:uni_id/trials/:trial_session_id/start', validate(UniTrialParams, 'params'), validate(TrialStartBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { lobby_count, max_rounds, match_mode, rank_bias, metrics_config, metric_weight,
           discord_category_id, discord_staging_voice_id, discord_announcements_channel_id,
@@ -3007,27 +3173,18 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
   }
 
   // Validate lobby_count if provided
-  const lobbyCount = lobby_count ? parseInt(lobby_count) : 3;
-  if (lobbyCount < 1 || lobbyCount > 8) {
-    return res.status(400).json({ error: 'Lobby count must be between 1 and 8' });
-  }
+  const lobbyCount = lobby_count || 3;
 
   // Validate max_rounds if provided
-  const maxRounds = max_rounds != null ? parseInt(max_rounds) : null;
-  if (maxRounds != null && (maxRounds < 1 || maxRounds > 100 || isNaN(maxRounds))) {
-    return res.status(400).json({ error: 'Max rounds must be between 1 and 100' });
-  }
+  const maxRounds = max_rounds != null ? max_rounds : null;
 
   // Validate match_mode if provided
-  const matchMode = match_mode && typeof match_mode === 'string' ? match_mode.substring(0, 50) : null;
+  const matchMode = match_mode || null;
 
   // Validate rank_bias if provided (0-100, default 0)
-  const rankBias = rank_bias != null ? parseInt(rank_bias) : 0;
-  if (isNaN(rankBias) || rankBias < 0 || rankBias > 100) {
-    return res.status(400).json({ error: 'Rank bias must be between 0 and 100' });
-  }
+  const rankBias = rank_bias != null ? rank_bias : 0;
 
-  const lobbyMode = lobby_mode === true || lobby_mode === 'true';
+  const lobbyMode = !!lobby_mode;
 
   try {
     // Get trial info and check permissions
@@ -3236,7 +3393,7 @@ router.put('/:uni_id/trials/:trial_session_id/start', async (req, res) => {
  * GET /:uni_id/trials/:trial_session_id/pre-trial
  * Get accepted signups for pre-trial ranking (sorted by rating)
  */
-router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
+router.get('/:uni_id/trials/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
 
   // Authentication check
@@ -3400,17 +3557,13 @@ router.get('/:uni_id/trials/:trial_session_id/pre-trial', async (req, res) => {
  * PUT /:uni_id/trials/:trial_session_id/rankings
  * Save pre-trial rankings for signups
  */
-router.put('/:uni_id/trials/:trial_session_id/rankings', async (req, res) => {
+router.put('/:uni_id/trials/:trial_session_id/rankings', validate(UniTrialParams, 'params'), validate(RankingsBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { rankings } = req.body; // Array of { signup_id: number, rank: number }
 
   // Authentication check
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  if (!rankings || !Array.isArray(rankings)) {
-    return res.status(400).json({ error: 'rankings array is required' });
   }
 
   try {
@@ -3463,7 +3616,7 @@ router.put('/:uni_id/trials/:trial_session_id/rankings', async (req, res) => {
  * PUT /:uni_id/trials/:trial_session_id/close
  * Close/end trials
  */
-router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
+router.put('/:uni_id/trials/:trial_session_id/close', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
 
   // Authentication check
@@ -3535,7 +3688,7 @@ router.put('/:uni_id/trials/:trial_session_id/close', async (req, res) => {
  * GET /:uni_id/trials/:trial_session_id/export
  * Export signups + round ratings as CSV (premium only)
  */
-router.get('/:uni_id/trials/:trial_session_id/export', async (req, res) => {
+router.get('/:uni_id/trials/:trial_session_id/export', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -3599,7 +3752,7 @@ router.get('/:uni_id/trials/:trial_session_id/export', async (req, res) => {
  * POST /:uni_id/trials/:trial_session_id/observers  — create token (premium)
  * DELETE /:uni_id/trials/:trial_session_id/observers/:token_id — revoke
  */
-router.get('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
+router.get('/:uni_id/trials/:trial_session_id/observers', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -3627,7 +3780,7 @@ router.get('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
   }
 });
 
-router.post('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
+router.post('/:uni_id/trials/:trial_session_id/observers', validate(UniTrialParams, 'params'), validate(ObserverTokenBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -3664,7 +3817,11 @@ router.post('/:uni_id/trials/:trial_session_id/observers', async (req, res) => {
   }
 });
 
-router.delete('/:uni_id/trials/:trial_session_id/observers/:token_id', async (req, res) => {
+router.delete('/:uni_id/trials/:trial_session_id/observers/:token_id', validate(z.object({
+  uni_id: z.coerce.number().int().positive(),
+  trial_session_id: z.coerce.number().int().positive(),
+  token_id: z.coerce.number().int().positive(),
+}), 'params'), async (req, res) => {
   const { uni_id, trial_session_id, token_id } = req.params;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -3688,7 +3845,7 @@ router.delete('/:uni_id/trials/:trial_session_id/observers/:token_id', async (re
  * GET /:uni_id/trials/session/:trial_session_id/active
  * Get active trial data for organising (player list, game config, lobby state)
  */
-router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) => {
+router.get('/:uni_id/trials/session/:trial_session_id/active', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
 
   // Authentication check
@@ -3808,18 +3965,13 @@ router.get('/:uni_id/trials/session/:trial_session_id/active', async (req, res) 
  * PUT /:uni_id/trials/:trial_session_id/lobby-state
  * Save lobby state for active trial
  */
-router.put('/:uni_id/trials/:trial_session_id/lobby-state', async (req, res) => {
+router.put('/:uni_id/trials/:trial_session_id/lobby-state', validate(UniTrialParams, 'params'), validate(LobbyStateBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
   const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes } = req.body;
 
   // Authentication check
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
-  }
-
-  // Validate request body
-  if (!lobbies || !Array.isArray(lobbies)) {
-    return res.status(400).json({ error: 'Invalid lobby state' });
   }
 
   try {
@@ -6316,7 +6468,7 @@ router.post('/:uni_id/welfare-tickets/import-discord', async (req, res) => {
 /**
  * PATCH /api/committee/:uni_id/welfare-tickets/:ticket_id
  */
-router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
+router.patch('/:uni_id/welfare-tickets/:ticket_id', validate(UniTicketParams, 'params'), validate(WelfareUpdateBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id } = req.params;
 
@@ -6324,15 +6476,6 @@ router.patch('/:uni_id/welfare-tickets/:ticket_id', async (req, res) => {
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
   const { status, urgency, assigned_to } = req.body;
-
-  const VALID_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
-  if (status && !VALID_STATUSES.includes(status)) {
-    return res.status(400).json({ error: 'Invalid status' });
-  }
-  const VALID_URGENCY = ['low', 'medium', 'high'];
-  if (urgency && !VALID_URGENCY.includes(urgency)) {
-    return res.status(400).json({ error: 'Invalid urgency' });
-  }
 
   try {
     const isResolving = status === 'resolved' || status === 'closed';
@@ -6459,7 +6602,7 @@ router.get('/:uni_id/welfare-tickets/:ticket_id/activity', async (req, res) => {
 /**
  * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/notes
  */
-router.post('/:uni_id/welfare-tickets/:ticket_id/notes', async (req, res) => {
+router.post('/:uni_id/welfare-tickets/:ticket_id/notes', validate(UniTicketParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id } = req.params;
 
@@ -6528,7 +6671,7 @@ router.get('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
   }
 });
 
-router.put('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
+router.put('/:uni_id/teams/:team_id/discord-role', validate(UniTeamParams, 'params'), validate(DiscordRoleBody), async (req, res) => {
   const { uni_id, team_id } = req.params;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
@@ -6542,7 +6685,6 @@ router.put('/:uni_id/teams/:team_id/discord-role', async (req, res) => {
     }
 
     const { discord_role_id } = req.body;
-    if (!discord_role_id) return res.status(400).json({ error: 'discord_role_id is required' });
 
     const teamCheck = await req.db.query(
       'SELECT team_id FROM Team WHERE team_id = $1 AND uni_id = $2',
@@ -6638,18 +6780,14 @@ router.get('/:uni_id/team-categories', async (req, res) => {
  * POST /api/committee/:uni_id/team-categories
  * Create a new category.
  */
-router.post('/:uni_id/team-categories', async (req, res) => {
+router.post('/:uni_id/team-categories', validate(UniIdParams, 'params'), validate(TeamCategoryBody), async (req, res) => {
   if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const uni_id = parseInt(req.params.uni_id, 10);
-  if (isNaN(uni_id)) return res.status(400).json({ error: 'Invalid university id' });
+  const { uni_id } = req.params;
 
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-  if (!name || name.length > 100) return res.status(400).json({ error: 'Name must be 1-100 characters' });
-  const game_id = req.body.game_id != null ? parseInt(req.body.game_id, 10) : null;
-  if (game_id !== null && isNaN(game_id)) return res.status(400).json({ error: 'Invalid game_id' });
+  const { name, game_id } = req.body;
 
   try {
     const countRes = await req.db.query(
@@ -6677,20 +6815,14 @@ router.post('/:uni_id/team-categories', async (req, res) => {
  * PUT /api/committee/:uni_id/team-categories/:category_id
  * Rename or reorder a category.
  */
-router.put('/:uni_id/team-categories/:category_id', async (req, res) => {
+router.put('/:uni_id/team-categories/:category_id', validate(z.object({ uni_id: z.coerce.number().int().positive(), category_id: z.coerce.number().int().positive() }), 'params'), validate(TeamCategoryUpdateBody), async (req, res) => {
   if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const uni_id = parseInt(req.params.uni_id, 10);
-  const category_id = parseInt(req.params.category_id, 10);
-  if (isNaN(uni_id) || isNaN(category_id)) return res.status(400).json({ error: 'Invalid id' });
+  const { uni_id, category_id } = req.params;
 
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
   const { name, display_order } = req.body;
-  if (name !== undefined) {
-    const n = String(name).trim();
-    if (!n || n.length > 100) return res.status(400).json({ error: 'Name must be 1-100 characters' });
-  }
 
   try {
     const updates = [];
@@ -6749,21 +6881,16 @@ router.delete('/:uni_id/team-categories/:category_id', async (req, res) => {
  * Assign (or unassign) a team to a category, with an optional rank.
  * Body: { category_id: number | null, category_rank: number | null }
  */
-router.put('/:uni_id/teams/:team_id/category', async (req, res) => {
+router.put('/:uni_id/teams/:team_id/category', validate(UniTeamParams, 'params'), validate(TeamCategoryAssignBody), async (req, res) => {
   if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const uni_id = parseInt(req.params.uni_id, 10);
-  const team_id = parseInt(req.params.team_id, 10);
-  if (isNaN(uni_id) || isNaN(team_id)) return res.status(400).json({ error: 'Invalid id' });
+  const { uni_id, team_id } = req.params;
 
   const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
   if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
   const { category_id, category_rank } = req.body;
-  const catId = category_id == null ? null : parseInt(category_id, 10);
-  const rank = category_rank == null ? null : parseInt(category_rank, 10);
-
-  if (catId !== null && isNaN(catId)) return res.status(400).json({ error: 'Invalid category_id' });
-  if (rank !== null && (isNaN(rank) || rank < 1)) return res.status(400).json({ error: 'Rank must be a positive integer' });
+  const catId = category_id;
+  const rank = category_rank;
 
   try {
     // Verify category belongs to this uni (if setting)
@@ -6832,7 +6959,7 @@ router.get('/:uni_id/events', async (req, res) => {
  * POST /api/committee/:uni_id/events
  * Create a new event
  */
-router.post('/:uni_id/events', async (req, res) => {
+router.post('/:uni_id/events', validate(UniIdParams, 'params'), validate(EventBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
@@ -6840,7 +6967,6 @@ router.post('/:uni_id/events', async (req, res) => {
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
 
     const { title, description, event_date, end_date, location, game_id, event_type, link_url, is_visible, create_discord_event, source_discord_event_id } = req.body;
-    if (!title || !event_date) return res.status(400).json({ error: 'title and event_date are required' });
 
     // Premium gate: free universities limited to 3 events
     const uniPremRes = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
@@ -6900,7 +7026,7 @@ router.post('/:uni_id/events', async (req, res) => {
  * PUT /api/committee/:uni_id/events/:id
  * Update an event
  */
-router.put('/:uni_id/events/:id', async (req, res) => {
+router.put('/:uni_id/events/:id', validate(UniAndIdParams, 'params'), validate(EventUpdateBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, id } = req.params;
   try {
@@ -7067,14 +7193,10 @@ router.get('/:uni_id/events/:id/rsvps', async (req, res) => {
  * Send an in-app notification + email to all RSVPs for an event
  * Body: { message: string }
  */
-router.post('/:uni_id/events/:id/blast', async (req, res) => {
+router.post('/:uni_id/events/:id/blast', validate(UniAndIdParams, 'params'), validate(EventBlastBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, id } = req.params;
   const { message } = req.body;
-
-  if (!message || typeof message !== 'string' || message.trim().length === 0) {
-    return res.status(400).json({ error: 'message is required' });
-  }
 
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
@@ -7153,12 +7275,10 @@ router.get('/:uni_id/events/:id/reminders', async (req, res) => {
  * Replace all unsent reminders for an event
  * Body: { offsets: [{ hours_before: number, label: string }] }
  */
-router.post('/:uni_id/events/:id/reminders', async (req, res) => {
+router.post('/:uni_id/events/:id/reminders', validate(UniAndIdParams, 'params'), validate(EventRemindersBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, id } = req.params;
   const { offsets } = req.body;
-
-  if (!Array.isArray(offsets)) return res.status(400).json({ error: 'offsets must be an array' });
 
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
