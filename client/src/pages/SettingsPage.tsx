@@ -2,6 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
+import * as settingsService from '../services/settingsService';
+import * as notificationsService from '../services/notificationsService';
+import * as authService from '../services/authService';
 
 // ─── Notification config ────────────────────────────────────────────────────
 
@@ -53,11 +56,18 @@ const NOTIF_GROUPS = [
 
 const ALL_KEYS = NOTIF_GROUPS.flatMap(g => g.items.map(i => i.key));
 
-const DEFAULT_PREFS = Object.fromEntries(ALL_KEYS.map(k => [k, true]));
+const DEFAULT_PREFS: Record<string, boolean> = Object.fromEntries(ALL_KEYS.map(k => [k, true]));
 
 // ─── Small components ────────────────────────────────────────────────────────
 
-const Toggle = ({ checked, onChange, disabled = false, 'aria-label': ariaLabel }) => (
+interface ToggleProps {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  'aria-label'?: string;
+}
+
+const Toggle = ({ checked, onChange, disabled = false, 'aria-label': ariaLabel }: ToggleProps) => (
   <button
     type="button"
     onClick={() => !disabled && onChange(!checked)}
@@ -80,7 +90,9 @@ const Toggle = ({ checked, onChange, disabled = false, 'aria-label': ariaLabel }
   </button>
 );
 
-const Card = ({ title, children }) => (
+interface CardProps { title: string; children: React.ReactNode; }
+
+const Card = ({ title, children }: CardProps) => (
   <div
     className="rounded-2xl p-6 space-y-4"
     style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
@@ -90,12 +102,16 @@ const Card = ({ title, children }) => (
   </div>
 );
 
-const Feedback = ({ ok, msg }) => {
+interface FeedbackProps { ok: boolean; msg: string; }
+
+const Feedback = ({ ok, msg }: FeedbackProps) => {
   if (!msg) return null;
   return <p className="text-sm mt-1" style={{ color: ok ? '#4ade80' : '#f87171' }}>{msg}</p>;
 };
 
-const InfoBanner = ({ icon, children, color = 'indigo' }) => {
+interface InfoBannerProps { icon: React.ReactNode; children: React.ReactNode; color?: 'indigo' | 'amber' | 'red' | 'green'; }
+
+const InfoBanner = ({ icon, children, color = 'indigo' }: InfoBannerProps) => {
   const colors = {
     indigo: { bg: 'rgba(99,102,241,0.08)', border: 'rgba(99,102,241,0.25)', text: '#a5b4fc' },
     amber:  { bg: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.25)', text: '#fbbf24' },
@@ -113,7 +129,9 @@ const InfoBanner = ({ icon, children, color = 'indigo' }) => {
   );
 };
 
-const SaveIndicator = ({ saving, saved }) => {
+interface SaveState { saving: boolean; saved: boolean; }
+
+const SaveIndicator = ({ saving, saved }: SaveState) => {
   if (saving) return (
     <span className="text-xs flex items-center gap-1" style={{ color: homeTheme.text.muted }}>
       <div className="w-3 h-3 rounded-full border border-indigo-400 border-t-transparent animate-spin" />
@@ -155,84 +173,99 @@ const DiscordIcon = () => (
 
 // ─── Main page ───────────────────────────────────────────────────────────────
 
+type Settings = settingsService.UserSettings & {
+  hide_from_member_list?: boolean;
+  notification_preferences?: Record<string, boolean>;
+  push_preferences?: Record<string, boolean>;
+  discord_preferences?: Record<string, boolean>;
+  university_email?: string;
+  uni_name?: string;
+  verified?: boolean;
+};
+
+type OpenUniversity = authService.OpenUniversity;
+
 const SettingsPage = () => {
   const { user, isAuthenticated, refreshUser } = useAuth();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
-  const [settings, setSettings] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
 
   // Personal email
   const [personalEmail, setPersonalEmail] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
-  const [emailFeedback, setEmailFeedback] = useState({ ok: false, msg: '' });
+  const [emailFeedback, setEmailFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // Privacy
   const [hideFromMemberList, setHideFromMemberList] = useState(false);
   const [privacySaving, setPrivacySaving] = useState(false);
-  const [privacyFeedback, setPrivacyFeedback] = useState({ ok: false, msg: '' });
+  const [privacyFeedback, setPrivacyFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // University verification
-  const [verifyStage, setVerifyStage] = useState('idle');
+  const [verifyStage, setVerifyStage] = useState<'idle' | 'code_sent' | 'success'>('idle');
   const [uniEmail, setUniEmail] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
   const [uniSaving, setUniSaving] = useState(false);
-  const [uniFeedback, setUniFeedback] = useState({ ok: false, msg: '' });
+  const [uniFeedback, setUniFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // Active university (dual enrollment)
   const [activeUniSaving, setActiveUniSaving] = useState(false);
-  const [activeUniFeedback, setActiveUniFeedback] = useState({ ok: false, msg: '' });
+  const [activeUniFeedback, setActiveUniFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // Open enrollment
-  const [openUniversities, setOpenUniversities] = useState([]);
+  const [openUniversities, setOpenUniversities] = useState<OpenUniversity[]>([]);
   const [testerEmail, setTesterEmail] = useState('');
   const [testerSaving, setTesterSaving] = useState(false);
-  const [testerFeedback, setTesterFeedback] = useState({ ok: false, msg: '' });
+  const [testerFeedback, setTesterFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // Push subscription
   const [pushSupported, setPushSupported] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
-  const [pushFeedback, setPushFeedback] = useState({ ok: false, msg: '' });
+  const [pushFeedback, setPushFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
   // Unified notification preferences — one object per channel
-  const [emailPrefs,   setEmailPrefs]   = useState(DEFAULT_PREFS);
-  const [pushPrefs,    setPushPrefs]     = useState(DEFAULT_PREFS);
-  const [discordPrefs, setDiscordPrefs] = useState(DEFAULT_PREFS);
+  const [emailPrefs,   setEmailPrefs]   = useState<Record<string, boolean>>(DEFAULT_PREFS);
+  const [pushPrefs,    setPushPrefs]     = useState<Record<string, boolean>>(DEFAULT_PREFS);
+  const [discordPrefs, setDiscordPrefs] = useState<Record<string, boolean>>(DEFAULT_PREFS);
 
   // Save-state per channel
-  const [emailSaveState,   setEmailSaveState]   = useState({ saving: false, saved: false });
-  const [pushSaveState,    setPushSaveState]     = useState({ saving: false, saved: false });
-  const [discordSaveState, setDiscordSaveState] = useState({ saving: false, saved: false });
+  const [emailSaveState,   setEmailSaveState]   = useState<SaveState>({ saving: false, saved: false });
+  const [pushSaveState,    setPushSaveState]     = useState<SaveState>({ saving: false, saved: false });
+  const [discordSaveState, setDiscordSaveState] = useState<SaveState>({ saving: false, saved: false });
 
-  const uniSectionRef = useRef(null);
-  const emailSaveTimer   = useRef(null);
-  const pushSaveTimer    = useRef(null);
-  const discordSaveTimer = useRef(null);
+  const uniSectionRef = useRef<HTMLDivElement>(null);
+  const emailSaveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pushSaveTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const discordSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) { navigate('/'); return; }
-    fetch('/api/settings', { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
+    setIsLoading(true);
+    setError(null);
+    settingsService.getSettings()
       .then(d => {
         if (!d) return;
-        setSettings(d);
+        setSettings(d as Settings);
         setPersonalEmail(d.personal_email || '');
-        setHideFromMemberList(!!d.hide_from_member_list);
-        setEmailPrefs({ ...DEFAULT_PREFS, ...(d.notification_preferences || {}) });
-        setPushPrefs({ ...DEFAULT_PREFS, ...(d.push_preferences || {}) });
-        setDiscordPrefs({ ...DEFAULT_PREFS, ...(d.discord_preferences || {}) });
+        setHideFromMemberList(!!(d as Settings).hide_from_member_list);
+        setEmailPrefs({ ...DEFAULT_PREFS, ...((d as Settings).notification_preferences || {}) });
+        setPushPrefs({ ...DEFAULT_PREFS, ...((d as Settings).push_preferences || {}) });
+        setDiscordPrefs({ ...DEFAULT_PREFS, ...((d as Settings).discord_preferences || {}) });
         if (!d.uni_id) {
           setTimeout(() => uniSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
         }
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .catch(err => {
+        setError(err instanceof Error ? err.message : 'Failed to load settings');
+      })
+      .finally(() => setIsLoading(false));
   }, [isAuthenticated, navigate]);
 
   useEffect(() => {
-    fetch('/api/auth/open-universities')
-      .then(r => r.ok ? r.json() : { universities: [] })
+    authService.getOpenUniversities()
       .then(d => setOpenUniversities(d.universities || []))
       .catch(() => {});
   }, []);
@@ -249,23 +282,20 @@ const SettingsPage = () => {
 
   // ── Auto-save helpers (debounced per channel) ──────────────────────────────
 
-  const scheduleSave = useCallback((channel, prefs) => {
+  const scheduleSave = useCallback((channel: 'email' | 'push' | 'discord', prefs: Record<string, boolean>) => {
     const timerRef = { email: emailSaveTimer, push: pushSaveTimer, discord: discordSaveTimer }[channel];
     const setSaveState = { email: setEmailSaveState, push: setPushSaveState, discord: setDiscordSaveState }[channel];
-    const endpoint = { email: '/api/settings/notifications', push: '/api/settings/push-preferences', discord: '/api/settings/discord-preferences' }[channel];
-    const bodyKey  = { email: 'notification_preferences', push: 'push_preferences', discord: 'discord_preferences' }[channel];
+    const saveFn = {
+      email:   (p: Record<string, boolean>) => settingsService.updateEmailNotificationPreferences(p),
+      push:    (p: Record<string, boolean>) => settingsService.updatePushNotificationPreferences(p),
+      discord: (p: Record<string, boolean>) => settingsService.updateDiscordNotificationPreferences(p),
+    }[channel];
 
-    clearTimeout(timerRef.current);
+    if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
       setSaveState({ saving: true, saved: false });
       try {
-        const res = await fetch(endpoint, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ [bodyKey]: prefs }),
-        });
-        if (!res.ok) throw new Error();
+        await saveFn(prefs);
         setSaveState({ saving: false, saved: true });
         setTimeout(() => setSaveState({ saving: false, saved: false }), 2500);
       } catch {
@@ -274,7 +304,7 @@ const SettingsPage = () => {
     }, 600);
   }, []);
 
-  const toggleEmail = useCallback((key, val) => {
+  const toggleEmail = useCallback((key: string, val: boolean) => {
     setEmailPrefs(prev => {
       const next = { ...prev, [key]: val };
       scheduleSave('email', next);
@@ -282,7 +312,7 @@ const SettingsPage = () => {
     });
   }, [scheduleSave]);
 
-  const togglePush = useCallback((key, val) => {
+  const togglePush = useCallback((key: string, val: boolean) => {
     setPushPrefs(prev => {
       const next = { ...prev, [key]: val };
       scheduleSave('push', next);
@@ -290,7 +320,7 @@ const SettingsPage = () => {
     });
   }, [scheduleSave]);
 
-  const toggleDiscord = useCallback((key, val) => {
+  const toggleDiscord = useCallback((key: string, val: boolean) => {
     setDiscordPrefs(prev => {
       const next = { ...prev, [key]: val };
       scheduleSave('discord', next);
@@ -304,18 +334,11 @@ const SettingsPage = () => {
     setEmailSaving(true);
     setEmailFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/settings/personal-email', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ personal_email: personalEmail }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await settingsService.updatePersonalEmail(personalEmail);
       setEmailFeedback({ ok: true, msg: 'Email saved.' });
-      setSettings(prev => ({ ...prev, personal_email: personalEmail }));
+      setSettings(prev => prev ? { ...prev, personal_email: personalEmail } : prev);
     } catch (e) {
-      setEmailFeedback({ ok: false, msg: e.message });
+      setEmailFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setEmailSaving(false);
     }
@@ -331,34 +354,26 @@ const SettingsPage = () => {
       if (pushEnabled) {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-          await fetch('/api/notifications/push-subscription', {
-            method: 'DELETE', credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ endpoint: sub.endpoint }),
-          });
+          await notificationsService.deletePushSubscription(sub.endpoint);
           await sub.unsubscribe();
         }
         setPushEnabled(false);
         setPushFeedback({ ok: true, msg: 'Push notifications disabled.' });
       } else {
-        const keyRes = await fetch('/api/notifications/push-subscription/key', { credentials: 'include' });
-        if (!keyRes.ok) throw new Error('Push not configured on server');
-        const { public_key } = await keyRes.json();
+        const { public_key } = await notificationsService.getPushSubscriptionKey();
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') throw new Error('Notification permission denied');
         const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: public_key });
         const json = sub.toJSON();
-        const res = await fetch('/api/notifications/push-subscription', {
-          method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+        await notificationsService.createPushSubscription({
+          endpoint: json.endpoint!,
+          keys: json.keys as Record<string, string>,
         });
-        if (!res.ok) throw new Error((await res.json()).error || 'Failed to save subscription');
         setPushEnabled(true);
         setPushFeedback({ ok: true, msg: 'Push notifications enabled.' });
       }
     } catch (e) {
-      setPushFeedback({ ok: false, msg: e.message });
+      setPushFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setPushLoading(false);
     }
@@ -370,17 +385,10 @@ const SettingsPage = () => {
     setPrivacySaving(true);
     setPrivacyFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/settings/privacy', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ hide_from_member_list: hideFromMemberList }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await settingsService.updateHideFromMemberList(hideFromMemberList);
       setPrivacyFeedback({ ok: true, msg: 'Privacy settings saved.' });
     } catch (e) {
-      setPrivacyFeedback({ ok: false, msg: e.message });
+      setPrivacyFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setPrivacySaving(false);
     }
@@ -393,24 +401,11 @@ const SettingsPage = () => {
     setUniSaving(true);
     setUniFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/auth/send-verification-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ universityEmail: uniEmail }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.errorType === 'UNIVERSITY_NOT_FOUND') {
-          const domain = uniEmail.split('@')[1] || uniEmail;
-          throw new Error(`No university with the email domain "@${domain}" is registered on this platform.`);
-        }
-        throw new Error(data.error || 'Failed to send code');
-      }
+      await authService.sendVerificationCode(uniEmail);
       setVerifyStage('code_sent');
       setUniFeedback({ ok: true, msg: `Code sent to ${uniEmail}. Check your inbox (and spam folder).` });
     } catch (e) {
-      setUniFeedback({ ok: false, msg: e.message });
+      setUniFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed to send code' });
     } finally {
       setUniSaving(false);
     }
@@ -421,27 +416,20 @@ const SettingsPage = () => {
     setUniSaving(true);
     setUniFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ code: verifyCode.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Verification failed');
+      const data = await authService.verifyCode(verifyCode.trim());
       setVerifyStage('success');
       setUniFeedback({ ok: true, msg: `Verified! You are now registered with ${data.university}.` });
-      setSettings(prev => ({
+      setSettings(prev => prev ? ({
         ...prev,
         university_email: data.user?.university_email || uniEmail,
         uni_name: data.university,
-        uni_id: data.user?.uni_id,
+        uni_id: data.user?.uni_id ?? prev.uni_id,
         verified: true,
-      }));
+      }) : prev);
       setUniEmail('');
       setVerifyCode('');
     } catch (e) {
-      setUniFeedback({ ok: false, msg: e.message });
+      setUniFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Verification failed' });
     } finally {
       setUniSaving(false);
     }
@@ -455,19 +443,17 @@ const SettingsPage = () => {
     setTesterSaving(true);
     setTesterFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/auth/join-open-university', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ uni_id: openUniversities[0].uni_id, personal_email: testerEmail }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to join');
+      await authService.joinOpenUniversity(openUniversities[0].uni_id, testerEmail);
       await refreshUser();
-      setSettings(prev => ({ ...prev, uni_id: openUniversities[0].uni_id, uni_name: openUniversities[0].uni_name, verified: true }));
+      setSettings(prev => prev ? ({
+        ...prev,
+        uni_id: openUniversities[0].uni_id,
+        uni_name: openUniversities[0].uni_name,
+        verified: true,
+      }) : prev);
       setTesterFeedback({ ok: true, msg: `Joined ${openUniversities[0].uni_name} as a tester!` });
     } catch (e) {
-      setTesterFeedback({ ok: false, msg: e.message });
+      setTesterFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed to join' });
     } finally {
       setTesterSaving(false);
     }
@@ -480,32 +466,32 @@ const SettingsPage = () => {
     setUniFeedback({ ok: false, msg: '' });
   };
 
-  const saveActiveUniversity = async (uniId) => {
+  const saveActiveUniversity = async (uniId: number) => {
     setActiveUniSaving(true);
     setActiveUniFeedback({ ok: false, msg: '' });
     try {
-      const res = await fetch('/api/settings/active-university', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ active_uni_id: uniId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
-      setSettings(prev => ({ ...prev, active_uni_id: uniId }));
+      await settingsService.updateActiveUniversity(uniId);
+      setSettings(prev => prev ? { ...prev, active_uni_id: uniId } : prev);
       setActiveUniFeedback({ ok: true, msg: 'Active university updated.' });
       await refreshUser();
     } catch (e) {
-      setActiveUniFeedback({ ok: false, msg: e.message });
+      setActiveUniFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setActiveUniSaving(false);
     }
   };
 
   if (!isAuthenticated) return null;
-  if (loading) return (
+  if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <div className="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
+    </div>
+  );
+
+  if (error) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
+      <p className="text-red-400 text-lg">{error}</p>
+      <button onClick={() => window.location.reload()} className="text-indigo-400 hover:underline text-sm">Retry</button>
     </div>
   );
 
@@ -684,7 +670,7 @@ const SettingsPage = () => {
               <span className="text-xs font-medium uppercase tracking-wider" style={{ color: homeTheme.text.muted }}>
                 Event
               </span>
-              {(['email', 'push', 'discord']).map(ch => (
+              {(['email', 'push', 'discord'] as const).map(ch => (
                 <div key={ch} className="flex flex-col items-center gap-1">
                   <span style={{ color: channelMeta[ch].available ? '#a5b4fc' : 'rgba(255,255,255,0.2)' }}>
                     {channelMeta[ch].icon}
@@ -755,9 +741,7 @@ const SettingsPage = () => {
           </div>
 
           {/* Discord DM info */}
-          <InfoBanner color="indigo" icon={
-            <DiscordIcon />
-          }>
+          <InfoBanner color="indigo" icon={<DiscordIcon />}>
             Discord DM notifications are sent by the platform bot. If your Discord privacy settings block DMs from server members, you will receive an in-app notification explaining why.
           </InfoBanner>
         </Card>
@@ -788,10 +772,9 @@ const SettingsPage = () => {
           </div>
         </Card>
 
-        {/* ── University verification ── */}
+        {/* ── University ── */}
         <div ref={uniSectionRef}>
           <Card title="University Verification">
-            {/* Current status */}
             <div
               className="rounded-lg px-4 py-3 space-y-1"
               style={{
@@ -823,29 +806,23 @@ const SettingsPage = () => {
                       Verified
                     </span>
                   ) : (
-                    <span className="shrink-0 flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24' }}>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01" />
-                      </svg>
+                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24' }}>
                       Unverified
                     </span>
                   )}
                 </div>
               ) : (
-                <p className="text-sm" style={{ color: homeTheme.text.muted }}>Not registered with any university.</p>
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                  Not associated with any university.
+                </p>
               )}
             </div>
 
-            {/* Verification flow */}
             {verifyStage === 'idle' && (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <label className="block text-xs font-medium text-white/50">
-                  {settings?.uni_id ? 'Change or Re-verify University Email' : 'Register with a University'}
+                  {settings?.uni_id ? 'Change or re-verify your university email' : 'Add your university email'}
                 </label>
-                <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                  Enter your university email. A verification code will be sent to confirm you own it.
-                  {settings?.uni_id && ' Switching universities will mark you inactive on your current teams.'}
-                </p>
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
@@ -880,19 +857,17 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16, letterSpacing: '0.2em', fontVariantNumeric: 'tabular-nums' }}
+                    style={{ fontSize: 16 }}
                     type="text"
-                    inputMode="numeric"
-                    maxLength={6}
                     value={verifyCode}
-                    onChange={e => setVerifyCode(e.target.value.replace(/\D/g, ''))}
+                    onChange={e => setVerifyCode(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && submitVerificationCode()}
                     placeholder="123456"
-                    autoFocus
+                    maxLength={6}
                   />
                   <button
                     onClick={submitVerificationCode}
-                    disabled={verifyCode.length < 6 || uniSaving}
+                    disabled={!verifyCode.trim() || uniSaving}
                     className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 shrink-0"
                     style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
                   >
@@ -964,7 +939,7 @@ const SettingsPage = () => {
             </p>
             <div className="space-y-2 pt-1">
               {[
-                { uni_id: settings.uni_id, uni_name: settings.uni_name },
+                { uni_id: settings.uni_id!, uni_name: settings.uni_name },
                 { uni_id: settings.secondary_uni_id, uni_name: settings.secondary_uni_name },
               ].map(opt => (
                 <label

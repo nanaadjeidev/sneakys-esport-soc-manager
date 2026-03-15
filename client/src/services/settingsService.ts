@@ -52,3 +52,43 @@ export async function updateActiveUniversity(active_uni_id: number): Promise<{ m
   });
   return parseResponse<{ message: string }>(res);
 }
+
+export async function updateHideFromMemberList(hide_from_member_list: boolean): Promise<{ message: string }> {
+  const res = await fetch('/api/settings/privacy', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hide_from_member_list }),
+  });
+  return parseResponse<{ message: string }>(res);
+}
+
+export async function updateEmailNotificationPreferences(notification_preferences: Record<string, boolean>): Promise<{ message: string }> {
+  const res = await fetch('/api/settings/notifications', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notification_preferences }),
+  });
+  return parseResponse<{ message: string }>(res);
+}
+
+export async function updatePushNotificationPreferences(push_preferences: Record<string, boolean>): Promise<{ message: string }> {
+  const res = await fetch('/api/settings/push-preferences', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ push_preferences }),
+  });
+  return parseResponse<{ message: string }>(res);
+}
+
+export async function updateDiscordNotificationPreferences(discord_preferences: Record<string, boolean>): Promise<{ message: string }> {
+  const res = await fetch('/api/settings/discord-preferences', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_preferences }),
+  });
+  return parseResponse<{ message: string }>(res);
+}
