@@ -36,17 +36,35 @@ fi
 ```
 </step>
 
+<step name="check_previous_merges">
+Confirm that all previous phase branches have been merged into the base branch (e.g., `dev` or `main`).
+
+1. Identify the base branch:
+```bash
+BASE_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@')
+[[ -z "$BASE_BRANCH" ]] && BASE_BRANCH="dev" # Fallback
+```
+
+2. Check for unmerged previous phase branches:
+```bash
+UNMERGED=$(git branch -a --no-merged "$BASE_BRANCH" | grep "gsd/phase-" | grep -v "gsd/phase-${PHASE_NUMBER}-")
+```
+
+3. **If `UNMERGED` is not empty:** Report the unmerged branches and ask for confirmation to proceed.
+   - **Recommendation:** Stop and merge previous phases first to ensure a clean base for the new phase.
+</step>
+
 <step name="handle_branching">
-Check `branching_strategy` from init:
+**Always** create a new feature branch for the current phase.
 
-**"none":** Skip, continue on current branch.
-
-**"phase" or "milestone":** Use pre-computed `branch_name` from init:
+Use pre-computed `branch_name` from init (e.g., `gsd/phase-02-validation`):
 ```bash
 git checkout -b "$BRANCH_NAME" 2>/dev/null || git checkout "$BRANCH_NAME"
 ```
 
-All subsequent commits go to this branch. User handles merging.
+If `BRANCH_NAME` was not provided in init (strategy was "none"), derive it now from `phase_number` and `phase_slug`.
+
+All subsequent commits go to this branch. User handles merging after verification passes.
 </step>
 
 <step name="validate_phase">
