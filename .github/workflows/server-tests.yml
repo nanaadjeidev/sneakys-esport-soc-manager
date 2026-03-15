@@ -2,6 +2,9 @@ name: Server Tests
 
 on:
   push:
+    branches:
+      - main
+      - dev
     paths:
       - "server/**"
       - "database/**"
@@ -13,6 +16,10 @@ on:
       - "database/**"
       - "scripts/**"
       - ".github/workflows/server-tests.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
