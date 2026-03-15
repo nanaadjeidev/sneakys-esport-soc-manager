@@ -3,6 +3,14 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { homeTheme } from '../config/homeTheme';
 import { MultiSelectCharacters } from './shared/MultiSelectCharacters';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  getPublicTrialInfo,
+  submitTrialSignup,
+  getGameCharacters,
+  getGameRanks,
+  TrialLoginRequiredError,
+  TrialEmailRequiredError,
+} from '../services/trialsService';
 
 interface Character {
   character_id: number;
@@ -125,49 +133,29 @@ const TrialSignupPage: React.FC = () => {
 
   const fetchCharacters = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/characters`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
+      const data = await getGameCharacters(gameId);
+      setCharacters((data?.characters as unknown as Character[]) || []);
     } catch { /* ignore */ }
   };
 
   const fetchRanks = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/ranks`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setRanks(data.ranks || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch ranks:', err);
-    }
+      const data = await getGameRanks(gameId);
+      setRanks((data?.ranks as unknown as GameRank[]) || []);
+    } catch { /* ignore */ }
   };
 
   const fetchTrialInfo = async () => {
     try {
-      const response = await fetch(`/api/trials/public/${url_slug}/${gamename}`, {
-        credentials: 'include',
-      });
-
-      if (response.status === 401) {
+      const data = await getPublicTrialInfo(url_slug!, gamename!);
+      setTrial((data as unknown as { trial: TrialInfo })?.trial ?? null);
+      setLoading(false);
+    } catch (err: any) {
+      if (err instanceof TrialLoginRequiredError) {
         setNeedsLogin(true);
         setLoading(false);
         return;
       }
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.message || 'Failed to load trial information');
-      }
-
-      const data = await response.json();
-      setTrial(data.trial);
-      setLoading(false);
-    } catch (err: any) {
       setError(err.message);
       setLoading(false);
     }
@@ -242,41 +230,26 @@ const TrialSignupPage: React.FC = () => {
         }
       }
 
-      const response = await fetch(`/api/trials/public/${url_slug}/${gamename}/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          custom_responses: customResponses,
-          rank_id: rankId,
-        }),
+      const data = await submitTrialSignup(url_slug!, gamename!, {
+        custom_responses: customResponses,
+        rank_id: rankId ?? null,
       });
 
-      const data = await response.json();
-
-      if (response.status === 401) {
-        setNeedsLogin(true);
-        setSubmitting(false);
-        return;
-      }
-
-      if (response.status === 403 && data.code === 'email_required') {
-        setNeedsEmailSetup(true);
-        setSubmitting(false);
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to submit signup');
-      }
-
-      setOnWaitlist(data.on_waitlist || false);
+      setOnWaitlist(data?.on_waitlist || false);
       setSuccess(true);
       try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ }
       window.scrollTo(0, 0);
     } catch (err: any) {
+      if (err instanceof TrialLoginRequiredError) {
+        setNeedsLogin(true);
+        setSubmitting(false);
+        return;
+      }
+      if (err instanceof TrialEmailRequiredError) {
+        setNeedsEmailSetup(true);
+        setSubmitting(false);
+        return;
+      }
       setError(err.message);
       setSubmitting(false);
     }

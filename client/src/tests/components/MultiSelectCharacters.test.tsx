@@ -3,22 +3,27 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { MultiSelectCharacters } from '../../components/shared/MultiSelectCharacters';
 
+vi.mock('../../services/trialsService', () => ({
+  getGameCharacters: vi.fn(),
+}));
+
+import { getGameCharacters } from '../../services/trialsService';
+
+const mockGetGameCharacters = getGameCharacters as ReturnType<typeof vi.fn>;
+
 const mockCharacters = [
   { character_id: 1, character_name: 'Jett', character_type: 'Duelist', icon_url: '/icons/jett.png' },
   { character_id: 2, character_name: 'Sage', character_type: 'Sentinel', icon_url: '/icons/sage.png' },
   { character_id: 3, character_name: 'Omen', character_type: 'Controller', icon_url: undefined },
 ];
 
-function mockFetch(characters = mockCharacters) {
-  global.fetch = vi.fn().mockResolvedValue({
-    ok: true,
-    json: async () => ({ characters }),
-  } as Response);
+function setupMock(characters = mockCharacters) {
+  mockGetGameCharacters.mockResolvedValue({ characters });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockFetch();
+  setupMock();
 });
 
 async function openDropdown() {
@@ -27,23 +32,18 @@ async function openDropdown() {
 }
 
 describe('MultiSelectCharacters', () => {
-  it('fetches characters from the correct API endpoint on mount', async () => {
+  it('calls getGameCharacters with the correct game ID on mount', async () => {
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
     });
-    expect(global.fetch).toHaveBeenCalledWith(
-      '/api/trials/games/1/characters',
-      expect.objectContaining({ credentials: 'include' })
-    );
+    expect(mockGetGameCharacters).toHaveBeenCalledWith(1);
   });
 
   it('does not fetch when gameId is 0', async () => {
-    const fetchMock = vi.fn();
-    global.fetch = fetchMock;
     await act(async () => {
       render(<MultiSelectCharacters gameId={0} value={{ character_ids: [] }} onChange={() => {}} />);
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockGetGameCharacters).not.toHaveBeenCalled();
   });
 
   it('handles missing character_ids in value (|| [] fallback)', async () => {
@@ -55,10 +55,7 @@ describe('MultiSelectCharacters', () => {
   });
 
   it('handles API response missing characters key (data.characters || [] fallback)', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({}), // no `characters` key
-    } as Response);
+    mockGetGameCharacters.mockResolvedValueOnce({} as any); // no `characters` key
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
     });
@@ -282,10 +279,7 @@ describe('MultiSelectCharacters', () => {
     const charsWithMain = [
       { character_id: 1, character_name: 'Jett', character_type: 'Duelist', icon_url: '/icons/jett.png', icon_main_url: '/icons/jett-main.png' },
     ];
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ characters: charsWithMain }),
-    } as Response);
+    mockGetGameCharacters.mockResolvedValueOnce({ characters: charsWithMain });
     await act(async () => {
       render(
         <MultiSelectCharacters
@@ -343,7 +337,7 @@ describe('MultiSelectCharacters', () => {
   });
 
   it('handles fetch failure gracefully — shows empty list', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: false } as Response);
+    mockGetGameCharacters.mockRejectedValueOnce(new Error('Network error'));
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
     });
@@ -354,10 +348,7 @@ describe('MultiSelectCharacters', () => {
   });
 
   it('shows "No characters available" when list is empty and no search', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ characters: [] }),
-    } as Response);
+    mockGetGameCharacters.mockResolvedValueOnce({ characters: [] });
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
     });

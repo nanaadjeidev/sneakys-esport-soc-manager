@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import { getTeamHover } from '../../services/teamsService';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -61,9 +62,8 @@ export const TeamHoverCard = ({ teamId, children }: Props) => {
     if (cache.has(teamId)) { setData(cache.get(teamId)!); return; }
     setLoading(true);
     try {
-      const res = await fetch(`/api/teams/${teamId}`);
-      if (!res.ok) return;
-      const d: TeamData = await res.json();
+      const d = await getTeamHover(teamId) as unknown as TeamData | null;
+      if (!d) return;
       cache.set(teamId, d);
       setData(d);
     } catch { /* silent */ }

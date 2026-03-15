@@ -27,6 +27,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useTrialSocket } from '../hooks/useTrialSocket';
+import { getTrialInitGame } from '../services/trialsService';
 import type {
   Player,
   Lobby,
@@ -588,20 +589,18 @@ const TrialsPage: React.FC = () => {
   // Fetch data from API for a specific game (fallback for when not in active trial)
   const fetchGameDataByGame = async (game: string) => {
     try {
-      const response = await fetch(`/api/trials/init?game=${game}`);
-      if (response.ok) {
-        const data = await response.json();
-        setCurrentGame(data.game);
-        setGameConfig(data.gameConfig);
-        setLobbyCount(data.lobbyCount);
-        setAllUnassignedPlayers(data.availablePlayers);
+      const data = await getTrialInitGame(game);
+      if (data) {
+        setCurrentGame((data as any).game);
+        setGameConfig((data as any).gameConfig);
+        setLobbyCount((data as any).lobbyCount);
+        setAllUnassignedPlayers((data as any).availablePlayers);
 
         // Create empty lobbies based on the fetched config
-        const emptyLobbies = createEmptyLobbies(data.lobbyCount, data.gameConfig);
+        const emptyLobbies = createEmptyLobbies((data as any).lobbyCount, (data as any).gameConfig);
         setLobbies(emptyLobbies);
       }
-    } catch (error) {
-      console.error('Failed to fetch game data from API:', error);
+    } catch {
       // Keep current data on error
     }
   };
