@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import TemplateCard from './TemplateCard';
 import CreateTemplateModal from './CreateTemplateModal';
 import TemplateDetailModal from './TemplateDetailModal';
+import { useAuth } from '../../contexts/AuthContext';
+import * as templatesService from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -39,15 +41,11 @@ interface Game {
   max_team_size: number;
 }
 
-interface User {
-  user_id: number;
-  username: string;
-}
-
 const TemplateBoardPage: React.FC = () => {
+  const { user: authUser } = useAuth();
+  const currentUser = authUser ? { user_id: authUser.user_id, username: authUser.username } : null;
   const [templates, setTemplates] = useState<Template[]>([]);
   const [games, setGames] = useState<Game[]>([]);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,32 +73,13 @@ const TemplateBoardPage: React.FC = () => {
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
 
-  // Fetch current user
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const response = await fetch('/api/auth/me', { credentials: 'include' });
-        if (response.ok) {
-          const data = await response.json();
-          setCurrentUser(data.user);
-        }
-      } catch (err) {
-        // Not logged in — that's fine
-      }
-    };
-    fetchUser();
-  }, []);
-
   // Fetch games
   useEffect(() => {
     const fetchGames = async () => {
       try {
-        const response = await fetch('/api/templates/games', { credentials: 'include' });
-        if (response.ok) {
-          const data = await response.json();
-          setGames(data.games || []);
-        }
-      } catch (err) {
+        const data = await templatesService.getTemplateGames();
+        setGames(data.games as unknown as Game[] || []);
+      } catch {
         // Non-critical
       }
     };
@@ -129,20 +108,12 @@ const TemplateBoardPage: React.FC = () => {
         params.append('featured_only', 'true');
       }
 
-      const response = await fetch(`/api/templates?${params}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch templates');
-      }
-
-      const data = await response.json();
-      setTemplates(data.templates);
+      const data = await templatesService.getTemplates(params);
+      setTemplates(data.templates as unknown as Template[]);
       setTotalPages(data.pagination.totalPages);
       setTotalCount(data.pagination.total);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch templates');
     } finally {
       setIsLoading(false);
     }
@@ -161,73 +132,43 @@ const TemplateBoardPage: React.FC = () => {
     if (!currentUser) return;
 
     try {
-      const response = await fetch(`/api/templates/${templateId}/favourite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        setTemplates((prev) =>
-          prev.map((t) => {
-            if (t.template_id === templateId) {
-              return {
-                ...t,
-                has_favourited: !t.has_favourited,
-                upvote_count: t.has_favourited ? t.upvote_count - 1 : t.upvote_count + 1,
-              };
-            }
-            return t;
-          })
-        );
-      }
-    } catch (err) {
+      await templatesService.toggleTemplateFavourite(templateId);
+      setTemplates((prev) =>
+        prev.map((t) => {
+          if (t.template_id === templateId) {
+            return {
+              ...t,
+              has_favourited: !t.has_favourited,
+              upvote_count: t.has_favourited ? t.upvote_count - 1 : t.upvote_count + 1,
+            };
+          }
+          return t;
+        })
+      );
+    } catch {
       // Non-critical
     }
   };
 
-  const handleCreateTemplate = async (templateData: any) => {
-    const response = await fetch('/api/templates', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(templateData),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to create template');
-    }
-
+  const handleCreateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
+    await templatesService.createTemplate(templateData);
     // Refresh templates
     fetchTemplates();
   };
 
-  const handleReport = async (templateId: number, reason: string, description?: string) => {
-    const response = await fetch(`/api/templates/${templateId}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ reason, description }),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to submit report');
-    }
+  const handleReport = async (templateId: number, reason: string) => {
+    await templatesService.reportTemplate(templateId, reason);
   };
 
   const handleViewDetails = async (template: Template) => {
     // Fetch full template details
     try {
-      const response = await fetch(`/api/templates/${template.template_id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setSelectedTemplate(data.template);
+      const data = await templatesService.getTemplate(template.template_id);
+      if (data) {
+        setSelectedTemplate(data as unknown as Template);
         setShowDetailModal(true);
       }
-    } catch (err) {
+    } catch {
       // Non-critical
     }
   };
@@ -239,37 +180,17 @@ const TemplateBoardPage: React.FC = () => {
   };
 
   const handleDelete = async (templateId: number) => {
-    const response = await fetch(`/api/templates/${templateId}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to delete template');
-    }
-
+    await templatesService.deleteTemplate(templateId);
     // Refresh templates
     fetchTemplates();
   };
 
-  const handleUpdateTemplate = async (templateData: any) => {
+  const handleUpdateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
     if (!editingTemplate) {
       return handleCreateTemplate(templateData);
     }
 
-    const response = await fetch(`/api/templates/${editingTemplate.template_id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(templateData),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to update template');
-    }
-
+    await templatesService.updateTemplate(editingTemplate.template_id, templateData);
     // Refresh templates
     fetchTemplates();
     setEditingTemplate(null);
@@ -279,14 +200,9 @@ const TemplateBoardPage: React.FC = () => {
     if (!selectedTemplate) return;
 
     try {
-      const response = await fetch(`/api/templates/${selectedTemplate.template_id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setSelectedTemplate(data.template);
-      }
-    } catch (err) {
+      const data = await templatesService.getTemplate(selectedTemplate.template_id);
+      if (data) setSelectedTemplate(data as unknown as Template);
+    } catch {
       // Non-critical
     }
 
@@ -325,7 +241,7 @@ const TemplateBoardPage: React.FC = () => {
           body: JSON.stringify({ template_data: parsed }),
         });
 
-        const data = await response.json();
+        const data = await response.json() as { error?: string; message?: string };
 
         if (!response.ok) {
           setImportError(data.error || 'Failed to import template.');

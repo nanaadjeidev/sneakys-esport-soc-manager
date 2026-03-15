@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PageSection, PublicCommitteeMember } from '../../../types/universityProfile';
+import { getUniversityCommittee } from '../../../services/publicService';
 
 interface CommitteeMembersSectionProps {
   section: PageSection;
@@ -44,21 +45,20 @@ const CommitteeMembersSection = ({
   uniSlug,
 }: CommitteeMembersSectionProps) => {
   const [members, setMembers] = useState<PublicCommitteeMember[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showAll, setShowAll] = useState(false);
 
   const title = (section.config?.title as string) || 'Meet the Committee';
   const showNames = section.config?.show_names !== false; // default true
 
   useEffect(() => {
-    fetch(`/api/university/${uniSlug}/committee`)
-      .then(r => r.json())
-      .then(d => setMembers(d.committee || []))
+    getUniversityCommittee(uniSlug)
+      .then(d => setMembers((d?.committee ?? []) as unknown as PublicCommitteeMember[]))
       .catch(() => setMembers([]))
-      .finally(() => setLoading(false));
+      .finally(() => setIsLoading(false));
   }, [uniSlug]);
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="py-10 px-4 max-w-7xl mx-auto">
         <div className="h-8 w-48 rounded mb-8 animate-pulse" style={{ backgroundColor: `${accentColor}22` }} />

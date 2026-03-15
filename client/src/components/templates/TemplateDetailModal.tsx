@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import CharacterRoleMappingModal from './CharacterRoleMappingModal';
+import { getGameCharacters } from '../../services/trialsService';
+import * as templatesService from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -86,14 +88,9 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
     if (!template) return;
     setLoadingCharacters(true);
     try {
-      const response = await fetch(`/api/trials/games/${template.game_id}/characters`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
-    } catch (err) {
+      const data = await getGameCharacters(template.game_id);
+      setCharacters((data?.characters ?? []) as Character[]);
+    } catch {
       // Non-critical — character names will fall back to IDs
     } finally {
       setLoadingCharacters(false);
@@ -140,21 +137,11 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
 
   const handleSaveMappings = async (mappings: { [role: string]: number[] }) => {
     try {
-      const response = await fetch(`/api/templates/${template.template_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ character_role_mappings: mappings }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to save mappings');
-      }
-
+      await templatesService.updateTemplate(template.template_id, { character_role_mappings: mappings } as Partial<templatesService.CreateTemplatePayload>);
       // Refresh template data
       onUpdate?.();
       setShowMappingModal(false);
-    } catch (err) {
+    } catch {
       // Error handled silently — user sees no change
     }
   };
@@ -163,15 +150,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
     if (isDownloading) return;
     setIsDownloading(true);
     try {
-      const response = await fetch(`/api/templates/${template.template_id}/export`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to download template');
-      }
-
-      const blob = await response.blob();
+      const blob = await templatesService.exportTemplate(template.template_id);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -180,7 +159,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch {
       // Non-critical — silently fail; user still has other actions available
     } finally {
       setIsDownloading(false);

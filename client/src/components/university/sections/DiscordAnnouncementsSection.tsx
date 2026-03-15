@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { PageSection } from '../../../types/universityProfile';
+import { getUniversityAnnouncements } from '../../../services/publicService';
 
 interface DiscordMessage {
   id: string;
@@ -62,17 +63,16 @@ const DiscordIcon = () => (
 
 const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) => {
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
   const title = (section.config?.title as string) || 'Discord News';
 
   useEffect(() => {
-    fetch(`/api/university/${uniSlug}/announcements`)
-      .then(r => r.ok ? r.json() : { channels: [] })
-      .then(data => setChannels(data.channels || []))
+    getUniversityAnnouncements(uniSlug)
+      .then(data => setChannels((data?.channels ?? []) as Channel[]))
       .catch(() => setChannels([]))
-      .finally(() => setLoading(false));
+      .finally(() => setIsLoading(false));
   }, [uniSlug]);
 
   const allMessages = channels.flatMap(ch =>
@@ -147,7 +147,7 @@ const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) =
         <h2 className="text-xl font-bold text-white">{title}</h2>
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <div className="flex flex-col gap-4">
           {[1, 2].map(i => <SkeletonCard key={i} accentColor={accentColor} />)}
         </div>
