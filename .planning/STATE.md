@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Phase 6 context gathered
-last_updated: "2026-03-15T14:40:54.043Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-03-15T14:58:21.528Z"
 last_activity: 2026-03-15 — Completed Phase 9 (Database Backup System)
 progress:
   total_phases: 8
   completed_phases: 5
-  total_plans: 32
-  completed_plans: 24
+  total_plans: 38
+  completed_plans: 25
   percent: 100
 ---
 
@@ -75,6 +75,8 @@ Recent decisions affecting current work:
 - Roadmap: Test coverage phase is last — tests written after refactors so they test the final shape, not the interim
 - Phase 2: Resolved migration prefix conflicts (FRAG-01) by renaming all conflicting files to a new sequential block (083-101). Added a migration lint script.
 - Phase 2: Systematically added Zod validation to all route files (auth, scrims, users, settings, admin, committee) using a reusable factory middleware.
+- [Phase 05-01]: committeeService split from committeePageService — page builder, achievements, events, articles scoped to committeePageService to keep file sizes manageable
+- [Phase 05-01]: trialsSocketService.ts is thin re-export only — UseTrialSocketOptions/UseTrialSocketReturn not exported from useTrialSocket.ts so only hook and TrialSocketEvents const exported
 
 ### Roadmap Evolution
 
@@ -93,6 +95,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-15T14:40:54.041Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-typescript-completeness/06-CONTEXT.md
+Last session: 2026-03-15T14:58:14.637Z
+Stopped at: Completed 05-01-PLAN.md
+Resume file: None

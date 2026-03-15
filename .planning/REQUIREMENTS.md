@@ -30,7 +30,7 @@
 ### Architecture
 
 - [ ] **ARCH-01**: `committee.js` split into domain-specific route files: `committee/teams.js`, `committee/trials.js`, `committee/events.js`, `committee/welfare.js`, `committee/page.js`, `committee/discord.js`, `committee/roles.js`
-- [ ] **ARCH-02**: Frontend API service layer created at `client/src/services/` — all 316 raw fetch calls migrated to typed service modules (committeService, scrimsService, teamsService, trialsService, adminService, etc.)
+- [x] **ARCH-02**: Frontend API service layer created at `client/src/services/` — all 316 raw fetch calls migrated to typed service modules (committeService, scrimsService, teamsService, trialsService, adminService, etc.)
 - [ ] **ARCH-03**: Remaining `.jsx` files converted to `.tsx` with typed props/state interfaces (App.jsx, Navbar.jsx, Homepage.jsx, SettingsPage.jsx, DashboardPage.jsx, AboutPage.jsx, VerifyEmail.jsx, AuthSuccess.jsx)
 - [ ] **ARCH-04**: All `any` TypeScript types replaced with explicit interfaces (templates, page builder, team visibility, event modal components)
 
@@ -100,7 +100,7 @@
 | PERF-04 | Phase 3 — Query Performance | Pending |
 | PERF-05 | Phase 3 — Query Performance | Pending |
 | ARCH-01 | Phase 4 — Committee Monolith Split | Pending |
-| ARCH-02 | Phase 5 — Frontend Service Layer | Pending |
+| ARCH-02 | Phase 5 — Frontend Service Layer | Complete |
 | ARCH-03 | Phase 6 — TypeScript Completeness | Pending |
 | ARCH-04 | Phase 6 — TypeScript Completeness | Pending |
 | FRAG-02 | Phase 6 — TypeScript Completeness | Pending |
