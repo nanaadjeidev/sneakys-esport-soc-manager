@@ -537,12 +537,14 @@ describe('Admin Coverage Extensions', () => {
 
   it('PUT /api/admin/reports/:report_id — updates report', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
-    // Insert a dummy report if none exist
+    // Insert a dummy report using the correct platform_report table schema
     await authed.pool.query(
-      "INSERT INTO report (reporter_id, reported_user_id, reason, status) VALUES ($1, $1, 'Test', 'open')",
+      `INSERT INTO platform_report (report_type, target_id, reported_by, reason, status)
+       VALUES ('user_profile', $1, $1, 'spam', 'open')
+       ON CONFLICT DO NOTHING`,
       [adminUserId]
     );
-    const reportRes = await authed.pool.query('SELECT report_id FROM report LIMIT 1');
+    const reportRes = await authed.pool.query('SELECT report_id FROM platform_report LIMIT 1');
     const reportId = reportRes.rows[0].report_id;
 
     const res = await request(authed.app)
@@ -603,6 +605,31 @@ describe('Admin Coverage Extensions', () => {
       expect(res.status).toBe(403);
       await nonAdminAuthed.pool.end();
     }
+  });
+});
+
+describe('Server Stats', () => {
+  it('GET /api/admin/server-stats — rejects unauthenticated request with 401', async () => {
+    const res = await request(ctx.app).get('/api/admin/server-stats');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/admin/server-stats — returns 200 with expected shape for admin', async () => {
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    const res = await request(authed.app).get('/api/admin/server-stats');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('process');
+    expect(res.body).toHaveProperty('memory');
+    expect(res.body).toHaveProperty('cpu');
+    expect(res.body).toHaveProperty('disk');
+    expect(res.body).toHaveProperty('backups');
+    expect(res.body.process).toHaveProperty('uptime_human');
+    expect(res.body.process).toHaveProperty('node_version');
+    expect(res.body.memory).toHaveProperty('heap_used_bytes');
+    expect(res.body.cpu).toHaveProperty('load_1');
+    expect(res.body.disk).toHaveProperty('total_bytes');
+    expect(res.body.backups).toHaveProperty('file_count');
+    await authed.pool.end();
   });
 });
 
