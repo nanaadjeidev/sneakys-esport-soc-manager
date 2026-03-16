@@ -10,6 +10,7 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
+import os from 'node:os';
 import { statfs, unlink } from 'node:fs/promises';
 import { validate } from '../middleware/validate.js';
 import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
@@ -1741,7 +1742,7 @@ router.post('/teams', validate(TeamBody), async (req, res) => {
       adminUserId: req.adminUser.userId,
       actionType: 'create_team',
       targetUniId: parseInt(uni_id),
-      actionDetails: { team_name, team_type, game_id },
+      actionDetails: { team_name, team_type: 'student', game_id },
       ipAddress: getClientIp(req)
     });
 
@@ -2925,6 +2926,91 @@ router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'pa
   } catch (err) {
     logger.error('[admin/backups] delete error', { error: err.message });
     return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/admin/server-stats
+ * Returns Node.js process metrics, OS stats, disk usage, and backup folder stats.
+ */
+router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
+  try {
+    // Process uptime
+    const uptimeSec = process.uptime();
+    const d = Math.floor(uptimeSec / 86400);
+    const h = Math.floor((uptimeSec % 86400) / 3600);
+    const m = Math.floor((uptimeSec % 3600) / 60);
+    const parts = [];
+    if (d > 0) parts.push(`${d}d`);
+    if (h > 0) parts.push(`${h}h`);
+    parts.push(`${m}m`);
+    const uptime_human = parts.join(' ');
+
+    // Memory
+    const { heapUsed, heapTotal, rss } = process.memoryUsage();
+
+    // CPU load averages
+    const [load_1, load_5, load_15] = os.loadavg();
+
+    // Disk — statfs on the server directory (same partition as backups)
+    const diskStats = await statfs(path.resolve(__dirname, '..'));
+    const disk_total = diskStats.blocks * diskStats.bsize;
+    const disk_free = diskStats.bfree * diskStats.bsize;
+
+    // Backup folder size — readdir + stat loop (no du CLI)
+    let backup_size = 0;
+    let backup_count = 0;
+    try {
+      const { readdir, stat } = await import('node:fs/promises');
+      const entries = await readdir(BACKUPS_DIR);
+      for (const f of entries) {
+        const s = await stat(path.join(BACKUPS_DIR, f));
+        if (s.isFile()) { backup_size += s.size; backup_count++; }
+      }
+    } catch {
+      // BACKUPS_DIR may not exist yet — silently handle
+    }
+
+    // Docker detection — /.dockerenv file check only (no subprocess)
+    let docker = null;
+    try {
+      const { access } = await import('node:fs/promises');
+      await access('/.dockerenv');
+      docker = { available: true, detection_method: 'dockerenv_file' };
+    } catch {
+      // Not in Docker — omit section
+    }
+
+    logger.info('admin.server-stats.read', ctx(req, {}));
+
+    res.json({
+      process: {
+        uptime_seconds: uptimeSec,
+        uptime_human,
+        node_version: process.version,
+        platform: os.platform(),
+        arch: os.arch(),
+      },
+      memory: {
+        heap_used_bytes: heapUsed,
+        heap_total_bytes: heapTotal,
+        rss_bytes: rss,
+      },
+      cpu: { load_1, load_5, load_15 },
+      disk: {
+        total_bytes: disk_total,
+        free_bytes: disk_free,
+        used_bytes: disk_total - disk_free,
+      },
+      backups: {
+        folder_size_bytes: backup_size,
+        file_count: backup_count,
+      },
+      docker,
+    });
+  } catch (err) {
+    logger.error('admin.server-stats.error', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to retrieve server stats' });
   }
 });
 
