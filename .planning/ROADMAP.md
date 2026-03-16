@@ -152,9 +152,9 @@ Plans:
 **Plans**: 6 plans
 
 Plans:
-- [ ] 07-01-PLAN.md — Wave 0: factories.js helpers + discordRoutes.test.js replacement with vi.mock infrastructure (TEST-01..04 foundation)
-- [ ] 07-02-PLAN.md — Wave 1: committee-members, committee-roles, committee-teams, committee-welfare test files + migrate committeeRoutes.test.js (TEST-01)
-- [ ] 07-03-PLAN.md — Wave 1: committee-trials, committee-page, committee-events, committee-tasks test files + delete committeeRoutes.test.js (TEST-01)
+- [x] 07-01-PLAN.md — Wave 0: factories.js helpers + discordRoutes.test.js replacement with vi.mock infrastructure (TEST-01..04 foundation)
+- [x] 07-02-PLAN.md — Wave 1: committee-members, committee-roles, committee-teams, committee-welfare test files + migrate committeeRoutes.test.js (TEST-01)
+- [x] 07-03-PLAN.md — Wave 1: committee-trials, committee-page, committee-events, committee-tasks test files + delete committeeRoutes.test.js (TEST-01)
 - [ ] 07-04-PLAN.md — Wave 2: extend adminRoutes.test.js — secondary-university, server-logs, university management, committee-role admin endpoints (TEST-03)
 - [ ] 07-05-PLAN.md — Wave 2: extend trialsRoutes.test.js — signup edge cases, closed session, character mappings (TEST-02, TEST-04 verified)
 - [ ] 07-06-PLAN.md — Wave 3: full coverage run + gap-filling + human sign-off (TEST-01..04)
@@ -204,5 +204,16 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3     | 6/6            | Complete | 2026-03-16 |
 | 4     | 5/5            | Complete | 2026-03-16 |
 | 5     | 8/8            | Complete | 2026-03-16 |
+| 7     | 1/6            | In Progress | 2026-03-16 |
 | 8     | 6/6            | Complete | 2026-03-16 |
 | 9     | 0/TBD          | Not Started | - |
+
+### Phase 10: Server stats on admin page, investigating discord dm notifications not working, investigating title screen coinciding with the task bar on some displays
+
+**Goal:** [To be planned]
+**Requirements**: TBD
+**Depends on:** Phase 9
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd:plan-phase 10 to break down)
