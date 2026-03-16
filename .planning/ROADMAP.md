@@ -18,7 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
 - [x] **Phase 5: Frontend Service Layer** - Consolidate frontend fetch calls into a unified service layer with unified error handling
 - [ ] **Phase 6: TypeScript Completeness** - Convert remaining .jsx files to .tsx, eliminate any types, and add ErrorBoundary
-- [ ] **Phase 7: Test Coverage** - Raise coverage on committee, trials, admin, and Discord routes to defensible levels
+- [x] **Phase 7: Test Coverage** - Raise coverage on committee, trials, admin, and Discord routes to defensible levels
 - [x] **Phase 8: Database Backup System** - Implement manual and automated database backups via the admin portal
 - [ ] **Phase 9: SEO Enhancement** - Implement sitemaps, robots.txt, humans.txt, and metadata optimization
 
@@ -155,9 +155,9 @@ Plans:
 - [x] 07-01-PLAN.md — Wave 0: factories.js helpers + discordRoutes.test.js replacement with vi.mock infrastructure (TEST-01..04 foundation)
 - [x] 07-02-PLAN.md — Wave 1: committee-members, committee-roles, committee-teams, committee-welfare test files + migrate committeeRoutes.test.js (TEST-01)
 - [x] 07-03-PLAN.md — Wave 1: committee-trials, committee-page, committee-events, committee-tasks test files + delete committeeRoutes.test.js (TEST-01)
-- [ ] 07-04-PLAN.md — Wave 2: extend adminRoutes.test.js — secondary-university, server-logs, university management, committee-role admin endpoints (TEST-03)
-- [ ] 07-05-PLAN.md — Wave 2: extend trialsRoutes.test.js — signup edge cases, closed session, character mappings (TEST-02, TEST-04 verified)
-- [ ] 07-06-PLAN.md — Wave 3: full coverage run + gap-filling + human sign-off (TEST-01..04)
+- [x] 07-04-PLAN.md — Wave 2: extend adminRoutes.test.js — secondary-university, server-logs, university management, committee-role admin endpoints (TEST-03)
+- [x] 07-05-PLAN.md — Wave 2: extend trialsRoutes.test.js — signup edge cases, closed session, character mappings (TEST-02, TEST-04 verified)
+- [x] 07-06-PLAN.md — Wave 3: full coverage run + gap-filling + human sign-off (TEST-01..04)
 
 ### Phase 8: Database Backup System
 **Goal**: Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
@@ -204,7 +204,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 3     | 6/6            | Complete | 2026-03-16 |
 | 4     | 5/5            | Complete | 2026-03-16 |
 | 5     | 8/8            | Complete | 2026-03-16 |
-| 7     | 1/6            | In Progress | 2026-03-16 |
+| 7     | 6/6            | Complete | 2026-03-16 |
 | 8     | 6/6            | Complete | 2026-03-16 |
 | 9     | 0/TBD          | Not Started | - |
 
