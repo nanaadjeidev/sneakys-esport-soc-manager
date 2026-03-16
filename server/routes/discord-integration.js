@@ -779,31 +779,42 @@ router.post('/notify-unsigned', requirePresidentRole, async (req, res) => {
     const members = await guild.members.fetch().catch(() => null);
     if (!members) return res.status(400).json({ error: 'Failed to fetch guild members' });
 
-    const siteUrl = process.env.SITE_URL || 'https://esports-hub.com';
+    const siteUrl = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
     let notified = 0;
     let already_registered = 0;
     let dm_failed = 0;
 
+    // Phase A: collect target members without any DB queries
+    const targetMembers = [];
     for (const [memberId, member] of members) {
       if (member.user.bot) continue;
       const memberRoleIds = [...member.roles.cache.keys()];
       const matchedRoleId = memberRoleIds.find((id) => mappedRoleIds.has(id));
-      if (!matchedRoleId) continue;
+      if (matchedRoleId) targetMembers.push({ memberId, member, matchedRoleId });
+    }
 
-      // Check if they have a platform account
-      const userRes = await req.db.query(
-        `SELECT 1 FROM "User" WHERE discord_id = $1`,
-        [memberId]
-      );
-      if (userRes.rows.length > 0) {
-        already_registered++;
-        continue;
-      }
+    // Early return guard (avoids empty-array ANY($1) edge case)
+    if (targetMembers.length === 0) {
+      return res.json({ notified: 0, already_registered: 0, dm_failed: 0 });
+    }
 
+    // Phase B: single bulk query to find already-registered members
+    const discordIds = targetMembers.map((m) => m.memberId);
+    const registeredRes = await req.db.query(
+      `SELECT discord_id FROM "User" WHERE discord_id = ANY($1)`,
+      [discordIds]
+    );
+    const registeredSet = new Set(registeredRes.rows.map((r) => r.discord_id));
+
+    // Phase C: send DMs using Set membership check
+    for (const { memberId, member, matchedRoleId } of targetMembers) {
+      if (registeredSet.has(memberId)) { already_registered++; continue; }
       const roleName = roleNames[matchedRoleId] || 'committee';
       try {
         await member.send(
-          `Hi! You have a **${roleName}** role at **${uniName}** on Discord. To access the committee management platform, sign up at ${siteUrl}.`
+          `Hi! You have a **${roleName}** role at **${uniName}** on Discord.\n\n` +
+          `Your society uses **Sneaky's Esports Uni Hub** to manage committee members, teams, player trials, and more.\n\n` +
+          `Sign up with your Discord account at ${siteUrl} to access the committee portal and get started.`
         );
         notified++;
       } catch {
