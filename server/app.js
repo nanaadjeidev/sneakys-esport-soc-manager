@@ -202,6 +202,7 @@ function buildOgHtml({ title, description, imageUrl, pageUrl }) {
 <head>
   <meta charset="UTF-8" />
   <title>${safeTitle}</title>
+  <link rel="canonical" href="${safeUrl}" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="${escapeHtml(platformName)}" />
   <meta property="og:title" content="${safeTitle}" />
@@ -780,13 +781,51 @@ ${urls.map(u => `  <url>
     }
   });
 
+  app.get('/university/:slug/articles/:article_slug', async (req, res, next) => {
+    const ua = req.headers['user-agent'] || '';
+    if (!BOT_UA_RE.test(ua)) return next();
+
+    const { slug, article_slug } = req.params;
+    try {
+      const result = await pool.query(
+        `SELECT a.title, a.content, a.cover_image_url, a.updated_at,
+                u.uni_name, u.society_name, u.url_slug
+         FROM universityarticle a
+         JOIN university u ON u.uni_id = a.uni_id
+         WHERE (u.url_slug = $1 OR u.uni_id::text = $1)
+           AND a.slug = $2
+           AND a.is_published = TRUE
+         LIMIT 1`,
+        [slug, article_slug]
+      );
+      if (result.rows.length === 0) return next();
+
+      const article = result.rows[0];
+      const uniName = article.society_name || `${article.uni_name} Esports`;
+      const title = `${article.title} | ${uniName}`;
+      const rawDesc = article.content
+        ? article.content.replace(/[#*`[\]]/g, '').slice(0, 200).trim()
+        : null;
+      const description = rawDesc || `Read this article from ${uniName} on Sneaky's Esports Uni Hub.`;
+      const rawImage = article.cover_image_url;
+      const imageUrl = rawImage
+        ? (rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`)
+        : PLATFORM_OG_IMAGE;
+      const pageUrl = `${PLATFORM_URL}/university/${article.url_slug}/articles/${article_slug}`;
+
+      return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+    } catch (err) {
+      logger.error('[OG] Failed to generate article meta tags', { error: err.message });
+      return next();
+    }
+  });
+
   app.get([
     '/university/:slug',
     '/university/:slug/teams',
     '/university/:slug/events',
     '/university/:slug/members',
     '/university/:slug/articles',
-    '/university/:slug/articles/:article_slug',
   ], async (req, res, next) => {
     const ua = req.headers['user-agent'] || '';
     if (!BOT_UA_RE.test(ua)) return next();
