@@ -16,9 +16,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Validation and Migration Integrity** - Introduce Zod schema validation across all route groups and fix duplicate migration numbers
 - [x] **Phase 3: Query Performance** - Eliminate all five N+1 patterns and replace SELECT * on hot paths
 - [x] **Phase 4: Committee Monolith Split** - Split the 7,215-line committee.js into domain-specific route files
-- [ ] **Phase 5: Frontend Service Layer** - Consolidate frontend fetch calls into a unified service layer with unified error handling
+- [x] **Phase 5: Frontend Service Layer** - Consolidate frontend fetch calls into a unified service layer with unified error handling
 - [ ] **Phase 6: TypeScript Completeness** - Convert remaining .jsx files to .tsx, eliminate any types, and add ErrorBoundary
 - [ ] **Phase 7: Test Coverage** - Raise coverage on committee, trials, admin, and Discord routes to defensible levels
+- [x] **Phase 8: Database Backup System** - Implement manual and automated database backups via the admin portal
+- [ ] **Phase 9: SEO Enhancement** - Implement sitemaps, robots.txt, humans.txt, and metadata optimization
 
 ## Phase Details
 
@@ -147,12 +149,24 @@ Plans:
   3. Running the backend test suite reports admin route statement coverage at or above 60%
   4. Running the backend test suite reports Discord route statement coverage at or above 50%
   5. The total backend test count is materially higher than the starting 271 tests
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+- [ ] 07-01-PLAN.md — Wave 0: factories.js helpers + discordRoutes.test.js replacement with vi.mock infrastructure (TEST-01..04 foundation)
+- [ ] 07-02-PLAN.md — Wave 1: committee-members, committee-roles, committee-teams, committee-welfare test files + migrate committeeRoutes.test.js (TEST-01)
+- [ ] 07-03-PLAN.md — Wave 1: committee-trials, committee-page, committee-events, committee-tasks test files + delete committeeRoutes.test.js (TEST-01)
+- [ ] 07-04-PLAN.md — Wave 2: extend adminRoutes.test.js — secondary-university, server-logs, university management, committee-role admin endpoints (TEST-03)
+- [ ] 07-05-PLAN.md — Wave 2: extend trialsRoutes.test.js — signup edge cases, closed session, character mappings (TEST-02, TEST-04 verified)
+- [ ] 07-06-PLAN.md — Wave 3: full coverage run + gap-filling + human sign-off (TEST-01..04)
 
 ### Phase 8: Database Backup System
 **Goal**: Platform admins can trigger manual database backups from the admin portal, download the resulting .sql.gz files, and rely on automated daily backups at 3am with 14-day retention and failure email alerts
 **Depends on**: Phase 7
 **Requirements**: BACKUP-FOUNDATION, BACKUP-API, BACKUP-CRON, BACKUP-UI, BACKUP-VERIFY
+**Success Criteria** (what must be TRUE):
+  1. Platform admins can trigger a backup from the Admin Portal and download it as a .sql.gz file
+  2. The system automatically performs a backup every day at 3am and prunes backups older than 14 days
+  3. Backup failures are logged and trigger a high-priority system alert/email
 **Plans**: 6 plans
 
 Plans:
@@ -162,6 +176,16 @@ Plans:
 - [x] 08-04-PLAN.md — Cron integration: automated 3am backup + retention pruning + failure email builder
 - [x] 08-05-PLAN.md — Admin UI: BackupsManager.tsx + AdminSidebar Backups item + AdminDashboard routing
 - [x] 08-06-PLAN.md — Human verification: end-to-end backup flow, download, polling UX
+
+### Phase 9: SEO Enhancement
+**Goal**: The platform is discoverable by search engines with optimized metadata, a dynamic sitemap, and standard compliance files (robots.txt, humans.txt)
+**Depends on**: Phase 8
+**Requirements**: SEO-01, SEO-02, SEO-03
+**Success Criteria** (what must be TRUE):
+  1. A dynamic `sitemap.xml` is generated and serves all public university and team pages
+  2. `robots.txt` and `humans.txt` are present and correctly configured
+  3. Meta tags for OpenGraph and Twitter are dynamically set for university and team profiles
+**Plans**: TBD
 
 ## Progress
 
@@ -176,3 +200,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 4     | 5/5            | Complete | 2026-03-16 |
 | 5     | 8/8            | Complete | 2026-03-16 |
 | 8     | 6/6            | Complete | 2026-03-16 |
+| 9     | 0/TBD          | Not Started | - |
