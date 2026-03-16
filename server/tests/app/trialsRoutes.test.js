@@ -211,4 +211,120 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     await iterAuth.pool.end();
     await authed.pool.end();
   });
+
+  it('signs up with custom_responses data', async () => {
+    const customUser = await ctx.pool.query(
+      'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
+      ['custom_user', 'custom@myport.ac.uk', 'Custom User', uniId]
+    );
+    const customUserId = customUser.rows[0].user_id;
+    const authed = await createTestApp({ testSessionUserId: customUserId });
+    
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .send({ 
+        custom_responses: { 
+          'How did you hear about us': 'Discord', 
+          'Experience level': 'Intermediate' 
+        } 
+      });
+      
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    
+    await authed.pool.query('DELETE FROM TrialSignup WHERE user_id = $1', [customUserId]);
+    await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [customUserId]);
+    await authed.pool.end();
+  });
+
+  it('returns 404 when no open trial session is found (effectively closed session)', async () => {
+    // Close the current trial
+    await ctx.pool.query("UPDATE TrialSession SET status = 'closed' WHERE trial_session_id = $1", [trialSessionId]);
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .send({ custom_responses: {} });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('No active trial');
+
+    // Restore the trial
+    await ctx.pool.query("UPDATE TrialSession SET status = 'open' WHERE trial_session_id = $1", [trialSessionId]);
+    await authed.pool.end();
+  });
+
+  it('returns 400 when signup deadline has passed', async () => {
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 1);
+    
+    await ctx.pool.query('UPDATE TrialSession SET signup_deadline = $1 WHERE trial_session_id = $2', [pastDate, trialSessionId]);
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .send({ custom_responses: {} });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Signup deadline passed');
+
+    await ctx.pool.query('UPDATE TrialSession SET signup_deadline = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
+
+  it('validates main_characters in custom_responses (new format)', async () => {
+    const chars = await ctx.pool.query('SELECT character_id FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE LIMIT 2', [gameId]);
+    if (chars.rows.length >= 2) {
+      const charIds = chars.rows.map(r => r.character_id);
+      
+      // Use a new user to avoid 409 from previous tests
+      const charUser = await ctx.pool.query(
+        'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
+        ['char_user', 'char@myport.ac.uk', 'Char User', uniId]
+      );
+      const charUserId = charUser.rows[0].user_id;
+      const authed = await createTestApp({ testSessionUserId: charUserId });
+      
+      // Invalid main_character_id (not in list)
+      const res = await request(authed.app)
+        .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+        .send({ 
+          custom_responses: { 
+            main_characters: {
+              character_ids: [charIds[0]],
+              main_character_id: charIds[1]
+            }
+          } 
+        });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Invalid main character');
+
+      await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [charUserId]);
+      await authed.pool.end();
+    }
+  });
+});
+
+describe('GET /api/trials/public/:url_slug/:game_name - character_role_mappings', () => {
+  it('returns character_role_mappings if present', async () => {
+    const mappings = { 'Duelist': ['Jett', 'Phoenix'] };
+    await ctx.pool.query('UPDATE TrialSession SET character_role_mappings = $1 WHERE trial_session_id = $2', [JSON.stringify(mappings), trialSessionId]);
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/trials/public/${urlSlug}/${gameName}`);
+    
+    expect(res.status).toBe(200);
+    expect(res.body.trial.character_role_mappings).toEqual(mappings);
+
+    await ctx.pool.query('UPDATE TrialSession SET character_role_mappings = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
+});
+
+describe('GET /api/trials/games/:game_id/characters - invalid ID', () => {
+  it('returns 500 for non-numeric game_id', async () => {
+    const res = await request(ctx.app).get('/api/trials/games/not-a-number/characters');
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('Failed to fetch characters');
+  });
 });
