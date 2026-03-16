@@ -871,7 +871,7 @@ ${urls.map(u => `  <url>
     try {
       const result = await pool.query(
         `SELECT u.uni_name, u.society_name, u.logo_url, u.url_slug,
-                g.game_name
+                g.game_name, ts.status, ts.session_date
          FROM University u
          JOIN TrialSession ts ON ts.uni_id = u.uni_id
          JOIN Game g ON g.game_id = ts.game_id
@@ -886,7 +886,16 @@ ${urls.map(u => `  <url>
       const uniName = uni ? (uni.society_name || `${uni.uni_name} Esports`) : 'University Esports';
       const gameName = uni ? uni.game_name : actualGameName.replace(/\b\w/g, c => c.toUpperCase());
       const title = `${gameName} Trials | ${uniName}`;
-      const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.`;
+      const isOpen = uni && uni.status === 'open';
+      const sessionDate = uni?.session_date
+        ? new Date(uni.session_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+        : null;
+      const statusNote = isOpen && sessionDate
+        ? ` Trials open — ${sessionDate}.`
+        : isOpen
+          ? ' Trials currently open.'
+          : '';
+      const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.${statusNote}`;
       const logoUrl = uni?.logo_url;
       const imageUrl = logoUrl
         ? (logoUrl.startsWith('http') ? logoUrl : `${PLATFORM_URL}${logoUrl}`)
@@ -979,11 +988,26 @@ ${urls.map(u => `  <url>
     }
   });
 
+  app.get('/universities', async (req, res, next) => {
+    const ua = req.headers['user-agent'] || '';
+    if (!BOT_UA_RE.test(ua)) return next();
+
+    try {
+      const countRes = await pool.query(`SELECT COUNT(*) AS cnt FROM university`);
+      const count = parseInt(countRes.rows[0].cnt, 10);
+      return res.send(buildOgHtml({
+        title: "Universities | Sneaky's Esports Uni Hub",
+        description: `Browse ${count} university esports societies on Sneaky's Esports Uni Hub.`,
+        imageUrl: PLATFORM_OG_IMAGE,
+        pageUrl: `${PLATFORM_URL}/universities`,
+      }));
+    } catch (err) {
+      logger.error('[OG] Failed to generate universities listing meta tags', { error: err.message });
+      return next();
+    }
+  });
+
   const STATIC_OG_PAGES = {
-    '/universities': {
-      title: "Universities | Sneaky's Esports Uni Hub",
-      description: "Browse all university esports societies on Sneaky's Esports Uni Hub.",
-    },
     '/trials': {
       title: "Trials Board | Sneaky's Esports Uni Hub",
       description: "Find open trials across all universities and games on Sneaky's Esports Uni Hub.",
