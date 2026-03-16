@@ -22,7 +22,7 @@ const Homepage = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden">
+    <div className="relative min-h-[100svh] w-full overflow-hidden">
       {/* Grid Background */}
       <GridBackground
         gridSize={homeTheme.grid.size}
@@ -45,7 +45,7 @@ const Homepage = () => {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative z-10 min-h-screen flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:py-0">
+      <section className="relative z-10 min-h-[100svh] flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:pt-24">
         <div className="max-w-6xl mx-auto text-center">
           {/* Main Heading */}
           <div className="mb-8 animate-fade-in-up">
