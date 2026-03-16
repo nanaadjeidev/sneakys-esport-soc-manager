@@ -185,7 +185,12 @@ Plans:
   1. A dynamic `sitemap.xml` is generated and serves all public university and team pages
   2. `robots.txt` and `humans.txt` are present and correctly configured
   3. Meta tags for OpenGraph and Twitter are dynamically set for university and team profiles
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 09-01-PLAN.md — Wave 0 test scaffolds: seoRoutes.test.js + extend ogRoutes.test.js (SEO-01, SEO-02, SEO-03)
+- [ ] 09-02-PLAN.md — humans.txt static file + /robots.txt + /sitemap.xml Express routes (SEO-01, SEO-02)
+- [ ] 09-03-PLAN.md — OG enhancements: canonical tag, article OG route, dynamic universities OG, trial status OG + human sign-off (SEO-03)
 
 ## Progress
 
