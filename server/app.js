@@ -27,6 +27,7 @@ import statsRoutes from './routes/stats.js';
 import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
+import { runBackup } from './utils/backup.js';
 import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
 import { sendPushToUser } from './utils/push.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
