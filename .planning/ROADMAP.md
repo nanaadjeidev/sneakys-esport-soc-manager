@@ -112,12 +112,12 @@ Plans:
 Plans:
 - [x] 05-01-PLAN.md — Wave 1 foundation: services/api.ts + all 12 domain stubs + trialsSocketService + ESLint config + api.test.ts
 - [x] 05-02-PLAN.md — Wave 2: migrate 20 committee/*.tsx callers to committeeService
-- [ ] 05-03-PLAN.md — Wave 2: migrate 8 committee/page/*.tsx callers to committeePageService
-- [ ] 05-04-PLAN.md — Wave 3: migrate 17 admin/*.tsx callers to adminService
-- [ ] 05-05-PLAN.md — Wave 3: migrate public pages + university sections + templates to publicService/templatesService
-- [ ] 05-06-PLAN.md — Wave 3: migrate UserProfilePage + SettingsPage + Navbar to userService/settingsService/notificationsService
-- [ ] 05-07-PLAN.md — Wave 3: migrate scrims + auth + teams + trials public + MultiSelectCharacters
-- [ ] 05-08-PLAN.md — Wave 4: exhaustive verification sweep + human sign-off
+- [x] 05-03-PLAN.md — Wave 2: migrate 8 committee/page/*.tsx callers to committeePageService
+- [x] 05-04-PLAN.md — Wave 3: migrate 17 admin/*.tsx callers to adminService
+- [x] 05-05-PLAN.md — Wave 3: migrate public pages + university sections + templates to publicService/templatesService
+- [x] 05-06-PLAN.md — Wave 3: migrate UserProfilePage + SettingsPage + Navbar to userService/settingsService/notificationsService
+- [x] 05-07-PLAN.md — Wave 3: migrate scrims + auth + teams + trials public + MultiSelectCharacters
+- [x] 05-08-PLAN.md — Wave 4: exhaustive verification sweep + human sign-off
 
 ### Phase 6: TypeScript Completeness
 **Goal**: All frontend files are TypeScript, any types are replaced with explicit interfaces, and the app is protected by an ErrorBoundary
@@ -168,24 +168,11 @@ Plans:
 **Execution Order:**
 Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9
 
-| Phase | Plans Complete | Status | Completed |
-|-------|----------------|--------|-----------|
-| 1. Security Hardening | 5/5 | Complete | - |
-| 2. Validation and Migration Integrity | 6/6 | Complete | 2026-03-15 |
-| 3. Query Performance | 6/6 | Complete | 2026-03-15 |
-| 4. Committee Monolith Split | 5/5 | Complete | 2026-03-15 |
-| 5. Frontend Service Layer | 7/8 | In Progress|  |
-| 6. TypeScript Completeness | 0/6 | Not started | - |
-| 7. Test Coverage | 0/TBD | Not started | - |
-| 8. Database Backup System | 6/6 | Complete | 2026-03-15 |
-| 9. SEO Enhancement | 0/TBD | Not started | - |
-
-### Phase 9: SEO enhancement including sitemaps ROBOTS.txt HUMANS.txt etc
-
-**Goal:** [To be planned]
-**Requirements**: TBD
-**Depends on:** Phase 8
-**Plans:** 7/8 plans executed
-
-Plans:
-- [ ] TBD (run /gsd:plan-phase 9 to break down)
+| Phase | Plans Complete | Status | Date |
+|-------|----------------|--------|------|
+| 1     | 5/5            | Complete | 2026-03-16 |
+| 2     | 6/6            | Complete | 2026-03-16 |
+| 3     | 6/6            | Complete | 2026-03-16 |
+| 4     | 5/5            | Complete | 2026-03-16 |
+| 5     | 8/8            | Complete | 2026-03-16 |
+| 8     | 6/6            | Complete | 2026-03-16 |
