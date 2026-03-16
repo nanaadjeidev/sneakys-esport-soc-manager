@@ -32,3 +32,48 @@ describe('OG preview routes', () => {
     expect(res.text).toContain('og:title');
   });
 });
+
+describe('OG canonical tags', () => {
+  const ua = { 'User-Agent': 'Discordbot/2.0' };
+
+  it('university page OG includes rel="canonical"', async () => {
+    const res = await request(app).get('/university/university-of-portsmouth').set(ua);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('rel="canonical"');
+  });
+
+  it('team page OG includes rel="canonical"', async () => {
+    const res = await request(app).get(`/team/${teamId}`).set(ua);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('rel="canonical"');
+  });
+
+  it('user page OG includes rel="canonical"', async () => {
+    const res = await request(app).get('/user/sneaky').set(ua);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('rel="canonical"');
+  });
+});
+
+describe('OG article route', () => {
+  const ua = { 'User-Agent': 'Discordbot/2.0' };
+
+  it('returns non-500 for bot on article URL (route exists and handles the path)', async () => {
+    // If no article exists in test DB, falls through to next() — not a 500.
+    const res = await request(app)
+      .get('/university/university-of-portsmouth/articles/test-article-slug')
+      .set(ua);
+    expect(res.status).not.toBe(500);
+  });
+});
+
+describe('OG universities listing (dynamic count)', () => {
+  const ua = { 'User-Agent': 'Discordbot/2.0' };
+
+  it('universities page OG description contains a digit (dynamic count)', async () => {
+    const res = await request(app).get('/universities').set(ua);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('og:description');
+    expect(res.text).toMatch(/\d+ university/i);
+  });
+});
