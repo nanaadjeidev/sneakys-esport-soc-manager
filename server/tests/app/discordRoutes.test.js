@@ -3,10 +3,11 @@ import request from 'supertest';
 import { createTestApp } from '../helpers/app.js';
 import { createTrial, cleanupTrial } from '../helpers/factories.js';
 
-vi.mock('../../../utils/discord.js', () => ({
+vi.mock('../../utils/discord.js', () => ({
   getValidDiscordToken: vi.fn().mockResolvedValue('mock-token'),
   getUserGuilds: vi.fn().mockResolvedValue([
-    { id: 'guild-123', permissions: '0x20', name: 'Test Guild' }
+    { id: 'guild-123', permissions: '0x20', name: 'Test Guild' },
+    { id: 'cguild-123', permissions: '0x20', name: 'Committee Guild' },
   ]),
 }));
 
@@ -51,8 +52,8 @@ beforeAll(async () => {
   const otherRoleId = otherRole.rows[0]?.role_id;
   
   const otherUserRes = await ctx.pool.query(
-    "INSERT INTO \"User\" (username, display_name, email, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id",
-    ['other_comm', 'Other Committee', 'other@example.com', uniId]
+    "INSERT INTO \"User\" (username, display_name, university_email, personal_email, uni_id) VALUES ($1, $2, $3, $3, $4) RETURNING user_id",
+    ['other_comm', 'Other Committee', 'other@myport.ac.uk', uniId]
   );
   otherUserId = otherUserRes.rows[0].user_id;
   
@@ -236,6 +237,9 @@ describe('discord routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.notified).toBe(1);
       expect(mockMember.send).toHaveBeenCalled();
+      expect(mockMember.send).toHaveBeenCalledWith(
+        expect.stringContaining(process.env.PLATFORM_URL || 'sneakyunihub.com')
+      );
     });
   });
 
