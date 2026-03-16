@@ -56,9 +56,16 @@ const ServerLogsIcon = () => (
 );
 
 const BackupsIcon = () => (
-  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
       d="M4 7v10c0 1.1.9 2 2 2h12a2 2 0 002-2V7M4 7h16M4 7l2-3h8l2 3" />
+  </svg>
+);
+
+const ServerStatsIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+      d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" />
   </svg>
 );
 
@@ -82,6 +89,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
     { path: '/admin/templates', label: 'Templates', icon: <TemplatesIcon /> },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: <AuditLogsIcon /> },
     { path: '/admin/server-logs', label: 'Server Logs', icon: <ServerLogsIcon /> },
+    { path: '/admin/server-stats', label: 'Server Stats', icon: <ServerStatsIcon /> },
     { path: '/admin/backups', label: 'Backups', icon: <BackupsIcon /> },
   ];
 

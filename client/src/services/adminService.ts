@@ -106,6 +106,36 @@ export interface DiskStatus {
   total_bytes: number;
 }
 
+export interface ServerStatsData {
+  process: {
+    uptime_seconds: number;
+    uptime_human: string;
+    node_version: string;
+    platform: string;
+    arch: string;
+  };
+  memory: {
+    heap_used_bytes: number;
+    heap_total_bytes: number;
+    rss_bytes: number;
+  };
+  cpu: {
+    load_1: number;
+    load_5: number;
+    load_15: number;
+  };
+  disk: {
+    total_bytes: number;
+    free_bytes: number;
+    used_bytes: number;
+  };
+  backups: {
+    folder_size_bytes: number;
+    file_count: number;
+  };
+  docker: { available: boolean; detection_method: string } | null;
+}
+
 export interface AdminTeam {
   team_id: number;
   team_name: string;
@@ -570,4 +600,11 @@ export async function deleteBackup(id: number): Promise<void> {
     credentials: 'include',
   });
   return parseResponse<void>(res);
+}
+
+// ─── Server Stats ─────────────────────────────────────────────────────────────
+
+export async function getServerStats(): Promise<ServerStatsData> {
+  const res = await fetch('/api/admin/server-stats', { credentials: 'include' });
+  return parseResponse<ServerStatsData>(res);
 }
