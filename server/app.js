@@ -703,6 +703,83 @@ export async function createApp({
   const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
   const PLATFORM_OG_IMAGE = process.env.PLATFORM_OG_IMAGE || `${PLATFORM_URL}/favicon.jpg`;
 
+  app.get('/humans.txt', (req, res) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    const humansPath = path.join(__dirname, '../client/public/humans.txt');
+    res.sendFile(humansPath);
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.send(`User-agent: *
+Disallow: /api/
+Disallow: /admin/
+Disallow: /committee/
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /uploads/
+Disallow: /public/logos/
+
+Sitemap: ${PLATFORM_URL}/sitemap.xml
+`);
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const now = new Date().toISOString().split('T')[0];
+
+      const [uniRes, teamRes, userRes, articleRes] = await Promise.all([
+        pool.query(`SELECT url_slug, created_at FROM university ORDER BY uni_id`),
+        pool.query(`SELECT team_id, created_at FROM team WHERE is_active = TRUE ORDER BY team_id`),
+        pool.query(`SELECT username, created_at FROM "User" WHERE verified = TRUE ORDER BY user_id`),
+        pool.query(
+          `SELECT u.url_slug, a.slug AS article_slug, a.updated_at
+           FROM universityarticle a
+           JOIN university u ON u.uni_id = a.uni_id
+           WHERE a.is_published = TRUE
+           ORDER BY a.updated_at DESC`
+        ),
+      ]);
+
+      const staticPages = ['/', '/about', '/universities', '/templates', '/scrims'];
+
+      const urls = [
+        ...staticPages.map(p => ({ loc: `${PLATFORM_URL}${p}`, lastmod: now })),
+        ...uniRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/university/${r.url_slug}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...teamRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/team/${r.team_id}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...userRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/user/${r.username}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...articleRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/university/${r.url_slug}/articles/${r.article_slug}`,
+          lastmod: r.updated_at ? new Date(r.updated_at).toISOString().split('T')[0] : now,
+        })),
+      ];
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(u => `  <url>
+    <loc>${escapeHtml(u.loc)}</loc>
+    <lastmod>${u.lastmod}</lastmod>
+  </url>`).join('\n')}
+</urlset>`;
+
+      res.set('Content-Type', 'application/xml; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      logger.error('[sitemap] Failed to generate sitemap', { error: err.message });
+      res.status(500).send('');
+    }
+  });
+
   app.get([
     '/university/:slug',
     '/university/:slug/teams',
