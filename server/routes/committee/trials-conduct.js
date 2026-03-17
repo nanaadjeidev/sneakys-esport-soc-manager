@@ -206,11 +206,11 @@ router.get('/:trial_session_id/rankings', validate(UniTrialParams, 'params'), as
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
     const result = await req.db.query(
-      `SELECT ts.signup_id, ts.user_id, ts.player_name, ts.rank, ts.rating, u.username, u.avatar_url
+      `SELECT ts.signup_id, ts.user_id, ts.player_name, ts.pre_trial_rank, ts.rating, u.username, u.avatar_url
        FROM TrialSignup ts
        LEFT JOIN "User" u ON ts.user_id = u.user_id
        WHERE ts.trial_session_id = $1 AND ts.status = 'accepted'
-       ORDER BY ts.rank ASC NULLS LAST, ts.rating DESC`,
+       ORDER BY ts.pre_trial_rank ASC NULLS LAST, ts.rating DESC`,
       [trial_session_id]
     );
 
