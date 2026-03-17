@@ -3,6 +3,7 @@ WORKDIR /app
 COPY client/package.json client/package-lock.json ./client/
 RUN cd client && npm ci
 COPY client ./client
+COPY VERSION ./
 COPY images/icons ./client/public/images/icons
 RUN cd client && npm run build
 
