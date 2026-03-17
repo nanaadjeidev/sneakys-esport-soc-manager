@@ -31,6 +31,7 @@ export interface CommitteeTeam {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  logo_url: string | null;
   is_active: boolean;
   captain_user_id: number | null;
   captain_username: string | null;

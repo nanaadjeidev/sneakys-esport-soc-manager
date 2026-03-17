@@ -4,9 +4,16 @@ import homeTheme from '../../../config/homeTheme';
 import { ArticlePayload } from '../../../types/universityProfile';
 import ImageUpload from './ImageUpload';
 
+interface ArticleFormData {
+  title: string;
+  content: string;
+  cover_image_url: string;
+  is_published: boolean;
+}
+
 interface Props {
   uniId: number;
-  initial?: any;
+  initial?: ArticleFormData;
   onSave: (data: ArticlePayload) => void;
   onClose: () => void;
 }

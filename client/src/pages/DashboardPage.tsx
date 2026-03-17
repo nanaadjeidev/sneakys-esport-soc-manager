@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,9 +7,71 @@ import * as userService from '../services/userService';
 import * as publicService from '../services/publicService';
 import * as notificationsService from '../services/notificationsService';
 
+// ─── Interfaces ─────────────────────────────────────────────────────────────
+
+interface Team {
+  team_id: number;
+  team_name: string;
+  game_name: string;
+  logo_url: string | null;
+}
+
+interface Trial {
+  trial_session_id: number;
+  game_name: string;
+  game_image_url: string | null;
+  signup_deadline: string | null;
+  uni_slug: string;
+}
+
+interface Event {
+  event_id: number;
+  title: string;
+  event_date: string;
+  location: string | null;
+  game_name: string | null;
+  event_type: string;
+  my_rsvp_status: 'going' | 'tentative' | null;
+  rsvp_going_count: number;
+  rsvp_tentative_count: number;
+}
+
+interface Scrim {
+  scrim_id: number;
+  our_team_name: string;
+  opponent_name: string;
+  scheduled_at: string;
+  game_name: string;
+  format: string | null;
+}
+
+interface Notification {
+  notification_id: number;
+  title: string;
+  body: string | null;
+  created_at: string;
+}
+
+interface DashboardStats {
+  teams_count: number;
+  scrims_played: number;
+  trials_participated: number;
+}
+
+interface DashboardData {
+  my_teams: Team[];
+  open_trials: Trial[];
+  upcoming_events: Event[];
+  upcoming_scrims: Scrim[];
+  stats: DashboardStats;
+  recent_notifications: Notification[];
+  uni_slug: string | null;
+  uni_id: number | null;
+}
+
 // ─── Utility ─────────────────────────────────────────────────────────────────
 
-function relativeTime(dateStr) {
+function relativeTime(dateStr: string): string {
   const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
   if (diff < 60) return 'just now';
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
@@ -17,13 +79,13 @@ function relativeTime(dateStr) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-function formatEventDate(dateStr) {
+function formatEventDate(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function formatScrimDate(dateStr) {
+function formatScrimDate(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -31,7 +93,13 @@ function formatScrimDate(dateStr) {
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-function StatCard({ label, value, icon }) {
+interface StatCardProps {
+  label: string;
+  value: number | string;
+  icon: React.ReactNode;
+}
+
+function StatCard({ label, value, icon }: StatCardProps) {
   return (
     <div
       className="flex items-center gap-4 p-4 rounded-xl"
@@ -51,7 +119,15 @@ function StatCard({ label, value, icon }) {
   );
 }
 
-function SectionCard({ title, icon, children, empty, emptyText }) {
+interface SectionCardProps {
+  title: string;
+  icon: React.ReactNode;
+  children?: React.ReactNode;
+  empty?: boolean;
+  emptyText?: string;
+}
+
+function SectionCard({ title, icon, children, empty, emptyText }: SectionCardProps) {
   return (
     <div
       className="rounded-xl overflow-hidden"
@@ -75,7 +151,12 @@ function SectionCard({ title, icon, children, empty, emptyText }) {
   );
 }
 
-function SkeletonLine({ w = 'w-full', h = 'h-4' }) {
+interface SkeletonLineProps {
+  w?: string;
+  h?: string;
+}
+
+function SkeletonLine({ w = 'w-full', h = 'h-4' }: SkeletonLineProps) {
   return (
     <div
       className={`${w} ${h} rounded animate-pulse`}
@@ -86,11 +167,19 @@ function SkeletonLine({ w = 'w-full', h = 'h-4' }) {
 
 // ─── RSVP Button pair ────────────────────────────────────────────────────────
 
-function RsvpButtons({ event, uniSlug, currentStatus, onRsvp, loading }) {
+interface RsvpButtonsProps {
+  event: Event;
+  uniSlug: string;
+  currentStatus: 'going' | 'tentative' | null;
+  onRsvp: (event: Event, status: 'going' | 'tentative') => void;
+  loading: boolean;
+}
+
+function RsvpButtons({ event, uniSlug, currentStatus, onRsvp, loading }: RsvpButtonsProps) {
   const isFuture = new Date(event.event_date) > new Date();
   if (!isFuture || !uniSlug) return null;
 
-  const btnStyle = (status) => ({
+  const btnStyle = (status: 'going' | 'tentative') => ({
     backgroundColor: currentStatus === status ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}11`,
     color: currentStatus === status ? homeTheme.accents.primary : homeTheme.text.muted,
     border: `1px solid ${currentStatus === status ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`}`,
@@ -120,20 +209,20 @@ function RsvpButtons({ event, uniSlug, currentStatus, onRsvp, loading }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-const DashboardPage = () => {
+const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   // RSVP local state overrides (eventId → status | null)
-  const [rsvpOverrides, setRsvpOverrides] = useState({});
-  const [rsvpLoadingMap, setRsvpLoadingMap] = useState({});
+  const [rsvpOverrides, setRsvpOverrides] = useState<Record<number, 'going' | 'tentative' | null>>({});
+  const [rsvpLoadingMap, setRsvpLoadingMap] = useState<Record<number, boolean>>({});
 
   // Notification mark-read
-  const [readIds, setReadIds] = useState(new Set());
+  const [readIds, setReadIds] = useState<Set<number>>(new Set());
 
   // Redirect if not authenticated once auth check resolves
   useEffect(() => {
@@ -146,8 +235,8 @@ const DashboardPage = () => {
     try {
       setLoading(true);
       const data = await userService.getDashboard();
-      setData(data);
-    } catch (e) {
+      setData(data as DashboardData);
+    } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to load dashboard');
     } finally {
       setLoading(false);
@@ -159,7 +248,7 @@ const DashboardPage = () => {
   }, [isAuthenticated, fetchDashboard]);
 
   // ── RSVP ──────────────────────────────────────────────────────────────────
-  const handleRsvp = async (event, newStatus) => {
+  const handleRsvp = async (event: Event, newStatus: 'going' | 'tentative') => {
     const eventId = event.event_id;
     const current = rsvpOverrides.hasOwnProperty(eventId)
       ? rsvpOverrides[eventId]
@@ -170,11 +259,15 @@ const DashboardPage = () => {
     try {
       if (current === newStatus) {
         // Un-RSVP
-        await publicService.rsvpEvent(data.uni_slug, eventId, null);
-        setRsvpOverrides(o => ({ ...o, [eventId]: null }));
+        if (data?.uni_slug) {
+          await publicService.rsvpEvent(data.uni_slug, eventId, null);
+          setRsvpOverrides(o => ({ ...o, [eventId]: null }));
+        }
       } else {
-        await publicService.rsvpEvent(data.uni_slug, eventId, newStatus);
-        setRsvpOverrides(o => ({ ...o, [eventId]: newStatus }));
+        if (data?.uni_slug) {
+          await publicService.rsvpEvent(data.uni_slug, eventId, newStatus);
+          setRsvpOverrides(o => ({ ...o, [eventId]: newStatus }));
+        }
       }
     } catch {
       // Non-fatal — keep UI consistent
@@ -184,7 +277,7 @@ const DashboardPage = () => {
   };
 
   // ── Mark notification read ────────────────────────────────────────────────
-  const markNotifRead = async (notifId) => {
+  const markNotifRead = async (notifId: number) => {
     setReadIds(s => new Set([...s, notifId]));
     try {
       await notificationsService.markNotificationsRead([notifId]);
@@ -221,7 +314,7 @@ const DashboardPage = () => {
     );
   }
 
-  if (error) {
+  if (error || !data) {
     return (
       <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
         <Navbar />
@@ -410,7 +503,7 @@ const DashboardPage = () => {
                       <RsvpButtons
                         event={event}
                         uniSlug={uni_slug}
-                        currentStatus={rsvpStatus}
+                        currentStatus={rsvpStatus as 'going' | 'tentative' | null}
                         onRsvp={handleRsvp}
                         loading={!!rsvpLoadingMap[event.event_id]}
                       />
@@ -464,7 +557,7 @@ const DashboardPage = () => {
               title="My Teams"
               icon={
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
               }
               empty={my_teams.length === 0}

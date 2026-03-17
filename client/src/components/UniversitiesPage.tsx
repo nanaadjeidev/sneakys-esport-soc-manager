@@ -1,19 +1,34 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
 import { getUniversities } from '../services/publicService';
 
-const UniversitiesPage = () => {
-  const [universities, setUniversities] = useState([]);
+interface University {
+  uni_id: number;
+  uni_name: string;
+  society_name: string | null;
+  email_domain: string;
+  logo_url: string | null;
+  team_count: string | number;
+  member_count: string | number;
+  url_slug: string | null;
+}
+
+interface UniversityResponse {
+  universities: University[];
+}
+
+const UniversitiesPage: React.FC = () => {
+  const [universities, setUniversities] = useState<University[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Fetch universities from API
   useEffect(() => {
     const fetchUniversities = async () => {
       try {
-        const data = await getUniversities();
+        const data = await getUniversities() as UniversityResponse;
         setUniversities(data?.universities ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to fetch universities');
@@ -62,10 +77,10 @@ const UniversitiesPage = () => {
               borderColor: `${homeTheme.accents.primary}33`,
               color: homeTheme.text.primary,
             }}
-            onFocus={(e) => {
+            onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
               e.target.style.borderColor = homeTheme.accents.primary;
             }}
-            onBlur={(e) => {
+            onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
               e.target.style.borderColor = `${homeTheme.accents.primary}33`;
             }}
           />
@@ -100,8 +115,8 @@ const UniversitiesPage = () => {
                   societyName={uni.society_name}
                   emailDomain={uni.email_domain}
                   logoUrl={uni.logo_url}
-                  teamCount={parseInt(uni.team_count)}
-                  memberCount={parseInt(uni.member_count)}
+                  teamCount={typeof uni.team_count === 'string' ? parseInt(uni.team_count) : uni.team_count}
+                  memberCount={typeof uni.member_count === 'string' ? parseInt(uni.member_count) : uni.member_count}
                   href={`/university/${uni.url_slug || uni.uni_id}`}
                   animationDelay={index}
                 />
@@ -142,7 +157,18 @@ const UniversitiesPage = () => {
   );
 };
 
-const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, memberCount, href, animationDelay = 0 }) => {
+interface UniversityCardProps {
+  name: string;
+  societyName: string | null;
+  emailDomain: string;
+  logoUrl: string | null;
+  teamCount: number;
+  memberCount: number;
+  href: string;
+  animationDelay?: number;
+}
+
+const UniversityCard: React.FC<UniversityCardProps> = ({ name, societyName, emailDomain, logoUrl, teamCount, memberCount, href, animationDelay = 0 }) => {
   return (
     <a
       href={href}
@@ -154,10 +180,10 @@ const UniversityCard = ({ name, societyName, emailDomain, logoUrl, teamCount, me
         borderColor: `${homeTheme.accents.primary}33`,
         animationDelay: `${0.4 + animationDelay * 0.1}s`,
       }}
-      onMouseEnter={(e) => {
+      onMouseEnter={(e: React.MouseEvent<HTMLAnchorElement>) => {
         e.currentTarget.style.borderColor = homeTheme.accents.primary;
       }}
-      onMouseLeave={(e) => {
+      onMouseLeave={(e: React.MouseEvent<HTMLAnchorElement>) => {
         e.currentTarget.style.borderColor = `${homeTheme.accents.primary}33`;
       }}
     >

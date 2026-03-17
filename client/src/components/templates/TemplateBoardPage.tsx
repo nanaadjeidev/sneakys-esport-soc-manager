@@ -4,6 +4,7 @@ import CreateTemplateModal from './CreateTemplateModal';
 import TemplateDetailModal from './TemplateDetailModal';
 import { useAuth } from '../../contexts/AuthContext';
 import * as templatesService from '../../services/templatesService';
+import type { CustomField, TemplateSettings, TemplatePayload } from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -18,10 +19,10 @@ interface Template {
   template_description?: string;
   game_id: number;
   game_name: string;
-  custom_fields?: any[];
+  custom_fields?: CustomField[];
   custom_role_config: RoleConfig;
   character_role_mappings?: { [role: string]: number[] };
-  settings?: { version: number; [key: string]: any };
+  settings?: TemplateSettings;
   is_featured: boolean;
   is_official?: boolean;
   upvote_count: number;
@@ -150,8 +151,8 @@ const TemplateBoardPage: React.FC = () => {
     }
   };
 
-  const handleCreateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
-    await templatesService.createTemplate(templateData);
+  const handleCreateTemplate = async (templateData: TemplatePayload) => {
+    await templatesService.createTemplate(templateData as any);
     // Refresh templates
     fetchTemplates();
   };
@@ -185,12 +186,12 @@ const TemplateBoardPage: React.FC = () => {
     fetchTemplates();
   };
 
-  const handleUpdateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
+  const handleUpdateTemplate = async (templateData: TemplatePayload) => {
     if (!editingTemplate) {
       return handleCreateTemplate(templateData);
     }
 
-    await templatesService.updateTemplate(editingTemplate.template_id, templateData);
+    await templatesService.updateTemplate(editingTemplate.template_id, templateData as any);
     // Refresh templates
     fetchTemplates();
     setEditingTemplate(null);
@@ -225,7 +226,7 @@ const TemplateBoardPage: React.FC = () => {
     reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
-        let parsed: any;
+        let parsed: TemplateSettings;
         try {
           parsed = JSON.parse(text);
         } catch {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { AchievementPayload } from '../../../types/universityProfile';
 import { GameSelect, GameOption } from '../../shared/GameBadge';
@@ -12,7 +12,7 @@ interface TeamOption {
 
 interface Props {
   uniId: number;
-  initial?: any;
+  initial?: AchievementPayload;
   games: GameOption[];
   teams: TeamOption[];
   onSave: (data: AchievementPayload) => void;
@@ -37,7 +37,8 @@ const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => 
   const [customComp, setCustomComp] = useState(!COMPETITION_PRESETS.slice(0, -1).includes(initial?.competition || 'NSE'));
   const [customPlacement, setCustomPlacement] = useState(!PLACEMENT_PRESETS.includes(initial?.placement || '1st Place'));
 
-  const set = (k: string, v: any) => setForm(prev => ({ ...prev, [k]: v }));
+  const set = <K extends keyof AchievementPayload>(k: K, v: AchievementPayload[K]) => 
+    setForm(prev => ({ ...prev, [k]: v }));
 
   const handleTeamSelect = (teamId: string) => {
     const id = teamId ? parseInt(teamId) : null;
