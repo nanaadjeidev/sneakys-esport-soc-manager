@@ -21,6 +21,7 @@ import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
 import ErrorPage from './pages/ErrorPage';
+import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -31,6 +32,7 @@ function App() {
       <AuthProvider>
         <DialogProvider>
         <Router>
+          <ErrorBoundary>
           <Routes>
             <Route path="/" element={<Homepage />} />
             <Route path="/universities" element={<UniversitiesPage />} />
@@ -102,6 +104,7 @@ function App() {
             {/* 404 catch-all — must be last */}
             <Route path="*" element={<ErrorPage code={404} />} />
           </Routes>
+          </ErrorBoundary>
         </Router>
         </DialogProvider>
       </AuthProvider>
