@@ -2,9 +2,14 @@ import { useState, type ReactNode } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { EventPayload } from '../../../types/universityProfile';
 
+interface Game {
+  game_id: number;
+  game_name: string;
+}
+
 interface Props {
-  initial?: any;
-  games: any[];
+  initial?: EventPayload;
+  games: Game[];
   onSave: (data: EventPayload) => void;
   onClose: () => void;
   discordSlot?: ReactNode;
@@ -39,7 +44,8 @@ const EventModal = ({ initial, games, onSave, onClose, discordSlot }: Props) => 
     is_visible: initial?.is_visible !== false,
   });
 
-  const set = (k: string, v: any) => setForm(prev => ({ ...prev, [k]: v }));
+  const set = <K extends keyof EventPayload>(k: K, v: EventPayload[K]) => 
+    setForm(prev => ({ ...prev, [k]: v }));
 
   const inputStyle = {
     backgroundColor: homeTheme.background.primary,
@@ -65,7 +71,7 @@ const EventModal = ({ initial, games, onSave, onClose, discordSlot }: Props) => 
           <label className="text-sm font-medium mb-1 block" style={{ color: homeTheme.text.secondary }}>Type</label>
           <div className="flex gap-2 flex-wrap">
             {EVENT_TYPES.map(t => (
-              <button key={t.value} onClick={() => set('event_type', t.value)}
+              <button key={t.value} onClick={() => set('event_type', t.value as any)}
                 className="px-3 py-1 rounded-full text-sm transition-colors"
                 style={form.event_type === t.value
                   ? { backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }
@@ -106,7 +112,7 @@ const EventModal = ({ initial, games, onSave, onClose, discordSlot }: Props) => 
           <select className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
             value={form.game_id || ''} onChange={e => set('game_id', e.target.value ? parseInt(e.target.value) : null)}>
             <option value="">None</option>
-            {games.map((g: any) => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
+            {games.map((g: Game) => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
           </select>
         </div>
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -8,16 +8,24 @@ import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
 import { getPlatformStats } from '../services/publicService';
 
-const Homepage = () => {
+interface Stats {
+  total_users: number;
+  total_universities: number;
+  total_teams: number;
+  total_trials_run: number;
+  total_matches_played: number;
+}
+
+const Homepage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, login, user } = useAuth();
   const { mode } = useTheme();
 
-  const [stats, setStats] = useState(null);
+  const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
     getPlatformStats()
-      .then(d => { if (d) setStats(d); })
+      .then((d: unknown) => { if (d) setStats(d as Stats); })
       .catch(() => {});
   }, []);
 
@@ -290,13 +298,13 @@ const Homepage = () => {
 };
 
 // Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
-const useCountUp = (target) => {
-  const [count, setCount] = useState(0);
+const useCountUp = (target: number | null) => {
+  const [count, setCount] = useState<number>(0);
   useEffect(() => {
     if (target == null) return;
     const duration = 1200;
-    let startTime = null;
-    const animate = (timestamp) => {
+    let startTime: number | null = null;
+    const animate = (timestamp: number) => {
       if (!startTime) startTime = timestamp;
       const elapsed = timestamp - startTime;
       const progress = Math.min(elapsed / duration, 1);
@@ -310,7 +318,12 @@ const useCountUp = (target) => {
 };
 
 // Stat Card Component
-const StatCard = ({ target, label }) => {
+interface StatCardProps {
+  target: number | null;
+  label: string;
+}
+
+const StatCard: React.FC<StatCardProps> = ({ target, label }) => {
   const count = useCountUp(target);
   return (
     <div className="text-center">
@@ -328,7 +341,13 @@ const StatCard = ({ target, label }) => {
 };
 
 // Feature Card Component
-const FeatureCard = ({ icon, title, description }) => {
+interface FeatureCardProps {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+}
+
+const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, description }) => {
   return (
     <div
       className="group p-8 rounded-2xl backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:shadow-xl border cursor-pointer"

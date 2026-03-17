@@ -83,7 +83,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
             name,
             displayName: config.displayName || '',
             count: config.count,
-            description: (config as any).description || '',
+            description: config.description || '',
           })
         );
         setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', displayName: '', count: 1, description: '' }]);
@@ -173,8 +173,8 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
       });
       onClose();
-    } catch (err: any) {
-      setError(err.message || (editingTemplate ? 'Failed to update template' : 'Failed to create template'));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : (editingTemplate ? 'Failed to update template' : 'Failed to create template'));
     } finally {
       setIsSubmitting(false);
     }

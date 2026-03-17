@@ -1,7 +1,8 @@
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 
-const Unauthorized = () => {
+const Unauthorized: React.FC = () => {
   const navigate = useNavigate();
 
   return (
@@ -61,10 +62,10 @@ const Unauthorized = () => {
               backgroundColor: homeTheme.buttons.primary.background,
               color: homeTheme.buttons.primary.text,
             }}
-            onMouseEnter={(e) => {
+            onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => {
               e.currentTarget.style.backgroundColor = homeTheme.buttons.primary.hover;
             }}
-            onMouseLeave={(e) => {
+            onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => {
               e.currentTarget.style.backgroundColor = homeTheme.buttons.primary.background;
             }}
           >
@@ -79,10 +80,10 @@ const Unauthorized = () => {
               borderColor: homeTheme.accents.primary,
               color: homeTheme.accents.primary,
             }}
-            onMouseEnter={(e) => {
+            onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => {
               e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
             }}
-            onMouseLeave={(e) => {
+            onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => {
               e.currentTarget.style.backgroundColor = 'transparent';
             }}
           >

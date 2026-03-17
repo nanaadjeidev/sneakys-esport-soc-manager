@@ -11,22 +11,13 @@ import {
   TrialLoginRequiredError,
   TrialEmailRequiredError,
 } from '../services/trialsService';
+import type { CustomField } from '../services/templatesService';
 
 interface Character {
   character_id: number;
   character_name: string;
   character_type: string;
   icon_url?: string;
-}
-
-interface CustomField {
-  field_id: string;
-  label: string;
-  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
-  required: boolean;
-  options?: string[];
-  showOnCard?: boolean; // Whether to show on player card
-  isPrimaryRank?: boolean; // For rank_selector - the main rank for sorting/filtering
 }
 
 interface TrialInfo {

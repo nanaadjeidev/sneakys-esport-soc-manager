@@ -8,6 +8,7 @@ import {
   createPageEvent,
   updatePageEvent,
   deletePageEvent,
+  PageEvent,
 } from '../../../services/committeePageService';
 import {
   getDiscordStatus,
@@ -29,6 +30,20 @@ interface DiscordScheduledEvent {
   user_count: number;
 }
 
+interface TrialEvent {
+  event_id: number;
+  title: string;
+  status: string;
+  event_date: string;
+  game_id: number;
+  game_name: string;
+}
+
+interface Game {
+  game_id: number;
+  game_name: string;
+}
+
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -39,12 +54,12 @@ const DiscordIcon = ({ size = 14 }: { size?: number }) => (
 );
 
 const EventsManager = ({ uniId }: Props) => {
-  const [events, setEvents] = useState<any[]>([]);
-  const [trialEvents, setTrialEvents] = useState<any[]>([]);
-  const [games, setGames] = useState<any[]>([]);
+  const [events, setEvents] = useState<PageEvent[]>([]);
+  const [trialEvents, setTrialEvents] = useState<TrialEvent[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<any | null>(null);
+  const [editing, setEditing] = useState<PageEvent | null>(null);
   const [error, setError] = useState('');
 
   // Discord features
@@ -65,7 +80,7 @@ const EventsManager = ({ uniId }: Props) => {
       getGames().catch(() => ({ games: [] })),
       getDiscordStatus(uniId).catch(() => ({ linked: false, guild_id: null, guild_name: null, guild_icon: null })),
     ]).then(([ev, gm, ds]) => {
-      setEvents((ev as any).events || []);
+      setEvents(ev.events || []);
       setTrialEvents((ev as any).trial_events || []);
       setGames(gm.games || []);
       setGuildLinked(!!ds.linked);
@@ -83,7 +98,8 @@ const EventsManager = ({ uniId }: Props) => {
         if ((json as any).event) {
           setEvents(prev => prev.map(e => e.event_id === editing.event_id ? (json as any).event : e));
         } else {
-          setEvents(prev => prev.map(e => e.event_id === editing.event_id ? { ...e, ...data } : e));
+          // Manual fallback if backend doesn't return full event object
+          setEvents(prev => prev.map(e => e.event_id === editing.event_id ? { ...e, ...data } as PageEvent : e));
         }
       } else {
         const json = await createPageEvent(uniId, payload as any);
@@ -177,7 +193,7 @@ const EventsManager = ({ uniId }: Props) => {
 
       {events.length > 0 ? (
         <div className="space-y-3 mb-6">
-          {events.map((ev: any) => (
+          {events.map((ev: PageEvent) => (
             <div key={ev.event_id} className="flex items-center gap-4 p-4 rounded-xl border"
               style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22` }}>
               <div className="flex-1 min-w-0">
@@ -226,7 +242,7 @@ const EventsManager = ({ uniId }: Props) => {
             Open Trial Sessions (auto-synced)
           </h3>
           <div className="space-y-2">
-            {trialEvents.map((t: any) => (
+            {trialEvents.map((t: TrialEvent) => (
               <div key={t.event_id} className="flex items-center gap-3 p-3 rounded-lg border"
                 style={{ backgroundColor: homeTheme.background.primary, borderColor: '#8b5cf622' }}>
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium shrink-0"
@@ -246,7 +262,18 @@ const EventsManager = ({ uniId }: Props) => {
 
       {showModal && (
         <EventModal
-          initial={editing}
+          initial={editing ? {
+            title: editing.title,
+            description: editing.description,
+            event_date: editing.event_date,
+            end_date: editing.end_date,
+            location: editing.location,
+            game_id: editing.game_id,
+            event_type: editing.event_type,
+            link_url: editing.link_url,
+            is_visible: editing.is_visible,
+            discord_event_sync: editing.discord_event_sync
+          } : undefined}
           games={games}
           onSave={handleSave}
           onClose={() => { setShowModal(false); setEditing(null); setCreateDiscordEvent(false); setDiscordEventSync(false); }}

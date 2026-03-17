@@ -25,7 +25,7 @@ const ArticlesManager = ({ uniId }: Props) => {
 
   useEffect(() => {
     getPageArticles(uniId)
-      .then(d => setArticles(d.articles || []))
+      .then(d => setArticles(d.articles as unknown as ArticleSummary[] || []))
       .finally(() => setIsLoading(false));
   }, [uniId]);
 
@@ -44,12 +44,12 @@ const ArticlesManager = ({ uniId }: Props) => {
   const handleSave = async (data: ArticlePayload) => {
     try {
       if (editing) {
-        await updatePageArticle(uniId, editing.article_id, data);
+        await updatePageArticle(uniId, editing.article_id, data as any);
         setArticles(prev => prev.map(a =>
           a.article_id === editing.article_id ? { ...a, ...data } : a
         ));
       } else {
-        const json = await createPageArticle(uniId, data);
+        const json = await createPageArticle(uniId, data as any);
         setArticles(prev => [json.article as unknown as ArticleSummary, ...prev]);
       }
       setShowEditor(false);
