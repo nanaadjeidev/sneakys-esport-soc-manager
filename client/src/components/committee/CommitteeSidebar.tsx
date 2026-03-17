@@ -226,6 +226,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       {/* Footer label */}
       <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
         <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Committee Portal</p>
+        <p className="text-xs text-center mt-0.5" style={{ color: homeTheme.text.muted }}>v{__APP_VERSION__}</p>
       </div>
     </div>
     </>
