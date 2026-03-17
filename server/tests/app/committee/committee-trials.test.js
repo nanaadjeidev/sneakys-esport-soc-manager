@@ -185,10 +185,10 @@ describe('committee-trials', () => {
     });
   });
 
-  describe('GET /:uni_id/trials/:id/results', () => {
-    it('returns results (200)', async () => {
+  describe('GET /:uni_id/trials/:id/rankings', () => {
+    it('returns rankings (200)', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      const res = await request(authed.app).get(`/api/committee/${uniId}/trials/${trialId}/results`);
+      const res = await request(authed.app).get(`/api/committee/${uniId}/trials/${trialId}/rankings`);
       expect(res.status).toBe(200);
       await authed.pool.end();
     });
