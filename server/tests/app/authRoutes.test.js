@@ -50,7 +50,7 @@ describe('GET /api/auth/callback', () => {
   it('returns 400 when no code is provided', async () => {
     const res = await request(ctx.app).get('/api/auth/callback');
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/authorization code/i);
+    expect(res.body.error).toMatch(/code/i);
   });
 });
 
@@ -107,7 +107,7 @@ describe('POST /api/auth/send-verification-code', () => {
       .post('/api/auth/send-verification-code')
       .send({});
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/university email/i);
+    expect(res.body.error).toMatch(/universityEmail/i);
     await authed.pool.end();
   });
 
@@ -127,7 +127,7 @@ describe('POST /api/auth/send-verification-code', () => {
       .post('/api/auth/send-verification-code')
       .send({ universityEmail: 'test@myport.ac.uk', personalEmail: 'bad-email' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/invalid personal email/i);
+    expect(res.body.error).toMatch(/invalid/i);
     await authed.pool.end();
   });
 
@@ -167,7 +167,7 @@ describe('POST /api/auth/verify-code', () => {
       .post('/api/auth/verify-code')
       .send({});
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/code is required/i);
+    expect(res.body.error).toMatch(/code/i);
     await authed.pool.end();
   });
 
@@ -272,7 +272,7 @@ describe('POST /api/auth/join-open-university', () => {
       .post('/api/auth/join-open-university')
       .send({});
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/required/i);
+    expect(res.body.error).toMatch(/uni_id|personal_email/i);
     await authed.pool.end();
   });
 

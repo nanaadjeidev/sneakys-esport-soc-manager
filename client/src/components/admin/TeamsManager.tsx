@@ -4,6 +4,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import { GameSelect, type GameOption } from '../shared/GameBadge';
+import * as adminService from '../../services/adminService';
 
 interface Team {
   team_id: number;
@@ -108,71 +109,26 @@ const TeamsManager = () => {
   };
 
   const fetchTeams = async (includeInactive = showInactive) => {
-    try {
-      const url = includeInactive ? '/api/admin/teams?include_inactive=true' : '/api/admin/teams';
-      const response = await fetch(url, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch teams');
-      }
-
-      const data = await response.json();
-      setTeams(data.teams);
-    } catch (err) {
-      throw err;
-    }
+    const params = includeInactive ? new URLSearchParams({ include_inactive: 'true' }) : undefined;
+    const data = await adminService.getAdminTeams(params);
+    setTeams(data.teams as unknown as Team[]);
   };
 
   const fetchUniversities = async () => {
-    try {
-      const response = await fetch('/api/admin/universities', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch universities');
-      }
-
-      const data = await response.json();
-      setUniversities(data.universities);
-    } catch (err) {
-      throw err;
-    }
+    const data = await adminService.getAdminUniversities();
+    setUniversities(data.universities as unknown as University[]);
   };
 
   const fetchGames = async () => {
-    try {
-      const response = await fetch('/api/admin/games', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch games');
-      }
-
-      const data = await response.json();
-      setGames(data.games);
-    } catch (err) {
-      throw err;
-    }
+    const data = await adminService.getAdminGames();
+    setGames(data.games as unknown as Game[]);
   };
 
   const fetchUsers = async (uniId: number) => {
     try {
-      const response = await fetch(`/api/admin/university-users/${uniId}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch users');
-      }
-
-      const data = await response.json();
-      setUsers(data.users);
-    } catch (err) {
-      console.error('Error fetching users:', err);
+      const data = await adminService.getUniversityUsers(uniId);
+      setUsers(data.users as unknown as User[]);
+    } catch {
       setUsers([]);
     }
   };
@@ -210,13 +166,7 @@ const TeamsManager = () => {
 
   const handleToggleActive = async (team: Team) => {
     try {
-      const response = await fetch(`/api/admin/teams/${team.team_id}/active`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ is_active: !team.is_active }),
-      });
-      if (!response.ok) throw new Error('Failed to update team');
+      await adminService.updateAdminTeam(team.team_id, { is_active: !team.is_active });
       await fetchTeams(showInactive);
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update team', variant: 'danger' });
@@ -245,25 +195,15 @@ const TeamsManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/admin/teams', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          team_name: formData.team_name,
-          team_rating: formData.team_rating || null,
-          nse_link: formData.nse_link || null,
-          nuel_link: formData.nuel_link || null,
-          uni_id: formData.uni_id,
-          game_id: formData.game_id,
-          captain_id: formData.captain_id || null,
-        }),
+      await adminService.addAdminTeam({
+        team_name: formData.team_name,
+        team_rating: formData.team_rating || null,
+        nse_link: formData.nse_link || null,
+        nuel_link: formData.nuel_link || null,
+        uni_id: formData.uni_id!,
+        game_id: formData.game_id!,
+        captain_id: formData.captain_id || null,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to create team');
-      }
 
       await fetchTeams();
       setShowAddModal(false);
@@ -280,23 +220,13 @@ const TeamsManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/teams/${selectedTeam.team_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          team_name: formData.team_name,
-          team_rating: formData.team_rating || null,
-          nse_link: formData.nse_link || null,
-          nuel_link: formData.nuel_link || null,
-          captain_id: formData.captain_id || null,
-        }),
+      await adminService.updateAdminTeamFull(selectedTeam.team_id, {
+        team_name: formData.team_name,
+        team_rating: formData.team_rating || null,
+        nse_link: formData.nse_link || null,
+        nuel_link: formData.nuel_link || null,
+        captain_id: formData.captain_id || null,
       });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to update team');
-      }
 
       await fetchTeams();
       setShowEditModal(false);
@@ -314,15 +244,7 @@ const TeamsManager = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(`/api/admin/teams/${selectedTeam.team_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to delete team');
-      }
-
+      await adminService.deleteAdminTeam(selectedTeam.team_id);
       await fetchTeams();
       setShowDeleteDialog(false);
       setSelectedTeam(null);

@@ -140,7 +140,7 @@ export function createWelfareCommandsFeature() {
                LEFT JOIN rolepermission rp ON cr.role_id = rp.role_id
                WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
                  AND (
-                   LOWER(cr.role_name) = 'president'
+                   cr.is_president = TRUE
                    OR rp.permission_type = 'admin'
                    OR rp.permission_type = 'manage_welfare'
                  )

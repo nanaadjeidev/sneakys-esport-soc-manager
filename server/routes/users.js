@@ -2,17 +2,73 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 
+// --- Schemas ---
+
+const UsernameParams = z.object({
+  username: z.string().min(1),
+});
+
+const GameIdParams = z.object({
+  game_id: z.coerce.number().int().positive(),
+});
+
+const UpdateProfileBody = z.object({
+  display_name: z.string().max(100).optional(),
+  bio: z.string().max(750).optional().nullable(),
+  social_links: z.record(z.string().nullable()).optional(),
+  real_name: z.string().max(100).optional().nullable(),
+  show_real_name: z.boolean().optional(),
+  graduation_year: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
+  course: z.string().max(150).optional().nullable(),
+  banner_color: z.string().max(50).optional().nullable(),
+  preferred_playstyle: z.enum(['competitive', 'casual', 'social', 'for-fun']).optional().nullable(),
+  pronouns: z.string().max(50).optional().nullable(),
+});
+
+const GameProfileBody = z.object({
+  game_id: z.coerce.number().int().positive(),
+  rank_label: z.string().optional().nullable(),
+  role_label: z.string().optional().nullable(),
+  main_character_ids: z.array(z.coerce.number().int()).optional(),
+  tracker_url: z.string().url().or(z.string().length(0)).optional().nullable(),
+});
+
+const FocalBody = z.object({
+  focal_x: z.coerce.number().min(0).max(100),
+  focal_y: z.coerce.number().min(0).max(100),
+});
+
+const AccentColorBody = z.object({
+  accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+const FullPageBody = z.object({
+  full_page: z.boolean(),
+});
+
+const SpotlightBody = z.object({
+  game_id: z.coerce.number().int().positive().optional().nullable(),
+  headline: z.string().max(200).optional().nullable(),
+});
+
 // ---- Profile image upload (banner + background) ----
+const uploadsDir = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(__dirname, '../public/uploads');
+
 const profileImageStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname);
     cb(null, `profile-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
@@ -62,7 +118,7 @@ router.get('/me', async (req, res) => {
  * GET /api/users/:username
  * Public profile for a user
  */
-router.get('/:username', async (req, res) => {
+router.get('/:username', validate(UsernameParams, 'params'), async (req, res) => {
   const { username } = req.params;
 
   try {
@@ -73,7 +129,7 @@ router.get('/:username', async (req, res) => {
               u.real_name, u.show_real_name, u.graduation_year, u.course,
               u.banner_color, u.preferred_playstyle, u.pronouns,
               u.is_premium, u.premium_since, u.banner_image_url, u.banner_focal_x, u.banner_focal_y,
-              u.profile_bg_url, u.accent_color,
+              u.profile_bg_url, u.profile_bg_focal_x, u.profile_bg_focal_y, u.profile_bg_full_page, u.accent_color,
               u.spotlight_game_id, u.spotlight_headline,
               uni.uni_name, uni.society_name, uni.logo_url AS uni_logo, uni.url_slug AS uni_slug,
               suni.uni_name AS secondary_uni_name, suni.society_name AS secondary_society_name,
@@ -143,19 +199,16 @@ router.get('/:username', async (req, res) => {
                     'character_id', gc.character_id,
                     'character_name', gc.character_name,
                     'icon_url', gc.icon_url
-                  ) ORDER BY gc.display_order, gc.character_name
+                  ) ORDER BY gc.position
                 ) FILTER (WHERE gc.character_id IS NOT NULL),
                 '[]'
               ) AS characters
        FROM user_game_profile ugp
        JOIN Game g ON ugp.game_id = g.game_id
        LEFT JOIN LATERAL (
-         SELECT gc.character_id, gc.character_name, gc.icon_url, gc.display_order
-         FROM gamecharacter gc
-         WHERE gc.character_id = ANY(
-           SELECT (elem::text)::integer
-           FROM jsonb_array_elements(ugp.main_character_ids) AS elem
-         )
+         SELECT gc.character_id, gc.character_name, gc.icon_url, ord.position
+         FROM jsonb_array_elements(ugp.main_character_ids) WITH ORDINALITY AS ord(val, position)
+         JOIN gamecharacter gc ON gc.character_id = (ord.val::text)::integer
        ) gc ON TRUE
        WHERE ugp.user_id = $1
        GROUP BY ugp.game_id, ugp.rank_label, ugp.role_label, ugp.main_character_ids, ugp.tracker_url, g.game_name, g.image_url
@@ -229,6 +282,9 @@ router.get('/:username', async (req, res) => {
         banner_focal_x: user.banner_focal_x ?? 50,
         banner_focal_y: user.banner_focal_y ?? 50,
         profile_bg_url: user.profile_bg_url,
+        profile_bg_focal_x: user.profile_bg_focal_x ?? 50,
+        profile_bg_focal_y: user.profile_bg_focal_y ?? 50,
+        profile_bg_full_page: user.profile_bg_full_page ?? false,
         accent_color: user.accent_color,
         spotlight_game_id: user.spotlight_game_id,
         spotlight_game_name: user.spotlight_game_name,
@@ -302,12 +358,13 @@ router.get('/me/profile-private', async (req, res) => {
  * PUT /api/users/me/profile
  * Update own bio, display_name, social_links
  */
-router.put('/me/profile', async (req, res) => {
+router.put('/me/profile', validate(UpdateProfileBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { display_name, bio, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle, pronouns } = req.body;
+  const { display_name, social_links, real_name, show_real_name, graduation_year, course, banner_color, preferred_playstyle, pronouns } = req.body;
+  const bio = req.body.bio !== undefined ? sanitizeText(req.body.bio) : undefined;
 
   try {
     // Check premium status for bio length enforcement
@@ -318,18 +375,19 @@ router.put('/me/profile', async (req, res) => {
     const isPremium = premiumRes.rows[0]?.is_premium || false;
     const maxBioLength = isPremium ? 750 : 500;
 
+    if (bio && bio.length > maxBioLength) {
+      return res.status(400).json({ error: `Bio must be ${maxBioLength} characters or fewer` });
+    }
+
     const updates = [];
     const values = [];
     let p = 1;
 
     if (display_name !== undefined) {
       updates.push(`display_name = $${p++}`);
-      values.push(String(display_name).trim().slice(0, 100));
+      values.push(display_name.trim());
     }
     if (bio !== undefined) {
-      if (bio && bio.length > maxBioLength) {
-        return res.status(400).json({ error: `Bio must be ${maxBioLength} characters or fewer` });
-      }
       updates.push(`bio = $${p++}`);
       values.push(bio || null);
     }
@@ -339,33 +397,31 @@ router.put('/me/profile', async (req, res) => {
     }
     if (real_name !== undefined) {
       updates.push(`real_name = $${p++}`);
-      values.push(real_name ? String(real_name).trim().slice(0, 100) : null);
+      values.push(real_name ? real_name.trim() : null);
     }
     if (show_real_name !== undefined) {
       updates.push(`show_real_name = $${p++}`);
-      values.push(Boolean(show_real_name));
+      values.push(show_real_name);
     }
     if (graduation_year !== undefined) {
-      const yr = graduation_year ? parseInt(graduation_year, 10) : null;
       updates.push(`graduation_year = $${p++}`);
-      values.push(yr && yr > 1990 && yr < 2100 ? yr : null);
+      values.push(graduation_year);
     }
     if (course !== undefined) {
       updates.push(`course = $${p++}`);
-      values.push(course ? String(course).trim().slice(0, 150) : null);
+      values.push(course ? course.trim() : null);
     }
     if (banner_color !== undefined) {
       updates.push(`banner_color = $${p++}`);
-      values.push(banner_color ? String(banner_color).trim().slice(0, 50) : null);
+      values.push(banner_color ? banner_color.trim() : null);
     }
     if (preferred_playstyle !== undefined) {
-      const valid = ['competitive', 'casual', 'social', 'for-fun'];
       updates.push(`preferred_playstyle = $${p++}`);
-      values.push(valid.includes(preferred_playstyle) ? preferred_playstyle : null);
+      values.push(preferred_playstyle);
     }
     if (pronouns !== undefined) {
       updates.push(`pronouns = $${p++}`);
-      values.push(pronouns ? String(pronouns).trim().slice(0, 50) : null);
+      values.push(pronouns ? pronouns.trim() : null);
     }
 
     if (updates.length === 0) {
@@ -390,21 +446,12 @@ router.put('/me/profile', async (req, res) => {
  * PUT /api/users/me/game-profile
  * Upsert a per-game profile entry
  */
-router.put('/me/game-profile', async (req, res) => {
+router.put('/me/game-profile', validate(GameProfileBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { game_id, rank_label, role_label, main_character_ids, tracker_url } = req.body;
-
-  if (!game_id) {
-    return res.status(400).json({ error: 'game_id is required' });
-  }
-
-  // Validate tracker_url if provided
-  if (tracker_url && !/^https?:\/\/.+/.test(tracker_url)) {
-    return res.status(400).json({ error: 'tracker_url must be a valid URL starting with http(s)://' });
-  }
 
   try {
     await req.db.query(
@@ -430,15 +477,17 @@ router.put('/me/game-profile', async (req, res) => {
 /**
  * DELETE /api/users/me/game-profile/:game_id
  */
-router.delete('/me/game-profile/:game_id', async (req, res) => {
+router.delete('/me/game-profile/:game_id', validate(GameIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
+  const { game_id } = req.params;
+
   try {
     await req.db.query(
       'DELETE FROM user_game_profile WHERE user_id = $1 AND game_id = $2',
-      [req.session.userId, req.params.game_id]
+      [req.session.userId, game_id]
     );
     logger.info('user.game_profile.removed', ctx(req, { event: 'user.game_profile.removed', gameId: req.params.game_id }));
     res.json({ success: true });
@@ -488,18 +537,34 @@ router.post('/me/banner-image', (req, res, next) => {
  * PUT /api/users/me/banner-focal
  * Set the focal point (object-position) for the banner image (premium only)
  */
-router.put('/me/banner-focal', async (req, res) => {
+router.put('/me/banner-focal', validate(FocalBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   try {
     const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
     if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
     const { focal_x, focal_y } = req.body;
-    const x = Math.max(0, Math.min(100, parseInt(focal_x) || 50));
-    const y = Math.max(0, Math.min(100, parseInt(focal_y) || 50));
-    await req.db.query('UPDATE "User" SET banner_focal_x = $1, banner_focal_y = $2 WHERE user_id = $3', [x, y, req.session.userId]);
-    res.json({ success: true, banner_focal_x: x, banner_focal_y: y });
+    await req.db.query('UPDATE "User" SET banner_focal_x = $1, banner_focal_y = $2 WHERE user_id = $3', [focal_x, focal_y, req.session.userId]);
+    res.json({ success: true, banner_focal_x: focal_x, banner_focal_y: focal_y });
   } catch (error) {
     logger.error('user.banner_focal.save_failed', ctx(req, { event: 'user.banner_focal.save_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to save focal point' });
+  }
+});
+
+/**
+ * PUT /api/users/me/profile-bg-focal
+ * Set the focal point for the profile background image (premium only)
+ */
+router.put('/me/profile-bg-focal', validate(FocalBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    const { focal_x, focal_y } = req.body;
+    await req.db.query('UPDATE "User" SET profile_bg_focal_x = $1, profile_bg_focal_y = $2 WHERE user_id = $3', [focal_x, focal_y, req.session.userId]);
+    res.json({ success: true, profile_bg_focal_x: focal_x, profile_bg_focal_y: focal_y });
+  } catch (error) {
+    logger.error('user.profile_bg_focal.save_failed', ctx(req, { event: 'user.profile_bg_focal.save_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to save focal point' });
   }
 });
@@ -542,16 +607,13 @@ router.post('/me/profile-bg', (req, res, next) => {
 
 /**
  * PUT /api/users/me/accent-color
- * Set a custom accent color (premium only)
+ * Set a custom accent colour (premium only)
  * body: { accent_color: "#rrggbb" }
  */
-router.put('/me/accent-color', async (req, res) => {
+router.put('/me/accent-color', validate(AccentColorBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   const { accent_color } = req.body;
-  if (!accent_color || !/^#[0-9a-fA-F]{6}$/.test(accent_color)) {
-    return res.status(400).json({ error: 'accent_color must be a valid hex colour (e.g. #ff6600)' });
-  }
 
   try {
     const premiumRes = await req.db.query(
@@ -570,7 +632,63 @@ router.put('/me/accent-color', async (req, res) => {
     res.json({ success: true, accent_color });
   } catch (error) {
     logger.error('user.accent_color.set_failed', ctx(req, { event: 'user.accent_color.set_failed', error: error.message }));
-    res.status(500).json({ error: 'Failed to save accent color' });
+    res.status(500).json({ error: 'Failed to save accent colour' });
+  }
+});
+
+/**
+ * DELETE /api/users/me/banner-image
+ * Remove the custom banner image (premium only)
+ */
+router.delete('/me/banner-image', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    await req.db.query('UPDATE "User" SET banner_image_url = NULL WHERE user_id = $1', [req.session.userId]);
+    logger.info('user.banner_image.removed', ctx(req, { event: 'user.banner_image.removed' }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('user.banner_image.remove_failed', ctx(req, { event: 'user.banner_image.remove_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to remove banner image' });
+  }
+});
+
+/**
+ * DELETE /api/users/me/profile-bg
+ * Remove the custom profile background image (premium only)
+ */
+router.delete('/me/profile-bg', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    await req.db.query('UPDATE "User" SET profile_bg_url = NULL, profile_bg_full_page = FALSE WHERE user_id = $1', [req.session.userId]);
+    logger.info('user.profile_bg.removed', ctx(req, { event: 'user.profile_bg.removed' }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('user.profile_bg.remove_failed', ctx(req, { event: 'user.profile_bg.remove_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to remove profile background' });
+  }
+});
+
+/**
+ * PUT /api/users/me/profile-bg-full-page
+ * Toggle whether the background image covers the full page including banner (premium only)
+ * body: { full_page: boolean }
+ */
+router.put('/me/profile-bg-full-page', validate(FullPageBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  try {
+    const premiumRes = await req.db.query('SELECT is_premium FROM "User" WHERE user_id = $1', [req.session.userId]);
+    if (!premiumRes.rows[0]?.is_premium) return res.status(403).json({ error: 'Premium required', premium_required: true });
+    const { full_page } = req.body;
+    await req.db.query('UPDATE "User" SET profile_bg_full_page = $1 WHERE user_id = $2', [full_page, req.session.userId]);
+    logger.info('user.profile_bg_full_page.set', ctx(req, { event: 'user.profile_bg_full_page.set', fullPage: full_page }));
+    res.json({ success: true, profile_bg_full_page: full_page });
+  } catch (error) {
+    logger.error('user.profile_bg_full_page.set_failed', ctx(req, { event: 'user.profile_bg_full_page.set_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to save setting' });
   }
 });
 
@@ -579,7 +697,7 @@ router.put('/me/accent-color', async (req, res) => {
  * Set or clear the game spotlight (premium only)
  * body: { game_id: number | null, headline: string }
  */
-router.put('/me/spotlight', async (req, res) => {
+router.put('/me/spotlight', validate(SpotlightBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -592,21 +710,19 @@ router.put('/me/spotlight', async (req, res) => {
     }
 
     const { game_id, headline } = req.body;
-    const safeGameId = game_id ? parseInt(game_id, 10) : null;
-    const safeHeadline = headline ? String(headline).trim().slice(0, 200) : null;
 
     // Validate game exists if provided
-    if (safeGameId) {
-      const gRes = await req.db.query('SELECT game_id FROM Game WHERE game_id = $1', [safeGameId]);
+    if (game_id) {
+      const gRes = await req.db.query('SELECT game_id FROM Game WHERE game_id = $1', [game_id]);
       if (!gRes.rows.length) return res.status(400).json({ error: 'Invalid game_id' });
     }
 
     await req.db.query(
       'UPDATE "User" SET spotlight_game_id = $1, spotlight_headline = $2 WHERE user_id = $3',
-      [safeGameId, safeHeadline, req.session.userId]
+      [game_id, headline || null, req.session.userId]
     );
 
-    logger.info('user.spotlight.updated', ctx(req, { event: 'user.spotlight.updated', gameId: safeGameId }));
+    logger.info('user.spotlight.updated', ctx(req, { event: 'user.spotlight.updated', gameId: game_id }));
     res.json({ success: true });
   } catch (error) {
     logger.error('user.spotlight.update_failed', ctx(req, { event: 'user.spotlight.update_failed', error: error.message }));

@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
+import {
+  getPageConfig,
+  updatePageConfig,
+} from '../../../services/committeePageService';
+import { getCommitteeTeams, getTeamPlayers } from '../../../services/committeeService';
 
 interface Props { uniId: number; }
 
@@ -38,12 +43,12 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/committee/${uniId}/teams`, { credentials: 'include' }).then(r => r.json()),
-      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' }).then(r => r.json()),
+      getCommitteeTeams(uniId),
+      getPageConfig(uniId),
     ]).then(([teamsData, configData]) => {
       const teamList = teamsData.teams || [];
       setTeams(teamList);
-      const cfg = configData.config;
+      const cfg = (configData as any).config;
       setConfig(cfg);
       const tv = cfg?.teams_visibility || {};
       const hiddenIds: number[] = Array.isArray(tv.hidden_team_ids) ? tv.hidden_team_ids : [];
@@ -69,9 +74,8 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
     if (members[teamId] || loadingMembers[teamId]) return;
     setLoadingMembers(prev => ({ ...prev, [teamId]: true }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/players`, { credentials: 'include' });
-      const data = await res.json();
-      setMembers(prev => ({ ...prev, [teamId]: data.players || [] }));
+      const data = await getTeamPlayers(uniId, teamId);
+      setMembers(prev => ({ ...prev, [teamId]: (data.players || []) as Member[] }));
     } finally {
       setLoadingMembers(prev => ({ ...prev, [teamId]: false }));
     }
@@ -100,19 +104,17 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
     Object.entries(hiddenMembers).forEach(([tid, uids]) => {
       if (uids.length > 0) hidden_member_ids[tid] = uids;
     });
-    await fetch(`/api/committee/${uniId}/page/config`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
+    try {
+      await updatePageConfig(uniId, {
         ...(config || {}),
         social_links: config?.social_links || {},
         teams_visibility: { hidden_team_ids, anonymous_team_ids, hidden_member_ids },
-      }),
-    });
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+      } as any);
+    } finally {
+      setSaving(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    }
   };
 
   if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;

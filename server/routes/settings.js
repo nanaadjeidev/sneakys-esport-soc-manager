@@ -1,8 +1,42 @@
 import express from 'express';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
 const router = express.Router();
+
+// --- Schemas ---
+
+const PersonalEmailBody = z.object({
+  personal_email: z.string().email().or(z.string().length(0)).optional().nullable(),
+});
+
+const UniversityEmailBody = z.object({
+  university_email: z.string().email(),
+});
+
+const PreferencesBody = z.object({
+  notification_preferences: z.any(),
+});
+
+const PushPreferencesBody = z.object({
+  push_preferences: z.any(),
+});
+
+const DiscordPreferencesBody = z.object({
+  discord_preferences: z.any(),
+});
+
+const PrivacyBody = z.object({
+  hide_from_member_list: z.boolean(),
+});
+
+const ActiveUniBody = z.object({
+  active_uni_id: z.coerce.number().int().positive(),
+});
+
+// --- Middleware ---
 
 // All routes require authentication
 const requireAuth = (req, res, next) => {
@@ -18,7 +52,8 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT u.user_id, u.username, u.personal_email, u.university_email,
-              u.notification_preferences, u.hide_from_member_list,
+              u.notification_preferences, u.push_preferences, u.discord_preferences,
+              u.hide_from_member_list,
               u.uni_id, u.secondary_uni_id, u.active_uni_id, u.verified,
               uni.uni_name, uni.email_domain, uni.url_slug,
               suni.uni_name AS secondary_uni_name
@@ -40,14 +75,11 @@ router.get('/', requireAuth, async (req, res) => {
  * PUT /api/settings/personal-email
  * Update the user's personal email
  */
-router.put('/personal-email', requireAuth, async (req, res) => {
+router.put('/personal-email', requireAuth, validate(PersonalEmailBody), async (req, res) => {
   const { personal_email } = req.body;
 
   // Basic validation — allow null/empty to clear it
-  const email = personal_email ? String(personal_email).trim().toLowerCase() : null;
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'Invalid email address' });
-  }
+  const email = personal_email ? personal_email.trim().toLowerCase() : null;
 
   try {
     await req.db.query(
@@ -69,19 +101,19 @@ router.put('/personal-email', requireAuth, async (req, res) => {
  * PUT /api/settings/notifications
  * Update the user's notification preferences
  */
-router.put('/notifications', requireAuth, async (req, res) => {
-  const { notification_preferences } = req.body;
+router.put('/notifications', requireAuth, validate(PreferencesBody), async (req, res) => {
+  const { notification_preferences = {} } = req.body;
 
-  if (!notification_preferences || typeof notification_preferences !== 'object') {
+  if (notification_preferences === null || typeof notification_preferences !== 'object') {
     return res.status(400).json({ error: 'notification_preferences must be an object' });
   }
 
-  // Only allow known keys
-  const allowed = ['team_invites', 'match_results', 'announcements', 'trial_updates',
-    'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
-    'report_received', 'committee_position', 'event_rsvp_update', 'event_reminder'];
+  const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
+    'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
+    'report_received', 'committee_position', 'task_assigned', 'event_rsvp_update', 'event_reminder'];
+
   const sanitised = {};
-  for (const key of allowed) {
+  for (const key of NOTIF_KEYS) {
     if (key in notification_preferences) {
       sanitised[key] = Boolean(notification_preferences[key]);
     }
@@ -98,6 +130,7 @@ router.put('/notifications', requireAuth, async (req, res) => {
     }));
     res.json({ success: true });
   } catch (error) {
+    console.error('NOTIFICATIONS UPDATE ERROR:', error);
     logger.error('settings.notifications.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update notification preferences' });
   }
@@ -108,17 +141,10 @@ router.put('/notifications', requireAuth, async (req, res) => {
  * Change the user's university email (and therefore their registered university).
  * Marks the user inactive on active teams from their old university.
  */
-router.put('/university-email', requireAuth, async (req, res) => {
+router.put('/university-email', requireAuth, validate(UniversityEmailBody), async (req, res) => {
   const { university_email } = req.body;
 
-  const email = university_email ? String(university_email).trim().toLowerCase() : null;
-  if (!email) {
-    return res.status(400).json({ error: 'university_email is required' });
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'Invalid email address' });
-  }
+  const email = university_email.trim().toLowerCase();
 
   try {
     // Extract domain (support subdomains — match longest suffix)
@@ -216,12 +242,8 @@ router.put('/university-email', requireAuth, async (req, res) => {
  * PUT /api/settings/privacy
  * Update user privacy settings (hide_from_member_list)
  */
-router.put('/privacy', requireAuth, async (req, res) => {
+router.put('/privacy', requireAuth, validate(PrivacyBody), async (req, res) => {
   const { hide_from_member_list } = req.body;
-
-  if (typeof hide_from_member_list !== 'boolean') {
-    return res.status(400).json({ error: 'hide_from_member_list must be a boolean' });
-  }
 
   try {
     await req.db.query(
@@ -244,12 +266,8 @@ router.put('/privacy', requireAuth, async (req, res) => {
  * Switch the user's active university display between primary and secondary.
  * body: { active_uni_id: number }
  */
-router.put('/active-university', requireAuth, async (req, res) => {
+router.put('/active-university', requireAuth, validate(ActiveUniBody), async (req, res) => {
   const { active_uni_id } = req.body;
-
-  if (!active_uni_id || typeof active_uni_id !== 'number') {
-    return res.status(400).json({ error: 'active_uni_id must be a number' });
-  }
 
   try {
     const userRes = await req.db.query(
@@ -276,6 +294,74 @@ router.put('/active-university', requireAuth, async (req, res) => {
   } catch (error) {
     logger.error('settings.active_university.switch_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update active university' });
+  }
+});
+
+/**
+ * PUT /api/settings/push-preferences
+ * Update per-type push notification preferences
+ */
+router.put('/push-preferences', requireAuth, validate(PushPreferencesBody), async (req, res) => {
+  const { push_preferences } = req.body;
+
+  const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
+    'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
+    'report_received', 'committee_position', 'task_assigned', 'event_rsvp_update', 'event_reminder'];
+
+  const sanitised = {};
+  for (const key of NOTIF_KEYS) {
+    if (key in push_preferences) {
+      sanitised[key] = Boolean(push_preferences[key]);
+    }
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET push_preferences = $1::jsonb WHERE user_id = $2',
+      [JSON.stringify(sanitised), req.session.userId]
+    );
+    logger.info('settings.push_preferences.updated', ctx(req, {
+      event: 'settings.push_preferences.updated',
+      keys: Object.keys(sanitised),
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('settings.push_preferences.update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update push preferences' });
+  }
+});
+
+/**
+ * PUT /api/settings/discord-preferences
+ * Update per-type Discord DM notification preferences
+ */
+router.put('/discord-preferences', requireAuth, validate(DiscordPreferencesBody), async (req, res) => {
+  const { discord_preferences } = req.body;
+
+  const NOTIF_KEYS = ['team_invites', 'team_added', 'match_results', 'announcements',
+    'trial_updates', 'trial_signup_confirmation', 'welfare_ticket_assigned', 'scrim_result',
+    'report_received', 'committee_position', 'task_assigned', 'event_rsvp_update', 'event_reminder'];
+
+  const sanitised = {};
+  for (const key of NOTIF_KEYS) {
+    if (key in discord_preferences) {
+      sanitised[key] = Boolean(discord_preferences[key]);
+    }
+  }
+
+  try {
+    await req.db.query(
+      'UPDATE "User" SET discord_preferences = $1::jsonb WHERE user_id = $2',
+      [JSON.stringify(sanitised), req.session.userId]
+    );
+    logger.info('settings.discord_preferences.updated', ctx(req, {
+      event: 'settings.discord_preferences.updated',
+      keys: Object.keys(sanitised),
+    }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('settings.discord_preferences.update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update Discord preferences' });
   }
 });
 

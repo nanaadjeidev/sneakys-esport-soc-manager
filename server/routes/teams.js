@@ -5,13 +5,18 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // ── Team logo upload ──────────────────────────────────────────────────────────
+const uploadsDir = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(__dirname, '../public/uploads');
+
 const teamLogoStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.join(__dirname, '../public/uploads')),
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     cb(null, `team-logo-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
@@ -240,7 +245,7 @@ router.delete('/:team_id/logo', async (req, res) => {
 router.put('/:team_id/description', async (req, res) => {
   if (!(await requireCaptain(req, res))) return;
   const teamId = parseInt(req.params.team_id, 10);
-  const { description } = req.body;
+  const description = req.body.description !== undefined ? sanitizeText(req.body.description) : undefined;
   if (description !== null && description !== undefined) {
     const str = String(description).trim();
     if (str.length > 500) {

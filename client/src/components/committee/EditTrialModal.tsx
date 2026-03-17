@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 import { CharacterRoleMappingModal } from '../templates';
 
 interface RoleEntry {
@@ -8,6 +9,8 @@ interface RoleEntry {
   count: number;
   description?: string;
 }
+
+const FLEX_ROLE_ID = 'role_flex_permanent';
 
 interface CustomField {
   field_id: string;
@@ -46,7 +49,7 @@ interface EditTrialModalProps {
 
 const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId, trialSessionId, onTrialUpdated }) => {
   const [trial, setTrial] = useState<TrialDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,18 +70,11 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
   }, [isOpen, trialSessionId]);
 
   const loadTrialDetail = async () => {
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/detail`, {
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to load trial');
-      }
-      const data = await res.json();
-      const t: TrialDetail = data.trial;
+      const data = await committeeService.getTrialDetail(uniId, trialSessionId);
+      const t: TrialDetail = (data as any).trial;
       setTrial(t);
       setTitle(t.title);
       setDescription(t.description || '');
@@ -87,22 +83,25 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
       setCustomFields(Array.isArray(t.custom_fields) ? t.custom_fields : []);
       setCharacterMappings(t.character_role_mappings || {});
 
-      // Convert role config to entries
-      if (t.custom_role_config) {
-        const entries: RoleEntry[] = Object.entries(t.custom_role_config).map(([name, cfg]) => ({
-          id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      // Convert role config to entries; Flex is always injected (count 0, permanent)
+      const buildEntries = (config: Record<string, { count: number; description?: string }>): RoleEntry[] => {
+        const entries: RoleEntry[] = Object.entries(config).map(([name, cfg]) => ({
+          id: name.toLowerCase() === 'flex' ? FLEX_ROLE_ID : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
           name,
           count: cfg.count,
           description: cfg.description,
         }));
-        setRoleEntries(entries);
-      } else {
-        setRoleEntries([]);
-      }
+        if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
+          entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
+        }
+        // Flex always first
+        return entries.sort((a, b) => (a.id === FLEX_ROLE_ID ? -1 : b.id === FLEX_ROLE_ID ? 1 : 0));
+      };
+      setRoleEntries(t.custom_role_config ? buildEntries(t.custom_role_config) : [{ id: FLEX_ROLE_ID, name: 'Flex', count: 0 }]);
     } catch (err: any) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -132,6 +131,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
   };
 
   const removeRole = (id: string) => {
+    if (id === FLEX_ROLE_ID) return; // Flex is permanent
     setRoleEntries(prev => prev.filter(r => r.id !== id));
     setShowRoleWarning(true);
   };
@@ -159,25 +159,15 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         }
       });
 
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || null,
-          max_signups: maxSignups ? parseInt(maxSignups) : null,
-          signup_deadline: signupDeadline || null,
-          custom_role_config: Object.keys(custom_role_config).length > 0 ? custom_role_config : null,
-          custom_fields: customFields,
-          character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : null,
-        }),
+      await committeeService.updateTrial(uniId, trialSessionId, {
+        title: title.trim(),
+        description: description.trim() || null,
+        max_signups: maxSignups ? parseInt(maxSignups) : null,
+        signup_deadline: signupDeadline || null,
+        custom_role_config: Object.keys(custom_role_config).length > 0 ? custom_role_config : null,
+        custom_fields: customFields,
+        character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : null,
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to save');
-      }
 
       onTrialUpdated();
       onClose();
@@ -216,19 +206,19 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
 
         {/* Body */}
         <div className="p-6 space-y-5">
-          {loading && (
+          {isLoading && (
             <div className="flex justify-center py-8">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
             </div>
           )}
 
-          {!loading && error && (
+          {!isLoading && error && (
             <div className="p-4 rounded-lg border text-sm" style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', color: '#7f1d1d' }}>
               {error}
             </div>
           )}
 
-          {!loading && trial && (
+          {!isLoading && trial && (
             <>
               {/* Warning for active trials */}
               {trial.status !== 'open' && (
@@ -334,25 +324,36 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
                   </div>
                 </div>
 
-                {roleEntries.length === 0 ? (
-                  <p className="text-sm py-3 text-center" style={{ color: homeTheme.text.muted }}>No custom roles. All players are Flex.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {roleEntries.map(role => (
+                <div className="space-y-2">
+                  {roleEntries.map(role => {
+                    const isFlex = role.id === FLEX_ROLE_ID;
+                    return (
                       <div
                         key={role.id}
                         className="rounded-lg p-3 border space-y-2"
-                        style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}
+                        style={{
+                          borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
+                          backgroundColor: homeTheme.background.primary,
+                        }}
                       >
                         <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={role.name}
-                            onChange={e => updateRoleName(role.id, e.target.value)}
-                            className="flex-1 px-3 py-2 rounded border text-sm"
-                            style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
-                            placeholder="Role name"
-                          />
+                          {isFlex ? (
+                            <span
+                              className="flex-1 px-3 py-2 rounded border text-sm font-medium"
+                              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.secondary}33`, color: homeTheme.accents.secondary }}
+                            >
+                              Flex
+                            </span>
+                          ) : (
+                            <input
+                              type="text"
+                              value={role.name}
+                              onChange={e => updateRoleName(role.id, e.target.value)}
+                              className="flex-1 px-3 py-2 rounded border text-sm"
+                              style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                              placeholder="Role name"
+                            />
+                          )}
                           {role.count === 0 && (
                             <span className="text-xs px-2 py-0.5 rounded shrink-0" style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}>
                               pref. only
@@ -367,24 +368,32 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
                               className="w-7 h-7 rounded flex items-center justify-center text-sm"
                               style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>+</button>
                           </div>
-                          <button type="button" onClick={() => removeRole(role.id)}
-                            className="text-xs px-2 py-1 rounded shrink-0"
-                            style={{ color: '#ef4444', backgroundColor: '#fee2e2' }}>
-                            Remove
-                          </button>
+                          {!isFlex && (
+                            <button type="button" onClick={() => removeRole(role.id)}
+                              className="text-xs px-2 py-1 rounded shrink-0"
+                              style={{ color: '#ef4444', backgroundColor: '#fee2e2' }}>
+                              Remove
+                            </button>
+                          )}
                         </div>
-                        <input
-                          type="text"
-                          value={role.description || ''}
-                          onChange={e => updateRoleDescription(role.id, e.target.value)}
-                          className="w-full px-3 py-1.5 rounded border text-xs"
-                          style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.secondary }}
-                          placeholder="Role description for applicants (optional)"
-                        />
+                        {isFlex ? (
+                          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                            Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
+                          </p>
+                        ) : (
+                          <input
+                            type="text"
+                            value={role.description || ''}
+                            onChange={e => updateRoleDescription(role.id, e.target.value)}
+                            className="w-full px-3 py-1.5 rounded border text-xs"
+                            style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.secondary }}
+                            placeholder="Role description for applicants (optional)"
+                          />
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Custom fields info */}
@@ -396,7 +405,7 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
         </div>
 
         {/* Footer */}
-        {!loading && trial && (
+        {!isLoading && trial && (
           <div className="p-6 border-t flex justify-end gap-3 sticky bottom-0" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
             <button
               type="button"

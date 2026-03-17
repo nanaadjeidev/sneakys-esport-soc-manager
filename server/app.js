@@ -19,7 +19,7 @@ import templatesRoutes from './routes/templates.js';
 import publicRoutes from './routes/public.js';
 import usersRoutes from './routes/users.js';
 import { requirePlatformAdmin } from './middleware/adminAuth.js';
-import discordRoutes from './routes/discord.js';
+import discordRoutes from './routes/discord-integration.js';
 import scrimsRoutes from './routes/scrims.js';
 import teamsRoutes from './routes/teams.js';
 import settingsRoutes from './routes/settings.js';
@@ -27,7 +27,9 @@ import statsRoutes from './routes/stats.js';
 import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import cron from 'node-cron';
-import { sendEmailIfPreferred, buildEventReminderEmail } from './utils/email.js';
+import { runBackup } from './utils/backup.js';
+import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
+import { sendPushToUser } from './utils/push.js';
 import { initDiscordTrialBot } from './services/discordTrialBot.js';
 import { runMigrations } from './utils/runMigrations.js';
 
@@ -200,6 +202,7 @@ function buildOgHtml({ title, description, imageUrl, pageUrl }) {
 <head>
   <meta charset="UTF-8" />
   <title>${safeTitle}</title>
+  <link rel="canonical" href="${safeUrl}" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="${escapeHtml(platformName)}" />
   <meta property="og:title" content="${safeTitle}" />
@@ -215,33 +218,71 @@ function buildOgHtml({ title, description, imageUrl, pageUrl }) {
 </html>`;
 }
 
+async function notifyAdminsOfBackupFailure(pool, errorMessage, backupId) {
+  try {
+    const admins = await pool.query(
+      `SELECT personal_email, username FROM "User"
+       WHERE is_platform_admin = TRUE AND personal_email IS NOT NULL`
+    );
+    for (const admin of admins.rows) {
+      const { subject, html } = buildBackupFailureEmail({
+        username: admin.username,
+        errorMessage,
+        backupId,
+      });
+      await sendAdminEmail(admin.personal_email, subject, html).catch(() => {});
+    }
+  } catch (emailErr) {
+    logger.error('[cron/backup] Failed to send failure notification emails', { error: emailErr.message });
+  }
+}
+
 function setupCron(pool) {
   // Runs every minute; processes up to 100 due reminders per tick
   cron.schedule('* * * * *', async () => {
     try {
-      const due = await pool.query(
-        `SELECT er.*, ue.title AS event_title, ue.event_date, ue.location
-         FROM event_reminder er
-         JOIN universityevent ue ON ue.event_id = er.event_id
-         WHERE er.sent = FALSE AND er.remind_at <= NOW()
-         LIMIT 100`
+      const joined = await pool.query(
+        `WITH due AS (
+           SELECT er.reminder_id, er.event_id, er.uni_id, er.offset_label,
+                  ue.title AS event_title, ue.event_date, ue.location
+           FROM event_reminder er
+           JOIN universityevent ue ON ue.event_id = er.event_id
+           WHERE er.sent = FALSE AND er.remind_at <= NOW()
+           LIMIT 100
+         )
+         SELECT d.*, ev.user_id
+         FROM due d
+         JOIN event_rsvp ev ON ev.event_id = d.event_id`
       );
-      if (due.rows.length === 0) return;
+      if (joined.rows.length === 0) return;
 
-      for (const r of due.rows) {
-        const rsvps = await pool.query(
-          `SELECT user_id FROM event_rsvp WHERE event_id = $1`,
-          [r.event_id]
-        );
-        for (const { user_id } of rsvps.rows) {
-          await pool.query(
-            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
-             VALUES ($1, $2, 'event_reminder', $3, $4, $5)`,
-            [user_id, r.uni_id,
-             `Reminder: ${r.event_title}`,
-             `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
-             '/dashboard']
-          );
+      // Group by reminder_id for email/push dispatch
+      const byReminder = new Map();
+      for (const row of joined.rows) {
+        if (!byReminder.has(row.reminder_id)) {
+          byReminder.set(row.reminder_id, { ...row, userIds: [] });
+        }
+        byReminder.get(row.reminder_id).userIds.push(row.user_id);
+      }
+
+      // Bulk INSERT all notifications in one round-trip
+      const notifRows = joined.rows;
+      await pool.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         SELECT v.user_id, v.uni_id, 'event_reminder', v.title, v.body, '/dashboard'
+         FROM UNNEST($1::int[], $2::int[], $3::text[], $4::text[])
+           AS v(user_id, uni_id, title, body)`,
+        [
+          notifRows.map(r => r.user_id),
+          notifRows.map(r => r.uni_id),
+          notifRows.map(r => `Reminder: ${r.event_title}`),
+          notifRows.map(r => `${r.offset_label || 'Upcoming'}: ${r.event_title}`),
+        ]
+      );
+
+      // Fire-and-forget email/push — NOT DB round-trips, leave as loop
+      for (const [, r] of byReminder) {
+        for (const user_id of r.userIds) {
           sendEmailIfPreferred(pool, user_id, 'event_reminder', () =>
             buildEventReminderEmail({
               eventTitle: r.event_title,
@@ -250,19 +291,53 @@ function setupCron(pool) {
               offsetLabel: r.offset_label,
             })
           );
+          sendPushToUser(pool, user_id, {
+            title: `Reminder: ${r.event_title}`,
+            body: `${r.offset_label || 'Upcoming'}: ${r.event_title}`,
+            url: '/dashboard',
+          }, 'event_reminder');
         }
-        await pool.query(
-          `UPDATE event_reminder SET sent = TRUE, sent_at = NOW() WHERE reminder_id = $1`,
-          [r.reminder_id]
-        );
       }
+
+      // Bulk UPDATE reminders as sent in one round-trip
+      const reminderIds = [...byReminder.keys()];
+      await pool.query(
+        `UPDATE event_reminder SET sent = TRUE, sent_at = NOW()
+         WHERE reminder_id = ANY($1::int[])`,
+        [reminderIds]
+      );
     } catch (err) {
       logger.error('[cron/reminders] Error processing reminders', { error: err.message });
     }
   });
 
   // Prune server_log rows older than 30 days — runs daily at 03:00
+  // Log pruning and backup — daily at 03:00
   cron.schedule('0 3 * * *', async () => {
+    // --- Automated database backup ---
+    try {
+      logger.info('[cron/backup] Starting scheduled automated backup');
+      await runBackup(pool, 'auto', null, null);
+      logger.info('[cron/backup] Automated backup completed successfully');
+
+      // Prune auto backups — keep last 14 completed
+      const pruned = await pool.query(`
+        DELETE FROM backup_file
+        WHERE id IN (
+          SELECT id FROM backup_file
+          WHERE type = 'auto' AND status = 'completed'
+          ORDER BY created_at DESC OFFSET 14
+        )
+      `);
+      if (pruned.rowCount > 0) {
+        logger.info(`[cron/backup] Pruned ${pruned.rowCount} old auto backup(s)`);
+      }
+    } catch (backupErr) {
+      logger.error('[cron/backup] Automated backup failed', { error: backupErr.message });
+      await notifyAdminsOfBackupFailure(pool, backupErr.message, null);
+    }
+
+    // --- Prune server_log ---
     try {
       const result = await pool.query(
         `DELETE FROM server_log WHERE created_at < NOW() - INTERVAL '30 days'`
@@ -274,6 +349,18 @@ function setupCron(pool) {
   });
 }
 
+export function validateProductionEnv() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const missing = [];
+  if (!process.env.SESSION_SECRET) missing.push('SESSION_SECRET');
+  if (!process.env.CORS_ORIGINS) missing.push('CORS_ORIGINS');
+  if (missing.length > 0) {
+    throw new Error(
+      `[startup] Missing required environment variables in production: ${missing.join(', ')}. Server refused to start.`
+    );
+  }
+}
+
 export async function createApp({
   databaseUrl = process.env.DATABASE_URL,
   enableDiscordBot = true,
@@ -281,6 +368,7 @@ export async function createApp({
   testSessionUserId = null,
   testSessionData = null,
 } = {}) {
+  validateProductionEnv();
   const app = express();
   const PORT = process.env.PORT || 3000;
 
@@ -290,6 +378,25 @@ export async function createApp({
   const pool = new Pool({ connectionString: databaseUrl });
 
   logger.add(new DbLogTransport(pool, { level: 'warn' }));
+
+  // Clean up any in_progress backup rows from a previous interrupted run
+  try {
+    await pool.query(
+      "UPDATE backup_file SET status = 'failed', error_message = 'Interrupted by server restart' WHERE status = 'in_progress'"
+    );
+  } catch (_) {
+    // Table may not exist yet on first boot (migration hasn't run); ignore
+  }
+
+  // Ensure backups directory exists
+  try {
+    const { BACKUPS_DIR } = await import('./utils/backup.js');
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    }
+  } catch (err) {
+    logger.error('[startup] Failed to initialize backups directory', { error: err.message });
+  }
 
   // Run pending migrations before accepting any traffic
   if (process.env.NODE_ENV !== 'test') {
@@ -315,7 +422,6 @@ export async function createApp({
     max: 500,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 
@@ -324,7 +430,6 @@ export async function createApp({
     max: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    keyGenerator: getRealIp,
     message: { error: 'Too many requests, please try again later.' },
   });
 
@@ -340,7 +445,7 @@ export async function createApp({
       ttl: SESSION_MAX_AGE_S,
       pruneSessionInterval: 60 * 60,
     }),
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     rolling: true,
@@ -394,7 +499,18 @@ export async function createApp({
   app.use('/images', express.static(imagesPath));
 
   const publicPath = path.join(__dirname, 'public');
-  fs.mkdirSync(path.join(publicPath, 'uploads'), { recursive: true });
+  // Allow uploads and logos to live outside the repo via env vars (prevents git pull from wiping them)
+  const uploadsDir = process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(publicPath, 'uploads');
+  const logosDir = process.env.LOGOS_DIR
+    ? path.resolve(process.env.LOGOS_DIR)
+    : path.join(publicPath, 'logos');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(logosDir, { recursive: true });
+  // More-specific routes take precedence over the generic /public handler
+  app.use('/public/uploads', express.static(uploadsDir));
+  app.use('/public/logos', express.static(logosDir));
   app.use('/public', express.static(publicPath));
 
   app.get('/api/health', (req, res) => {
@@ -588,13 +704,128 @@ export async function createApp({
   const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
   const PLATFORM_OG_IMAGE = process.env.PLATFORM_OG_IMAGE || `${PLATFORM_URL}/favicon.jpg`;
 
+  app.get('/humans.txt', (req, res) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    const humansPath = path.join(__dirname, '../client/public/humans.txt');
+    res.sendFile(humansPath);
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.send(`User-agent: *
+Disallow: /api/
+Disallow: /admin/
+Disallow: /committee/
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /uploads/
+Disallow: /public/logos/
+
+Sitemap: ${PLATFORM_URL}/sitemap.xml
+`);
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const now = new Date().toISOString().split('T')[0];
+
+      const [uniRes, teamRes, userRes, articleRes] = await Promise.all([
+        pool.query(`SELECT url_slug, created_at FROM university ORDER BY uni_id`),
+        pool.query(`SELECT team_id, created_at FROM team WHERE is_active = TRUE ORDER BY team_id`),
+        pool.query(`SELECT username, created_at FROM "User" WHERE verified = TRUE ORDER BY user_id`),
+        pool.query(
+          `SELECT u.url_slug, a.slug AS article_slug, a.updated_at
+           FROM universityarticle a
+           JOIN university u ON u.uni_id = a.uni_id
+           WHERE a.is_published = TRUE
+           ORDER BY a.updated_at DESC`
+        ),
+      ]);
+
+      const staticPages = ['/', '/about', '/universities', '/templates', '/scrims'];
+
+      const urls = [
+        ...staticPages.map(p => ({ loc: `${PLATFORM_URL}${p}`, lastmod: now })),
+        ...uniRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/university/${r.url_slug}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...teamRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/team/${r.team_id}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...userRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/user/${r.username}`,
+          lastmod: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : now,
+        })),
+        ...articleRes.rows.map(r => ({
+          loc: `${PLATFORM_URL}/university/${r.url_slug}/articles/${r.article_slug}`,
+          lastmod: r.updated_at ? new Date(r.updated_at).toISOString().split('T')[0] : now,
+        })),
+      ];
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(u => `  <url>
+    <loc>${escapeHtml(u.loc)}</loc>
+    <lastmod>${u.lastmod}</lastmod>
+  </url>`).join('\n')}
+</urlset>`;
+
+      res.set('Content-Type', 'application/xml; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch (err) {
+      logger.error('[sitemap] Failed to generate sitemap', { error: err.message });
+      res.status(500).send('');
+    }
+  });
+
+  app.get('/university/:slug/articles/:article_slug', async (req, res, next) => {
+    const ua = req.headers['user-agent'] || '';
+    if (!BOT_UA_RE.test(ua)) return next();
+
+    const { slug, article_slug } = req.params;
+    try {
+      const result = await pool.query(
+        `SELECT a.title, a.content, a.cover_image_url, a.updated_at,
+                u.uni_name, u.society_name, u.url_slug
+         FROM universityarticle a
+         JOIN university u ON u.uni_id = a.uni_id
+         WHERE (u.url_slug = $1 OR u.uni_id::text = $1)
+           AND a.slug = $2
+           AND a.is_published = TRUE
+         LIMIT 1`,
+        [slug, article_slug]
+      );
+      if (result.rows.length === 0) return next();
+
+      const article = result.rows[0];
+      const uniName = article.society_name || `${article.uni_name} Esports`;
+      const title = `${article.title} | ${uniName}`;
+      const rawDesc = article.content
+        ? article.content.replace(/[#*`[\]]/g, '').slice(0, 200).trim()
+        : null;
+      const description = rawDesc || `Read this article from ${uniName} on Sneaky's Esports Uni Hub.`;
+      const rawImage = article.cover_image_url;
+      const imageUrl = rawImage
+        ? (rawImage.startsWith('http') ? rawImage : `${PLATFORM_URL}${rawImage}`)
+        : PLATFORM_OG_IMAGE;
+      const pageUrl = `${PLATFORM_URL}/university/${article.url_slug}/articles/${article_slug}`;
+
+      return res.send(buildOgHtml({ title, description, imageUrl, pageUrl }));
+    } catch (err) {
+      logger.error('[OG] Failed to generate article meta tags', { error: err.message });
+      return next();
+    }
+  });
+
   app.get([
     '/university/:slug',
     '/university/:slug/teams',
     '/university/:slug/events',
     '/university/:slug/members',
     '/university/:slug/articles',
-    '/university/:slug/articles/:article_slug',
   ], async (req, res, next) => {
     const ua = req.headers['user-agent'] || '';
     if (!BOT_UA_RE.test(ua)) return next();
@@ -640,7 +871,7 @@ export async function createApp({
     try {
       const result = await pool.query(
         `SELECT u.uni_name, u.society_name, u.logo_url, u.url_slug,
-                g.game_name
+                g.game_name, ts.status, ts.session_date
          FROM University u
          JOIN TrialSession ts ON ts.uni_id = u.uni_id
          JOIN Game g ON g.game_id = ts.game_id
@@ -655,7 +886,16 @@ export async function createApp({
       const uniName = uni ? (uni.society_name || `${uni.uni_name} Esports`) : 'University Esports';
       const gameName = uni ? uni.game_name : actualGameName.replace(/\b\w/g, c => c.toUpperCase());
       const title = `${gameName} Trials | ${uniName}`;
-      const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.`;
+      const isOpen = uni && uni.status === 'open';
+      const sessionDate = uni?.session_date
+        ? new Date(uni.session_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+        : null;
+      const statusNote = isOpen && sessionDate
+        ? ` Trials open — ${sessionDate}.`
+        : isOpen
+          ? ' Trials currently open.'
+          : '';
+      const description = `Sign up for ${gameName} trials at ${uniName} via Sneaky's Esports Uni Hub.${statusNote}`;
       const logoUrl = uni?.logo_url;
       const imageUrl = logoUrl
         ? (logoUrl.startsWith('http') ? logoUrl : `${PLATFORM_URL}${logoUrl}`)
@@ -748,11 +988,26 @@ export async function createApp({
     }
   });
 
+  app.get('/universities', async (req, res, next) => {
+    const ua = req.headers['user-agent'] || '';
+    if (!BOT_UA_RE.test(ua)) return next();
+
+    try {
+      const countRes = await pool.query(`SELECT COUNT(*) AS cnt FROM university`);
+      const count = parseInt(countRes.rows[0].cnt, 10);
+      return res.send(buildOgHtml({
+        title: "Universities | Sneaky's Esports Uni Hub",
+        description: `Browse ${count} university esports societies on Sneaky's Esports Uni Hub.`,
+        imageUrl: PLATFORM_OG_IMAGE,
+        pageUrl: `${PLATFORM_URL}/universities`,
+      }));
+    } catch (err) {
+      logger.error('[OG] Failed to generate universities listing meta tags', { error: err.message });
+      return next();
+    }
+  });
+
   const STATIC_OG_PAGES = {
-    '/universities': {
-      title: "Universities | Sneaky's Esports Uni Hub",
-      description: "Browse all university esports societies on Sneaky's Esports Uni Hub.",
-    },
     '/trials': {
       title: "Trials Board | Sneaky's Esports Uni Hub",
       description: "Find open trials across all universities and games on Sneaky's Esports Uni Hub.",
@@ -792,6 +1047,22 @@ export async function createApp({
 
   if (enableCron) {
     setupCron(pool);
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    let poolHealthy = true;
+    setInterval(async () => {
+      try {
+        await pool.query('SELECT 1');
+        if (!poolHealthy) {
+          logger.info('db.pool.recovered', { event: 'db.pool.recovered' });
+          poolHealthy = true;
+        }
+      } catch (err) {
+        poolHealthy = false;
+        logger.warn('db.pool.unreachable', { event: 'db.pool.unreachable', error: err.message });
+      }
+    }, 30_000);
   }
 
   let discordTrialBot = null;

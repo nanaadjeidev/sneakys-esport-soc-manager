@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface CreateRoleModalProps {
   isOpen: boolean;
@@ -30,25 +31,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Creat
     setError(null);
 
     try {
-      const response = await fetch(`/api/admin/universities/${uni_id}/roles`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          role_name: formData.role_name.trim(),
-          role_description: formData.role_description.trim() || null,
-          role_order: formData.role_order ? parseInt(formData.role_order) : 999,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to create role');
-      }
-
+      await adminService.createUniversityRole(uni_id, formData.role_name.trim());
       onSuccess();
       handleClose();
     } catch (err) {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGameCharacters } from '../../services/trialsService';
 
 interface Character {
   character_id: number;
@@ -69,15 +70,10 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
   const fetchCharacters = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/characters`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch characters:', err);
+      const data = await getGameCharacters(gameId);
+      setCharacters((data?.characters ?? []) as Character[]);
+    } catch {
+      // Non-critical — character list will be empty
     } finally {
       setIsLoading(false);
     }
@@ -89,11 +85,11 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
     return characters.filter(c => ids.includes(c.character_id));
   };
 
-  // Get unassigned characters
+  // Get unassigned characters (not in any specific non-Flex role)
   const getUnassignedCharacters = (): Character[] => {
     const assignedIds = new Set<number>();
     Object.entries(mappings).forEach(([role, ids]) => {
-      if (role !== '_unassigned') {
+      if (role !== '_unassigned' && role.toLowerCase() !== 'flex') {
         ids.forEach(id => assignedIds.add(id));
       }
     });
@@ -179,13 +175,22 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
   const handleSave = async () => {
     setSaveError(null);
     setIsSaving(true);
-    // Remove _unassigned and empty arrays before saving
+    // Build clean mappings: exclude _unassigned and empty non-Flex roles
     const cleanMappings: CharacterRoleMappings = {};
+    const specificAssignedIds = new Set<number>();
     Object.entries(mappings).forEach(([role, ids]) => {
-      if (role !== '_unassigned' && ids.length > 0) {
+      if (role !== '_unassigned' && role.toLowerCase() !== 'flex' && ids.length > 0) {
         cleanMappings[role] = ids;
+        ids.forEach(id => specificAssignedIds.add(id));
       }
     });
+    // Auto-assign all remaining characters to Flex
+    const flexIds = characters
+      .filter(c => !specificAssignedIds.has(c.character_id))
+      .map(c => c.character_id);
+    if (flexIds.length > 0) {
+      cleanMappings['Flex'] = flexIds;
+    }
     try {
       await onSave(cleanMappings);
       onClose();
@@ -302,9 +307,31 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
               <div className="flex-1 overflow-y-auto p-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {roles.map(role => {
+                    const isFlex = role.toLowerCase() === 'flex';
                     const config = roleConfig[role];
                     const roleCharacters = filterBySearch(getCharactersForRole(role));
                     const allRoleCharacters = getCharactersForRole(role);
+
+                    if (isFlex) {
+                      return (
+                        <div
+                          key={role}
+                          className="bg-gray-700/30 rounded-lg border border-gray-600/50 overflow-hidden opacity-60"
+                        >
+                          <div className="p-3 bg-gray-700/50 border-b border-gray-600/50">
+                            <h4 className="font-medium text-gray-400">Flex</h4>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              All characters are Flex by default
+                            </p>
+                          </div>
+                          <div className="p-3 min-h-[60px] flex items-center justify-center">
+                            <p className="text-xs text-gray-500 text-center leading-relaxed">
+                              Characters not assigned to any specific role will automatically count as Flex. No mapping needed.
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
 
                     return (
                       <div
@@ -388,6 +415,19 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
               {saveError}
             </div>
           )}
+          {(() => {
+            const unassigned = getUnassignedCharacters();
+            return unassigned.length > 0 ? (
+              <div className="flex items-start gap-2 px-3 py-2 bg-amber-900/30 border border-amber-700/50 rounded-lg">
+                <svg className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <p className="text-xs text-amber-300">
+                  <strong>{unassigned.length} character{unassigned.length !== 1 ? 's' : ''}</strong> {unassigned.length !== 1 ? 'have' : 'has'} no specific role assigned and will be treated as <strong>Flex</strong> by default.
+                </p>
+              </div>
+            ) : null;
+          })()}
           <div className="flex items-center justify-between">
             <p className="text-sm text-gray-400">
               {characters.length} total characters •

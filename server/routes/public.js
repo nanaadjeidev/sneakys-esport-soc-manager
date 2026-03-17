@@ -7,6 +7,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../utils/auditLog.js';
 import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
+import { sendPushToUser } from '../utils/push.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
@@ -25,7 +26,14 @@ const reportLimiter = rateLimit({
  */
 async function resolveUni(db, slug) {
   const r = await db.query(
-    `SELECT * FROM university WHERE url_slug = $1 OR uni_id::text = $1 LIMIT 1`,
+    `SELECT uni_id, uni_name, society_name, email_domain, logo_url, url_slug,
+            is_premium, discord_guild_id, discord_announcement_channel_ids,
+            discord_default_category_id, discord_staging_voice_id,
+            discord_announcements_channel_id, discord_verified_role_id,
+            open_enrollment
+     FROM university
+     WHERE url_slug = $1 OR uni_id::text = $1
+     LIMIT 1`,
     [slug]
   );
   return r.rows[0] || null;
@@ -43,12 +51,18 @@ router.get('/:slug', async (req, res) => {
 
     const [configRes, sectionsRes] = await Promise.all([
       req.db.query(
-        `SELECT * FROM universitypageconfig WHERE uni_id = $1`,
+        `SELECT uni_id, hero_title, hero_subtitle, hero_image_url, about_text,
+                accent_color, bg_color, card_color, text_color, discord_widget_url,
+                left_sidebar_width, right_sidebar_width, social_links, teams_visibility,
+                updated_at
+         FROM universitypageconfig WHERE uni_id = $1`,
         [uni.uni_id]
       ),
       req.db.query(
-        `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
-          AND (config->>'audience' IS NULL OR config->>'audience' = 'external')
+        `SELECT section_id, uni_id, section_type, position, is_visible, config, created_at
+         FROM universitypagesection
+         WHERE uni_id = $1 AND is_visible = TRUE
+           AND (config->>'audience' IS NULL OR config->>'audience' = 'external')
          ORDER BY position ASC`,
         [uni.uni_id]
       ),
@@ -320,6 +334,11 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
         location: ev.location,
       })
     );
+    sendPushToUser(req.db, req.session.userId, {
+      title: `RSVP confirmed — ${ev.title}`,
+      body: `You are marked as "${status}" for ${ev.title}.`,
+      url: `/university/${slug}/events`,
+    }, 'event_rsvp_update');
 
     res.json({ success: true, status });
   } catch (err) {
@@ -494,8 +513,9 @@ router.get('/:slug/internal-sections', async (req, res) => {
     }
 
     const result = await req.db.query(
-      `SELECT * FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
-        AND config->>'audience' = 'internal'
+      `SELECT section_id, uni_id, section_type, position, is_visible, config, created_at
+       FROM universitypagesection WHERE uni_id = $1 AND is_visible = TRUE
+         AND config->>'audience' = 'internal'
        ORDER BY position ASC`,
       [uni.uni_id]
     );

@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import TemplateCard from './TemplateCard';
 import CreateTemplateModal from './CreateTemplateModal';
 import TemplateDetailModal from './TemplateDetailModal';
+import { useAuth } from '../../contexts/AuthContext';
+import * as templatesService from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -39,15 +41,11 @@ interface Game {
   max_team_size: number;
 }
 
-interface User {
-  user_id: number;
-  username: string;
-}
-
 const TemplateBoardPage: React.FC = () => {
+  const { user: authUser } = useAuth();
+  const currentUser = authUser ? { user_id: authUser.user_id, username: authUser.username } : null;
   const [templates, setTemplates] = useState<Template[]>([]);
   const [games, setGames] = useState<Game[]>([]);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,33 +67,20 @@ const TemplateBoardPage: React.FC = () => {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
-  // Fetch current user
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const response = await fetch('/api/auth/me', { credentials: 'include' });
-        if (response.ok) {
-          const data = await response.json();
-          setCurrentUser(data.user);
-        }
-      } catch (err) {
-        console.error('Failed to fetch user:', err);
-      }
-    };
-    fetchUser();
-  }, []);
+  // Import
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
 
   // Fetch games
   useEffect(() => {
     const fetchGames = async () => {
       try {
-        const response = await fetch('/api/templates/games', { credentials: 'include' });
-        if (response.ok) {
-          const data = await response.json();
-          setGames(data.games || []);
-        }
-      } catch (err) {
-        console.error('Failed to fetch games:', err);
+        const data = await templatesService.getTemplateGames();
+        setGames(data.games as unknown as Game[] || []);
+      } catch {
+        // Non-critical
       }
     };
     fetchGames();
@@ -123,20 +108,12 @@ const TemplateBoardPage: React.FC = () => {
         params.append('featured_only', 'true');
       }
 
-      const response = await fetch(`/api/templates?${params}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch templates');
-      }
-
-      const data = await response.json();
-      setTemplates(data.templates);
+      const data = await templatesService.getTemplates(params);
+      setTemplates(data.templates as unknown as Template[]);
       setTotalPages(data.pagination.totalPages);
       setTotalCount(data.pagination.total);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch templates');
     } finally {
       setIsLoading(false);
     }
@@ -155,74 +132,44 @@ const TemplateBoardPage: React.FC = () => {
     if (!currentUser) return;
 
     try {
-      const response = await fetch(`/api/templates/${templateId}/favourite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        setTemplates((prev) =>
-          prev.map((t) => {
-            if (t.template_id === templateId) {
-              return {
-                ...t,
-                has_favourited: !t.has_favourited,
-                upvote_count: t.has_favourited ? t.upvote_count - 1 : t.upvote_count + 1,
-              };
-            }
-            return t;
-          })
-        );
-      }
-    } catch (err) {
-      console.error('Failed to toggle favourite:', err);
+      await templatesService.toggleTemplateFavourite(templateId);
+      setTemplates((prev) =>
+        prev.map((t) => {
+          if (t.template_id === templateId) {
+            return {
+              ...t,
+              has_favourited: !t.has_favourited,
+              upvote_count: t.has_favourited ? t.upvote_count - 1 : t.upvote_count + 1,
+            };
+          }
+          return t;
+        })
+      );
+    } catch {
+      // Non-critical
     }
   };
 
-  const handleCreateTemplate = async (templateData: any) => {
-    const response = await fetch('/api/templates', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(templateData),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to create template');
-    }
-
+  const handleCreateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
+    await templatesService.createTemplate(templateData);
     // Refresh templates
     fetchTemplates();
   };
 
-  const handleReport = async (templateId: number, reason: string, description?: string) => {
-    const response = await fetch(`/api/templates/${templateId}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ reason, description }),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to submit report');
-    }
+  const handleReport = async (templateId: number, reason: string) => {
+    await templatesService.reportTemplate(templateId, reason);
   };
 
   const handleViewDetails = async (template: Template) => {
     // Fetch full template details
     try {
-      const response = await fetch(`/api/templates/${template.template_id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setSelectedTemplate(data.template);
+      const data = await templatesService.getTemplate(template.template_id);
+      if (data) {
+        setSelectedTemplate(data as unknown as Template);
         setShowDetailModal(true);
       }
-    } catch (err) {
-      console.error('Failed to fetch template details:', err);
+    } catch {
+      // Non-critical
     }
   };
 
@@ -233,37 +180,17 @@ const TemplateBoardPage: React.FC = () => {
   };
 
   const handleDelete = async (templateId: number) => {
-    const response = await fetch(`/api/templates/${templateId}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to delete template');
-    }
-
+    await templatesService.deleteTemplate(templateId);
     // Refresh templates
     fetchTemplates();
   };
 
-  const handleUpdateTemplate = async (templateData: any) => {
+  const handleUpdateTemplate = async (templateData: templatesService.CreateTemplatePayload) => {
     if (!editingTemplate) {
       return handleCreateTemplate(templateData);
     }
 
-    const response = await fetch(`/api/templates/${editingTemplate.template_id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(templateData),
-    });
-
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || 'Failed to update template');
-    }
-
+    await templatesService.updateTemplate(editingTemplate.template_id, templateData);
     // Refresh templates
     fetchTemplates();
     setEditingTemplate(null);
@@ -273,19 +200,54 @@ const TemplateBoardPage: React.FC = () => {
     if (!selectedTemplate) return;
 
     try {
-      const response = await fetch(`/api/templates/${selectedTemplate.template_id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setSelectedTemplate(data.template);
-      }
-    } catch (err) {
-      console.error('Failed to refresh template:', err);
+      const data = await templatesService.getTemplate(selectedTemplate.template_id);
+      if (data) setSelectedTemplate(data as unknown as Template);
+    } catch {
+      // Non-critical
     }
 
     // Also refresh the list
     fetchTemplates();
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset input so the same file can be re-selected if needed
+    e.target.value = '';
+
+    setImportError(null);
+    setImportSuccess(null);
+    setIsImporting(true);
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const text = event.target?.result as string;
+        let parsed: any;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          setImportError('The selected file is not valid JSON.');
+          setIsImporting(false);
+          return;
+        }
+
+        const data = await templatesService.importTemplateData(parsed);
+        setImportSuccess(data.message || 'Template imported successfully.');
+        fetchTemplates();
+      } catch (err) {
+        setImportError('An unexpected error occurred while importing.');
+      } finally {
+        setIsImporting(false);
+      }
+    };
+    reader.onerror = () => {
+      setImportError('Failed to read the file.');
+      setIsImporting(false);
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -300,14 +262,53 @@ const TemplateBoardPage: React.FC = () => {
             </p>
           </div>
           {currentUser && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Create Template
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {/* Hidden file input for import */}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,.trial-template.json"
+                onChange={handleImportFileChange}
+                className="hidden"
+                aria-hidden="true"
+              />
+              <button
+                onClick={() => {
+                  setImportError(null);
+                  setImportSuccess(null);
+                  importFileRef.current?.click();
+                }}
+                disabled={isImporting}
+                className="flex items-center gap-2 px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 min-h-[44px]"
+              >
+                <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                {isImporting ? 'Importing...' : 'Import from File'}
+              </button>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors min-h-[44px]"
+              >
+                Create Template
+              </button>
+            </div>
           )}
         </div>
+
+        {/* Import feedback messages */}
+        {importError && (
+          <div className="mb-4 px-4 py-3 bg-red-900/40 border border-red-700 rounded-lg text-red-300 text-sm">
+            {importError}
+          </div>
+        )}
+        {importSuccess && (
+          <div className="mb-4 px-4 py-3 bg-green-900/40 border border-green-700 rounded-lg text-green-300 text-sm">
+            {importSuccess}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="flex flex-wrap gap-4 mb-6">

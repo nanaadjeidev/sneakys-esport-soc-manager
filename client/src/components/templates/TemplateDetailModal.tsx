@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import CharacterRoleMappingModal from './CharacterRoleMappingModal';
+import { getGameCharacters } from '../../services/trialsService';
+import * as templatesService from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -73,6 +75,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
   const [isEditingMappings, setIsEditingMappings] = useState(false);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   // Fetch characters when modal opens
   useEffect(() => {
@@ -85,15 +88,10 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
     if (!template) return;
     setLoadingCharacters(true);
     try {
-      const response = await fetch(`/api/trials/games/${template.game_id}/characters`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch characters:', err);
+      const data = await getGameCharacters(template.game_id);
+      setCharacters((data?.characters ?? []) as Character[]);
+    } catch {
+      // Non-critical — character names will fall back to IDs
     } finally {
       setLoadingCharacters(false);
     }
@@ -130,7 +128,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
       await onDelete(template.template_id);
       onClose();
     } catch (err) {
-      console.error('Delete failed:', err);
+      // Error handled by parent
     } finally {
       setIsDeleting(false);
       setShowDeleteConfirm(false);
@@ -139,22 +137,32 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
 
   const handleSaveMappings = async (mappings: { [role: string]: number[] }) => {
     try {
-      const response = await fetch(`/api/templates/${template.template_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ character_role_mappings: mappings }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to save mappings');
-      }
-
+      await templatesService.updateTemplate(template.template_id, { character_role_mappings: mappings } as Partial<templatesService.CreateTemplatePayload>);
       // Refresh template data
       onUpdate?.();
       setShowMappingModal(false);
-    } catch (err) {
-      console.error('Failed to save character mappings:', err);
+    } catch {
+      // Error handled silently — user sees no change
+    }
+  };
+
+  const handleDownload = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const blob = await templatesService.exportTemplate(template.template_id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${template.template_name}.trial-template.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Non-critical — silently fail; user still has other actions available
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -182,9 +190,9 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
             <div className="flex-1">
               <div className="flex items-center gap-2">
                 {template.is_featured && (
-                  <span className="text-yellow-500" title="Featured Template">
-                    ★
-                  </span>
+                  <svg viewBox="0 0 24 24" width={16} height={16} fill="currentColor" className="text-yellow-500" aria-label="Featured">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                  </svg>
                 )}
                 <h2 className="text-xl font-semibold text-white">{template.template_name}</h2>
               </div>
@@ -193,8 +201,12 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-white transition-colors"
+              aria-label="Close"
             >
-              ✕
+              <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </div>
 
@@ -399,17 +411,30 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
                 </button>
               )}
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-3 flex-wrap justify-end">
+              <button
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="flex items-center gap-2 px-4 py-2 bg-gray-700 text-gray-300 rounded hover:bg-gray-600 transition-colors disabled:opacity-50 min-h-[44px]"
+                title="Download template as JSON file"
+              >
+                <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                {isDownloading ? 'Downloading...' : 'Download'}
+              </button>
               <button
                 onClick={onClose}
-                className="px-4 py-2 bg-gray-700 text-gray-300 rounded hover:bg-gray-600 transition-colors"
+                className="px-4 py-2 bg-gray-700 text-gray-300 rounded hover:bg-gray-600 transition-colors min-h-[44px]"
               >
                 Close
               </button>
               {canUse && onUseTemplate && (
                 <button
                   onClick={() => onUseTemplate(template)}
-                  className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+                  className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors min-h-[44px]"
                 >
                   Use Template
                 </button>

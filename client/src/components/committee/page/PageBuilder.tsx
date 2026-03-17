@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -20,6 +20,15 @@ import homeTheme from '../../../config/homeTheme';
 import type { PageSection, SectionType, PageConfig, SocialLinks } from '../../../types/universityProfile';
 import ImageUpload from './ImageUpload';
 import Modal from '../../admin/shared/Modal';
+import FocalPointPicker from '../../shared/FocalPointPicker';
+import {
+  getPageConfig,
+  getPageSections,
+  updatePageConfig,
+  updatePageSections,
+} from '../../../services/committeePageService';
+import { getTeamCategories } from '../../../services/committeeService';
+import { getUniversityTeams } from '../../../services/publicService';
 
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
@@ -148,51 +157,7 @@ const ColorPicker = ({
   </div>
 );
 
-// ---- Hero Focal Point Picker ----
-const FocalPointPicker = ({
-  imageUrl,
-  focalX,
-  focalY,
-  onChange,
-}: {
-  imageUrl: string;
-  focalX: number;
-  focalY: number;
-  onChange: (x: number, y: number) => void;
-}) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-    onChange(
-      Math.max(0, Math.min(100, x)),
-      Math.max(0, Math.min(100, y)),
-    );
-  };
-
-  return (
-    <div className="space-y-2">
-      <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-        Click image to set focus point (X: {focalX}%, Y: {focalY}%)
-      </p>
-      <div
-        ref={containerRef}
-        onClick={handleClick}
-        className="relative w-full h-32 rounded overflow-hidden cursor-crosshair"
-        style={{ backgroundImage: `url(${imageUrl})`, backgroundSize: 'cover', backgroundPosition: `${focalX}% ${focalY}%` }}
-      >
-        {/* Crosshair marker */}
-        <div
-          className="absolute w-4 h-4 rounded-full border-2 border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow"
-          style={{ left: `${focalX}%`, top: `${focalY}%`, backgroundColor: `${homeTheme.accents.primary}99` }}
-        />
-      </div>
-    </div>
-  );
-};
+// FocalPointPicker is imported from shared/FocalPointPicker
 
 // ---- Category Selector (for teams_grid category display mode) ----
 interface CategoryOption {
@@ -215,9 +180,8 @@ const CategorySelector = ({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/committee/${uniId}/team-categories`, { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => setCategories(d.categories || []))
+    getTeamCategories(uniId)
+      .then(d => setCategories((d.categories || []) as unknown as CategoryOption[]))
       .finally(() => setLoading(false));
   }, [uniId]);
 
@@ -261,9 +225,8 @@ const TeamsSelector = ({
   const [loadingTeams, setLoadingTeams] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/university/${uniId}/teams`)
-      .then(r => r.json())
-      .then(d => setTeams((d.teams || []) as TeamOption[]))
+    getUniversityTeams(String(uniId))
+      .then(d => setTeams(((d?.teams || []) as unknown[]) as TeamOption[]))
       .finally(() => setLoadingTeams(false));
   }, [uniId]);
 
@@ -388,6 +351,8 @@ const SortableTile = ({
                 imageUrl={bgImage}
                 focalX={focalX}
                 focalY={focalY}
+                desktopAspect={[4, 1]}
+                mobileAspect={[1.1, 1]}
                 onChange={(x, y) => { onConfigChange('focal_x', x); onConfigChange('focal_y', y); }}
               />
             )}
@@ -740,6 +705,7 @@ const PageBuilder = ({ uniId }: Props) => {
   const [saving, setSaving] = useState(false);
   const [savedSections, setSavedSections] = useState(false);
   const [savedConfig, setSavedConfig] = useState(false);
+  const [savedAll, setSavedAll] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
@@ -752,13 +718,13 @@ const PageBuilder = ({ uniId }: Props) => {
 
   useEffect(() => {
     Promise.all([
-      fetch(`/api/committee/${uniId}/page/sections`, { credentials: 'include' }).then(r => r.json()),
-      fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' }).then(r => r.json()),
+      getPageSections(uniId),
+      getPageConfig(uniId),
     ]).then(([sec, cfg]) => {
-      const s = (sec.sections || []).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
+      const s = ((sec.sections || []) as PageSection[]).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
       setSections(s);
-      setConfig(cfg.config || {});
-      setUniIsPremium(cfg.is_premium || false);
+      setConfig((cfg as any).config || {});
+      setUniIsPremium((cfg as any).is_premium || false);
     }).finally(() => setLoading(false));
   }, [uniId]);
 
@@ -824,21 +790,11 @@ const PageBuilder = ({ uniId }: Props) => {
       config: s.config,
     }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/page/sections`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ sections: positioned }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || `Save failed (${res.status})`);
-      }
-      const data = await res.json();
+      const data = await updatePageSections(uniId, positioned);
       // Sync section_ids from server so state stays in sync with DB
-      if (data.sections) {
+      if ((data as any).sections) {
         setSections(prev => {
-          const saved: PageSection[] = data.sections;
+          const saved: PageSection[] = (data as any).sections;
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
@@ -871,17 +827,59 @@ const PageBuilder = ({ uniId }: Props) => {
     // Update local state too so input shows the full URL
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/page/config`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(configToSave),
-      });
-      if (!res.ok) throw new Error(`Save failed (${res.status})`);
+      await updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>);
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
       setErrorMsg(`Failed to save settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Combined save: page config + all sections in parallel.
+  // This is the primary save action — users shouldn't need to remember which
+  // button saves which part.
+  const handleSaveAll = async () => {
+    setSaving(true);
+    const SOCIAL_PREFIXES: Partial<Record<keyof SocialLinks, string>> = {
+      twitter:   'https://twitter.com/',
+      instagram: 'https://instagram.com/',
+      twitch:    'https://twitch.tv/',
+      youtube:   'https://youtube.com/',
+    };
+    const normalizedSocials = { ...((config.social_links || {}) as SocialLinks) };
+    for (const [k, prefix] of Object.entries(SOCIAL_PREFIXES)) {
+      const val = normalizedSocials[k as keyof SocialLinks];
+      if (val && !val.startsWith('http')) {
+        normalizedSocials[k as keyof SocialLinks] = `${prefix}${val}`;
+      }
+    }
+    const configToSave = { ...config, social_links: normalizedSocials };
+    setConfig(c => ({ ...c, social_links: normalizedSocials }));
+
+    const positioned = sections.map((s, i) => ({
+      section_type: s.section_type,
+      position: i,
+      is_visible: s.is_visible,
+      config: s.config,
+    }));
+
+    try {
+      const [, secData] = await Promise.all([
+        updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>),
+        updatePageSections(uniId, positioned),
+      ]);
+      if ((secData as any).sections) {
+        setSections(prev => {
+          const saved: PageSection[] = (secData as any).sections;
+          return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
+        });
+      }
+      setSavedAll(true);
+      setTimeout(() => setSavedAll(false), 2000);
+    } catch (err) {
+      setErrorMsg(`Failed to save: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {
       setSaving(false);
     }
@@ -964,6 +962,8 @@ const PageBuilder = ({ uniId }: Props) => {
                   imageUrl={config.hero_image_url}
                   focalX={(config.hero_focal_x as number) ?? 50}
                   focalY={(config.hero_focal_y as number) ?? 50}
+                  desktopAspect={[4, 1]}
+                  mobileAspect={[1.1, 1]}
                   onChange={(x, y) => setConfig(c => ({ ...c, hero_focal_x: x, hero_focal_y: y }))}
                 />
               </div>
@@ -1160,11 +1160,19 @@ const PageBuilder = ({ uniId }: Props) => {
           })}
         </div>
 
-        <button onClick={handleSaveConfig} disabled={saving}
-          className="mt-4 px-5 py-2 rounded-lg text-sm font-semibold text-white"
-          style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
-          {savedConfig ? 'Saved ✓' : saving ? 'Saving...' : 'Save Settings'}
-        </button>
+        <div className="mt-4 flex items-center gap-3 flex-wrap">
+          <button onClick={handleSaveAll} disabled={saving}
+            className="px-5 py-2 rounded-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
+            {savedAll ? 'Saved ✓' : saving ? 'Saving...' : 'Save All Changes'}
+          </button>
+          <button onClick={handleSaveConfig} disabled={saving}
+            className="px-3 py-1.5 rounded-lg text-xs"
+            style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+            title="Save only the page settings (title, colours, hero image) without touching section layout">
+            {savedConfig ? 'Saved ✓' : 'Save Settings only'}
+          </button>
+        </div>
       </div>
 
       {/* Page Layout */}
@@ -1228,11 +1236,11 @@ const PageBuilder = ({ uniId }: Props) => {
             Go to Website
           </a>
 
-          {/* Save layout */}
-          <button onClick={handleSaveSections} disabled={saving}
+          {/* Save all */}
+          <button onClick={handleSaveAll} disabled={saving}
             className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
             style={{ backgroundColor: homeTheme.accents.primary, opacity: saving ? 0.7 : 1 }}>
-            {savedSections ? 'Saved ✓' : saving ? 'Saving...' : 'Save Layout'}
+            {savedAll ? 'Saved ✓' : saving ? 'Saving...' : 'Save All Changes'}
           </button>
         </div>
 

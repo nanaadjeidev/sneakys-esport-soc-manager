@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface CreateRoleModalProps {
   uniId: number;
@@ -12,11 +13,11 @@ const CreateRoleModal = ({ uniId, onClose, onSuccess }: CreateRoleModalProps) =>
   const [roleDescription, setRoleDescription] = useState('');
   const [roleOrder, setRoleOrder] = useState('999');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError(null);
 
     if (!roleName.trim()) {
       setError('Role name is required');
@@ -26,27 +27,10 @@ const CreateRoleModal = ({ uniId, onClose, onSuccess }: CreateRoleModalProps) =>
     setSubmitting(true);
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          role_name: roleName.trim(),
-          role_description: roleDescription.trim() || null,
-          role_order: parseInt(roleOrder) || 999,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        onSuccess();
-      } else {
-        setError(data.error || 'Failed to create role');
-      }
-    } catch (error) {
-      console.error('Error creating role:', error);
-      setError('Failed to create role');
+      await committeeService.createRole(uniId, roleName.trim());
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create role');
     } finally {
       setSubmitting(false);
     }
@@ -144,8 +128,11 @@ const CreateRoleModal = ({ uniId, onClose, onSuccess }: CreateRoleModalProps) =>
 
           {/* Error Message */}
           {error && (
-            <div className="p-3 rounded-lg" style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}>
-              <p className="text-sm">{error}</p>
+            <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+              <span>{error}</span>
             </div>
           )}
 

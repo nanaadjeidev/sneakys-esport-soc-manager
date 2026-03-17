@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface SignupDetailsModalProps {
   isOpen: boolean;
@@ -68,7 +69,7 @@ const getRatingColor = (rating: number): string => {
 
 const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose, uniId, signupId, onSignupUpdated }) => {
   const [signup, setSignup] = useState<SignupDetails | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -85,26 +86,18 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
 
   const fetchSignupDetails = async () => {
     try {
-      setLoading(true);
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch signup details');
-      }
-
-      const data = await response.json();
+      setIsLoading(true);
+      const data = await committeeService.getSignupDetail(uniId, signupId);
       // Attach comments to signup object
       const signupWithComments = { ...data.signup, comments: data.comments || [] };
-      setSignup(signupWithComments);
-      setRating(data.signup.rating);
-      setEvaluatorNotes(data.signup.evaluator_notes || '');
-      setStatus(data.signup.status);
-      setLoading(false);
+      setSignup(signupWithComments as unknown as SignupDetails);
+      setRating((data.signup.rating as number) ?? null);
+      setEvaluatorNotes((data.signup.evaluator_notes as string) || '');
+      setStatus((data.signup.status as string) || 'pending');
     } catch (err: any) {
-      setError(err.message);
-      setLoading(false);
+      setError(err.message || 'Failed to fetch signup details');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -112,30 +105,12 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
     try {
       setSaving(true);
       setError(null);
-
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          rating,
-          evaluator_notes: evaluatorNotes,
-          status,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to save evaluation');
-      }
-
+      await committeeService.updateSignupDetail(uniId, signupId, { rating, evaluator_notes: evaluatorNotes, status });
       await fetchSignupDetails();
       onSignupUpdated();
-      setSaving(false);
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Failed to save evaluation');
+    } finally {
       setSaving(false);
     }
   };
@@ -144,22 +119,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
     if (!newComment.trim()) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/comments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          comment: newComment.trim(),
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to add comment');
-      }
-
+      await committeeService.addSignupComment(uniId, signupId, newComment.trim());
       setNewComment('');
       await fetchSignupDetails();
     } catch (err: any) {
@@ -180,7 +140,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
           <div className="flex justify-between items-start">
             <div>
               <h2 className="text-2xl font-bold" style={{ color: homeTheme.text.primary }}>
-                {loading ? 'Loading...' : signup?.player_name}
+                {isLoading ? 'Loading...' : signup?.player_name}
               </h2>
               {signup && (
                 <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
@@ -208,7 +168,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
 
         {/* Content */}
         <div className="p-6">
-          {loading && (
+          {isLoading && (
             <div className="text-center py-12">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
             </div>
@@ -220,7 +180,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
             </div>
           )}
 
-          {!loading && signup && (
+          {!isLoading && signup && (
             <div className="space-y-6">
               {/* Player Information */}
               <div>
@@ -419,15 +379,25 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                           background: `linear-gradient(to right, ${getRatingColor(Number(rating) || 5)} 0%, ${getRatingColor(Number(rating) || 5)} ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 ${((Number(rating) || 5) - 1) / 9 * 100}%, #374151 100%)`,
                         }}
                       />
-                      <span
-                        className="text-xl font-bold min-w-[3.5rem] text-center px-3 py-1.5 rounded-lg"
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        value={rating != null ? Number(rating).toFixed(1) : ''}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!isNaN(v)) setRating(Math.min(10, Math.max(1, Math.round(v * 10) / 10)));
+                          else if (e.target.value === '') setRating(null);
+                        }}
+                        placeholder="-"
+                        className="text-xl font-bold min-w-[4rem] text-center px-3 py-1.5 rounded-lg border-0 outline-none"
                         style={{
                           color: getRatingColor(Number(rating) || 5),
                           backgroundColor: `${getRatingColor(Number(rating) || 5)}22`,
+                          fontSize: '16px',
                         }}
-                      >
-                        {rating != null ? Number(rating).toFixed(1) : '-'}
-                      </span>
+                      />
                       {rating && (
                         <button
                           onClick={() => setRating(null)}

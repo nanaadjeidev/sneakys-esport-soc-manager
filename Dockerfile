@@ -21,10 +21,15 @@ COPY --from=client-build /app/client/dist ./client/dist
 COPY data ./data
 COPY images ./images
 COPY database ./database
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN addgroup -S app && adduser -S app -G app \
-  && chown -R app:app /app
-USER app
+# su-exec lets the entrypoint (running as root) drop to the app user after
+# fixing volume-mounted directory ownership at container startup.
+RUN apk add --no-cache su-exec postgresql-client \
+  && addgroup -S app && adduser -S app -G app \
+  && chown -R app:app /app \
+  && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 3000
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "server/index.js"]

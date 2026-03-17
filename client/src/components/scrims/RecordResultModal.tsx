@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { recordMatchResult } from '../../services/scrimsService';
 
 interface Match {
   match_id: number;
@@ -30,14 +31,10 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
       : winner === 'challenged' ? match.challenged_team_id
       : null;
     try {
-      const res = await fetch(`/api/scrims/match/${match.match_id}/result`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ winner_team_id, score: score || null, notes: notes || null }),
+      await recordMatchResult(match.match_id, {
+        winner_team_id,
+        is_draw: winner === 'draw',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
       onRecorded();
       onClose();
     } catch (e) {

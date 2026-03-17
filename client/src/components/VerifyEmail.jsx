@@ -2,6 +2,14 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
+import {
+  getOpenUniversities,
+  sendVerificationCode as authSendVerificationCode,
+  verifyCode as authVerifyCode,
+  joinOpenUniversity,
+  UniversityNotFoundError,
+  RateLimitError,
+} from '../services/authService';
 
 const VerifyEmail = () => {
   const navigate = useNavigate();
@@ -26,9 +34,8 @@ const VerifyEmail = () => {
   const [testerError, setTesterError] = useState('');
 
   useEffect(() => {
-    fetch('/api/auth/open-universities')
-      .then(r => r.ok ? r.json() : { universities: [] })
-      .then(data => setOpenUniversities(data.universities || []))
+    getOpenUniversities()
+      .then(data => setOpenUniversities((data?.universities) || []))
       .catch(() => {});
   }, []);
 
@@ -45,40 +52,10 @@ const VerifyEmail = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/auth/send-verification-code', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          universityEmail,
-          personalEmail: personalEmail || null,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        // Handle university not found
-        if (response.status === 404 && data.errorType === 'UNIVERSITY_NOT_FOUND') {
-          setUniversityDomain(data.domain);
-          setShowUniversityNotFoundModal(true);
-          setIsLoading(false);
-          return;
-        }
-
-        // Handle rate limiting
-        if (response.status === 429 && data.retryAfter) {
-          setResendCooldown(data.retryAfter);
-        }
-        setError(data.error || 'Failed to send verification code');
-        setIsLoading(false);
-        return;
-      }
+      const data = await authSendVerificationCode(universityEmail, personalEmail || null);
 
       // Move to step 2 or show success message for resend
-      setUniversityName(data.university);
+      setUniversityName(data.university || '');
       if (!isResend) {
         setStep(2);
       } else {
@@ -89,8 +66,21 @@ const VerifyEmail = () => {
       setResendCooldown(60); // Start 60 second cooldown
       setIsLoading(false);
     } catch (err) {
-      console.error('Error sending verification code:', err);
-      setError('An error occurred. Please try again.');
+      if (err instanceof UniversityNotFoundError) {
+        // Extract domain from the error or from the email
+        const domain = universityEmail.split('@')[1] || universityEmail;
+        setUniversityDomain(domain);
+        setShowUniversityNotFoundModal(true);
+        setIsLoading(false);
+        return;
+      }
+      if (err instanceof RateLimitError) {
+        setResendCooldown(err.retryAfter);
+        setError(err.message);
+        setIsLoading(false);
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'An error occurred. Please try again.');
       setIsLoading(false);
     }
   };
@@ -111,31 +101,12 @@ const VerifyEmail = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          code: verificationCode,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || 'Failed to verify code');
-        setIsLoading(false);
-        return;
-      }
-
+      await authVerifyCode(verificationCode);
       // Refresh user data and redirect to success page
       await refreshUser();
       navigate('/auth/success');
     } catch (err) {
-      console.error('Error verifying code:', err);
-      setError('An error occurred. Please try again.');
+      setError(err instanceof Error ? err.message : 'An error occurred. Please try again.');
       setIsLoading(false);
     }
   };
@@ -150,22 +121,11 @@ const VerifyEmail = () => {
     const uni = openUniversities[0]; // use the first open-enrollment university
     setIsLoading(true);
     try {
-      const response = await fetch('/api/auth/join-open-university', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ uni_id: uni.uni_id, personal_email: testerEmail }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setTesterError(data.error || 'Failed to join');
-        setIsLoading(false);
-        return;
-      }
+      await joinOpenUniversity(uni.uni_id, testerEmail);
       await refreshUser();
       navigate('/auth/success');
-    } catch {
-      setTesterError('An error occurred. Please try again.');
+    } catch (err) {
+      setTesterError(err instanceof Error ? err.message : 'An error occurred. Please try again.');
       setIsLoading(false);
     }
   };

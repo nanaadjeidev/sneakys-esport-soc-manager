@@ -9,21 +9,137 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import os from 'node:os';
+import { statfs, unlink } from 'node:fs/promises';
+import { validate } from '../middleware/validate.js';
 import { createAuditLog, requirePlatformAdmin } from '../middleware/adminAuth.js';
 import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { runBackup } from '../utils/backup.js';
 
 const router = express.Router();
+
+// --- Config ---
+
+// --- Schemas ---
+
+const IdParams = z.object({ id: z.coerce.number().int().positive() });
+const UserIdParams = z.object({ user_id: z.coerce.number().int().positive() });
+const UniIdParams = z.object({ uni_id: z.coerce.number().int().positive() });
+const RoleIdParams = z.object({ role_id: z.coerce.number().int().positive() });
+const PermissionIdParams = z.object({ permission_id: z.coerce.number().int().positive() });
+const TeamIdParams = z.object({ team_id: z.coerce.number().int().positive() });
+const GameIdParams = z.object({ game_id: z.coerce.number().int().positive() });
+const CharacterIdParams = z.object({ character_id: z.coerce.number().int().positive() });
+const ReportIdParams = z.object({ report_id: z.coerce.number().int().positive() });
+
+// --- Backup schemas ---
+const BackupIdParams = z.object({ id: z.coerce.number().int().positive() });
+const TriggerBackupBody = z.object({});
+
+const UniversityBody = z.object({
+  uni_name: z.string().min(1),
+  email_domain: z.string().optional(),
+  logo_url: z.string().url().or(z.string().length(0)).optional().nullable(),
+  society_name: z.string().optional().nullable(),
+  url_slug: z.string().min(3).max(100).optional(),
+  open_enrollment: z.boolean().optional(),
+});
+
+const UniversityUpdateBody = UniversityBody.partial();
+
+const GrantBody = z.object({ grant: z.boolean() });
+
+const UserAlumniBody = z.object({ is_alumni: z.boolean() });
+
+const UserUniversityBody = z.object({
+  uni_id: z.coerce.number().int().positive().nullable(),
+});
+
+const AssignManagerBody = z.object({
+  uni_id: z.coerce.number().int().positive(),
+});
+
+const SecondaryUniBody = z.object({
+  secondary_uni_id: z.coerce.number().int().positive().nullable(),
+});
+
+const CommitteeEndBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const CommitteeRoleBody = z.object({
+  role_name: z.string().min(1),
+  role_description: z.string().optional().nullable(),
+  role_order: z.coerce.number().int().optional(),
+  is_president: z.boolean().optional(),
+});
+
+const PermissionBody = z.object({
+  permission_type: z.string().min(1),
+  game_id: z.coerce.number().int().optional().nullable(),
+});
+
+const AssignRoleBody = z.object({
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const TeamBody = z.object({
+  team_name: z.string().min(1),
+  nse_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+  nuel_link: z.string().url().or(z.string().length(0)).optional().nullable(),
+  uni_id: z.coerce.number().int().positive(),
+  game_id: z.coerce.number().int().positive(),
+  captain_id: z.coerce.number().int().optional().nullable(),
+  team_rating: z.coerce.number().int().optional().nullable(),
+});
+
+const TeamUpdateBody = TeamBody.partial();
+
+const TeamActiveBody = z.object({ is_active: z.boolean() });
+
+const CharacterBody = z.object({
+  character_name: z.string().min(1),
+  character_type: z.string().optional().nullable(),
+  icon_url: z.string().optional().nullable(),
+  display_order: z.coerce.number().int().optional(),
+});
+
+const CharacterUpdateBody = CharacterBody.partial().extend({
+  is_active: z.boolean().optional(),
+});
+
+const ReportUpdateBody = z.object({
+  status: z.enum(['open', 'reviewing', 'resolved', 'dismissed']),
+  resolution_note: z.string().optional().nullable(),
+});
+
+const TemplateFlagsBody = z.object({
+  is_official: z.boolean().optional(),
+  is_featured: z.boolean().optional(),
+});
+
+// --- Config ---
 
 // Get __dirname equivalent in ES modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const BACKUPS_DIR = process.env.BACKUPS_DIR
+  || path.resolve(__dirname, '../backups');
+
 // Configure multer for file uploads
+const logosDir = process.env.LOGOS_DIR
+  ? path.resolve(process.env.LOGOS_DIR)
+  : path.join(__dirname, '../public/logos');
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../public/logos'));
+    cb(null, logosDir);
   },
   filename: (req, file, cb) => {
     // Generate unique filename: timestamp-originalname
@@ -147,15 +263,15 @@ router.get('/universities', async (req, res) => {
  * POST /api/admin/universities
  * Add a new university
  */
-router.post('/universities', async (req, res) => {
+router.post('/universities', validate(UniversityBody), async (req, res) => {
   const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
-  const isOpenEnrollment = open_enrollment === true || open_enrollment === 'true';
+  const isOpenEnrollment = open_enrollment === true;
 
   // Validation: email_domain not required when open_enrollment is true
-  if (!uni_name || (!isOpenEnrollment && !email_domain)) {
+  if (!isOpenEnrollment && !email_domain) {
     return res.status(400).json({
       error: 'Missing required fields',
-      required: isOpenEnrollment ? ['uni_name'] : ['uni_name', 'email_domain']
+      required: ['email_domain']
     });
   }
 
@@ -240,7 +356,7 @@ router.post('/universities', async (req, res) => {
  * PUT /api/admin/universities/:uni_id
  * Update university details
  */
-router.put('/universities/:uni_id', async (req, res) => {
+router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
   const { uni_id } = req.params;
   const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
 
@@ -339,7 +455,7 @@ router.put('/universities/:uni_id', async (req, res) => {
  * DELETE /api/admin/universities/:uni_id
  * Delete university (cascade deletes users, teams, roles)
  */
-router.delete('/universities/:uni_id', async (req, res) => {
+router.delete('/universities/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -484,7 +600,7 @@ router.get('/users', async (req, res) => {
  * GET /api/admin/users/:user_id
  * Get detailed user information including roles and teams
  */
-router.get('/users/:user_id', async (req, res) => {
+router.get('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -566,7 +682,7 @@ router.get('/users/:user_id', async (req, res) => {
  * POST /api/admin/users/:user_id/promote-admin
  * Promote user to platform admin
  */
-router.post('/users/:user_id/promote-admin', async (req, res) => {
+router.post('/users/:user_id/promote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -602,7 +718,7 @@ router.post('/users/:user_id/promote-admin', async (req, res) => {
  * POST /api/admin/users/:user_id/demote-admin
  * Remove platform admin status
  */
-router.post('/users/:user_id/demote-admin', async (req, res) => {
+router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -643,7 +759,7 @@ router.post('/users/:user_id/demote-admin', async (req, res) => {
  * PATCH /api/admin/users/:user_id/toggle-alumni
  * Toggle user's alumni status
  */
-router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
+router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), validate(UserAlumniBody), async (req, res) => {
   const { user_id } = req.params;
   const { is_alumni } = req.body;
 
@@ -680,7 +796,7 @@ router.patch('/users/:user_id/toggle-alumni', async (req, res) => {
  * DELETE /api/admin/users/:user_id
  * Delete (unregister) a user from the platform
  */
-router.delete('/users/:user_id', async (req, res) => {
+router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   // Prevent self-deletion
@@ -727,7 +843,7 @@ router.delete('/users/:user_id', async (req, res) => {
  * Switch a user's university. Marks them inactive on active teams from the old university.
  * Pass uni_id: null to remove from all universities.
  */
-router.patch('/users/:user_id/university', async (req, res) => {
+router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), validate(UserUniversityBody), async (req, res) => {
   const { user_id } = req.params;
   const { uni_id } = req.body; // null to clear, or a uni_id number
 
@@ -795,13 +911,9 @@ router.patch('/users/:user_id/university', async (req, res) => {
  * POST /api/admin/users/:user_id/assign-manager
  * Assign user as university manager
  */
-router.post('/users/:user_id/assign-manager', async (req, res) => {
+router.post('/users/:user_id/assign-manager', validate(UserIdParams, 'params'), validate(AssignManagerBody), async (req, res) => {
   const { user_id } = req.params;
   const { uni_id } = req.body;
-
-  if (!uni_id) {
-    return res.status(400).json({ error: 'uni_id is required' });
-  }
 
   try {
     // Check if already assigned
@@ -842,7 +954,7 @@ router.post('/users/:user_id/assign-manager', async (req, res) => {
  * DELETE /api/admin/users/:user_id/university-manager/:uni_id
  * Remove university manager assignment
  */
-router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => {
+router.delete('/users/:user_id/university-manager/:uni_id', validate(UserIdParams.merge(UniIdParams), 'params'), async (req, res) => {
   const { user_id, uni_id } = req.params;
 
   try {
@@ -883,13 +995,9 @@ router.delete('/users/:user_id/university-manager/:uni_id', async (req, res) => 
  * Grant or revoke premium for a user
  * body: { grant: boolean }
  */
-router.put('/users/:user_id/premium', async (req, res) => {
+router.put('/users/:user_id/premium', validate(UserIdParams, 'params'), validate(GrantBody), async (req, res) => {
   const { user_id } = req.params;
   const { grant } = req.body;
-
-  if (typeof grant !== 'boolean') {
-    return res.status(400).json({ error: 'grant must be a boolean' });
-  }
 
   try {
     const userResult = await req.db.query(
@@ -929,7 +1037,7 @@ router.put('/users/:user_id/premium', async (req, res) => {
  * Set or clear a user's secondary university enrollment (dual enrollment).
  * body: { secondary_uni_id: number | null }
  */
-router.put('/users/:user_id/secondary-university', async (req, res) => {
+router.put('/users/:user_id/secondary-university', validate(UserIdParams, 'params'), validate(SecondaryUniBody), async (req, res) => {
   const { user_id } = req.params;
   const { secondary_uni_id } = req.body;
 
@@ -979,13 +1087,9 @@ router.put('/users/:user_id/secondary-university', async (req, res) => {
  * Grant or revoke premium for a university
  * body: { grant: boolean }
  */
-router.put('/universities/:uni_id/premium', async (req, res) => {
+router.put('/universities/:uni_id/premium', validate(UniIdParams, 'params'), validate(GrantBody), async (req, res) => {
   const { uni_id } = req.params;
   const { grant } = req.body;
-
-  if (typeof grant !== 'boolean') {
-    return res.status(400).json({ error: 'grant must be a boolean' });
-  }
 
   try {
     const uniResult = await req.db.query(
@@ -1028,7 +1132,7 @@ router.put('/universities/:uni_id/premium', async (req, res) => {
  * GET /api/admin/universities/:uni_id/committee
  * View active committee structure for a university
  */
-router.get('/universities/:uni_id/committee', async (req, res) => {
+router.get('/universities/:uni_id/committee', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -1067,12 +1171,8 @@ router.get('/universities/:uni_id/committee', async (req, res) => {
  * Manually end a committee role assignment (for term endings)
  * Body: { user_id, role_id }
  */
-router.post('/committee-roles/end', async (req, res) => {
+router.post('/committee-roles/end', validate(CommitteeEndBody), async (req, res) => {
   const { user_id, role_id } = req.body;
-
-  if (!user_id || !role_id) {
-    return res.status(400).json({ error: 'user_id and role_id are required' });
-  }
 
   try {
     // Find the active assignment
@@ -1178,7 +1278,7 @@ router.get('/committee-roles/history', async (req, res) => {
  * GET /api/admin/universities/:uni_id/roles
  * Get all committee roles for a university
  */
-router.get('/universities/:uni_id/roles', async (req, res) => {
+router.get('/universities/:uni_id/roles', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -1221,15 +1321,11 @@ router.get('/universities/:uni_id/roles', async (req, res) => {
 /**
  * POST /api/admin/universities/:uni_id/roles
  * Create a new committee role for a university
- * Body: { role_name, role_description, role_order }
+ * Body: { role_name, role_description, role_order, is_president }
  */
-router.post('/universities/:uni_id/roles', async (req, res) => {
+router.post('/universities/:uni_id/roles', validate(UniIdParams, 'params'), validate(CommitteeRoleBody), async (req, res) => {
   const { uni_id } = req.params;
-  const { role_name, role_description, role_order } = req.body;
-
-  if (!role_name || !role_name.trim()) {
-    return res.status(400).json({ error: 'role_name is required' });
-  }
+  const { role_name, role_description, role_order, is_president } = req.body;
 
   try {
     // Check if role name already exists for this university
@@ -1244,10 +1340,10 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
 
     // Insert the new role
     const result = await req.db.query(
-      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id)
-       VALUES ($1, $2, $3, $4)
-       RETURNING role_id, role_name, role_description, role_order, created_at`,
-      [role_name.trim(), role_description || null, role_order || 999, uni_id]
+      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id, is_president)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING role_id, role_name, role_description, role_order, is_president, created_at`,
+      [role_name.trim(), role_description || null, role_order || 999, uni_id, Boolean(is_president)]
     );
 
     // Create audit log
@@ -1277,13 +1373,9 @@ router.post('/universities/:uni_id/roles', async (req, res) => {
  * Add a permission to a role
  * Body: { permission_type, game_id }
  */
-router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res) => {
+router.post('/universities/:uni_id/roles/:role_id/permissions', validate(UniIdParams.merge(RoleIdParams), 'params'), validate(PermissionBody), async (req, res) => {
   const { uni_id, role_id } = req.params;
   const { permission_type, game_id } = req.body;
-
-  if (!permission_type) {
-    return res.status(400).json({ error: 'permission_type is required' });
-  }
 
   try {
     // Verify role exists and belongs to this university
@@ -1358,7 +1450,7 @@ router.post('/universities/:uni_id/roles/:role_id/permissions', async (req, res)
  * DELETE /api/admin/universities/:uni_id/roles/:role_id/permissions/:permission_id
  * Remove a permission from a role
  */
-router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', async (req, res) => {
+router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id', validate(UniIdParams.merge(RoleIdParams).merge(PermissionIdParams), 'params'), async (req, res) => {
   const { uni_id, role_id, permission_id } = req.params;
 
   try {
@@ -1373,7 +1465,7 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
     }
 
     // Prevent removing permissions from President role
-    if (roleCheck.rows[0].role_name.toLowerCase() === 'president') {
+    if (roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove permissions from President role' });
     }
 
@@ -1426,12 +1518,8 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
  * Assign a committee role to a user
  * Body: { user_id, role_id }
  */
-router.post('/committee-roles/assign', async (req, res) => {
+router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res) => {
   const { user_id, role_id } = req.body;
-
-  if (!user_id || !role_id) {
-    return res.status(400).json({ error: 'user_id and role_id are required' });
-  }
 
   try {
     // Check if user exists and get their info
@@ -1478,14 +1566,14 @@ router.post('/committee-roles/assign', async (req, res) => {
     }
 
     // Check if role is President and if there's already an active president
-    if (role.role_name.toLowerCase() === 'president') {
+    if (role.is_president === true) {
       const existingPresident = await req.db.query(
         `SELECT u.user_id, u.username, u.display_name, ucr.assigned_at
          FROM UserCommitteeRole ucr
          JOIN "User" u ON ucr.user_id = u.user_id
          JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
          WHERE cr.uni_id = $1
-           AND LOWER(cr.role_name) = 'president'
+           AND cr.is_president = TRUE
            AND ucr.is_active = TRUE
            AND ucr.user_id != $2`,
         [role.uni_id, user_id]
@@ -1624,15 +1712,8 @@ router.get('/teams', async (req, res) => {
  * POST /api/admin/teams
  * Create a new team
  */
-router.post('/teams', async (req, res) => {
+router.post('/teams', validate(TeamBody), async (req, res) => {
   const { team_name, nse_link, nuel_link, uni_id, game_id, captain_id, team_rating } = req.body;
-
-  if (!team_name || !uni_id || !game_id) {
-    return res.status(400).json({
-      error: 'Missing required fields',
-      required: ['team_name', 'uni_id', 'game_id']
-    });
-  }
 
   try {
     // Check if team name already exists for this uni/game combination
@@ -1661,7 +1742,7 @@ router.post('/teams', async (req, res) => {
       adminUserId: req.adminUser.userId,
       actionType: 'create_team',
       targetUniId: parseInt(uni_id),
-      actionDetails: { team_name, team_type, game_id },
+      actionDetails: { team_name, team_type: 'student', game_id },
       ipAddress: getClientIp(req)
     });
 
@@ -1676,7 +1757,7 @@ router.post('/teams', async (req, res) => {
  * PUT /api/admin/teams/:team_id
  * Update a team
  */
-router.put('/teams/:team_id', async (req, res) => {
+router.put('/teams/:team_id', validate(TeamIdParams, 'params'), validate(TeamUpdateBody), async (req, res) => {
   const { team_id } = req.params;
   const { team_name, nse_link, nuel_link, captain_id, team_rating } = req.body;
 
@@ -1746,7 +1827,7 @@ router.put('/teams/:team_id', async (req, res) => {
  * DELETE /api/admin/teams/:team_id
  * Delete a team
  */
-router.delete('/teams/:team_id', async (req, res) => {
+router.delete('/teams/:team_id', validate(TeamIdParams, 'params'), async (req, res) => {
   const { team_id } = req.params;
 
   try {
@@ -1794,13 +1875,9 @@ router.delete('/teams/:team_id', async (req, res) => {
  * PATCH /api/admin/teams/:team_id/active
  * Activate or deactivate a team.
  */
-router.patch('/teams/:team_id/active', async (req, res) => {
+router.patch('/teams/:team_id/active', validate(TeamIdParams, 'params'), validate(TeamActiveBody), async (req, res) => {
   const { team_id } = req.params;
   const { is_active } = req.body;
-
-  if (typeof is_active !== 'boolean') {
-    return res.status(400).json({ error: 'is_active must be a boolean' });
-  }
 
   try {
     const result = await req.db.query(
@@ -1843,7 +1920,7 @@ router.get('/games', async (req, res) => {
  * GET /api/admin/games/:game_id
  * Get a single game with configuration
  */
-router.get('/games/:game_id', async (req, res) => {
+router.get('/games/:game_id', validate(GameIdParams, 'params'), async (req, res) => {
   const { game_id } = req.params;
   try {
     const result = await req.db.query(
@@ -1864,7 +1941,7 @@ router.get('/games/:game_id', async (req, res) => {
  * GET /api/admin/university-users/:uni_id
  * Get users for a specific university (for captain selection)
  */
-router.get('/university-users/:uni_id', async (req, res) => {
+router.get('/university-users/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {
@@ -2033,7 +2110,7 @@ router.get('/audit-logs', async (req, res) => {
  * GET /api/admin/games/:game_id/characters
  * Get all characters for a game (admin view - includes inactive)
  */
-router.get('/games/:game_id/characters', async (req, res) => {
+router.get('/games/:game_id/characters', validate(GameIdParams, 'params'), async (req, res) => {
   const { game_id } = req.params;
 
   try {
@@ -2068,16 +2145,9 @@ router.get('/games/:game_id/characters', async (req, res) => {
  * POST /api/admin/games/:game_id/characters
  * Add new character to a game
  */
-router.post('/games/:game_id/characters', async (req, res) => {
+router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), validate(CharacterBody), async (req, res) => {
   const { game_id } = req.params;
   const { character_name, character_type, icon_url, display_order } = req.body;
-
-  // Validation
-  if (!character_name || character_name.trim().length === 0) {
-    return res.status(400).json({
-      error: 'Character name is required'
-    });
-  }
 
   try {
     // Check if game exists
@@ -2152,16 +2222,9 @@ router.post('/games/:game_id/characters', async (req, res) => {
  * PUT /api/admin/games/:game_id/characters/:character_id
  * Update an existing character
  */
-router.put('/games/:game_id/characters/:character_id', async (req, res) => {
+router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.merge(CharacterIdParams), 'params'), validate(CharacterUpdateBody), async (req, res) => {
   const { game_id, character_id } = req.params;
   const { character_name, character_type, icon_url, display_order, is_active } = req.body;
-
-  // Validation
-  if (character_name !== undefined && character_name.trim().length === 0) {
-    return res.status(400).json({
-      error: 'Character name cannot be empty'
-    });
-  }
 
   try {
     // Get existing character data
@@ -2270,7 +2333,7 @@ router.put('/games/:game_id/characters/:character_id', async (req, res) => {
  * DELETE /api/admin/games/:game_id/characters/:character_id
  * Soft delete a character (set is_active = false)
  */
-router.delete('/games/:game_id/characters/:character_id', async (req, res) => {
+router.delete('/games/:game_id/characters/:character_id', validate(GameIdParams.merge(CharacterIdParams), 'params'), async (req, res) => {
   const { game_id, character_id } = req.params;
 
   try {
@@ -2378,14 +2441,9 @@ router.get('/reports', requirePlatformAdmin, async (req, res) => {
  * PUT /api/admin/reports/:report_id
  * Update report status / resolution note.
  */
-router.put('/reports/:report_id', requirePlatformAdmin, async (req, res) => {
+router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams, 'params'), validate(ReportUpdateBody), async (req, res) => {
   const { report_id } = req.params;
   const { status, resolution_note } = req.body;
-
-  const VALID_STATUSES = ['open', 'reviewing', 'resolved', 'dismissed'];
-  if (!status || !VALID_STATUSES.includes(status)) {
-    return res.status(400).json({ error: 'Invalid status' });
-  }
 
   try {
     const isClosing = status === 'resolved' || status === 'dismissed';
@@ -2507,4 +2565,454 @@ router.delete('/server-logs', requirePlatformAdmin, async (req, res) => {
   }
 });
 
+// ============================================================================
+// Template Management
+// ============================================================================
+
+/**
+ * GET /api/admin/templates
+ * List all templates with pagination, search, and filtering.
+ */
+router.get('/templates', async (req, res) => {
+  const {
+    search,
+    game_id,
+    official_only,
+    featured_only,
+    page = 1,
+    limit = 20,
+  } = req.query;
+
+  const offset = (parseInt(page) - 1) * parseInt(limit);
+  const params = [];
+  let paramIndex = 1;
+  let whereClause = 'WHERE 1=1';
+
+  if (search) {
+    whereClause += ` AND (t.template_name ILIKE $${paramIndex} OR t.template_description ILIKE $${paramIndex})`;
+    params.push(`%${search}%`);
+    paramIndex++;
+  }
+  if (game_id) {
+    whereClause += ` AND t.game_id = $${paramIndex++}`;
+    params.push(parseInt(game_id));
+  }
+  if (official_only === 'true') {
+    whereClause += ' AND t.is_official = TRUE';
+  }
+  if (featured_only === 'true') {
+    whereClause += ' AND t.is_featured = TRUE';
+  }
+
+  try {
+    const countResult = await req.db.query(
+      `SELECT COUNT(*) FROM TrialTemplate t ${whereClause}`,
+      params
+    );
+    const totalCount = parseInt(countResult.rows[0].count);
+
+    const result = await req.db.query(
+      `SELECT
+        t.template_id,
+        t.template_name,
+        t.template_description,
+        t.game_id,
+        g.game_name,
+        t.is_official,
+        t.is_featured,
+        t.is_active,
+        t.upvote_count,
+        t.usage_count,
+        t.created_at,
+        u.username AS creator_name,
+        u.user_id AS creator_id
+      FROM TrialTemplate t
+      JOIN Game g ON t.game_id = g.game_id
+      LEFT JOIN "User" u ON t.created_by = u.user_id
+      ${whereClause}
+      ORDER BY t.is_official DESC, t.is_featured DESC, t.created_at DESC
+      LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+      [...params, parseInt(limit), offset]
+    );
+
+    res.json({
+      templates: result.rows,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: totalCount,
+        totalPages: Math.ceil(totalCount / parseInt(limit)),
+      },
+    });
+  } catch (error) {
+    logger.error('admin.templates.fetch_failed', ctx(req, { event: 'admin.templates.fetch_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to fetch templates' });
+  }
+});
+
+/**
+ * PUT /api/admin/templates/:id/flags
+ * Set is_official and/or is_featured flags on a template.
+ * Body: { is_official?: boolean, is_featured?: boolean }
+ */
+router.put('/templates/:id/flags', validate(IdParams, 'params'), validate(TemplateFlagsBody), async (req, res) => {
+  const { id } = req.params;
+  const { is_official, is_featured } = req.body;
+
+  if (is_official === undefined && is_featured === undefined) {
+    return res.status(400).json({ error: 'Provide at least one flag to update (is_official or is_featured)' });
+  }
+
+  try {
+    const templateCheck = await req.db.query(
+      'SELECT template_id, template_name, is_official, is_featured FROM TrialTemplate WHERE template_id = $1',
+      [id]
+    );
+
+    if (templateCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    const current = templateCheck.rows[0];
+    const updates = [];
+    const params = [];
+    let paramIndex = 1;
+
+    if (is_official !== undefined) {
+      updates.push(`is_official = $${paramIndex++}`);
+      params.push(Boolean(is_official));
+    }
+    if (is_featured !== undefined) {
+      updates.push(`is_featured = $${paramIndex++}`);
+      params.push(Boolean(is_featured));
+    }
+
+    params.push(id);
+    await req.db.query(
+      `UPDATE TrialTemplate SET ${updates.join(', ')} WHERE template_id = $${paramIndex}`,
+      params
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'update_template_flags',
+      actionDetails: {
+        template_id: parseInt(id),
+        template_name: current.template_name,
+        changes: { is_official, is_featured },
+        previous: { is_official: current.is_official, is_featured: current.is_featured },
+      },
+      ipAddress: getClientIp(req),
+    });
+
+    logger.info('admin.templates.flags_updated', ctx(req, {
+      event: 'admin.templates.flags_updated',
+      template_id: id,
+      is_official,
+      is_featured,
+    }));
+
+    res.json({ success: true, message: 'Template flags updated' });
+  } catch (error) {
+    logger.error('admin.templates.flags_update_failed', ctx(req, { event: 'admin.templates.flags_update_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update template flags' });
+  }
+});
+
+/**
+ * DELETE /api/admin/templates/:id
+ * Force-delete any template (including official ones). Requires platform admin.
+ */
+router.delete('/templates/:id', validate(IdParams, 'params'), async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const templateCheck = await req.db.query(
+      'SELECT template_id, template_name, is_official FROM TrialTemplate WHERE template_id = $1',
+      [id]
+    );
+
+    if (templateCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    const template = templateCheck.rows[0];
+
+    await req.db.query('DELETE FROM TrialTemplate WHERE template_id = $1', [id]);
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_template',
+      actionDetails: {
+        template_id: parseInt(id),
+        template_name: template.template_name,
+        was_official: template.is_official,
+      },
+      ipAddress: getClientIp(req),
+    });
+
+    logger.info('admin.templates.deleted', ctx(req, {
+      event: 'admin.templates.deleted',
+      template_id: id,
+      template_name: template.template_name,
+      was_official: template.is_official,
+    }));
+
+    res.json({ success: true, message: 'Template deleted' });
+  } catch (error) {
+    logger.error('admin.templates.delete_failed', ctx(req, { event: 'admin.templates.delete_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to delete template' });
+  }
+});
+
+// ============================================================================
+// BACKUP MANAGEMENT
+// ============================================================================
+
+/**
+ * GET /api/admin/backups
+ * List all backup files.
+ */
+router.get('/backups', requirePlatformAdmin, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      'SELECT * FROM backup_file ORDER BY created_at DESC LIMIT 100'
+    );
+    res.json({ backups: result.rows, total: result.rowCount });
+  } catch (err) {
+    logger.error('[admin/backups] fetch error', { error: err.message });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/admin/backups/disk-status
+ * Check available disk space in the backups directory.
+ */
+router.get('/backups/disk-status', requirePlatformAdmin, async (req, res) => {
+  try {
+    const stats = await statfs(BACKUPS_DIR);
+    const available_bytes = stats.bfree * stats.bsize;
+    const LOW_SPACE_MB = 500;
+    res.json({
+      available_bytes,
+      available_mb: Math.floor(available_bytes / (1024 * 1024)),
+      low_space: available_bytes < LOW_SPACE_MB * 1024 * 1024,
+      threshold_mb: LOW_SPACE_MB,
+    });
+  } catch (err) {
+    logger.error('[admin/backups] disk-status error', { error: err.message });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/admin/backups/trigger
+ * Manually trigger a new database backup.
+ */
+router.post('/backups/trigger', requirePlatformAdmin, validate(TriggerBackupBody), async (req, res) => {
+  try {
+    const existing = await req.db.query(
+      "SELECT id FROM backup_file WHERE status = 'in_progress'"
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'A backup is already in progress' });
+    }
+
+    const databaseUrl = process.env.DATABASE_URL || process.env.TEST_DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+
+    let dbName = 'unknown';
+    try {
+      dbName = new URL(databaseUrl).pathname.slice(1);
+    } catch (_) {
+      // Fallback for non-standard connection strings
+    }
+
+    const timestamp = new Date().toISOString().replace(/:/g, '-').replace(/\..+/, '');
+    const filename = `manual_${timestamp}.sql.gz`;
+    const filePath = path.join(BACKUPS_DIR, filename);
+
+    const row = await req.db.query(
+      `INSERT INTO backup_file (filename, file_path, type, status, triggered_by_user_id, database_name)
+       VALUES ($1, $2, 'manual', 'in_progress', $3, $4) RETURNING *`,
+      [filename, filePath, req.adminUser.userId, dbName]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'trigger_backup',
+      actionDetails: { backup_id: row.rows[0].id, filename },
+    });
+
+    res.status(202).json({ backup: row.rows[0] });
+
+    // Background execution — fire and forget
+    runBackup(req.db, 'manual', req.adminUser.userId, row.rows[0].id)
+      .catch((err) => {
+        logger.error('[admin/backups] Manual backup failed', { error: err.message, backup_id: row.rows[0].id });
+      });
+  } catch (err) {
+    logger.error('[admin/backups] trigger error', { error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/admin/backups/:id/download
+ * Download a completed backup file.
+ */
+router.get('/backups/:id/download', requirePlatformAdmin, validate(BackupIdParams, 'params'), async (req, res) => {
+  try {
+    const result = await req.db.query(
+      "SELECT * FROM backup_file WHERE id = $1 AND status = 'completed'",
+      [req.params.id]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Backup not found or not completed' });
+    }
+    const { file_path, filename } = result.rows[0];
+    const safePath = path.resolve(BACKUPS_DIR, path.basename(file_path));
+    if (!safePath.startsWith(path.resolve(BACKUPS_DIR))) {
+      return res.status(400).json({ error: 'Invalid backup path' });
+    }
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'download_backup',
+      actionDetails: { backup_id: Number(req.params.id), filename },
+    });
+    res.download(safePath, filename);
+  } catch (err) {
+    logger.error('[admin/backups] download error', { error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * DELETE /api/admin/backups/:id
+ * Delete a backup record and its associated file.
+ */
+router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'params'), async (req, res) => {
+  try {
+    const result = await req.db.query(
+      'SELECT * FROM backup_file WHERE id = $1',
+      [req.params.id]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Backup not found' });
+    }
+    const { file_path, filename } = result.rows[0];
+    
+    // Delete file from disk (ignore if already gone)
+    try {
+      await unlink(file_path);
+    } catch (unlinkErr) {
+      if (unlinkErr.code !== 'ENOENT') {
+        logger.warn('[admin/backups] Could not delete backup file', { error: unlinkErr.message, file_path });
+      }
+    }
+    
+    await req.db.query('DELETE FROM backup_file WHERE id = $1', [req.params.id]);
+    
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'delete_backup',
+      actionDetails: { backup_id: Number(req.params.id), filename },
+    });
+    
+    return res.json({ success: true });
+  } catch (err) {
+    logger.error('[admin/backups] delete error', { error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/admin/server-stats
+ * Returns Node.js process metrics, OS stats, disk usage, and backup folder stats.
+ */
+router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
+  try {
+    // Process uptime
+    const uptimeSec = process.uptime();
+    const d = Math.floor(uptimeSec / 86400);
+    const h = Math.floor((uptimeSec % 86400) / 3600);
+    const m = Math.floor((uptimeSec % 3600) / 60);
+    const parts = [];
+    if (d > 0) parts.push(`${d}d`);
+    if (h > 0) parts.push(`${h}h`);
+    parts.push(`${m}m`);
+    const uptime_human = parts.join(' ');
+
+    // Memory
+    const { heapUsed, heapTotal, rss } = process.memoryUsage();
+
+    // CPU load averages
+    const [load_1, load_5, load_15] = os.loadavg();
+
+    // Disk — statfs on the server directory (same partition as backups)
+    const diskStats = await statfs(path.resolve(__dirname, '..'));
+    const disk_total = diskStats.blocks * diskStats.bsize;
+    const disk_free = diskStats.bfree * diskStats.bsize;
+
+    // Backup folder size — readdir + stat loop (no du CLI)
+    let backup_size = 0;
+    let backup_count = 0;
+    try {
+      const { readdir, stat } = await import('node:fs/promises');
+      const entries = await readdir(BACKUPS_DIR);
+      for (const f of entries) {
+        const s = await stat(path.join(BACKUPS_DIR, f));
+        if (s.isFile()) { backup_size += s.size; backup_count++; }
+      }
+    } catch {
+      // BACKUPS_DIR may not exist yet — silently handle
+    }
+
+    // Docker detection — /.dockerenv file check only (no subprocess)
+    let docker = null;
+    try {
+      const { access } = await import('node:fs/promises');
+      await access('/.dockerenv');
+      docker = { available: true, detection_method: 'dockerenv_file' };
+    } catch {
+      // Not in Docker — omit section
+    }
+
+    logger.info('admin.server-stats.read', ctx(req, {}));
+
+    res.json({
+      process: {
+        uptime_seconds: uptimeSec,
+        uptime_human,
+        node_version: process.version,
+        platform: os.platform(),
+        arch: os.arch(),
+      },
+      memory: {
+        heap_used_bytes: heapUsed,
+        heap_total_bytes: heapTotal,
+        rss_bytes: rss,
+      },
+      cpu: { load_1, load_5, load_15 },
+      disk: {
+        total_bytes: disk_total,
+        free_bytes: disk_free,
+        used_bytes: disk_total - disk_free,
+      },
+      backups: {
+        folder_size_bytes: backup_size,
+        file_count: backup_count,
+      },
+      docker,
+    });
+  } catch (err) {
+    logger.error('admin.server-stats.error', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to retrieve server stats' });
+  }
+});
+
 export default router;
+

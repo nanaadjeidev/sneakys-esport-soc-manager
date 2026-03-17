@@ -6,6 +6,7 @@ import ParticleBackground from './ParticleBackground';
 import GridBackground from './GridBackground';
 import Navbar from './Navbar';
 import homeTheme from '../config/homeTheme';
+import { getPlatformStats } from '../services/publicService';
 
 const Homepage = () => {
   const navigate = useNavigate();
@@ -15,14 +16,13 @@ const Homepage = () => {
   const [stats, setStats] = useState(null);
 
   useEffect(() => {
-    fetch('/api/stats')
-      .then(r => r.ok ? r.json() : null)
+    getPlatformStats()
       .then(d => { if (d) setStats(d); })
       .catch(() => {});
   }, []);
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden">
+    <div className="relative min-h-[100svh] w-full overflow-hidden">
       {/* Grid Background */}
       <GridBackground
         gridSize={homeTheme.grid.size}
@@ -45,7 +45,7 @@ const Homepage = () => {
       <Navbar />
 
       {/* Hero Section */}
-      <section className="relative z-10 min-h-screen flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:py-0">
+      <section className="relative z-10 min-h-[100svh] flex items-start md:items-center justify-center px-4 sm:px-6 pt-24 pb-12 md:pt-24">
         <div className="max-w-6xl mx-auto text-center">
           {/* Main Heading */}
           <div className="mb-8 animate-fade-in-up">
@@ -129,7 +129,7 @@ const Homepage = () => {
                   </a>
                 )}
                 <button
-                  onClick={() => navigate('/committee')}
+                  onClick={() => navigate('/dashboard')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
                     backgroundColor: `${homeTheme.background.secondary}99`,
@@ -137,7 +137,7 @@ const Homepage = () => {
                     color: homeTheme.text.primary,
                   }}
                 >
-                  Committee Dashboard
+                  Go to Dashboard
                 </button>
               </div>
             )}

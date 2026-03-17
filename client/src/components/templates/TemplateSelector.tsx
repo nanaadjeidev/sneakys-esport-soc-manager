@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import TemplateCard from './TemplateCard';
 import TemplateDetailModal from './TemplateDetailModal';
+import * as templatesService from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -57,34 +58,31 @@ const TemplateSelector: React.FC<TemplateSelectorProps> = ({
     setError(null);
 
     try {
-      const [regularRes, officialRes] = await Promise.all([
-        fetch(`/api/templates?game_id=${gameId}&sort=popular&limit=10`, { credentials: 'include' }),
-        fetch(`/api/templates/official?game_id=${gameId}`, { credentials: 'include' }),
+      const regularParams = new URLSearchParams({ game_id: String(gameId), sort: 'popular', limit: '10' });
+      const officialParams = new URLSearchParams({ game_id: String(gameId) });
+      const [regularData, officialData] = await Promise.all([
+        templatesService.getTemplates(regularParams),
+        templatesService.getOfficialTemplates(officialParams).catch(() => ({ templates: [], total: 0, pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } })),
       ]);
-
-      if (!regularRes.ok) throw new Error('Failed to fetch templates');
-
-      const regularData = await regularRes.json();
-      const officialData = officialRes.ok ? await officialRes.json() : { templates: [] };
 
       // Sort regular templates: favourited first
       const sorted = [...regularData.templates].sort((a, b) => {
-        if (a.has_favourited && !b.has_favourited) return -1;
-        if (!a.has_favourited && b.has_favourited) return 1;
+        if (a.is_favourite && !b.is_favourite) return -1;
+        if (!a.is_favourite && b.is_favourite) return 1;
         return 0;
       });
 
-      setTemplates(sorted);
-      setOfficialTemplates(officialData.templates || []);
+      setTemplates(sorted as unknown as Template[]);
+      setOfficialTemplates((officialData.templates ?? []) as unknown as Template[]);
 
       // If there's a pre-selected template, find and set it
       if (selectedTemplateId) {
-        const all = [...(officialData.templates || []), ...regularData.templates];
-        const preSelected = all.find((t: Template) => t.template_id === selectedTemplateId);
-        if (preSelected) setSelectedTemplate(preSelected);
+        const all = [...(officialData.templates ?? []), ...regularData.templates];
+        const preSelected = all.find(t => t.template_id === selectedTemplateId);
+        if (preSelected) setSelectedTemplate(preSelected as unknown as Template);
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch templates');
     } finally {
       setIsLoading(false);
     }
@@ -107,13 +105,10 @@ const TemplateSelector: React.FC<TemplateSelectorProps> = ({
 
   const handleFavourite = async (templateId: number) => {
     try {
-      const response = await fetch(`/api/templates/${templateId}/favourite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (response.ok) fetchTemplates();
-    } catch (err) {
-      console.error('Failed to toggle favourite:', err);
+      await templatesService.toggleTemplateFavourite(templateId);
+      fetchTemplates();
+    } catch {
+      // Non-critical
     }
   };
 

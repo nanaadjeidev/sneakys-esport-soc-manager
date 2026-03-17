@@ -3,6 +3,14 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { homeTheme } from '../config/homeTheme';
 import { MultiSelectCharacters } from './shared/MultiSelectCharacters';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  getPublicTrialInfo,
+  submitTrialSignup,
+  getGameCharacters,
+  getGameRanks,
+  TrialLoginRequiredError,
+  TrialEmailRequiredError,
+} from '../services/trialsService';
 
 interface Character {
   character_id: number;
@@ -125,49 +133,29 @@ const TrialSignupPage: React.FC = () => {
 
   const fetchCharacters = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/characters`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setCharacters(data.characters || []);
-      }
+      const data = await getGameCharacters(gameId);
+      setCharacters((data?.characters as unknown as Character[]) || []);
     } catch { /* ignore */ }
   };
 
   const fetchRanks = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/trials/games/${gameId}/ranks`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setRanks(data.ranks || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch ranks:', err);
-    }
+      const data = await getGameRanks(gameId);
+      setRanks((data?.ranks as unknown as GameRank[]) || []);
+    } catch { /* ignore */ }
   };
 
   const fetchTrialInfo = async () => {
     try {
-      const response = await fetch(`/api/trials/public/${url_slug}/${gamename}`, {
-        credentials: 'include',
-      });
-
-      if (response.status === 401) {
+      const data = await getPublicTrialInfo(url_slug!, gamename!);
+      setTrial((data as unknown as { trial: TrialInfo })?.trial ?? null);
+      setLoading(false);
+    } catch (err: any) {
+      if (err instanceof TrialLoginRequiredError) {
         setNeedsLogin(true);
         setLoading(false);
         return;
       }
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.message || 'Failed to load trial information');
-      }
-
-      const data = await response.json();
-      setTrial(data.trial);
-      setLoading(false);
-    } catch (err: any) {
       setError(err.message);
       setLoading(false);
     }
@@ -194,8 +182,9 @@ const TrialSignupPage: React.FC = () => {
           }
         } else if (field.type === 'role_selector' && field.required) {
           const value = customResponses[field.field_id];
-          if (!value) {
-            errors[`custom_${field.field_id}`] = `Please select your role`;
+          const hasSelection = Array.isArray(value) ? value.length > 0 : !!value;
+          if (!hasSelection) {
+            errors[`custom_${field.field_id}`] = `Please select at least one role`;
             if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.required) {
@@ -241,41 +230,26 @@ const TrialSignupPage: React.FC = () => {
         }
       }
 
-      const response = await fetch(`/api/trials/public/${url_slug}/${gamename}/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          custom_responses: customResponses,
-          rank_id: rankId,
-        }),
+      const data = await submitTrialSignup(url_slug!, gamename!, {
+        custom_responses: customResponses,
+        rank_id: rankId ?? null,
       });
 
-      const data = await response.json();
-
-      if (response.status === 401) {
-        setNeedsLogin(true);
-        setSubmitting(false);
-        return;
-      }
-
-      if (response.status === 403 && data.code === 'email_required') {
-        setNeedsEmailSetup(true);
-        setSubmitting(false);
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to submit signup');
-      }
-
-      setOnWaitlist(data.on_waitlist || false);
+      setOnWaitlist(data?.on_waitlist || false);
       setSuccess(true);
       try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ }
       window.scrollTo(0, 0);
     } catch (err: any) {
+      if (err instanceof TrialLoginRequiredError) {
+        setNeedsLogin(true);
+        setSubmitting(false);
+        return;
+      }
+      if (err instanceof TrialEmailRequiredError) {
+        setNeedsEmailSetup(true);
+        setSubmitting(false);
+        return;
+      }
       setError(err.message);
       setSubmitting(false);
     }
@@ -602,8 +576,15 @@ const TrialSignupPage: React.FC = () => {
                   {field.type === 'role_selector' && trial.custom_role_config && (
                     <div>
                       <div className="flex flex-wrap gap-2" ref={roleInfoRef}>
-                        {Object.entries(trial.custom_role_config).map(([roleName, config]) => {
-                          const isSelected = customResponses[field.field_id] === roleName;
+                        {Object.entries(trial.custom_role_config)
+                          .filter(([roleName]) => roleName.toLowerCase() !== 'flex')
+                          .map(([roleName, config]) => {
+                          const selectedRoles: string[] = Array.isArray(customResponses[field.field_id])
+                            ? (customResponses[field.field_id] as string[])
+                            : customResponses[field.field_id]
+                              ? [customResponses[field.field_id] as string]
+                              : [];
+                          const isSelected = selectedRoles.includes(roleName);
                           const roleCharIds = trial.character_role_mappings?.[roleName] || [];
                           const roleChars = characters.filter(c => roleCharIds.includes(c.character_id));
                           const hasInfo = config.description || roleChars.length > 0;
@@ -623,7 +604,17 @@ const TrialSignupPage: React.FC = () => {
                               <div className="flex items-stretch">
                                 <button
                                   type="button"
-                                  onClick={() => handleFieldChange(field.field_id, isSelected ? null : roleName)}
+                                  onClick={() => {
+                                    const current: string[] = Array.isArray(customResponses[field.field_id])
+                                      ? (customResponses[field.field_id] as string[])
+                                      : customResponses[field.field_id]
+                                        ? [customResponses[field.field_id] as string]
+                                        : [];
+                                    const next = current.includes(roleName)
+                                      ? current.filter(r => r !== roleName)
+                                      : [...current, roleName];
+                                    handleFieldChange(field.field_id, next.length > 0 ? next : null);
+                                  }}
                                   className={`px-4 py-2.5 border-2 transition-all font-medium ${
                                     hasInfo ? 'rounded-l-lg border-r-0' : 'rounded-lg'
                                   } ${isSelected ? 'ring-2' : ''}`}
@@ -641,7 +632,7 @@ const TrialSignupPage: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setRoleInfoOpen(isInfoOpen ? null : roleName)}
-                                    className="flex items-center px-2.5 border-2 border-l-0 rounded-r-lg transition-all"
+                                    className="flex items-center gap-1 px-2.5 border-2 border-l-0 rounded-r-lg transition-all text-xs font-medium"
                                     style={{
                                       backgroundColor: isInfoOpen ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
                                       borderColor,
@@ -649,9 +640,10 @@ const TrialSignupPage: React.FC = () => {
                                     }}
                                     aria-label={`Info about ${config.displayName || roleName}`}
                                   >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
+                                    Info
                                   </button>
                                 )}
                               </div>
@@ -724,6 +716,9 @@ const TrialSignupPage: React.FC = () => {
                           {validationErrors[`custom_${field.field_id}`]}
                         </p>
                       )}
+                      <p className="mt-1.5 text-xs" style={{ color: homeTheme.text.muted }}>
+                        Select all that apply. Selecting all roles means you&apos;re happy to play anything (Flex).
+                      </p>
                     </div>
                   )}
 
@@ -787,9 +782,14 @@ const TrialSignupPage: React.FC = () => {
                   <p className="font-semibold text-base" style={{ color: homeTheme.text.primary }}>
                     {config?.displayName || roleModalOpen}
                   </p>
-                  <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                    {roleChars.length} {charTypeLabel}
-                  </p>
+                  {config?.description && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.secondary }}>{config.description}</p>
+                  )}
+                  {roleChars.length > 0 && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      {roleChars.length} {charTypeLabel}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

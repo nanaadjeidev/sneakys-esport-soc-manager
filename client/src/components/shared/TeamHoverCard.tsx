@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import { getTeamHover } from '../../services/teamsService';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -54,15 +55,15 @@ export const TeamHoverCard = ({ teamId, children }: Props) => {
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLSpanElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const fetchData = useCallback(async () => {
     if (cache.has(teamId)) { setData(cache.get(teamId)!); return; }
     setLoading(true);
     try {
-      const res = await fetch(`/api/teams/${teamId}`);
-      if (!res.ok) return;
-      const d: TeamData = await res.json();
+      const d = await getTeamHover(teamId) as unknown as TeamData | null;
+      if (!d) return;
       cache.set(teamId, d);
       setData(d);
     } catch { /* silent */ }
@@ -92,17 +93,27 @@ export const TeamHoverCard = ({ teamId, children }: Props) => {
     }, 280);
   };
 
-  const handleMouseLeave = (e: React.MouseEvent) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    // Don't hide if moving into the card
-    if (cardRef.current && cardRef.current.contains(e.relatedTarget as Node)) return;
-    setVisible(false);
+  const scheduleHide = () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => setVisible(false), 150);
   };
 
-  const handleCardLeave = () => setVisible(false);
+  const cancelHide = () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+  };
+
+  const handleMouseLeave = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    scheduleHide();
+  };
+
+  const handleCardEnter = () => cancelHide();
+
+  const handleCardLeave = () => scheduleHide();
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
   }, []);
 
   const wins = data
@@ -129,6 +140,7 @@ export const TeamHoverCard = ({ teamId, children }: Props) => {
       {visible && createPortal(
         <div
           ref={cardRef}
+          onMouseEnter={handleCardEnter}
           onMouseLeave={handleCardLeave}
           className="fixed z-[9999] rounded-xl shadow-2xl overflow-hidden"
           style={{

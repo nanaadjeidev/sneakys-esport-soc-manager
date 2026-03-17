@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
 
 interface Task {
   task_id: number;
@@ -47,7 +48,7 @@ interface TaskManagementProps {
 const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
   const { user } = useAuth();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterAssignee, setFilterAssignee] = useState<string>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -62,51 +63,34 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
 
   const fetchTasks = async () => {
     try {
-      let url = `/api/committee/${uniId}/tasks?`;
-      if (filterStatus !== 'all') url += `status=${filterStatus}&`;
-      if (filterAssignee !== 'all') url += `assigned_to=${filterAssignee}&`;
-
-      const response = await fetch(url, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setTasks(data.tasks);
-      }
-    } catch (error) {
-      console.error('Error fetching tasks:', error);
+      const data = await committeeService.getTasks(uniId, { status: filterStatus, assigned_to: filterAssignee });
+      setTasks(data.tasks as unknown as Task[]);
+    } catch {
+      // Error is non-critical — list stays empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const fetchCommitteeMembers = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/members`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCommitteeMembers(data.members);
-      }
-    } catch (error) {
-      console.error('Error fetching committee members:', error);
+      const data = await committeeService.getMembers(uniId);
+      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
+    } catch {
+      // Error is non-critical — list stays empty
     }
   };
 
   const fetchRoles = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setRoles(data.roles);
-      }
-    } catch (error) {
-      console.error('Error fetching roles:', error);
+      const data = await committeeService.getRoles(uniId);
+      setRoles(data.roles as unknown as Role[]);
+    } catch {
+      // Error is non-critical — list stays empty
     }
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div
@@ -284,10 +268,8 @@ interface TaskCardProps {
   committeeMembers: CommitteeMember[];
 }
 
-const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers }: TaskCardProps) => {
+const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId }: TaskCardProps) => {
   const dialog = useDialog();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
   const [updating, setUpdating] = useState(false);
 
   const canEdit = canManage || task.assigned_to_id === currentUserId || task.user_has_assigned_role;
@@ -295,22 +277,10 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
   const updateTaskStatus = async (newStatus: string) => {
     setUpdating(true);
     try {
-      const response = await fetch(`/api/committee/${uniId}/tasks/${task.task_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (response.ok) {
-        onUpdate();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update task', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error updating task:', error);
-      await dialog.alert({ message: 'Failed to update task', variant: 'danger' });
+      await committeeService.updateTask(uniId, task.task_id, { status: newStatus } as Parameters<typeof committeeService.updateTask>[2]);
+      onUpdate();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update task', variant: 'danger' });
     } finally {
       setUpdating(false);
     }
@@ -320,20 +290,10 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
     if (!await dialog.confirm({ message: 'Are you sure you want to delete this task?', variant: 'danger' })) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/tasks/${task.task_id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        onUpdate();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to delete task', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error deleting task:', error);
-      await dialog.alert({ message: 'Failed to delete task', variant: 'danger' });
+      await committeeService.deleteTask(uniId, task.task_id);
+      onUpdate();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete task', variant: 'danger' });
     }
   };
 
@@ -502,7 +462,7 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
 
     setCreating(true);
     try {
-      const body: any = {
+      const payload: Record<string, unknown> = {
         title: title.trim(),
         description: description.trim() || null,
         priority,
@@ -511,27 +471,15 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
 
       // Add assignment based on type
       if (assignType === 'user') {
-        body.assigned_to = assignedTo || null;
+        payload.assigned_to = assignedTo || null;
       } else {
-        body.assigned_to_role = assignedToRole || null;
+        payload.assigned_to_role = assignedToRole || null;
       }
 
-      const response = await fetch(`/api/committee/${uniId}/tasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(body),
-      });
-
-      if (response.ok) {
-        onSuccess();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to create task', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error creating task:', error);
-      await dialog.alert({ message: 'Failed to create task', variant: 'danger' });
+      await committeeService.createTask(uniId, payload as Parameters<typeof committeeService.createTask>[1]);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to create task', variant: 'danger' });
     } finally {
       setCreating(false);
     }
@@ -590,7 +538,7 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
               </label>
               <select
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as any)}
+                onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high' | 'urgent')}
                 className="w-full px-3 py-2 rounded-lg border outline-none"
                 style={{
                   backgroundColor: homeTheme.background.primary,

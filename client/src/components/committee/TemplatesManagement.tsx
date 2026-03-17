@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDialog } from '../../contexts/DialogContext';
 import { CharacterRoleMappingModal } from '../templates';
 import type { MetricDefinition } from '../../types';
+import * as templatesService from '../../services/templatesService';
 
 interface CustomField {
   field_id: string;
@@ -22,6 +23,7 @@ interface RoleEntry {
   name: string;
   count: number;
   strictness: number;
+  description?: string;
 }
 
 interface CharacterRoleMappings {
@@ -40,6 +42,7 @@ interface Template {
   settings?: {
     version?: number;
     metrics?: MetricDefinition[];
+    metric_weight?: number;
   };
   is_featured: boolean;
   is_official?: boolean;
@@ -54,6 +57,7 @@ interface Template {
 interface Game {
   game_id: number;
   game_name: string;
+  max_team_size?: number;
 }
 
 const TemplatesManagement: React.FC = () => {
@@ -62,7 +66,7 @@ const TemplatesManagement: React.FC = () => {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [officialTemplates, setOfficialTemplates] = useState<Template[]>([]);
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [filterGame, setFilterGame] = useState<string>('all');
@@ -76,8 +80,13 @@ const TemplatesManagement: React.FC = () => {
   const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
   const [editCharacterMappings, setEditCharacterMappings] = useState<CharacterRoleMappings>({});
   const [editMetrics, setEditMetrics] = useState<MetricDefinition[]>([]);
+  const [editMetricWeight, setEditMetricWeight] = useState<number>(0);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showMappingModal, setShowMappingModal] = useState(false);
+
+  // File-based import
+  const fileImportRef = useRef<HTMLInputElement>(null);
+  const [fileImportError, setFileImportError] = useState<string | null>(null);
 
   const isPlatformAdmin = user?.is_platform_admin === true;
 
@@ -89,13 +98,10 @@ const TemplatesManagement: React.FC = () => {
 
   const fetchGames = async () => {
     try {
-      const response = await fetch('/api/templates/games', { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setGames(data.games);
-      }
-    } catch (err) {
-      console.error('Error fetching games:', err);
+      const data = await templatesService.getTemplateGames();
+      setGames(data.games as Game[]);
+    } catch {
+      // Non-critical
     }
   };
 
@@ -103,18 +109,15 @@ const TemplatesManagement: React.FC = () => {
     try {
       const params = new URLSearchParams();
       if (filterGame !== 'all') params.append('game_id', filterGame);
-      const response = await fetch(`/api/templates/official?${params}`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setOfficialTemplates(data.templates || []);
-      }
-    } catch (err) {
-      console.error('Error fetching official templates:', err);
+      const data = await templatesService.getOfficialTemplates(params);
+      setOfficialTemplates((data.templates || []) as unknown as Template[]);
+    } catch {
+      // Non-critical
     }
   };
 
   const fetchTemplates = async () => {
-    setLoading(true);
+    setIsLoading(true);
     try {
       const params = new URLSearchParams();
       if (filterGame !== 'all') params.append('game_id', filterGame);
@@ -122,31 +125,21 @@ const TemplatesManagement: React.FC = () => {
       params.append('sort', sortBy);
       params.append('limit', '50');
 
-      const response = await fetch(`/api/templates?${params}`, { credentials: 'include' });
-      if (response.ok) {
-        const data = await response.json();
-        setTemplates(data.templates);
-      } else {
-        setError('Failed to fetch templates');
-      }
-    } catch (err) {
+      const data = await templatesService.getTemplates(params);
+      setTemplates(data.templates as unknown as Template[]);
+    } catch {
       setError('Failed to fetch templates');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
   const handleFavourite = async (templateId: number) => {
     try {
-      const response = await fetch(`/api/templates/${templateId}/favourite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (response.ok) {
-        fetchTemplates();
-      }
-    } catch (err) {
-      console.error('Failed to toggle favourite:', err);
+      await templatesService.toggleTemplateFavourite(templateId);
+      fetchTemplates();
+    } catch {
+      // Non-critical
     }
   };
 
@@ -155,34 +148,33 @@ const TemplatesManagement: React.FC = () => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/templates/${templateId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (response.ok) {
-        fetchTemplates();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to delete template', variant: 'danger' });
-      }
+      await templatesService.deleteTemplate(templateId);
+      fetchTemplates();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to delete template', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete template', variant: 'danger' });
     }
   };
 
   const openEditModal = (template: Template) => {
     setEditingTemplate(template);
-    // Convert role config to entries
-    const entries: RoleEntry[] = Object.entries(template.custom_role_config || {}).map(([name, config]) => ({
+    // Convert role config to entries, always ensuring Flex is present
+    const rawEntries: RoleEntry[] = Object.entries(template.custom_role_config || {}).map(([name, config]) => ({
       id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
       count: config.count,
       strictness: (config as any).strictness ?? 0,
+      description: (config as any).description ?? '',
     }));
+    const hasFlex = rawEntries.some(r => r.name.toLowerCase() === 'flex');
+    const entries = hasFlex ? rawEntries : [
+      { id: 'role_flex', name: 'Flex', count: 0, strictness: 0, description: 'Any role or character — used for preference-only sign-ups.' },
+      ...rawEntries,
+    ];
     setEditRoleEntries(entries);
     setEditCustomFields(template.custom_fields || []);
     setEditCharacterMappings(template.character_role_mappings || {});
     setEditMetrics(template.settings?.metrics || []);
+    setEditMetricWeight(template.settings?.metric_weight ?? 0);
     setShowEditModal(true);
   };
 
@@ -195,57 +187,41 @@ const TemplatesManagement: React.FC = () => {
       template_description: editingTemplate.template_description,
     };
 
-    // Only include roles, questions, and mappings if user is platform admin
-    if (isPlatformAdmin) {
-      // Convert role entries back to config
-      const roleConfig: Record<string, { count: number; strictness: number }> = {};
-      editRoleEntries.forEach(entry => {
-        if (entry.name.trim()) {
-          roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
-        }
-      });
-      requestBody.custom_fields = editCustomFields;
-      requestBody.custom_role_config = roleConfig;
-      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
-    }
+    // Build role config — all template owners can update roles on their own templates
+    const roleConfig: Record<string, { count: number; strictness: number; description?: string }> = {};
+    editRoleEntries.forEach(entry => {
+      if (entry.name.trim()) {
+        roleConfig[entry.name.trim()] = {
+          count: entry.count,
+          strictness: entry.strictness,
+          ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
+        };
+      }
+    });
+    requestBody.custom_fields = editCustomFields;
+    requestBody.custom_role_config = roleConfig;
+    requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
+    requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics, metric_weight: editMetricWeight };
 
-    // Always include game_id, roles, fields, settings for new templates
     const isNew = !editingTemplate.template_id || editingTemplate.template_id === 0;
     if (isNew) {
-      const roleConfig: Record<string, { count: number; strictness: number }> = {};
-      editRoleEntries.forEach(entry => {
-        if (entry.name.trim()) {
-          roleConfig[entry.name.trim()] = { count: entry.count, strictness: entry.strictness };
-        }
-      });
       requestBody.game_id = editingTemplate.game_id;
-      requestBody.custom_fields = editCustomFields;
-      requestBody.custom_role_config = roleConfig;
-      requestBody.character_role_mappings = Object.keys(editCharacterMappings).length > 0 ? editCharacterMappings : null;
-      requestBody.settings = { ...(editingTemplate.settings || {}), metrics: editMetrics };
     }
 
-    try {
-      const url = isNew ? '/api/templates' : `/api/templates/${editingTemplate.template_id}`;
-      const method = isNew ? 'POST' : 'PUT';
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(requestBody),
-      });
+    // Platform admins also update metrics/fields on official templates (already covered above)
+    void isPlatformAdmin; // retained for future gating if needed
 
-      if (response.ok) {
-        setShowEditModal(false);
-        setEditingTemplate(null);
-        fetchTemplates();
+    try {
+      if (isNew) {
+        await templatesService.createTemplate(requestBody as any);
       } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to save template', variant: 'danger' });
+        await templatesService.updateTemplate(editingTemplate.template_id, requestBody as any);
       }
+      setShowEditModal(false);
+      setEditingTemplate(null);
+      fetchTemplates();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to save template', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to save template', variant: 'danger' });
     }
   };
 
@@ -256,6 +232,7 @@ const TemplatesManagement: React.FC = () => {
       name: `Role ${editRoleEntries.length + 1}`,
       count: 1,
       strictness: 0,
+      description: '',
     }]);
   };
 
@@ -348,7 +325,84 @@ const TemplatesManagement: React.FC = () => {
     return filtered;
   };
 
-  if (loading && templates.length === 0) {
+  /**
+   * Handle "Use Template from File" — reads a .trial-template.json file,
+   * validates the essential fields, then opens the edit/create modal pre-populated
+   * with the template data (without importing it to the library).
+   */
+  const handleFileTemplateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset so same file can be re-selected
+    e.target.value = '';
+    setFileImportError(null);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        let parsed: any;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          setFileImportError('The selected file is not valid JSON.');
+          return;
+        }
+
+        // Basic validation
+        if (!parsed.template_name || typeof parsed.template_name !== 'string') {
+          setFileImportError('Invalid template file: missing template_name.');
+          return;
+        }
+        if (!parsed.game_id) {
+          setFileImportError('Invalid template file: missing game_id.');
+          return;
+        }
+        if (parsed.custom_fields !== undefined && parsed.custom_fields !== null && !Array.isArray(parsed.custom_fields)) {
+          setFileImportError('Invalid template file: custom_fields must be an array.');
+          return;
+        }
+        if (parsed.custom_role_config !== undefined && parsed.custom_role_config !== null &&
+            (typeof parsed.custom_role_config !== 'object' || Array.isArray(parsed.custom_role_config))) {
+          setFileImportError('Invalid template file: custom_role_config must be an object.');
+          return;
+        }
+
+        // Look up game name from loaded games list (best-effort; falls back to empty string)
+        const matchedGame = games.find(g => g.game_id === Number(parsed.game_id));
+        const gameName = matchedGame?.game_name || parsed.game_name || '';
+
+        // Build a synthetic Template object and open the modal
+        const synthetic: Template = {
+          template_id: 0,
+          template_name: parsed.template_name,
+          template_description: parsed.template_description || '',
+          game_id: Number(parsed.game_id),
+          game_name: gameName,
+          custom_fields: parsed.custom_fields || [],
+          custom_role_config: parsed.custom_role_config || {},
+          character_role_mappings: parsed.character_role_mappings || undefined,
+          settings: parsed.settings || {},
+          is_featured: false,
+          is_official: false,
+          upvote_count: 0,
+          usage_count: 0,
+          created_at: new Date().toISOString(),
+        };
+
+        openEditModal(synthetic);
+      } catch (err) {
+        setFileImportError('An unexpected error occurred reading the file.');
+      }
+    };
+    reader.onerror = () => {
+      setFileImportError('Failed to read the selected file.');
+    };
+    reader.readAsText(file);
+  };
+
+  if (isLoading && templates.length === 0) {
     return (
       <div className="text-center py-12">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
@@ -439,6 +493,41 @@ const TemplatesManagement: React.FC = () => {
             }}
           />
         </div>
+      </div>
+
+      {/* Use Template from File */}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        {/* Hidden file input */}
+        <input
+          ref={fileImportRef}
+          type="file"
+          accept=".json,.trial-template.json"
+          onChange={handleFileTemplateChange}
+          className="hidden"
+          aria-hidden="true"
+        />
+        <button
+          onClick={() => {
+            setFileImportError(null);
+            fileImportRef.current?.click();
+          }}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px]"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            color: homeTheme.text.secondary,
+            border: `1px solid ${homeTheme.accents.primary}33`,
+          }}
+        >
+          <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Use Template from File
+        </button>
+        {fileImportError && (
+          <p className="text-sm" style={{ color: '#f87171' }}>{fileImportError}</p>
+        )}
       </div>
 
       {/* Official Templates Section */}
@@ -755,37 +844,53 @@ const TemplatesManagement: React.FC = () => {
                   </button>
                 </div>
                 <div className="space-y-2">
-                  {editRoleEntries.map(role => (
+                  {editRoleEntries.map(role => {
+                    const isFlex = role.name.toLowerCase() === 'flex';
+                    return (
                     <div
                       key={role.id}
                       className="flex flex-col gap-2 p-3 rounded-lg border"
                       style={{
                         backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}22`,
-                        opacity: role.count === 0 ? 0.7 : 1,
+                        borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
+                        opacity: role.count === 0 ? 0.85 : 1,
                       }}
                     >
                       <div className="flex items-center gap-3">
-                        <input
-                          type="text"
-                          value={role.name}
-                          onChange={(e) => updateRole(role.id, { name: e.target.value })}
-                          className="flex-1 px-3 py-1 rounded border text-sm"
-                          style={{
-                            backgroundColor: homeTheme.background.secondary,
-                            borderColor: `${homeTheme.accents.primary}33`,
-                            color: homeTheme.text.primary,
-                          }}
-                          placeholder="Role name"
-                        />
-                        {role.count === 0 && (
+                        {isFlex ? (
                           <span
-                            className="text-xs px-2 py-0.5 rounded"
-                            style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                            className="flex-1 px-3 py-1 rounded border text-sm font-medium"
+                            style={{
+                              backgroundColor: `${homeTheme.accents.secondary}11`,
+                              borderColor: `${homeTheme.accents.secondary}33`,
+                              color: homeTheme.accents.secondary,
+                            }}
                           >
-                            preference only
+                            Flex
                           </span>
+                        ) : (
+                          <input
+                            type="text"
+                            value={role.name}
+                            onChange={(e) => updateRole(role.id, { name: e.target.value })}
+                            className="flex-1 px-3 py-1 rounded border text-sm"
+                            style={{
+                              backgroundColor: homeTheme.background.secondary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                            }}
+                            placeholder="Role name"
+                          />
                         )}
+                        <span
+                          className="text-xs px-2 py-0.5 rounded flex-shrink-0"
+                          style={{
+                            backgroundColor: role.count === 0 ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}15`,
+                            color: role.count === 0 ? homeTheme.accents.secondary : homeTheme.accents.primary,
+                          }}
+                        >
+                          {role.count === 0 ? 'preference only' : `${role.count} slot${role.count !== 1 ? 's' : ''}`}
+                        </span>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -802,47 +907,66 @@ const TemplatesManagement: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => updateRole(role.id, { count: role.count + 1 })}
-                            className="w-8 h-8 rounded flex items-center justify-center"
+                            disabled={editRoleEntries.reduce((s, r) => s + r.count, 0) >= (games.find(g => g.game_id === editingTemplate?.game_id)?.max_team_size ?? 99)}
+                            className="w-8 h-8 rounded flex items-center justify-center disabled:opacity-40"
                             style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}
                           >
                             +
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeRole(role.id)}
-                          className="text-sm px-2"
-                          style={{ color: '#ef4444' }}
-                        >
-                          Remove
-                        </button>
+                        {!isFlex && (
+                          <button
+                            type="button"
+                            onClick={() => removeRole(role.id)}
+                            className="text-sm px-2"
+                            style={{ color: '#ef4444' }}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
-                      {/* Strictness slider */}
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs w-16 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
-                          Strictness
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={role.strictness}
-                          onChange={(e) => updateRole(role.id, { strictness: Number(e.target.value) })}
-                          className="flex-1 h-1.5 rounded appearance-none cursor-pointer"
-                          style={{ accentColor: homeTheme.accents.primary }}
-                        />
-                        <span className="text-xs font-mono w-8 text-right" style={{
-                          color: role.strictness === 0 ? homeTheme.text.muted : role.strictness >= 80 ? '#f87171' : homeTheme.accents.primary,
-                        }}>
-                          {role.strictness}%
-                        </span>
-                        <span className="text-xs w-20 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
-                          {role.strictness === 0 ? 'Flex (any)' : role.strictness >= 80 ? 'Strict' : 'Preferred'}
-                        </span>
-                      </div>
+                      {/* Description */}
+                      <input
+                        type="text"
+                        value={role.description ?? ''}
+                        onChange={(e) => updateRole(role.id, { description: e.target.value })}
+                        className="w-full px-3 py-1 rounded border text-xs"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          borderColor: `${homeTheme.accents.primary}22`,
+                          color: homeTheme.text.secondary,
+                        }}
+                        placeholder={isFlex ? 'Any role or character — preference-only sign-ups' : 'Role description (shown to players on sign-up)'}
+                      />
+                      {/* Strictness slider — hidden for Flex */}
+                      {!isFlex && (
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs w-16 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
+                            Strictness
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={role.strictness}
+                            onChange={(e) => updateRole(role.id, { strictness: Number(e.target.value) })}
+                            className="flex-1 h-1.5 rounded appearance-none cursor-pointer"
+                            style={{ accentColor: homeTheme.accents.primary }}
+                          />
+                          <span className="text-xs font-mono w-8 text-right" style={{
+                            color: role.strictness === 0 ? homeTheme.text.muted : role.strictness >= 80 ? '#f87171' : homeTheme.accents.primary,
+                          }}>
+                            {role.strictness}%
+                          </span>
+                          <span className="text-xs w-20 flex-shrink-0" style={{ color: homeTheme.text.muted }}>
+                            {role.strictness === 0 ? 'Overall only' : role.strictness >= 80 ? 'Strict' : 'Preferred'}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                   {editRoleEntries.length === 0 && (
                     <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
                       No roles defined.
@@ -850,7 +974,8 @@ const TemplatesManagement: React.FC = () => {
                   )}
                   {editRoleEntries.length > 0 && (
                     <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
-                      Set count to 0 to make a role selectable as a preference without requiring team slots.
+                      Strictness controls how much a player's role-specific skill matters when assigning them to a slot. 0% = overall skill only, 100% = role skill only.
+                      Set count to 0 to make a role preference-only with no reserved team slots.
                     </p>
                   )}
                 </div>
@@ -918,8 +1043,7 @@ const TemplatesManagement: React.FC = () => {
               </div>
               )}
 
-              {/* Metrics Configuration - Admin Only */}
-              {isPlatformAdmin && (
+              {/* Metrics Configuration */}
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
@@ -996,7 +1120,7 @@ const TemplatesManagement: React.FC = () => {
                             Applies to roles {metric.roles.length === 0 ? '(all)' : ''}:
                           </p>
                           <div className="flex flex-wrap gap-1">
-                            {editRoleEntries.map(role => {
+                            {editRoleEntries.filter(role => role.name.toLowerCase() !== 'flex').map(role => {
                               const isSelected = metric.roles.includes(role.name);
                               return (
                                 <button
@@ -1039,8 +1163,40 @@ const TemplatesManagement: React.FC = () => {
                     </p>
                   )}
                 </div>
+                {/* Metric Weight Slider */}
+                {editMetrics.length > 0 && (
+                  <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+                    <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                      Metric influence on final teams
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={editMetricWeight}
+                        onChange={(e) => setEditMetricWeight(parseInt(e.target.value))}
+                        className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, ${homeTheme.accents.primary} ${editMetricWeight}%, ${homeTheme.background.primary} ${editMetricWeight}%)`,
+                        }}
+                      />
+                      <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                      <span
+                        className="text-sm font-bold min-w-[3ch] text-right"
+                        style={{ color: editMetricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
+                      >
+                        {editMetricWeight}%
+                      </span>
+                    </div>
+                    <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                      Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
+                    </p>
+                  </div>
+                )}
               </div>
-              )}
 
               {/* Questions Configuration - Admin Only */}
               {isPlatformAdmin && (

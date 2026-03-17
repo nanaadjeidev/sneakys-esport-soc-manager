@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
-import type { MetricDefinition } from '../../types';
+import * as committeeService from '../../services/committeeService';
 
 interface PlayerMain {
   id: string;
@@ -195,10 +195,9 @@ const PreTrialPage: React.FC = () => {
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [totalTimeMins, setTotalTimeMins] = useState<number | null>(null);
   const [rankBias, setRankBias] = useState<number>(0);
-  const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
+  const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [metricWeight, setMetricWeight] = useState<number>(0);
-  const [metricsExpanded, setMetricsExpanded] = useState(false);
-  const [templateRoles, setTemplateRoles] = useState<string[]>([]);
+  const [hasMetrics, setHasMetrics] = useState<boolean>(false);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -212,6 +211,10 @@ const PreTrialPage: React.FC = () => {
     usedCategoryIds?: string[];
   } | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
+  const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createStagingState, setCreateStagingState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createAnnouncementsState, setCreateAnnouncementsState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [createChannelError, setCreateChannelError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchPreTrialData();
@@ -231,35 +234,15 @@ const PreTrialPage: React.FC = () => {
 
   const fetchPreTrialData = async () => {
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/pre-trial`,
-        { credentials: 'include' }
-      );
-
-      if (!response.ok) {
-        if (response.status === 403) {
-          setError('You do not have permission to access this trial');
-          return;
-        }
-        throw new Error('Failed to fetch pre-trial data');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
       setTrial(data.trial);
-      if (data.teamSize) setTeamSize(data.teamSize);
+      const loadedTeamSize = data.teamSize || 5;
+      if (data.teamSize) setTeamSize(loadedTeamSize);
 
-      // Load metrics from template settings
-      if (data.templateSettings?.metrics) {
-        setMetrics(data.templateSettings.metrics);
-        if (data.templateSettings.metrics.length > 0) {
-          setMetricsExpanded(true);
-        }
-      }
-
-      // Extract role names from roleConfig for metric role chips
-      if (data.roleConfig) {
-        const roles = Object.keys(data.roleConfig).filter(r => r.trim() !== '');
-        setTemplateRoles(roles);
+      // Load metric info from template settings
+      if (data.templateSettings?.metrics?.length > 0) {
+        setHasMetrics(true);
+        setMetricWeight(data.templateSettings.metric_weight ?? 0);
       }
 
       // Load discord config from university defaults
@@ -273,10 +256,8 @@ const PreTrialPage: React.FC = () => {
           setDiscordExpanded(true);
           // Fetch available channels
           try {
-            const chRes = await fetch(`/api/committee/${uni_id}/discord/channels`, { credentials: 'include' });
-            if (chRes.ok) {
-              setDiscordChannels(await chRes.json());
-            }
+            const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+            setDiscordChannels(channels);
           } catch {
             // Non-critical
           }
@@ -291,6 +272,12 @@ const PreTrialPage: React.FC = () => {
         return Number(b.rating) - Number(a.rating);
       });
       setSignups(sorted);
+
+      // Default lobby count: max fully-filled lobbies given signup count
+      if (sorted.length > 0) {
+        setLobbyCount(Math.max(1, Math.floor(sorted.length / (loadedTeamSize * 2))));
+      }
+
       setLoading(false);
     } catch (err: any) {
       setError(err.message);
@@ -320,34 +307,69 @@ const PreTrialPage: React.FC = () => {
     if (!ok) return;
 
     try {
-      const response = await fetch(
-        `/api/committee/${uni_id}/trials/${trial_session_id}/start`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            lobby_count: lobbyCount,
-            max_rounds: estimatedRounds,
-            match_mode: selectedMode || null,
-            rank_bias: rankBias,
-            metrics_config: metrics,
-            metric_weight: metricWeight,
-            discord_category_id: discordCategoryId || null,
-            discord_staging_voice_id: discordStagingVoiceId || null,
-            discord_announcements_channel_id: discordAnnouncementsId || null,
-          }),
-        }
-      );
-
-      if (response.ok) {
-        navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
-      }
+      await committeeService.startTrial(parseInt(uni_id!), parseInt(trial_session_id!), {
+        lobby_count: lobbyCount,
+        max_rounds: estimatedRounds,
+        match_mode: selectedMode || null,
+        rank_bias: rankBias,
+        metric_weight: metricWeight,
+        discord_category_id: discordCategoryId || null,
+        discord_staging_voice_id: discordStagingVoiceId || null,
+        discord_announcements_channel_id: discordAnnouncementsId || null,
+        lobby_mode: lobbyMode,
+      });
+      navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
     } catch (err) {
-      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to start trials', variant: 'danger' });
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    if (!uni_id) return;
+    setCreateCategoryState('loading');
+    setCreateChannelError(null);
+    try {
+      const data = await committeeService.createDiscordCategory(parseInt(uni_id), { name: 'Trials' });
+      setDiscordCategoryId(data.categoryId);
+      setCreateCategoryState('idle');
+      // Refresh channels list so the new category appears
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
+      setCreateCategoryState('error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create category');
+    }
+  };
+
+  const handleCreateStagingVoice = async () => {
+    if (!uni_id) return;
+    setCreateStagingState('loading');
+    setCreateChannelError(null);
+    try {
+      const data = await committeeService.createDiscordStagingVoice(parseInt(uni_id), { categoryId: discordCategoryId || null });
+      setDiscordStagingVoiceId(data.voiceChannelId);
+      setCreateStagingState('idle');
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
+      setCreateStagingState('error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create staging voice channel');
+    }
+  };
+
+  const handleCreateAnnouncements = async () => {
+    if (!uni_id) return;
+    setCreateAnnouncementsState('loading');
+    setCreateChannelError(null);
+    try {
+      const data = await committeeService.createDiscordAnnouncementsChannel(parseInt(uni_id), { categoryId: discordCategoryId || null });
+      setDiscordAnnouncementsId(data.channelId);
+      setCreateAnnouncementsState('idle');
+      const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+      setDiscordChannels(channels);
+    } catch (err) {
+      setCreateAnnouncementsState('error');
+      setCreateChannelError(err instanceof Error ? err.message : 'Failed to create announcements channel');
     }
   };
 
@@ -399,31 +421,51 @@ const PreTrialPage: React.FC = () => {
             Back to Signups
           </button>
 
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          {/* Title row */}
+          <div className="flex items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: homeTheme.text.primary }}>
                 Pre-Trial Setup
               </h1>
-              <p className="mt-1" style={{ color: homeTheme.text.secondary }}>
-                {trial?.title} - {trial?.game_name}
+              <p className="mt-1 text-sm" style={{ color: homeTheme.text.secondary }}>
+                {trial?.title} · {trial?.game_name}
               </p>
             </div>
+            {trial?.status === 'in_progress' ? (
+              <button
+                onClick={() => navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`)}
+                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+                style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+              >
+                Organise Trials
+              </button>
+            ) : (
+              <button
+                onClick={handleStartTrials}
+                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+                style={{ backgroundColor: '#f59e0b', color: 'white' }}
+              >
+                Start Trials
+              </button>
+            )}
+          </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Lobby Count Selector */}
+          {/* Config strip */}
+          {trial?.status !== 'in_progress' && (
+            <div
+              className="flex flex-wrap items-center gap-4 mt-4 pt-4"
+              style={{ borderTop: `1px solid ${homeTheme.accents.primary}18` }}
+            >
+              {/* Lobby Count */}
               <div className="flex items-center gap-2">
-                <label
-                  htmlFor="lobbyCount"
-                  className="text-sm font-medium"
-                  style={{ color: homeTheme.text.secondary }}
-                >
-                  Lobbies:
+                <label htmlFor="lobbyCount" className="text-sm" style={{ color: homeTheme.text.muted }}>
+                  Lobbies
                 </label>
                 <select
                   id="lobbyCount"
                   value={lobbyCount}
                   onChange={(e) => setLobbyCount(parseInt(e.target.value))}
-                  className="px-3 py-2 rounded-lg border text-sm font-medium"
+                  className="px-3 py-1.5 rounded-lg border text-sm font-medium"
                   style={{
                     backgroundColor: homeTheme.background.secondary,
                     borderColor: `${homeTheme.accents.primary}33`,
@@ -436,31 +478,46 @@ const PreTrialPage: React.FC = () => {
                 </select>
               </div>
 
-              {trial?.status === 'in_progress' ? (
-                <button
-                  onClick={() => navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`)}
-                  className="px-4 py-2 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: homeTheme.accents.primary,
-                    color: 'white',
-                  }}
+              {/* Divider */}
+              <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+
+              {/* Mode segmented control */}
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex rounded-lg p-0.5 flex-shrink-0"
+                  style={{ backgroundColor: `${homeTheme.text.muted}18`, border: `1px solid ${homeTheme.accents.primary}22` }}
                 >
-                  Organise Trials
-                </button>
-              ) : (
-                <button
-                  onClick={handleStartTrials}
-                  className="px-4 py-2 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: '#f59e0b',
-                    color: 'white',
-                  }}
-                >
-                  Start Trials
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => setLobbyMode(false)}
+                    className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
+                    style={{
+                      backgroundColor: !lobbyMode ? homeTheme.accents.primary : 'transparent',
+                      color: !lobbyMode ? 'white' : homeTheme.text.muted,
+                    }}
+                  >
+                    Team Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLobbyMode(true)}
+                    className="px-3 py-1 rounded-md text-xs font-semibold transition-all"
+                    style={{
+                      backgroundColor: lobbyMode ? homeTheme.accents.primary : 'transparent',
+                      color: lobbyMode ? 'white' : homeTheme.text.muted,
+                    }}
+                  >
+                    Lobby Mode
+                  </button>
+                </div>
+                <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  {lobbyMode
+                    ? 'one operator manages the whole lobby'
+                    : '1 operator manages 1 team in a lobby'}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Duration Config */}
@@ -599,193 +656,39 @@ const PreTrialPage: React.FC = () => {
               </p>
             </div>
 
-            {/* Player Metrics Section */}
-            <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-              <button
-                type="button"
-                onClick={() => setMetricsExpanded(!metricsExpanded)}
-                className="flex items-center gap-2 w-full text-left"
-              >
-                <svg
-                  className={`w-4 h-4 transition-transform ${metricsExpanded ? 'rotate-90' : ''}`}
-                  fill="none"
-                  stroke={homeTheme.text.secondary}
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-                <label
-                  className="text-sm font-medium cursor-pointer"
-                  style={{ color: homeTheme.text.secondary }}
-                >
-                  Player Metrics
+            {/* Metric weight — only shown when template has metrics defined */}
+            {hasMetrics && (
+              <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                  Metric influence on final teams
                 </label>
-                {metrics.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={metricWeight}
+                    onChange={(e) => setMetricWeight(parseInt(e.target.value))}
+                    className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
+                    }}
+                  />
+                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
                   <span
-                    className="text-xs px-2 py-0.5 rounded"
-                    style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                    className="text-sm font-bold min-w-[3ch] text-right"
+                    style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
                   >
-                    {metrics.length}
+                    {metricWeight}%
                   </span>
-                )}
-              </button>
-
-              {metricsExpanded && (
-                <div className="mt-3 space-y-3">
-                  {/* Metric entries */}
-                  {metrics.map((metric, idx) => (
-                    <div
-                      key={metric.id}
-                      className="flex items-start gap-3 p-3 rounded-lg border"
-                      style={{
-                        backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}22`,
-                      }}
-                    >
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={metric.name}
-                            onChange={(e) => {
-                              const updated = [...metrics];
-                              updated[idx] = { ...metric, name: e.target.value };
-                              setMetrics(updated);
-                            }}
-                            placeholder="Metric name (e.g. Healing, Comms)"
-                            className="flex-1 px-3 py-1.5 rounded border text-sm"
-                            style={{
-                              backgroundColor: homeTheme.background.secondary,
-                              borderColor: `${homeTheme.accents.primary}33`,
-                              color: homeTheme.text.primary,
-                            }}
-                          />
-                          <div className="flex items-center gap-1 flex-shrink-0">
-                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Weight:</span>
-                            <div className="flex gap-0.5">
-                              {[1, 2, 3, 4, 5].map(w => (
-                                <button
-                                  key={w}
-                                  type="button"
-                                  onClick={() => {
-                                    const updated = [...metrics];
-                                    updated[idx] = { ...metric, weight: w };
-                                    setMetrics(updated);
-                                  }}
-                                  className="w-6 h-6 rounded text-xs font-medium transition-all"
-                                  style={{
-                                    backgroundColor: (metric.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
-                                    color: (metric.weight || 1) >= w ? 'white' : homeTheme.text.muted,
-                                  }}
-                                >
-                                  {w}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                        {templateRoles.length > 0 && (
-                          <div>
-                            <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
-                              Applies to{metric.roles.length === 0 ? ' all roles' : ''}:
-                            </p>
-                            <div className="flex flex-wrap gap-1">
-                              {templateRoles.map(role => {
-                                const isSelected = metric.roles.includes(role);
-                                return (
-                                  <button
-                                    key={role}
-                                    type="button"
-                                    onClick={() => {
-                                      const updated = [...metrics];
-                                      const newRoles = isSelected
-                                        ? metric.roles.filter(r => r !== role)
-                                        : [...metric.roles, role];
-                                      updated[idx] = { ...metric, roles: newRoles };
-                                      setMetrics(updated);
-                                    }}
-                                    className="px-2 py-0.5 rounded text-xs transition-colors"
-                                    style={{
-                                      backgroundColor: isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
-                                      color: isSelected ? 'white' : homeTheme.text.muted,
-                                    }}
-                                  >
-                                    {role}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setMetrics(metrics.filter((_, i) => i !== idx))}
-                        className="text-sm px-2 mt-1"
-                        style={{ color: '#ef4444' }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() => setMetrics([...metrics, {
-                      id: `metric_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-                      name: '',
-                      roles: [],
-                      weight: 1,
-                    }])}
-                    className="text-sm font-medium"
-                    style={{ color: homeTheme.accents.primary }}
-                  >
-                    + Add Metric
-                  </button>
-
-                  {/* Metric Weight Slider */}
-                  {metrics.length > 0 && (
-                    <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-                      <label
-                        className="block text-sm font-medium mb-2"
-                        style={{ color: homeTheme.text.secondary }}
-                      >
-                        Metric influence on final teams
-                      </label>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                          Pure trial
-                        </span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={metricWeight}
-                          onChange={(e) => setMetricWeight(parseInt(e.target.value))}
-                          className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
-                          style={{
-                            background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
-                          }}
-                        />
-                        <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                          Pure metrics
-                        </span>
-                        <span
-                          className="text-sm font-bold min-w-[3ch] text-right"
-                          style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
-                        >
-                          {metricWeight}%
-                        </span>
-                      </div>
-                      <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                        Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
-                      </p>
-                    </div>
-                  )}
                 </div>
-              )}
-            </div>
+                <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                  Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
+                </p>
+              </div>
+            )}
 
             {/* Multi-day recommendation for longer trials */}
             {totalTimeMins != null && totalTimeMins > 180 && (
@@ -932,6 +835,7 @@ const PreTrialPage: React.FC = () => {
                     {' '}to enable trial channel automation.
                   </p>
                 ) : discordChannels ? (
+                  <>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -957,6 +861,27 @@ const PreTrialPage: React.FC = () => {
                           );
                         })}
                       </select>
+                      {!discordCategoryId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateCategory}
+                          disabled={createCategoryState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createCategoryState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createCategoryState === 'loading' ? 'Creating...' : 'Create "Trials" category'}
+                        </button>
+                      )}
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -977,6 +902,27 @@ const PreTrialPage: React.FC = () => {
                           <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                       </select>
+                      {!discordStagingVoiceId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateStagingVoice}
+                          disabled={createStagingState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createStagingState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createStagingState === 'loading' ? 'Creating...' : 'Create staging channel'}
+                        </button>
+                      )}
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -997,8 +943,33 @@ const PreTrialPage: React.FC = () => {
                           <option key={c.id} value={c.id}>#{c.name}</option>
                         ))}
                       </select>
+                      {!discordAnnouncementsId && (
+                        <button
+                          type="button"
+                          onClick={handleCreateAnnouncements}
+                          disabled={createAnnouncementsState === 'loading'}
+                          className="mt-1.5 flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {createAnnouncementsState === 'loading' ? (
+                            <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
+                          {createAnnouncementsState === 'loading' ? 'Creating...' : 'Create announcements channel'}
+                        </button>
+                      )}
                     </div>
                   </div>
+                  {createChannelError && (
+                    <p className="text-xs text-red-400 mt-2">{createChannelError}</p>
+                  )}
+                  </>
                 ) : (
                   <p className="text-sm" style={{ color: homeTheme.text.muted }}>
                     Loading channels...

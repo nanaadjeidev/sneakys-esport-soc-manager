@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import homeTheme from '../../config/homeTheme';
+import * as adminService from '../../services/adminService';
 
 interface AddUniversityModalProps {
   isOpen: boolean;
@@ -28,42 +29,16 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
 
       // Upload logo file if provided
       if (formData.logo_file) {
-        const uploadFormData = new FormData();
-        uploadFormData.append('logo', formData.logo_file);
-
-        const uploadResponse = await fetch('/api/admin/upload/logo', {
-          method: 'POST',
-          credentials: 'include',
-          body: uploadFormData,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error('Failed to upload logo');
-        }
-
-        const uploadData = await uploadResponse.json();
-        logoUrl = uploadData.path;
+        const uploadData = await adminService.uploadUniversityLogo(formData.logo_file);
+        logoUrl = uploadData.logo_url;
       }
 
-      const response = await fetch('/api/admin/universities', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          uni_name: formData.uni_name,
-          email_domain: formData.email_domain || undefined,
-          logo_url: logoUrl,
-          open_enrollment: formData.open_enrollment,
-        })
+      await adminService.addUniversity({
+        uni_name: formData.uni_name,
+        email_domain: formData.email_domain || undefined,
+        logo_url: logoUrl,
+        open_enrollment: formData.open_enrollment,
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to add university');
-      }
 
       // Reset form and close modal
       setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false });

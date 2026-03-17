@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
 import PremiumBadge from '../components/shared/PremiumBadge';
+import * as teamsService from '../services/teamsService';
 
 // ─── Report Modal ────────────────────────────────────────────────────────────
 
@@ -25,14 +26,7 @@ const ReportModal = ({ teamId, onClose }: { teamId: number; onClose: () => void 
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/teams/${teamId}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ reason, description }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+      await teamsService.reportTeam(teamId, reason);
       setFeedback({ ok: true, msg: 'Report submitted. Thank you.' });
     } catch (e) {
       setFeedback({ ok: false, msg: e instanceof Error ? e.message : 'An error occurred' });
@@ -273,7 +267,7 @@ const TeamPage = () => {
   const [exhibition, setExhibition] = useState<MatchResult[]>([]);
   const [scrims, setScrims] = useState<MatchResult[]>([]);
   const [isMember, setIsMember] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [serverError, setServerError] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -290,12 +284,17 @@ const TeamPage = () => {
   const teamId = parseInt(team_id || '', 10);
 
   const fetchTeam = useCallback(async () => {
-    if (isNaN(teamId)) { setNotFound(true); setLoading(false); return; }
+    if (isNaN(teamId)) { setNotFound(true); setIsLoading(false); return; }
     try {
-      const res = await fetch(`/api/teams/${teamId}`, { credentials: 'include' });
-      if (res.status === 404) { setNotFound(true); return; }
-      if (!res.ok) { setServerError(true); return; }
-      const data = await res.json();
+      const data = await teamsService.getTeam(teamId) as unknown as {
+        team: TeamInfo | null;
+        roster: RosterMember[];
+        achievements: Achievement[];
+        exhibition_results: MatchResult[];
+        scrim_history: MatchResult[];
+        is_member: boolean;
+      } | null;
+      if (!data) { setNotFound(true); return; }
       setTeam(data.team);
       setRoster(data.roster || []);
       setAchievements(data.achievements || []);
@@ -303,7 +302,7 @@ const TeamPage = () => {
       setScrims(data.scrim_history || []);
       setIsMember(data.is_member || false);
     } catch { setServerError(true); }
-    finally { setLoading(false); }
+    finally { setIsLoading(false); }
   }, [teamId]);
 
   useEffect(() => { fetchTeam(); }, [fetchTeam]);
@@ -315,16 +314,8 @@ const TeamPage = () => {
     if (!file) return;
     setLogoUploading(true);
     setLogoError(null);
-    const form = new FormData();
-    form.append('logo', file);
     try {
-      const res = await fetch(`/api/teams/${teamId}/logo`, {
-        method: 'POST',
-        credentials: 'include',
-        body: form,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const data = await teamsService.uploadTeamLogo(teamId, file);
       setTeam(t => t ? { ...t, logo_url: data.logo_url } : t);
     } catch (err) {
       setLogoError(err instanceof Error ? err.message : 'Upload failed');
@@ -338,11 +329,7 @@ const TeamPage = () => {
     setLogoUploading(true);
     setLogoError(null);
     try {
-      const res = await fetch(`/api/teams/${teamId}/logo`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error('Failed to remove logo');
+      await teamsService.deleteTeamLogo(teamId);
       setTeam(t => t ? { ...t, logo_url: null } : t);
     } catch (err) {
       setLogoError(err instanceof Error ? err.message : 'Failed to remove logo');
@@ -365,15 +352,8 @@ const TeamPage = () => {
     setDescSaving(true);
     setDescError(null);
     try {
-      const res = await fetch(`/api/teams/${teamId}/description`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: descDraft || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to save');
-      setTeam(t => t ? { ...t, description: data.description } : t);
+      await teamsService.updateTeamDescription(teamId, descDraft || '');
+      setTeam(t => t ? { ...t, description: descDraft || null } : t);
       setEditingDesc(false);
     } catch (err) {
       setDescError(err instanceof Error ? err.message : 'Failed to save');
@@ -382,7 +362,7 @@ const TeamPage = () => {
     }
   };
 
-  if (loading) return (
+  if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
       <Spinner />
     </div>
@@ -391,14 +371,14 @@ const TeamPage = () => {
   if (serverError) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Failed to load team</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
   if (notFound || !team) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-primary)' }}>
       <p style={{ color: 'var(--text-secondary)' }} className="text-lg">Team not found</p>
-      <button onClick={() => navigate(-1)} className="text-indigo-400 hover:underline text-sm">← Go back</button>
+      <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')} className="text-indigo-400 hover:underline text-sm">← Go back</button>
     </div>
   );
 
@@ -422,7 +402,7 @@ const TeamPage = () => {
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6">
           <div className="flex items-center justify-between mb-5">
-          <button onClick={() => navigate(-1)}
+          <button onClick={() => navigate(window.history.state?.idx ? -1 : '/')}
             className="flex items-center gap-1 text-sm hover:opacity-80"
             style={{ color: 'var(--text-muted)' }}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

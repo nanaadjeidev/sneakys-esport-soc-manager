@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
+import { uploadPageImage } from '../../../services/committeePageService';
 
 interface CropRect { x: number; y: number; w: number; h: number; }
 
@@ -97,16 +98,10 @@ const CropModal = ({
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
       const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.92));
       if (!blob) throw new Error('Canvas export failed');
-      const fd = new FormData();
-      fd.append('image', blob, 'cropped.jpg');
-      const res = await fetch(`/api/committee/${uniId}/page/upload-image`, {
-        method: 'POST',
-        body: fd,
-        credentials: 'include',
-      });
-      const data = await res.json();
+      const file = new File([blob], 'cropped.jpg', { type: 'image/jpeg' });
+      const data = await uploadPageImage(uniId, file, 'crop');
       if (data.url) onSave(data.url);
-      else throw new Error(data.error || 'Upload failed');
+      else throw new Error('Upload failed');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('tainted') || msg.includes('cross-origin')) {

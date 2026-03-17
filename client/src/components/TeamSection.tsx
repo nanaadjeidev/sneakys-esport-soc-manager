@@ -32,6 +32,12 @@ interface TeamSectionProps {
   isClaimedByMe?: boolean;
   onClaimTeam?: () => void;
   onReleaseTeam?: () => void;
+  hasMetrics?: boolean;
+  hasTeamRatings?: boolean;
+  onRateTeam?: () => void;
+  onRateInProgress?: () => void;
+  onViewTeamRatings?: () => void;
+  hasNewRatings?: boolean;
 }
 
 export const TeamSection: React.FC<TeamSectionProps> = ({
@@ -63,7 +69,13 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   claimedBy,
   isClaimedByMe,
   onClaimTeam,
-  onReleaseTeam
+  onReleaseTeam,
+  hasMetrics,
+  hasTeamRatings,
+  onRateTeam,
+  onRateInProgress,
+  onViewTeamRatings,
+  hasNewRatings,
 }) => {
   // Group slots by role
   const slotsByRole = useMemo(() => {
@@ -117,34 +129,82 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
-          {/* Claim/Release buttons */}
+        <div className="flex items-center gap-1">
+          {/* Claim — closed lock, red outline */}
           {matchStatus === 'in_progress' && onClaimTeam && !claimedBy && (
             <button
               onClick={(e) => { e.stopPropagation(); onClaimTeam(); }}
-              className="px-2 py-1 rounded text-[10px] font-medium bg-slate-600/60 hover:bg-slate-500/60 text-slate-300 transition-colors border border-slate-500/30"
+              title="Claim team"
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors border border-red-500/40 hover:border-red-500/60"
             >
-              Claim
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
             </button>
           )}
+          {/* Release — open lock, green outline */}
           {matchStatus === 'in_progress' && onReleaseTeam && isClaimedByMe && (
             <button
               onClick={(e) => { e.stopPropagation(); onReleaseTeam(); }}
-              className="px-2 py-1 rounded text-[10px] font-medium bg-slate-700/60 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+              title="Release claim"
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-green-500/10 hover:bg-green-500/20 text-green-400 hover:text-green-300 transition-colors border border-green-500/40 hover:border-green-500/60"
             >
-              Release
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+              </svg>
             </button>
           )}
-          {/* Report Win - show if claimed by me, or if no claims exist (backward compat) */}
-          {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && (
+          {/* Rate (in progress) — icon button */}
+          {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onReportWin(team.id as 'teamA' | 'teamB');
-              }}
-              className={`${bgColor} ${hoverColor} px-2 py-1 rounded text-xs font-medium transition-colors`}
+              onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
+              title="Rate players"
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30"
             >
-              Report Win
+              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+              </svg>
+            </button>
+          )}
+          {/* Rate / Re-rate (completed) — icon button */}
+          {matchStatus === 'completed' && hasMetrics && (isClaimedByMe || !claimedBy) && onRateTeam && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onRateTeam(); }}
+              title={hasTeamRatings ? 'Re-rate players' : 'Rate players'}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30"
+            >
+              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+              </svg>
+            </button>
+          )}
+          {/* View Ratings — icon button with new-ratings dot */}
+          {hasMetrics && hasTeamRatings && onViewTeamRatings && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
+              title={hasNewRatings ? 'View ratings (updated)' : 'View ratings'}
+              className="relative w-7 h-7 rounded-lg flex items-center justify-center bg-slate-700/60 hover:bg-slate-600/60 text-slate-400 hover:text-slate-200 transition-colors border border-slate-600/40"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              {hasNewRatings && (
+                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+              )}
+            </button>
+          )}
+          {/* Report Win — primary labeled button */}
+          {matchStatus === 'in_progress' && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onReportWin(team.id as 'teamA' | 'teamB'); }}
+              className={`flex items-center gap-1 ${bgColor} ${hoverColor} pl-1.5 pr-2.5 py-1 rounded-lg text-xs font-semibold transition-colors`}
+            >
+              <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5z" />
+                <path d="M19 19H5v-2h14v2z" />
+              </svg>
+              Win
             </button>
           )}
         </div>

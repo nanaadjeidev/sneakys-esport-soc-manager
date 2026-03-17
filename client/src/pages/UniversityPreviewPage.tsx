@@ -10,6 +10,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import type { PageConfig, PageSection, PublicTeam, PublicEvent, PublicAchievement } from '../types/universityProfile';
+import * as publicService from '../services/publicService';
 import HeroSection from '../components/university/sections/HeroSection';
 import TeamsGridSection from '../components/university/sections/TeamsGridSection';
 import AchievementListSection from '../components/university/sections/AchievementListSection';
@@ -45,17 +46,19 @@ const UniversityPreviewPage = () => {
 
     // Fetch live data for dynamic sections + uni info
     Promise.all([
-      fetch(`/api/university/${uni_id}`).then(r => r.json()),
-      fetch(`/api/university/${uni_id}/teams`).then(r => r.json()),
-      fetch(`/api/university/${uni_id}/events`).then(r => r.json()),
-      fetch(`/api/university/${uni_id}/achievements`).then(r => r.json()),
+      publicService.getUniversityProfile(uni_id),
+      publicService.getUniversityTeams(uni_id),
+      publicService.getUniversityEvents(uni_id),
+      publicService.getUniversityAchievements(uni_id),
     ]).then(([profile, t, e, a]) => {
-      setUniName(profile.uni_name || 'Preview');
-      setLogoUrl(profile.logo_url || null);
-      setTeams(t.teams || []);
-      setEvents(e.events || []);
-      setAchievements(a.achievements || []);
-    });
+      if (profile) {
+        setUniName(profile.uni_name || 'Preview');
+        setLogoUrl(profile.logo_url || null);
+      }
+      setTeams(t?.teams ?? []);
+      setEvents(e?.events ?? []);
+      setAchievements(a?.achievements ?? []);
+    }).catch(() => {});
   }, [uni_id]);
 
   if (!previewData) {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
 import Modal from './shared/Modal';
+import * as adminService from '../../services/adminService';
 
 interface Report {
   report_id: number;
@@ -67,9 +68,8 @@ const ReportsManager = () => {
     if (statusFilter) params.set('status', statusFilter);
     if (typeFilter) params.set('type', typeFilter);
     try {
-      const res = await fetch(`/api/admin/reports?${params}`, { credentials: 'include' });
-      const data = await res.json();
-      setReports(data.reports || []);
+      const data = await adminService.getAdminReports(params);
+      setReports(data.reports as unknown as Report[]);
       setTotal(data.total || 0);
     } catch {
       setReports([]);
@@ -85,20 +85,11 @@ const ReportsManager = () => {
     setPage(1);
   };
 
-  const updateReport = async (reportId: number, status: string) => {
+  const handleUpdateReport = async (reportId: number, status: string) => {
     setActionSaving(true);
     setActionError('');
     try {
-      const res = await fetch(`/api/admin/reports/${reportId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ status, resolution_note: resolutionNote }),
-      });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || 'Failed to update report');
-      }
+      await adminService.updateReport(reportId, { status, resolution_note: resolutionNote });
       setSelectedReport(null);
       setResolutionNote('');
       fetchReports();
@@ -327,7 +318,7 @@ const ReportsManager = () => {
             <div className="flex gap-2 flex-wrap">
               {selectedReport.status !== 'reviewing' && (
                 <button
-                  onClick={() => updateReport(selectedReport.report_id, 'reviewing')}
+                  onClick={() => handleUpdateReport(selectedReport.report_id, 'reviewing')}
                   disabled={actionSaving}
                   className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
                   style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#fbbf24', border: '1px solid rgba(234,179,8,0.3)' }}
@@ -337,7 +328,7 @@ const ReportsManager = () => {
               )}
               {selectedReport.status !== 'resolved' && (
                 <button
-                  onClick={() => updateReport(selectedReport.report_id, 'resolved')}
+                  onClick={() => handleUpdateReport(selectedReport.report_id, 'resolved')}
                   disabled={actionSaving}
                   className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
                   style={{ backgroundColor: 'rgba(34,197,94,0.12)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.25)' }}
@@ -347,7 +338,7 @@ const ReportsManager = () => {
               )}
               {selectedReport.status !== 'dismissed' && (
                 <button
-                  onClick={() => updateReport(selectedReport.report_id, 'dismissed')}
+                  onClick={() => handleUpdateReport(selectedReport.report_id, 'dismissed')}
                   disabled={actionSaving}
                   className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
                   style={{ backgroundColor: 'rgba(100,116,139,0.12)', color: '#94a3b8', border: '1px solid rgba(100,116,139,0.25)' }}

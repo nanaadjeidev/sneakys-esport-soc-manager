@@ -78,6 +78,8 @@ export interface Player {
   gameRank?: PlayerRank | null; // In-game rank with icon
   rankOrder?: number | null; // GameRank.rank_order for rank bias
   discordId?: string | null; // Discord user ID for voice presence
+  initialRating?: number | null; // Committee-set pre-trial seed (1-10 scale)
+  notPresent?: boolean; // Player is marked as not present — excluded from auto-assign/AI but stays in unassigned list
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
@@ -145,6 +147,29 @@ export interface TeamClaim {
 
 // matchKey (e.g. "0_1" for lobbyIndex_matchIndex) -> { teamA?: TeamClaim, teamB?: TeamClaim }
 export type MatchClaimMap = Record<string, { teamA?: TeamClaim; teamB?: TeamClaim }>;
+
+// lobbyIndex -> TeamClaim — used in lobby mode where one operator claims a whole lobby
+export type LobbyClaimMap = Record<number, TeamClaim>;
+
+// socketId -> { displayName } — tracks which operators have the rate modal open
+export interface RateModalUser {
+  displayName: string;
+}
+export type RateModalMap = Record<string, RateModalUser>;
+
+// Trial real-time chat
+export type ChatMessageIcon = 'round' | 'rating' | 'finish' | 'join' | 'leave';
+
+export interface ChatMessage {
+  id: string;
+  type: 'system' | 'chat';
+  userId?: number;
+  displayName: string;
+  avatarUrl?: string | null;
+  text: string;
+  timestamp: string;
+  icon?: ChatMessageIcon;
+}
 
 export interface PlayerRatingDelta {
   muDelta: number;     // change in trialRating (0-100 scale)

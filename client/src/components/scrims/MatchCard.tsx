@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamHoverCard } from '../shared/TeamHoverCard';
+import { respondToMatch, cancelMatch, confirmMatchResult, disputeMatchResult } from '../../services/scrimsService';
 
 interface Match {
   match_id: number;
@@ -71,14 +72,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
   const respond = async (response: 'accepted' | 'declined') => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/match/${match.match_id}/respond`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ response }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await respondToMatch(match.match_id, response === 'accepted' ? 'accept' : 'decline');
       onUpdate();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setLoading(false); }
@@ -87,12 +81,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
   const cancel = async () => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/match/${match.match_id}/cancel`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await cancelMatch(match.match_id);
       onUpdate();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setLoading(false); }
@@ -101,12 +90,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
   const confirmResult = async () => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/match/${match.match_id}/confirm-result`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await confirmMatchResult(match.match_id);
       onUpdate();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setLoading(false); }
@@ -115,12 +99,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
   const disputeResult = async () => {
     setLoading(true); setError('');
     try {
-      const res = await fetch(`/api/scrims/match/${match.match_id}/dispute-result`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
+      await disputeMatchResult(match.match_id, '');
       onUpdate();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setLoading(false); }

@@ -335,3 +335,28 @@ export async function sendVerificationEmail(email, code, universityName = null) 
     throw new Error('Failed to send verification email');
   }
 }
+
+/**
+ * Direct send for administrative alerts (bypasses notification preferences)
+ */
+export async function sendAdminEmail(to, subject, html) {
+  return sendEmail(to, subject, html);
+}
+
+/**
+ * Build backup failure notification email
+ */
+export function buildBackupFailureEmail({ username, errorMessage, backupId }) {
+  const title = 'Automated Database Backup Failed';
+  const subject = `[${PLATFORM_NAME}] Automated database backup failed`;
+  const html = notificationEmailHtml(title, `
+    <p>Hi ${username},</p>
+    <p>The scheduled automated database backup has failed.</p>
+    ${backupId ? `<p>Backup ID: <strong>${backupId}</strong></p>` : ''}
+    <p>Error: <strong>${errorMessage || 'Unknown error'}</strong></p>
+    <p>Please check the server logs and consider running a manual backup from the
+    <a href="${PLATFORM_URL}/admin/backups" style="color:#667eea">admin backup panel</a>.</p>
+  `);
+  return { subject, html };
+}
+

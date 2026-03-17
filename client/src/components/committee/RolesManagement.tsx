@@ -3,6 +3,7 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import CreateRoleModal from './CreateRoleModal';
 import EditPermissionsModal from './EditPermissionsModal';
+import * as committeeService from '../../services/committeeService';
 
 interface Permission {
   permission_type: string;
@@ -27,7 +28,7 @@ interface RolesManagementProps {
 const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
   const dialog = useDialog();
   const [roles, setRoles] = useState<Role[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
   const [userMinRoleOrder, setUserMinRoleOrder] = useState<number>(999);
@@ -40,23 +41,18 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
 
   const fetchRoles = async () => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setRoles(data.roles);
-        setUserMinRoleOrder(data.user_min_role_order ?? 999);
-        // Initialise order edit inputs from current values
-        const edits: Record<number, string> = {};
-        for (const r of data.roles) edits[r.role_id] = String(r.role_order);
-        setOrderEdits(edits);
-      }
-    } catch (error) {
-      console.error('Error fetching roles:', error);
+      const data = await committeeService.getRoles(uniId);
+      const rolesData = data.roles as unknown as Role[];
+      setRoles(rolesData);
+      setUserMinRoleOrder((data as unknown as { user_min_role_order?: number }).user_min_role_order ?? 999);
+      // Initialise order edit inputs from current values
+      const edits: Record<number, string> = {};
+      for (const r of rolesData) edits[r.role_id] = String(r.role_order);
+      setOrderEdits(edits);
+    } catch {
+      // Error is non-critical — list stays empty
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -65,21 +61,11 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
     if (isNaN(newOrder)) return;
     setOrderSaving(prev => ({ ...prev, [roleId]: true }));
     try {
-      const res = await fetch(`/api/committee/${uniId}/roles/${roleId}/order`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ role_order: newOrder }),
-      });
-      if (res.ok) {
-        setRoles(prev => prev.map(r => r.role_id === roleId ? { ...r, role_order: newOrder } : r)
-          .sort((a, b) => a.role_order - b.role_order || a.role_name.localeCompare(b.role_name)));
-      } else {
-        const data = await res.json();
-        await dialog.alert({ message: data.error || 'Failed to update order', variant: 'danger' });
-      }
-    } catch {
-      await dialog.alert({ message: 'Failed to update role order', variant: 'danger' });
+      await committeeService.updateRoleOrder(uniId, roleId, newOrder);
+      setRoles(prev => prev.map(r => r.role_id === roleId ? { ...r, role_order: newOrder } : r)
+        .sort((a, b) => a.role_order - b.role_order || a.role_name.localeCompare(b.role_name)));
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update role order', variant: 'danger' });
     } finally {
       setOrderSaving(prev => ({ ...prev, [roleId]: false }));
     }
@@ -90,24 +76,14 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/roles/${roleId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        await fetchRoles();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to delete role', variant: 'danger' });
-      }
-    } catch (error) {
-      console.error('Error deleting role:', error);
-      await dialog.alert({ message: 'Failed to delete role', variant: 'danger' });
+      await committeeService.deleteRole(uniId, roleId);
+      await fetchRoles();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to delete role', variant: 'danger' });
     }
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div

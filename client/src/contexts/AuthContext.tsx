@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { getAuthUser, logout as authLogout, initiateDiscordLogin } from '../services/authService';
+import { AuthError } from '../services/api';
 
 interface User {
   user_id: number;
@@ -25,7 +27,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isPlatformAdmin: boolean;
   authError: number | null; // HTTP status code when session check fails (e.g. 429, 500)
-  login: () => void;
+  login: () => void | Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -57,68 +59,34 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const fetchUser = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/auth/user', {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        setAuthError(null);
-        const data = await response.json();
-        setUser(data.user);
-      } else if (response.status === 401) {
+      const data = await getAuthUser();
+      setAuthError(null);
+      setUser((data as unknown as { user: User } | null)?.user ?? null);
+    } catch (err) {
+      if (err instanceof AuthError) {
+        // 401 — not logged in, clear error flag
         setAuthError(null);
         setUser(null);
       } else {
-        // 429, 500, etc — surface the status so the UI can react
-        setAuthError(response.status);
+        // 429, 500, etc — surface a generic error code so the UI can react
+        setAuthError(500);
         setUser(null);
       }
-    } catch (error) {
-      console.error('Failed to fetch user:', error);
-      setAuthError(null);
-      setUser(null);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const login = async () => {
-    try {
-      const response = await fetch('/api/auth/discord');
-
-      if (response.status === 429) {
-        window.location.href = '/error/429';
-        return;
-      }
-
-      if (!response.ok) {
-        window.location.href = '/error/500';
-        return;
-      }
-
-      const data = await response.json();
-      if (!data.url) {
-        window.location.href = '/error/500';
-        return;
-      }
-
-      window.location.href = data.url;
-    } catch (error) {
-      console.error('Failed to initiate login:', error);
-      window.location.href = '/error/500';
-    }
+  const login = () => {
+    initiateDiscordLogin();
   };
 
   const logout = async () => {
     try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
-
+      await authLogout();
       setUser(null);
-    } catch (error) {
-      console.error('Failed to logout:', error);
+    } catch {
+      // ignore — user treated as logged out regardless
     }
   };
 

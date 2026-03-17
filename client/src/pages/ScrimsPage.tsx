@@ -6,6 +6,8 @@ import { MatchCard } from '../components/scrims/MatchCard';
 import { ApplicationCard } from '../components/scrims/ApplicationCard';
 import { PostRequestModal } from '../components/scrims/PostRequestModal';
 import { RecordResultModal } from '../components/scrims/RecordResultModal';
+import { getScrimBoard, getMyMatches } from '../services/scrimsService';
+import { getGames } from '../services/publicService';
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
@@ -134,9 +136,10 @@ const ScrimsPage = () => {
     if (filterGame) params.set('game_id', String(filterGame));
     if (filterType) params.set('match_type', filterType);
     try {
-      const res = await fetch(`/api/scrims/board?${params}`);
-      const data = res.ok ? await res.json() : { requests: [] };
-      setRequests(data.requests || []);
+      const data = await getScrimBoard(params);
+      setRequests((data?.requests as unknown as ScrimRequest[]) || []);
+    } catch {
+      setRequests([]);
     } finally {
       setLoadingBoard(false);
     }
@@ -147,19 +150,20 @@ const ScrimsPage = () => {
     if (!isAuthenticated) return;
     setLoadingMyMatches(true);
     try {
-      const res = await fetch('/api/scrims/my-matches', { credentials: 'include' });
-      const data = res.ok ? await res.json() : {};
-      setMyMatches(data.matches || []);
-      setCaptainTeams(data.captain_teams || []);
-      setIncomingApplications(data.incoming_applications || []);
-      setMyApplications(data.my_applications || []);
+      const data = await getMyMatches();
+      setMyMatches((data?.matches as unknown as Match[]) || []);
+      setCaptainTeams((data?.captain_teams as unknown as CaptainTeam[]) || []);
+      setIncomingApplications((data?.incoming_applications as unknown as Application[]) || []);
+      setMyApplications((data?.my_applications as unknown as MyApplication[]) || []);
+    } catch {
+      // leave existing state on error
     } finally {
       setLoadingMyMatches(false);
     }
   }, [isAuthenticated]);
 
   useEffect(() => {
-    fetch('/api/games').then(r => r.ok ? r.json() : { games: [] }).then(d => setGames(d.games || []));
+    getGames().then(d => setGames((d?.games as unknown as Game[]) || [])).catch(() => {});
   }, []);
 
   useEffect(() => { fetchBoard(); }, [fetchBoard]);

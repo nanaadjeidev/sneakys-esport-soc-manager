@@ -11,37 +11,32 @@
  *   node seedTrial.js --list-games
  *
  * Options:
- *   --game <name>      Game name (e.g., "Valorant", "Overwatch 2")
- *   --game-id <id>     Game ID (1-7)
- *   --players <n>      Number of test players to create (default: 20)
- *   --uni <id>         University ID (default: 1)
- *   --user <id>        Creator user ID (default: 1)
- *   --list-games       List all available games and exit
- *   --dry-run          Show what would be created without inserting
+ *   --game <name>          Game name (e.g., "Valorant", "Overwatch 2")
+ *   --game-id <id>         Game ID (1-7)
+ *   --players <n>          Number of test players to create (default: 20)
+ *   --uni <id>             University ID (default: 1)
+ *   --user <id>            Creator user ID (default: 1)
+ *   --active               Start trial in 'in_progress' state (ready for operator view)
+ *   --lobbies <n>          Lobby count when --active (default: 3)
+ *   --rounds <n>           Max rounds when --active (default: 3)
+ *   --lobby-mode           Enable lobby mode (one operator per lobby) when --active
+ *   --metrics              Seed default rating metrics (Mechanics, Communication, Game Sense)
+ *   --no-show-pct <n>      Mark n% of players as no-show (default: 0)
+ *   --list-games           List all available games and exit
+ *   --dry-run              Show what would be created without inserting
  *
  * Examples:
- *   # List all available games
- *   node server/scripts/seedTrial.js --list-games
+ *   # Create Valorant trial with 20 players, open for sign-ups
+ *   node server/scripts/seedTrial.js --game "Valorant" --players 20
  *
- *   # Create Overwatch 2 trial with 30 players
- *   node server/scripts/seedTrial.js --game "Overwatch 2" --players 30
+ *   # Create Overwatch 2 trial, immediately in-progress with metrics, 10% no-shows
+ *   node server/scripts/seedTrial.js --game "Overwatch 2" --players 30 --active --metrics --no-show-pct 10
  *
- *   # Create Valorant trial with 50 players
- *   node server/scripts/seedTrial.js --game "Valorant" --players 50
+ *   # Create a lobby-mode trial with custom lobby/round counts
+ *   node server/scripts/seedTrial.js --game "Valorant" --players 40 --active --lobbies 4 --rounds 4 --lobby-mode
  *
  *   # Preview without creating (dry run)
  *   node server/scripts/seedTrial.js --game "Valorant" --players 20 --dry-run
- *
- * What it creates:
- *   - A new trial for the specified game (closes any existing open trial)
- *   - Test players with randomized:
- *     - Names (gamer-style like xX_PhoenixPro_Xx)
- *     - Ranks (bell curve distribution - more mid-rank players)
- *     - Characters/agents (random selection if game supports them)
- *     - Status (pending/accepted/rejected mix)
- *     - Ratings (3.0-10.0 for evaluated players)
- *     - Discord usernames
- *     - Custom field responses (availability, experience)
  */
 
 import pg from 'pg';
@@ -61,6 +56,34 @@ const { Pool } = pg;
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL
 });
+
+// Default metrics for testing the rating system
+const DEFAULT_METRICS = [
+  {
+    metric_id: 'mechanics',
+    name: 'Mechanics',
+    description: 'Aim, movement, and core game mechanics',
+    min: 1,
+    max: 5,
+  },
+  {
+    metric_id: 'communication',
+    name: 'Communication',
+    description: 'Callouts, shot-calling, and teamwork',
+    min: 1,
+    max: 5,
+  },
+  {
+    metric_id: 'game_sense',
+    name: 'Game Sense',
+    description: 'Decision making, positioning, and game understanding',
+    min: 1,
+    max: 5,
+  },
+];
+
+// Lobby names for --active mode
+const LOBBY_NAMES = ['Lobby A', 'Lobby B', 'Lobby C', 'Lobby D', 'Lobby E', 'Lobby F'];
 
 // Test player name generators
 const firstNames = [
@@ -139,7 +162,6 @@ async function listGames() {
 }
 
 async function getGameData(gameId) {
-  // Get game info
   const gameResult = await pool.query(
     'SELECT * FROM Game WHERE game_id = $1',
     [gameId]
@@ -149,13 +171,11 @@ async function getGameData(gameId) {
   }
   const game = gameResult.rows[0];
 
-  // Get characters for this game
   const charactersResult = await pool.query(
     'SELECT character_id, character_name FROM GameCharacter WHERE game_id = $1 AND is_active = true ORDER BY display_order, character_name',
     [gameId]
   );
 
-  // Get ranks for this game
   const ranksResult = await pool.query(
     'SELECT rank_id, rank_name, rank_tier, rank_order FROM GameRank WHERE game_id = $1 ORDER BY rank_order',
     [gameId]
@@ -169,9 +189,8 @@ async function getGameData(gameId) {
 }
 
 async function getTemplate(gameId) {
-  // Get the default template for this game (featured or most used)
   const result = await pool.query(
-    `SELECT template_id, template_name, custom_fields, custom_role_config
+    `SELECT template_id, template_name, custom_fields, custom_role_config, character_role_mappings
      FROM TrialTemplate
      WHERE game_id = $1 AND is_active = true
      ORDER BY is_featured DESC, usage_count DESC
@@ -181,25 +200,45 @@ async function getTemplate(gameId) {
   return result.rows[0] || null;
 }
 
-async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, useTemplate = true) {
+async function createTrial(gameId, uniId, creatorUserId, playerCount, opts) {
+  const {
+    dryRun = false,
+    active = false,
+    lobbyCount = 3,
+    maxRounds = 3,
+    lobbyMode = false,
+    useMetrics = false,
+    noShowPct = 0,
+  } = opts;
+
   const { game, characters, ranks } = await getGameData(gameId);
+  const teamSize = game.team_size || 5;
 
   console.log(`\nCreating trial for: ${game.game_name}`);
+  console.log(`  Team size: ${teamSize}`);
   console.log(`  Characters available: ${characters.length}`);
   console.log(`  Ranks available: ${ranks.length}`);
   console.log(`  Players to create: ${playerCount}`);
+  if (active) {
+    console.log(`  Mode: in_progress (active) — ${lobbyCount} ${lobbyMode ? 'lobby-mode' : 'standard'} lobbies, ${maxRounds} rounds max`);
+  }
+  if (useMetrics) console.log(`  Metrics: ${DEFAULT_METRICS.map(m => m.name).join(', ')}`);
+  if (noShowPct > 0) console.log(`  No-show rate: ${noShowPct}%`);
 
   // Try to get a template for this game
   let template = null;
   let customFields;
   let customRoleConfig = null;
+  let characterRoleMappings = null;
 
-  if (useTemplate) {
-    template = await getTemplate(gameId);
-    if (template) {
-      console.log(`  Using template: ${template.template_name}`);
-      customFields = template.custom_fields || [];
-      customRoleConfig = template.custom_role_config;
+  template = await getTemplate(gameId);
+  if (template) {
+    console.log(`  Using template: ${template.template_name}`);
+    customFields = template.custom_fields || [];
+    customRoleConfig = template.custom_role_config;
+    // Pass through character_role_mappings from template to session
+    if (template.character_role_mappings && Object.keys(template.character_role_mappings).length > 0) {
+      characterRoleMappings = template.character_role_mappings;
     }
   }
 
@@ -231,7 +270,6 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
         cardOrder: 2
       }
     ];
-    // Add character selector for games with characters
     if (characters.length > 0) {
       customFields.push({
         field_id: 'main_characters',
@@ -268,7 +306,6 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
   try {
     await client.query('BEGIN');
 
-    // Create the trial
     const trialTitle = `${game.game_name} Test Trial - ${new Date().toLocaleDateString()}`;
     const trialDescription = `Automatically generated test trial with ${playerCount} players.`;
 
@@ -278,37 +315,40 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
       console.log(`  University ID: ${uniId}`);
       console.log(`  Creator User ID: ${creatorUserId}`);
       console.log(`  Custom fields: ${customFields.length}`);
+      if (characterRoleMappings) console.log(`  Character role mappings: yes (from template)`);
     }
 
     let trialId;
     if (!dryRun) {
-      // Check if there's already an open trial for this game/uni
+      // Close any existing open/in_progress trial for this game/uni
       const existingTrial = await client.query(
-        `SELECT trial_session_id FROM TrialSession
+        `SELECT trial_session_id, status FROM TrialSession
          WHERE game_id = $1 AND uni_id = $2 AND status != 'closed'`,
         [gameId, uniId]
       );
 
       if (existingTrial.rows.length > 0) {
-        // Close the existing trial
         await client.query(
           `UPDATE TrialSession SET status = 'closed', closed_at = NOW()
            WHERE trial_session_id = $1`,
           [existingTrial.rows[0].trial_session_id]
         );
-        console.log(`  Closed existing trial ID: ${existingTrial.rows[0].trial_session_id}`);
+        console.log(`  Closed existing trial ID: ${existingTrial.rows[0].trial_session_id} (was ${existingTrial.rows[0].status})`);
       }
 
       const trialResult = await client.query(
         `INSERT INTO TrialSession (
-          uni_id, game_id, title, description, status, created_by, custom_fields, custom_role_config, auto_accept, template_id
-        ) VALUES ($1, $2, $3, $4, 'open', $5, $6, $7, false, $8)
+          uni_id, game_id, title, description, status, created_by, custom_fields,
+          custom_role_config, auto_accept, template_id, character_role_mappings, lobby_mode
+        ) VALUES ($1, $2, $3, $4, 'open', $5, $6, $7, false, $8, $9, $10)
         RETURNING trial_session_id`,
         [
           uniId, gameId, trialTitle, trialDescription, creatorUserId,
           JSON.stringify(customFields),
           customRoleConfig ? JSON.stringify(customRoleConfig) : null,
-          template?.template_id || null
+          template?.template_id || null,
+          characterRoleMappings ? JSON.stringify(characterRoleMappings) : null,
+          lobbyMode,
         ]
       );
       trialId = trialResult.rows[0].trial_session_id;
@@ -324,22 +364,21 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
       const email = generateEmail(i);
       const discord = generateDiscord(playerName);
 
-      // Random rank (weighted towards middle ranks)
+      // Bell-curve rank distribution
       let rank = null;
       if (ranks.length > 0) {
-        // Bell curve distribution - more players in middle ranks
         const normalRandom = () => {
           let u = 0, v = 0;
           while (u === 0) u = Math.random();
           while (v === 0) v = Math.random();
           return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
         };
-        const normalized = (normalRandom() + 3) / 6; // Roughly 0-1 with bell curve
+        const normalized = (normalRandom() + 3) / 6;
         const rankIndex = Math.min(Math.max(0, Math.floor(normalized * ranks.length)), ranks.length - 1);
         rank = ranks[rankIndex];
       }
 
-      // Generate peak rank (slightly higher than current)
+      // Peak rank slightly higher than current
       let peakRank = rank;
       if (ranks.length > 0 && rank && Math.random() > 0.3) {
         const currentIndex = ranks.findIndex(r => r.rank_id === rank.rank_id);
@@ -347,7 +386,7 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
         peakRank = ranks[peakIndex];
       }
 
-      // Random characters (if game has characters)
+      // Random characters
       let mainCharacters = null;
       if (characters.length > 0 && game.supports_characters !== false) {
         const numChars = Math.min(randomInt(1, 5), characters.length);
@@ -359,7 +398,7 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
         };
       }
 
-      // Generate custom responses based on custom_fields
+      // Generate custom responses
       const customResponses = {};
       for (const field of customFields) {
         switch (field.type) {
@@ -402,7 +441,6 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
             }
             break;
           case 'multiselect_characters':
-            // Store characters in custom_responses with the field_id from template
             if (mainCharacters) {
               customResponses[field.field_id] = mainCharacters;
             }
@@ -410,39 +448,39 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
         }
       }
 
-      // Random status (mostly pending, some accepted/rejected)
-      const statusRoll = Math.random();
-      let status = 'pending';
-      if (statusRoll > 0.7) status = 'accepted';
-      else if (statusRoll > 0.6) status = 'rejected';
+      // Status: mostly accepted when active (operators need players in the pool)
+      let status;
+      if (active) {
+        const roll = Math.random();
+        status = roll > 0.85 ? 'pending' : roll > 0.75 ? 'rejected' : 'accepted';
+      } else {
+        const roll = Math.random();
+        status = roll > 0.7 ? 'accepted' : roll > 0.6 ? 'rejected' : 'pending';
+      }
 
-      // Initial rating (1-10) — used to seed fair matches before TrueSkill learns
-      // Bell-curve distribution: most players cluster around 4-7
+      // Bell-curve initial rating (1-10)
       const normalRating = () => {
         let u = 0, v = 0;
         while (u === 0) u = Math.random();
         while (v === 0) v = Math.random();
         return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
       };
-      const rawRating = 5.5 + normalRating() * 1.8; // Center around 5.5 with spread
+      const rawRating = 5.5 + normalRating() * 1.8;
       const rating = Math.round(Math.min(10, Math.max(1, rawRating)) * 10) / 10;
 
       let evaluatorNotes = null;
       if (status !== 'pending' || Math.random() > 0.5) {
         const notes = [
-          'Good mechanical skills',
-          'Strong game sense',
-          'Needs work on communication',
-          'Great team player',
-          'Inconsistent performance',
-          'High potential',
-          'Experienced player',
-          'New but eager to learn'
+          'Good mechanical skills', 'Strong game sense', 'Needs work on communication',
+          'Great team player', 'Inconsistent performance', 'High potential',
+          'Experienced player', 'New but eager to learn'
         ];
         evaluatorNotes = randomElement(notes);
       }
 
-      // Format rank display names
+      // Determine no-show: applied only to accepted/pending players
+      const isNoShow = noShowPct > 0 && status !== 'rejected' && (Math.random() * 100) < noShowPct;
+
       const formatRankName = (r) => {
         if (!r) return null;
         return r.rank_tier ? `${r.rank_name} ${r.rank_tier}` : r.rank_name;
@@ -461,7 +499,8 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
         customResponses,
         status,
         rating,
-        evaluatorNotes
+        evaluatorNotes,
+        isNoShow,
       };
 
       players.push(player);
@@ -471,8 +510,8 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
           `INSERT INTO TrialSignup (
             trial_session_id, player_name, player_email, in_game_name,
             discord_username, preferred_contact, rank_id, current_rank, peak_rank,
-            main_characters, custom_responses, status, rating, evaluator_notes
-          ) VALUES ($1, $2, $3, $4, $5, 'discord', $6, $7, $8, $9, $10, $11, $12, $13)`,
+            main_characters, custom_responses, status, rating, evaluator_notes, no_show
+          ) VALUES ($1, $2, $3, $4, $5, 'discord', $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
           [
             trialId,
             player.playerName,
@@ -486,12 +525,12 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
             JSON.stringify(player.customResponses),
             player.status,
             player.rating,
-            player.evaluatorNotes
+            player.evaluatorNotes,
+            player.isNoShow,
           ]
         );
       }
 
-      // Progress indicator
       if ((i + 1) % 10 === 0 || i === playerCount - 1) {
         process.stdout.write(`\r  Created ${i + 1}/${playerCount} players`);
       }
@@ -504,10 +543,50 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
       for (const p of players.slice(0, 5)) {
         const rankDisplay = p.rank ? `${p.rank.rank_name}${p.rank.rank_tier ? ' ' + p.rank.rank_tier : ''}` : 'Unranked';
         const charsDisplay = p.mainCharacters ? `${p.mainCharacters.character_ids.length} chars` : 'N/A';
-        console.log(`  - ${p.playerName} | ${rankDisplay} | ${charsDisplay} | ${p.status}`);
+        const noShowFlag = p.isNoShow ? ' [NO-SHOW]' : '';
+        console.log(`  - ${p.playerName} | ${rankDisplay} | ${charsDisplay} | ${p.status}${noShowFlag}`);
       }
       if (players.length > 5) {
         console.log(`  ... and ${players.length - 5} more`);
+      }
+    }
+
+    // Activate the trial if --active
+    if (!dryRun && active) {
+      const lobbyState = {
+        lobbies: [],
+        currentRound: 1,
+        matchHistory: [],
+        roundNotes: {},
+        metricsConfig: useMetrics ? DEFAULT_METRICS : [],
+        metricWeight: useMetrics ? 30 : 0,
+      };
+
+      await client.query(
+        `UPDATE TrialSession
+         SET status = 'in_progress',
+             started_at = CURRENT_TIMESTAMP,
+             started_by = $2,
+             lobby_count = $3,
+             max_rounds = $4,
+             match_mode = 'standard',
+             rank_bias = 0,
+             lobby_mode = $5,
+             lobby_state = $6::jsonb
+         WHERE trial_session_id = $1`,
+        [
+          trialId,
+          creatorUserId,
+          lobbyCount,
+          maxRounds,
+          lobbyMode,
+          JSON.stringify(lobbyState),
+        ]
+      );
+
+      console.log(`  Activated trial: ${lobbyCount} lobbies, ${maxRounds} max rounds${lobbyMode ? ', lobby mode' : ''}`);
+      if (useMetrics) {
+        console.log(`  Metrics configured: ${DEFAULT_METRICS.map(m => m.name).join(', ')}`);
       }
     }
 
@@ -518,17 +597,27 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
       acc[p.status] = (acc[p.status] || 0) + 1;
       return acc;
     }, {});
+    const noShowCount = players.filter(p => p.isNoShow).length;
 
     console.log('Summary:');
     console.log(`  Total players: ${players.length}`);
-    console.log(`  Status breakdown: ${Object.entries(statusCounts).map(([k, v]) => `${k}: ${v}`).join(', ')}`);
-    console.log(`  With ratings: ${players.filter(p => p.rating).length}`);
+    console.log(`  Status: ${Object.entries(statusCounts).map(([k, v]) => `${k}: ${v}`).join(', ')}`);
+    if (noShowCount > 0) console.log(`  No-shows: ${noShowCount}`);
     if (characters.length > 0) {
       console.log(`  With characters: ${players.filter(p => p.mainCharacters).length}`);
     }
 
     if (!dryRun) {
-      console.log(`\nTrial created successfully! ID: ${trialId}`);
+      console.log(`\nTrial created! ID: ${trialId}`);
+      if (active) {
+        console.log(`Status: in_progress — navigate to the operator view to start testing`);
+        console.log(`\nNext step: click "Recommend Lobbies" in the operator view to distribute players`);
+        if (useMetrics) {
+          console.log(`Rate modal: after setting a match winner, use the Rate button to test ratings`);
+        }
+      } else {
+        console.log(`Status: open — go to the pre-trial page to accept signups and start the trial`);
+      }
     }
 
     return trialId;
@@ -544,14 +633,19 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, dryRun, us
 async function main() {
   const args = process.argv.slice(2);
 
-  // Parse arguments
   let gameId = null;
   let gameName = null;
   let playerCount = 20;
   let uniId = 1;
-  let userId = 1; // Default user ID (sneaky)
+  let userId = 1;
   let dryRun = false;
   let showList = false;
+  let active = false;
+  let lobbyCount = 3;
+  let maxRounds = 3;
+  let lobbyMode = false;
+  let useMetrics = false;
+  let noShowPct = 0;
 
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -570,6 +664,24 @@ async function main() {
       case '--user':
         userId = args[++i];
         break;
+      case '--active':
+        active = true;
+        break;
+      case '--lobbies':
+        lobbyCount = parseInt(args[++i]);
+        break;
+      case '--rounds':
+        maxRounds = parseInt(args[++i]);
+        break;
+      case '--lobby-mode':
+        lobbyMode = true;
+        break;
+      case '--metrics':
+        useMetrics = true;
+        break;
+      case '--no-show-pct':
+        noShowPct = parseFloat(args[++i]);
+        break;
       case '--dry-run':
         dryRun = true;
         break;
@@ -583,19 +695,25 @@ Trial Seeding Script
 
 Usage:
   node seedTrial.js --game "Valorant" --players 20
-  node seedTrial.js --game "Overwatch 2" --players 50 --uni 1
+  node seedTrial.js --game "Overwatch 2" --players 30 --active --metrics --no-show-pct 10
   node seedTrial.js --game-id 3 --players 10
   node seedTrial.js --list-games
 
 Options:
-  --game <name>      Game name (e.g., "Valorant", "Overwatch 2")
-  --game-id <id>     Game ID (1-7)
-  --players <n>      Number of test players to create (default: 20)
-  --uni <id>         University ID (default: 1)
-  --user <id>        Creator user ID (default: your Discord ID)
-  --dry-run          Show what would be created without inserting
-  --list-games       List all available games and exit
-  --help, -h         Show this help message
+  --game <name>          Game name (e.g., "Valorant", "Overwatch 2")
+  --game-id <id>         Game ID
+  --players <n>          Number of test players (default: 20)
+  --uni <id>             University ID (default: 1)
+  --user <id>            Creator user ID (default: 1)
+  --active               Start trial in 'in_progress' state (ready for operator view)
+  --lobbies <n>          Lobby count when --active (default: 3)
+  --rounds <n>           Max rounds when --active (default: 3)
+  --lobby-mode           Enable lobby mode when --active
+  --metrics              Seed default rating metrics (Mechanics, Communication, Game Sense)
+  --no-show-pct <n>      Mark n% of players as no-show (default: 0)
+  --dry-run              Show what would be created without inserting
+  --list-games           List all available games and exit
+  --help, -h             Show this help message
         `);
         process.exit(0);
     }
@@ -631,7 +749,25 @@ Options:
       process.exit(1);
     }
 
-    await createTrial(gameId, uniId, userId, playerCount, dryRun);
+    if (lobbyCount < 1 || lobbyCount > 10) {
+      console.error('Lobby count must be between 1 and 10');
+      process.exit(1);
+    }
+
+    if (noShowPct < 0 || noShowPct > 100) {
+      console.error('--no-show-pct must be between 0 and 100');
+      process.exit(1);
+    }
+
+    await createTrial(gameId, uniId, userId, playerCount, {
+      dryRun,
+      active,
+      lobbyCount,
+      maxRounds,
+      lobbyMode,
+      useMetrics,
+      noShowPct,
+    });
 
   } catch (error) {
     console.error('Error:', error.message);

@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
+import * as committeeService from '../../services/committeeService';
+import * as publicService from '../../services/publicService';
+import * as adminService from '../../services/adminService';
+import * as templatesService from '../../services/templatesService';
 
 interface CharacterRoleMappings {
   [roleName: string]: number[];
@@ -25,6 +29,8 @@ interface Game {
 interface RoleConfig {
   [roleName: string]: number;
 }
+
+const FLEX_ROLE_ID = 'role_flex_permanent';
 
 interface RoleEntry {
   id: string;
@@ -65,7 +71,7 @@ interface Template {
 
 const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated }) => {
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdTrialUrl, setCreatedTrialUrl] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
@@ -174,8 +180,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     if (isOpen) {
       fetchManagedGames();
       // Check if a Discord server is linked so we can show the scheduled event option
-      fetch(`/api/committee/${uniId}/discord/status`, { credentials: 'include' })
-        .then(r => r.ok ? r.json() : null)
+      committeeService.getDiscordStatus(uniId)
         .then(data => setDiscordGuildLinked(data?.linked === true))
         .catch(() => {});
     }
@@ -203,13 +208,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     }
   }, [formData.game_id, games]);
 
-  // Convert role config object to role entries array
+  // Convert role config object to role entries array.
+  // Flex is always injected at the end (count 0) if not already present.
   const roleConfigToEntries = (config: RoleConfig): RoleEntry[] => {
-    return Object.entries(config).map(([name, count]) => ({
-      id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+    const entries: RoleEntry[] = Object.entries(config).map(([name, count]) => ({
+      id: name.toLowerCase() === 'flex'
+        ? FLEX_ROLE_ID
+        : `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
       count,
     }));
+    if (!entries.some(e => e.name.toLowerCase() === 'flex')) {
+      entries.push({ id: FLEX_ROLE_ID, name: 'Flex', count: 0 });
+    }
+    // Flex always first
+    return entries.sort((a, b) => (a.id === FLEX_ROLE_ID ? -1 : b.id === FLEX_ROLE_ID ? 1 : 0));
   };
 
   // Convert role entries array to role config object
@@ -235,36 +248,26 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   // Fetch game configuration (team size, default roles)
   const fetchGameConfig = async (gameId: number) => {
     try {
-      const response = await fetch(`/api/admin/games/${gameId}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const config = {
-          teamSize: data.game.default_team_size || data.game.team_size || 5,
-          maxTeamSize: data.game.team_size || 6,
-          roleConfig: data.game.role_config || {}
-        };
-        setSelectedGameConfig(config);
-        setRoleEntries(roleConfigToEntries(config.roleConfig));
-      }
-    } catch (err) {
-      console.error('Error fetching game config:', err);
+      const data = await adminService.getAdminGame(gameId);
+      const config = {
+        teamSize: data.game.team_size || 5,
+        maxTeamSize: data.game.team_size || 6,
+        roleConfig: (data.game.role_config as Record<string, unknown>) || {}
+      };
+      setSelectedGameConfig(config);
+      setRoleEntries(roleConfigToEntries(config.roleConfig));
+    } catch {
+      // Non-critical — role config defaults will be used
     }
   };
 
   const fetchManagedGames = async () => {
     try {
-      // Fetch user's permissions to get games they can manage
-      const permissionsRes = await fetch(`/api/committee/${uniId}/my-permissions`, {
-        credentials: 'include',
-      });
+      const [permissionsData, gamesData] = await Promise.all([
+        committeeService.getMyPermissions(uniId),
+        publicService.getGames(),
+      ]);
 
-      if (!permissionsRes.ok) {
-        throw new Error('Failed to fetch permissions');
-      }
-
-      const permissionsData = await permissionsRes.json();
       const permissions = permissionsData.permissions;
 
       // Get unique game IDs where user has manage_teams permission.
@@ -283,30 +286,21 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         }
       });
 
-      // Fetch all games
-      const gamesRes = await fetch('/api/games', {
-        credentials: 'include',
-      });
+      const allGames = gamesData.games;
 
-      if (gamesRes.ok) {
-        const gamesData = await gamesRes.json();
-        const allGames = gamesData.games;
+      // Filter to only games user can manage (or all if admin)
+      const filteredGames = managedGameIds.has(-1)
+        ? allGames
+        : allGames.filter((game: Game) => managedGameIds.has(game.game_id));
 
-        // Filter to only games user can manage (or all if admin)
-        const filteredGames = managedGameIds.has(-1)
-          ? allGames
-          : allGames.filter((game: Game) => managedGameIds.has(game.game_id));
+      setGames(filteredGames);
 
-        setGames(filteredGames);
-
-        // Auto-select if only one game
-        if (filteredGames.length === 1) {
-          setFormData(prev => ({ ...prev, game_id: filteredGames[0].game_id.toString() }));
-        }
+      // Auto-select if only one game
+      if (filteredGames.length === 1) {
+        setFormData(prev => ({ ...prev, game_id: filteredGames[0].game_id.toString() }));
       }
-    } catch (err) {
-      console.error('Error fetching games:', err);
-      setError('Failed to load games. Please try again.');
+    } catch (err: any) {
+      setError(err.message || 'Failed to load games. Please try again.');
     }
   };
 
@@ -341,6 +335,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   const removeRole = (id: string) => {
+    if (id === FLEX_ROLE_ID) return; // Flex is permanent
     setRoleEntries(prev => prev.filter(role => role.id !== id));
   };
 
@@ -549,11 +544,11 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       return;
     }
 
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
 
     try {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         game_id: parseInt(formData.game_id),
         title: formData.title.trim(),
         description: formData.description.trim() || undefined,
@@ -567,30 +562,17 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         create_discord_scheduled_event: formData.create_discord_scheduled_event,
       };
 
-      const response = await fetch(`/api/committee/${uniId}/trials`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to create trial');
-      }
+      const data = await committeeService.createTrial(uniId, payload);
 
       // Success - show the trial URL
       if (data.public_url) {
         setCreatedTrialUrl(data.public_url);
       }
       onTrialCreated();
-      setLoading(false);
+      setIsLoading(false);
     } catch (err: any) {
       setError(err.message);
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -602,8 +584,8 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       await navigator.clipboard.writeText(fullUrl);
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } catch {
+      // Non-critical — clipboard API may be blocked in some contexts
     }
   };
 
@@ -684,21 +666,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
         character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
       };
 
-      const response = await fetch('/api/templates', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || data.message || 'Failed to save template');
-      }
-
+      await templatesService.createTemplateRaw(payload);
       // Success - close the save template modal
       setShowSaveTemplateModal(false);
       setTemplateName('');
@@ -940,30 +908,45 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {roleEntries.map((role) => (
+                      {roleEntries.map((role) => {
+                        const isFlex = role.id === FLEX_ROLE_ID;
+                        return (
                         <div
                           key={role.id}
                           className="rounded-lg p-3 border space-y-2"
                           style={{
-                            opacity: role.count === 0 ? 0.8 : 1,
-                            borderColor: `${homeTheme.accents.primary}22`,
+                            opacity: (!isFlex && role.count === 0) ? 0.8 : 1,
+                            borderColor: isFlex ? `${homeTheme.accents.secondary}44` : `${homeTheme.accents.primary}22`,
                             backgroundColor: homeTheme.background.secondary,
                           }}
                         >
                           <div className="flex items-center gap-3">
-                            <input
-                              type="text"
-                              value={role.name}
-                              onChange={(e) => updateRoleName(role.id, e.target.value)}
-                              disabled={!useCustomRoles}
-                              className="flex-1 px-3 py-2 rounded border text-sm"
-                              style={{
-                                backgroundColor: homeTheme.background.primary,
-                                borderColor: `${homeTheme.accents.primary}33`,
-                                color: homeTheme.text.primary,
-                              }}
-                              placeholder="Role name"
-                            />
+                            {isFlex ? (
+                              <span
+                                className="flex-1 px-3 py-2 rounded border text-sm font-medium"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: `${homeTheme.accents.secondary}33`,
+                                  color: homeTheme.accents.secondary,
+                                }}
+                              >
+                                Flex
+                              </span>
+                            ) : (
+                              <input
+                                type="text"
+                                value={role.name}
+                                onChange={(e) => updateRoleName(role.id, e.target.value)}
+                                disabled={!useCustomRoles}
+                                className="flex-1 px-3 py-2 rounded border text-sm"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: `${homeTheme.accents.primary}33`,
+                                  color: homeTheme.text.primary,
+                                }}
+                                placeholder="Role name"
+                              />
+                            )}
                             {role.count === 0 && (
                               <span
                                 className="text-xs px-2 py-0.5 rounded shrink-0"
@@ -998,16 +981,23 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                                 +
                               </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeRole(role.id)}
-                              disabled={!useCustomRoles}
-                              className="text-sm px-2 disabled:opacity-40 shrink-0"
-                              style={{ color: '#ef4444' }}
-                            >
-                              Remove
-                            </button>
+                            {!isFlex && (
+                              <button
+                                type="button"
+                                onClick={() => removeRole(role.id)}
+                                disabled={!useCustomRoles}
+                                className="text-sm px-2 disabled:opacity-40 shrink-0"
+                                style={{ color: '#ef4444' }}
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
+                          {isFlex ? (
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
+                            </p>
+                          ) : (
                           <input
                             type="text"
                             value={role.description || ''}
@@ -1021,8 +1011,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             }}
                             placeholder="Role description shown to applicants (optional) — e.g. 'Entry fraggers who open up sites'"
                           />
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                       <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
                         Set count to 0 to make a role selectable as a preference without requiring team slots. Descriptions appear as a tooltip on the signup form.
                       </p>
@@ -1728,7 +1720,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             <button
               type="button"
               onClick={() => setShowSaveTemplateModal(true)}
-              disabled={loading || !formData.game_id}
+              disabled={isLoading || !formData.game_id}
               className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
               style={{
                 backgroundColor: `${homeTheme.accents.secondary}22`,
@@ -1742,7 +1734,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={loading}
+                disabled={isLoading}
                 className="px-6 py-2 rounded-lg font-medium transition-colors"
                 style={{
                   backgroundColor: homeTheme.background.tertiary,
@@ -1753,14 +1745,14 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               </button>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={isLoading}
                 className="px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
                 style={{
                   backgroundColor: homeTheme.accents.primary,
                   color: 'white',
                 }}
               >
-                {loading ? 'Creating...' : 'Create Trial'}
+                {isLoading ? 'Creating...' : 'Create Trial'}
               </button>
             </div>
           </div>

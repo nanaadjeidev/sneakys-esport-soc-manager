@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
+import * as committeeService from '../../services/committeeService';
+import * as publicService from '../../services/publicService';
 
 interface CategoryTeam {
   team_id: number;
@@ -39,10 +42,11 @@ interface TeamCategoriesManagerProps {
 }
 
 const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
+  const dialog = useDialog();
   const [categories, setCategories] = useState<Category[]>([]);
   const [allTeams, setAllTeams] = useState<UnassignedTeam[]>([]);
   const [games, setGames] = useState<GameOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Create category
@@ -64,28 +68,27 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
   const [assignError, setAssignError] = useState<string | null>(null);
 
   const fetchData = async () => {
-    setLoading(true);
+    setIsLoading(true);
     setError(null);
     try {
-      const [catRes, teamsRes, gamesRes] = await Promise.all([
-        fetch(`/api/committee/${uniId}/team-categories`, { credentials: 'include' }),
-        fetch(`/api/committee/${uniId}/teams`, { credentials: 'include' }),
-        fetch('/api/games'),
+      const [catData, teamsData] = await Promise.all([
+        committeeService.getTeamCategories(uniId),
+        committeeService.getCommitteeTeams(uniId),
       ]);
-      if (!catRes.ok) throw new Error('Failed to load categories');
-      if (!teamsRes.ok) throw new Error('Failed to load teams');
-      const catData = await catRes.json();
-      const teamsData = await teamsRes.json();
-      setCategories(catData.categories || []);
-      setAllTeams(teamsData.teams || []);
-      if (gamesRes.ok) {
-        const gamesData = await gamesRes.json();
-        setGames(gamesData.games || []);
+      setCategories(catData.categories as unknown as Category[]);
+      setAllTeams(teamsData.teams as unknown as UnassignedTeam[]);
+
+      // Games are non-critical
+      try {
+        const gamesData = await publicService.getGames();
+        setGames((gamesData as unknown as { games: GameOption[] }).games || []);
+      } catch {
+        // Non-critical
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -98,15 +101,8 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
     setCreateError(null);
     const gameId = newCatGameId ? parseInt(newCatGameId, 10) : null;
     try {
-      const res = await fetch(`/api/committee/${uniId}/team-categories`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, game_id: gameId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create');
-      setCategories(prev => [...prev, data.category]);
+      const data = await committeeService.createTeamCategory(uniId, { name, game_id: gameId });
+      setCategories(prev => [...prev, data.category as unknown as Category]);
       setNewCatName('');
       setNewCatGameId('');
     } catch (err) {
@@ -121,16 +117,9 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
     if (!name) return;
     setRenameError(null);
     try {
-      const res = await fetch(`/api/committee/${uniId}/team-categories/${categoryId}`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to rename');
+      const data = await committeeService.updateTeamCategory(uniId, categoryId, { name } as Parameters<typeof committeeService.updateTeamCategory>[2]);
       setCategories(prev => prev.map(c =>
-        c.category_id === categoryId ? { ...c, name: data.category.name } : c
+        c.category_id === categoryId ? { ...c, name: (data as unknown as { category: { name: string } }).category?.name ?? name } : c
       ));
       setRenamingId(null);
     } catch (err) {
@@ -139,23 +128,17 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
   };
 
   const handleDelete = async (categoryId: number, categoryName: string) => {
-    if (!confirm(`Delete category "${categoryName}"? Teams in this category will be unassigned.`)) return;
+    const ok = await dialog.confirm({ message: `Delete category "${categoryName}"? Teams in this category will be unassigned.`, variant: 'danger' });
+    if (!ok) return;
     try {
-      const res = await fetch(`/api/committee/${uniId}/team-categories/${categoryId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to delete');
-      }
+      await committeeService.deleteTeamCategory(uniId, categoryId);
       setCategories(prev => prev.filter(c => c.category_id !== categoryId));
       // Clear category from allTeams
       setAllTeams(prev => prev.map(t =>
         t.category_id === categoryId ? { ...t, category_id: null, category_name: null, category_rank: null } : t
       ));
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete category');
+      setError(err instanceof Error ? err.message : 'Failed to delete category');
     }
   };
 
@@ -165,14 +148,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
     setAssignError(null);
     const rank = assignRank ? parseInt(assignRank, 10) : null;
     try {
-      const res = await fetch(`/api/committee/${uniId}/teams/${assignTeamId}/category`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category_id: assignCatId, category_rank: rank }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to assign');
+      await committeeService.assignTeamCategory(uniId, parseInt(assignTeamId), assignCatId, rank);
       // Refetch to get accurate state
       await fetchData();
       setAssignCatId(null);
@@ -187,19 +163,10 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
 
   const handleRemoveFromCategory = async (teamId: number) => {
     try {
-      const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/category`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category_id: null, category_rank: null }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to remove');
-      }
+      await committeeService.assignTeamCategory(uniId, teamId, null, null);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to remove team from category');
+      setError(err instanceof Error ? err.message : 'Failed to remove team from category');
     }
   };
 
@@ -208,19 +175,14 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
     const team = allTeams.find(t => t.team_id === teamId);
     if (!team?.category_id) return;
     try {
-      await fetch(`/api/committee/${uniId}/teams/${teamId}/category`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category_id: team.category_id, category_rank: rank }),
-      });
+      await committeeService.assignTeamCategory(uniId, teamId, team.category_id, rank);
       await fetchData();
     } catch {
-      // silent fail — user can try again
+      // Non-critical — user can try again
     }
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex justify-center py-12">
         <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
@@ -229,7 +191,14 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
   }
 
   if (error) {
-    return <p className="text-sm py-4" style={{ color: '#f87171' }}>{error}</p>;
+    return (
+      <div className="border border-red-500 bg-red-500/10 rounded p-3 flex gap-2 text-red-400 text-sm my-4">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <span>{error}</span>
+      </div>
+    );
   }
 
   const unassignedTeams = allTeams.filter(t => !t.category_id);
@@ -287,7 +256,14 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
         <p className="text-xs" style={{ color: homeTheme.text.muted }}>
           Leave game blank for a university-wide category (e.g. "1st Teams"), or pick a game to scope it (e.g. "NSE" under League of Legends).
         </p>
-        {createError && <p className="text-xs" style={{ color: '#f87171' }}>{createError}</p>}
+        {createError && (
+          <div className="border border-red-500 bg-red-500/10 rounded p-2 flex gap-2 text-red-400 text-xs">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            <span>{createError}</span>
+          </div>
+        )}
       </div>
 
       {/* Category list */}
@@ -337,7 +313,9 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                     >
                       Cancel
                     </button>
-                    {renameError && <span className="text-xs" style={{ color: '#f87171' }}>{renameError}</span>}
+                    {renameError && (
+                      <span className="text-xs" style={{ color: '#f87171' }}>{renameError}</span>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -480,7 +458,14 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                         }}
                       />
                     </div>
-                    {assignError && <p className="text-xs" style={{ color: '#f87171' }}>{assignError}</p>}
+                    {assignError && (
+                      <div className="border border-red-500 bg-red-500/10 rounded p-2 flex gap-2 text-red-400 text-xs">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                        </svg>
+                        <span>{assignError}</span>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <button
                         onClick={handleAssign}

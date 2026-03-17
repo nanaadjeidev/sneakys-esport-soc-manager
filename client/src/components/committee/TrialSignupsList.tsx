@@ -4,6 +4,7 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import SignupDetailsModal from './SignupDetailsModal';
 import PremiumBadge from '../shared/PremiumBadge';
+import * as committeeService from '../../services/committeeService';
 
 interface TrialSignupsListProps {
   uniId: number;
@@ -108,7 +109,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterRole, setFilterRole] = useState<string>('all');
@@ -213,133 +215,86 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
   const fetchTrial = async () => {
     try {
-      // We need to get the trial info - we'll need to add game_id to the props or fetch it
-      const response = await fetch(`/api/committee/${uniId}/trials`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const foundTrial = data.trials.find((t: any) => t.trial_session_id === trialSessionId);
-        if (foundTrial) {
-          // Fetch the active trial to get public URL
-          const activeResponse = await fetch(`/api/committee/${uniId}/trials/${foundTrial.game_id}/active`, {
-            credentials: 'include',
-          });
-          if (activeResponse.ok) {
-            const activeData = await activeResponse.json();
-            setTrial(activeData.trial);
-          }
-        }
+      const data = await committeeService.getTrials(uniId);
+      const foundTrial = data.trials.find((t: any) => t.trial_session_id === trialSessionId);
+      if (foundTrial) {
+        const activeData = await committeeService.getActiveTrialForGame(uniId, foundTrial.game_id);
+        setTrial(activeData.trial);
       }
-    } catch (err) {
-      console.error('Error fetching trial:', err);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load trial details');
     }
   };
 
   const fetchSignups = async () => {
     try {
-      // Fetch all signups - filtering and sorting is done client-side
-      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch signups');
-      }
-
-      const data = await response.json();
+      const data = await committeeService.getTrialSignups(uniId, trialSessionId);
       setSignups(data.signups);
       setStats(data.stats);
-      setLoading(false);
+      setIsLoading(false);
     } catch (err: any) {
-      console.error('Error fetching signups:', err.message);
-      setLoading(false);
+      setError(err.message || 'Failed to load signups');
+      setIsLoading(false);
     }
   };
 
-  const handleStartTrials = async () => {
-    const ok = await dialog.confirm({ message: 'Are you sure you want to start trials? This will lock signups and open the trials organiser.', variant: 'warning' });
-    if (!ok) return;
-
-    try {
-      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        // Navigate to trials organisation page
-        navigate(`/committee/${uniId}/trials/${trialSessionId}/organise`);
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to start trials', variant: 'danger' });
-      }
-    } catch (err) {
-      await dialog.alert({ message: 'Failed to start trials', variant: 'danger' });
-    }
-  };
 
   const handleCloseTrials = async () => {
     const ok = await dialog.confirm({ message: 'Are you sure you want to close this trial? This cannot be undone.', variant: 'danger' });
     if (!ok) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/close`, {
-        method: 'PUT',
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        await dialog.alert('Trial closed successfully!');
-        onBack();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to close trial', variant: 'danger' });
-      }
-    } catch (err) {
-      await dialog.alert({ message: 'Failed to close trial', variant: 'danger' });
+      await committeeService.closeTrial(uniId, trialSessionId);
+      await dialog.alert('Trial closed successfully!');
+      onBack();
+    } catch (err: any) {
+      await dialog.alert({ message: err.message || 'Failed to close trial', variant: 'danger' });
     }
   };
 
   const handleExportCSV = async () => {
     setExportMsg('');
     try {
-      const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/export`, { credentials: 'include' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setExportMsg(err.premium_required ? 'Trial export is a premium feature. Contact a platform admin to upgrade.' : (err.error || 'Export failed'));
-        return;
-      }
-      const blob = await res.blob();
+      const blob = await committeeService.exportTrial(uniId, trialSessionId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = `trial-${trialSessionId}-export.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      setExportMsg('Export failed');
+    } catch (err) {
+      setExportMsg(err instanceof Error ? err.message : 'Export failed');
     }
   };
 
   const fetchObserverTokens = async () => {
-    const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers`, { credentials: 'include' });
-    if (res.ok) setObserverTokens((await res.json()).tokens || []);
+    try {
+      const data = await committeeService.getTrialObservers(uniId, trialSessionId);
+      setObserverTokens(data.tokens || []);
+    } catch {
+      // Non-critical — observer panel may be hidden
+    }
   };
 
   const handleCreateObserverToken = async () => {
     setObserverSaving(true);
-    const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ label: observerLabel || null, expires_in_hours: 48 }),
-    });
-    setObserverSaving(false);
-    if (res.ok) { setObserverLabel(''); fetchObserverTokens(); }
+    try {
+      await committeeService.createTrialObserver(uniId, trialSessionId, { label: observerLabel || null, expires_in_hours: 48 });
+      setObserverLabel('');
+      fetchObserverTokens();
+    } catch {
+      // Non-critical
+    } finally {
+      setObserverSaving(false);
+    }
   };
 
   const handleRevokeObserverToken = async (tokenId: string) => {
-    await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/observers/${tokenId}`, { method: 'DELETE', credentials: 'include' });
-    fetchObserverTokens();
+    try {
+      await committeeService.deleteTrialObserver(uniId, trialSessionId, tokenId);
+      fetchObserverTokens();
+    } catch {
+      // Non-critical
+    }
   };
 
   // Update slider visually while dragging (local only, no API call)
@@ -360,41 +315,17 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     });
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ rating }),
-      });
-
-      if (response.ok) {
-        fetchSignups();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update rating', variant: 'danger' });
-      }
+      await committeeService.updateSignup(uniId, signupId, { rating });
+      fetchSignups();
     } catch (err) {
-      await dialog.alert({ message: 'Failed to update rating', variant: 'danger' });
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update rating', variant: 'danger' });
     }
   };
 
   const handleQuickStatus = async (signupId: number, status: string) => {
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ status }),
-      });
-
-      if (response.ok) {
-        fetchSignups();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update status', variant: 'danger' });
-      }
+      await committeeService.updateSignup(uniId, signupId, { status });
+      fetchSignups();
     } catch (err) {
       await dialog.alert({ message: 'Failed to update status', variant: 'danger' });
     }
@@ -412,21 +343,10 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     if (!confirmed) return;
 
     try {
-      const response = await fetch(`/api/committee/${uniId}/trials/signups/${signupId}/no-show`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ no_show: newValue }),
-      });
-
-      if (response.ok) {
-        fetchSignups();
-      } else {
-        const data = await response.json();
-        await dialog.alert({ message: data.error || 'Failed to update no-show status', variant: 'danger' });
-      }
-    } catch {
-      await dialog.alert({ message: 'Failed to update no-show status', variant: 'danger' });
+      await committeeService.markSignupNoShow(uniId, trialSessionId, signupId, newValue);
+      fetchSignups();
+    } catch (err: any) {
+      await dialog.alert({ message: err.message || 'Failed to update no-show status', variant: 'danger' });
     }
   };
 
@@ -458,11 +378,22 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     );
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="text-center py-12">
         <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }}></div>
         <p className="mt-4" style={{ color: homeTheme.text.secondary }}>Loading signups...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-red-500 bg-red-50 p-4 flex items-start gap-3">
+        <svg className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <p className="text-red-700 text-sm">{error}</p>
       </div>
     );
   }
@@ -518,16 +449,6 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     }}
                   >
                     Pre-Trial Setup
-                  </button>
-                  <button
-                    onClick={handleStartTrials}
-                    className="px-4 py-2 rounded-lg font-medium transition-colors"
-                    style={{
-                      backgroundColor: '#f59e0b',
-                      color: 'white',
-                    }}
-                  >
-                    Start Trials
                   </button>
                 </>
               )}
@@ -803,13 +724,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  {/* No-show badge */}
+                  {/* Not Present badge */}
                   {signup.no_show && (
                     <span
                       className="px-2 py-1 rounded-full text-xs font-semibold"
                       style={{ backgroundColor: '#ef444433', color: '#ef4444' }}
                     >
-                      No-Show
+                      Not Present
                     </span>
                   )}
                   {/* Rank Badge */}
@@ -1036,9 +957,9 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     borderColor: signup.no_show ? '#6b7280' : '#ef444466',
                     color: signup.no_show ? homeTheme.text.secondary : '#ef4444',
                   }}
-                  title={signup.no_show ? 'Remove no-show mark (player will be recommended again)' : 'Mark as no-show (excludes from recommendations)'}
+                  title={signup.no_show ? 'Mark as present (player returns to unassigned list)' : 'Mark as not present (excludes from auto-assign and AI)'}
                 >
-                  {signup.no_show ? 'Unmark No-Show' : 'Mark No-Show'}
+                  {signup.no_show ? 'Mark as Present' : 'Mark Not Present'}
                 </button>
               </div>
             </div>

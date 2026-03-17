@@ -9,6 +9,9 @@ import CommitteeManager from './CommitteeManager';
 import AuditLogs from './AuditLogs';
 import ReportsManager from './ReportsManager';
 import ServerLogs from './ServerLogs';
+import ServerStats from './ServerStats';
+import BackupsManager from './BackupsManager';
+import TemplatesManager from './TemplatesManager';
 import homeTheme from '../../config/homeTheme';
 
 const AdminDashboard = () => {
@@ -42,8 +45,11 @@ const AdminDashboard = () => {
           <Route path="/teams" element={<TeamsManager />} />
           <Route path="/committee" element={<CommitteeManager />} />
           <Route path="/reports" element={<ReportsManager />} />
+          <Route path="/templates" element={<TemplatesManager />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
           <Route path="/server-logs" element={<ServerLogs />} />
+          <Route path="/server-stats" element={<ServerStats />} />
+          <Route path="/backups" element={<BackupsManager />} />
         </Routes>
       </div>
     </div>
