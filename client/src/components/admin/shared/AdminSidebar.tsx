@@ -207,6 +207,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
       {/* Footer label */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
         <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Admin Panel</p>
+        <p className="text-xs text-center mt-0.5" style={{ color: homeTheme.text.muted }}>v{__APP_VERSION__}</p>
       </div>
     </div>
     </>

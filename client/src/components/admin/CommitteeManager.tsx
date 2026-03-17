@@ -119,11 +119,15 @@ const CommitteeManager = () => {
   const fetchRoles = async (uniId: number) => {
     try {
       const data = await adminService.getUniversityRoles(uniId);
-      setRoles(data.roles as unknown as Role[]);
+      const roles = (data.roles as unknown as Role[]).map(r => ({
+        ...r,
+        permissions: r.permissions ?? [],
+      }));
+      setRoles(roles);
 
       // Update selected role if the modal is open so it reflects changes
       if (selectedRoleForPerms) {
-        const updated = (data.roles as unknown as Role[]).find((r) => r.role_id === selectedRoleForPerms.role_id);
+        const updated = roles.find((r) => r.role_id === selectedRoleForPerms.role_id);
         if (updated) {
           setSelectedRoleForPerms(updated);
         }
