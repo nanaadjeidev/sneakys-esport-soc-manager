@@ -133,23 +133,24 @@ const CommitteeDashboard = () => {
       // Presidents can switch between role views
       const selectedRole = roles.find((r: any) => r.role_id === selectedRoleId);
       if (selectedRole) {
-        setPermissions(selectedRole.permissions);
+        const selectedRolePerms: any[] = selectedRole.permissions ?? [];
+        setPermissions(selectedRolePerms);
         setIsPresident(selectedRole.role_name.toLowerCase() === 'president');
         // Don't update isActualPresident here - it should never change
-        const hasManageTasksPerm = selectedRole.permissions.some(
+        const hasManageTasksPerm = selectedRolePerms.some(
           (p: any) => p.permission_type === 'manage_tasks' || p.permission_type === 'admin'
         );
         setCanManageTasks(hasManageTasksPerm);
-        setCanManageWelfare(selectedRole.permissions.some(
+        setCanManageWelfare(selectedRolePerms.some(
           (p: any) => p.permission_type === 'manage_welfare' || p.permission_type === 'admin'
         ));
-        setCanManageEvents(selectedRole.permissions.some(
+        setCanManageEvents(selectedRolePerms.some(
           (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
         ));
       }
     } else {
       // Non-presidents get combined permissions from all their roles
-      const allPermissions = roles.flatMap((r: any) => r.permissions);
+      const allPermissions = roles.flatMap((r: any) => r.permissions ?? []);
 
       // Remove duplicates based on permission_id
       const uniquePermissions = Array.from(
