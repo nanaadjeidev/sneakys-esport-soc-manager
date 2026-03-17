@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'fs'
 
-const { version } = JSON.parse(readFileSync('./package.json', 'utf-8'))
+const version = readFileSync('../VERSION', 'utf-8').trim()
 
 // https://vite.dev/config/
 export default defineConfig({

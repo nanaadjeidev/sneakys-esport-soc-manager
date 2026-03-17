@@ -661,10 +661,10 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           {channels ? (
             <div className="space-y-3">
               <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg border p-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-                {channels.textChannels.length === 0 && (
+                {(channels.textChannels?.length ?? 0) === 0 && (
                   <p className="text-xs" style={{ color: homeTheme.text.muted }}>No text channels found.</p>
                 )}
-                {channels.textChannels.map((c) => (
+                {(channels.textChannels ?? []).map((c) => (
                   <label key={c.id} className="flex items-center gap-2 cursor-pointer py-0.5">
                     <input
                       type="checkbox"
@@ -681,7 +681,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               {announcementChannelIds.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {announcementChannelIds.map((id) => {
-                    const ch = channels.textChannels.find(c => c.id === id);
+                    const ch = channels.textChannels?.find(c => c.id === id);
                     return (
                       <span key={id} className="flex items-center gap-1 text-xs px-2 py-1 rounded-full" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
                         #{ch?.name || id}
