@@ -68,7 +68,7 @@ const CommitteeDashboard = () => {
 
       // Note: Initial permissions will be overwritten by updatePermissionsForRole
       // which is called in the useEffect that depends on roles
-      setPermissions(permissionsData.permissions as any[]);
+      setPermissions((permissionsData.permissions ?? []) as any[]);
 
       // isCommitteeMember is set later from the roles response (which doesn't
       // require permissions to be configured, unlike the permissions JOIN)
