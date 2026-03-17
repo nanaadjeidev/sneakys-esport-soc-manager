@@ -113,10 +113,14 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
   const isPresident = role.role_name.toLowerCase() === 'president';
   const selectedPermDef = AVAILABLE_PERMISSIONS.find(p => p.type === selectedPermission);
 
+  // Guard against undefined permissions (belt-and-suspenders: parent CommitteeManager
+  // also applies ?? [] when setting state, but this makes the component independently safe)
+  const rolePermissions = role.permissions ?? [];
+
   // Get permissions that aren't already assigned
   const availablePerms = AVAILABLE_PERMISSIONS.filter(perm => {
     if (!perm.game_specific) {
-      return !role.permissions.some(p => p.permission_type === perm.type && p.game_id === null);
+      return !rolePermissions.some(p => p.permission_type === perm.type && p.game_id === null);
     }
     return true;
   });
@@ -218,16 +222,16 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
           {/* Current Permissions */}
           <div>
             <h3 className="text-lg font-bold mb-4" style={{ color: homeTheme.text.primary }}>
-              Current Permissions ({role.permissions.length})
+              Current Permissions ({rolePermissions.length})
             </h3>
 
-            {role.permissions.length === 0 ? (
+            {rolePermissions.length === 0 ? (
               <p className="text-sm text-center py-8" style={{ color: homeTheme.text.muted }}>
                 No permissions assigned yet
               </p>
             ) : (
               <div className="space-y-2">
-                {role.permissions.map((perm, idx) => {
+                {rolePermissions.map((perm, idx) => {
                   const permDef = AVAILABLE_PERMISSIONS.find(p => p.type === perm.permission_type);
                   return (
                     <div
