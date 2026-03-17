@@ -1,5 +1,12 @@
-import { afterAll, beforeAll } from 'vitest';
+import { afterAll, beforeAll, vi } from 'vitest';
 import { initTestDb } from './helpers/db.js';
+
+// Mock rate limiter globally for tests
+vi.mock('express-rate-limit', () => {
+  return {
+    default: () => (req, res, next) => next()
+  };
+});
 
 process.env.NODE_ENV = 'test';
 process.env.TZ = 'UTC';

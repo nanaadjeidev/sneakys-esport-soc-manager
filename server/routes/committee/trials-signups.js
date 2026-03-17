@@ -19,7 +19,7 @@ const router = express.Router({ mergeParams: true });
 const UniTrialParams = z.object({
   uni_id: z.coerce.number().int().positive(),
   trial_session_id: z.coerce.number().int().positive(),
-});
+}).passthrough();
 
 /**
  * GET /:uni_id/trials/:trial_session_id/signups
@@ -41,7 +41,7 @@ router.get('/:trial_session_id/signups', validate(UniTrialParams, 'params'), asy
        FROM TrialSignup s
        LEFT JOIN "User" u ON s.user_id = u.user_id
        WHERE s.trial_session_id = $1
-       ORDER BY s.created_at ASC`,
+       ORDER BY s.signed_up_at ASC`,
       [trial_session_id]
     );
 

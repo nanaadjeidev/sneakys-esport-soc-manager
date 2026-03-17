@@ -17,10 +17,8 @@ beforeAll(async () => {
   presidentRoleId = role.rows[0]?.role_id;
 
   if (userId && presidentRoleId) {
-    await ctx.pool.query(
-      'INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING',
-      [userId, presidentRoleId]
-    );
+    await ctx.pool.query('DELETE FROM usercommitteerole WHERE user_id = $1 AND role_id = $2', [userId, presidentRoleId]);
+    await ctx.pool.query('INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)', [userId, presidentRoleId]);
   }
 });
 

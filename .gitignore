@@ -42,3 +42,7 @@ server/public/uploads/*
 server/public/icons/*
 !server/public/icons/README.md
 server/backups/*.sql.gz
+
+# Claude skills / local tooling
+impeccable-style-universal/
+impeccable-style-universal.zip

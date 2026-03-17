@@ -119,6 +119,7 @@ router.put('/page/config', async (req, res) => {
  * GET /api/committee/:uni_id/page/sections
  */
 router.get('/page/sections', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(`SELECT * FROM universitypagesection WHERE uni_id = $1 ORDER BY position ASC`, [uni_id]);
@@ -132,6 +133,7 @@ router.get('/page/sections', async (req, res) => {
  * PUT /api/committee/:uni_id/page/sections
  */
 router.put('/page/sections', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   const { sections } = req.body;
   const client = await req.db.connect();
@@ -160,6 +162,7 @@ router.put('/page/sections', async (req, res) => {
  * GET /api/committee/:uni_id/page/achievements
  */
 router.get('/page/achievements', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(`SELECT a.*, g.game_name FROM universityachievement a LEFT JOIN game g ON a.game_id = g.game_id WHERE a.uni_id = $1 ORDER BY a.display_order ASC`, [uni_id]);
@@ -189,6 +192,7 @@ router.post('/page/achievements', async (req, res) => {
  * GET /api/committee/:uni_id/page/articles
  */
 router.get('/page/articles', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(`SELECT a.*, u.display_name AS author_name FROM universityarticle a LEFT JOIN "User" u ON a.author_id = u.user_id WHERE a.uni_id = $1 ORDER BY a.created_at DESC`, [uni_id]);

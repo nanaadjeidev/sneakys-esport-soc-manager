@@ -91,7 +91,15 @@ router.put('/tasks/:task_id', validate(UniTaskParams, 'params'), validate(TaskUp
     const values = [];
     let p = 1;
     if (title !== undefined) { updates.push(`title = $${p++}`); values.push(title.trim()); }
-    if (status !== undefined) { updates.push(`status = $${p++}`); values.push(status); }
+    if (status !== undefined) { 
+      updates.push(`status = $${p++}`); 
+      values.push(status);
+      if (status === 'completed') {
+        updates.push(`completed_at = NOW()`);
+      } else {
+        updates.push(`completed_at = NULL`);
+      }
+    }
     if (updates.length === 0) return res.status(400).json({ error: 'No fields' });
     values.push(task_id);
     await req.db.query(`UPDATE committeetask SET ${updates.join(', ')} WHERE task_id = $${p}`, values);

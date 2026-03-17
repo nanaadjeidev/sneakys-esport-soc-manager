@@ -18,10 +18,8 @@ beforeAll(async () => {
   );
   presidentRoleId = presidentRole.rows[0]?.role_id;
   if (presidentRoleId) {
-    await ctx.pool.query(
-      'INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING',
-      [userId, presidentRoleId]
-    );
+    await ctx.pool.query('DELETE FROM usercommitteerole WHERE user_id = $1 AND role_id = $2', [userId, presidentRoleId]);
+    await ctx.pool.query('INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)', [userId, presidentRoleId]);
   }
 });
 
@@ -101,8 +99,8 @@ describe('committee-members', () => {
     it('rejects non-president', async () => {
       // Create a user without president role
       const newUser = await ctx.pool.query(
-        'INSERT INTO "User" (username, email, password_hash, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
-        ['testuser_nomember', 'test_nomember@example.com', 'hash', uniId]
+        'INSERT INTO "User" (username, display_name, university_email, personal_email, uni_id) VALUES ($1, $1, $2, $2, $3) RETURNING user_id',
+        ['testuser_nomember', 'test_nomember@myport.ac.uk', uniId]
       );
       const testUserId = newUser.rows[0].user_id;
 
@@ -128,26 +126,27 @@ describe('committee-members', () => {
 
     it('adds existing user_id or returns 409 if already member', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      // sneaky is already a member
+      // sneaky is already a member — sending with their president role_id
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/members`)
-        .send({ user_id: userId });
+        .send({ user_id: userId, role_id: presidentRoleId });
       expect([200, 409]).toContain(res.status);
       await authed.pool.end();
     });
   });
 
-  describe('DELETE /:uni_id/members/:user_id (president-gated)', () => {
+  describe('DELETE /:uni_id/members/:user_id/:role_id (president-gated)', () => {
     it('rejects non-president', async () => {
       const newUser = await ctx.pool.query(
-        'INSERT INTO "User" (username, email, password_hash, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
-        ['testuser_nomember_del', 'test_nomember_del@example.com', 'hash', uniId]
+        'INSERT INTO "User" (username, display_name, university_email, personal_email, uni_id) VALUES ($1, $1, $2, $2, $3) RETURNING user_id',
+        ['testuser_nomember_del', 'test_nomember_del@myport.ac.uk', uniId]
       );
       const testUserId = newUser.rows[0].user_id;
 
       const authed = await createTestApp({ testSessionUserId: testUserId });
+      // Route requires /:user_id/:role_id — provide both
       const res = await request(authed.app)
-        .delete(`/api/committee/${uniId}/members/${userId}`);
+        .delete(`/api/committee/${uniId}/members/${userId}/${presidentRoleId}`);
       expect(res.status).toBe(403);
       await authed.pool.end();
 

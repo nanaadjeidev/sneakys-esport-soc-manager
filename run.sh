@@ -20,3 +20,4 @@ echo "🖥️  Starting development server..."
 npm run dev:server
 
 # Note: To also start the client, open another terminal and run: npm run dev:client
+

@@ -168,7 +168,7 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
     );
 
     if (existingRole.rows.length > 0) {
-      return res.status(400).json({ error: 'User already has this role' });
+      return res.status(409).json({ error: 'User already has this role' });
     }
 
     // Check if assigning president role

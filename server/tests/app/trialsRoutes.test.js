@@ -208,6 +208,16 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     await authed.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [newTrialId]);
     await authed.pool.query('DELETE FROM TrialSession WHERE trial_session_id = $1', [newTrialId]);
     await authed.pool.query('DELETE FROM "User" WHERE username LIKE $1', ['rl_user_%']);
+
+    // Restore the shared trial session so subsequent tests can use trialSessionId
+    const restored = await authed.pool.query(
+      `INSERT INTO TrialSession (uni_id, game_id, title, status, created_by)
+       VALUES ($1, $2, 'Test Trial', 'open', $3)
+       RETURNING trial_session_id`,
+      [uniId, gameId, userId]
+    );
+    trialSessionId = restored.rows[0].trial_session_id;
+
     await iterAuth.pool.end();
     await authed.pool.end();
   });
@@ -222,13 +232,14 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     
     const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
-      .send({ 
-        custom_responses: { 
-          'How did you hear about us': 'Discord', 
-          'Experience level': 'Intermediate' 
-        } 
+      .set('x-forwarded-for', '10.0.0.1')
+      .send({
+        custom_responses: {
+          'How did you hear about us': 'Discord',
+          'Experience level': 'Intermediate'
+        }
       });
-      
+
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     
@@ -244,6 +255,7 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     const authed = await createTestApp({ testSessionUserId: userId });
     const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.2')
       .send({ custom_responses: {} });
 
     expect(res.status).toBe(404);
@@ -257,12 +269,13 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
   it('returns 400 when signup deadline has passed', async () => {
     const pastDate = new Date();
     pastDate.setDate(pastDate.getDate() - 1);
-    
+
     await ctx.pool.query('UPDATE TrialSession SET signup_deadline = $1 WHERE trial_session_id = $2', [pastDate, trialSessionId]);
 
     const authed = await createTestApp({ testSessionUserId: userId });
     const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.3')
       .send({ custom_responses: {} });
 
     expect(res.status).toBe(400);
@@ -288,13 +301,14 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
       // Invalid main_character_id (not in list)
       const res = await request(authed.app)
         .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
-        .send({ 
-          custom_responses: { 
+        .set('x-forwarded-for', '10.0.0.4')
+        .send({
+          custom_responses: {
             main_characters: {
               character_ids: [charIds[0]],
               main_character_id: charIds[1]
             }
-          } 
+          }
         });
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Invalid main character');

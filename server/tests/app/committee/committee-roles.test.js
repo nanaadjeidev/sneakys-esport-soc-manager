@@ -18,10 +18,8 @@ beforeAll(async () => {
   );
   presidentRoleId = presidentRole.rows[0]?.role_id;
   if (presidentRoleId) {
-    await ctx.pool.query(
-      'INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING',
-      [userId, presidentRoleId]
-    );
+    await ctx.pool.query('DELETE FROM usercommitteerole WHERE user_id = $1 AND role_id = $2', [userId, presidentRoleId]);
+    await ctx.pool.query('INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)', [userId, presidentRoleId]);
   }
 });
 
@@ -57,8 +55,8 @@ describe('committee-roles', () => {
   describe('POST /:uni_id/roles (president-gated)', () => {
     it('rejects non-president', async () => {
       const newUser = await ctx.pool.query(
-        'INSERT INTO "User" (username, email, password_hash, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
-        ['testuser_norole', 'test_norole@example.com', 'hash', uniId]
+        'INSERT INTO "User" (username, display_name, university_email, personal_email, uni_id) VALUES ($1, $1, $2, $2, $3) RETURNING user_id',
+        ['testuser_norole', 'test_norole@myport.ac.uk', uniId]
       );
       const testUserId = newUser.rows[0].user_id;
 
