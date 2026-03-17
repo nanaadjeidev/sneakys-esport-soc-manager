@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
 import {
@@ -9,29 +9,30 @@ import {
   joinOpenUniversity,
   UniversityNotFoundError,
   RateLimitError,
+  type OpenUniversity,
 } from '../services/authService';
 
-const VerifyEmail = () => {
+const VerifyEmail: React.FC = () => {
   const navigate = useNavigate();
   const { refreshUser, isAuthenticated, login } = useAuth();
-  const [step, setStep] = useState(1); // 1 = enter email, 2 = enter code
-  const [universityEmail, setUniversityEmail] = useState('');
-  const [personalEmail, setPersonalEmail] = useState('');
-  const [confirmPersonalEmail, setConfirmPersonalEmail] = useState('');
-  const [verificationCode, setVerificationCode] = useState('');
-  const [universityName, setUniversityName] = useState('');
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [showUniversityNotFoundModal, setShowUniversityNotFoundModal] = useState(false);
-  const [universityDomain, setUniversityDomain] = useState('');
+  const [step, setStep] = useState<1 | 2>(1); // 1 = enter email, 2 = enter code
+  const [universityEmail, setUniversityEmail] = useState<string>('');
+  const [personalEmail, setPersonalEmail] = useState<string>('');
+  const [confirmPersonalEmail, setConfirmPersonalEmail] = useState<string>('');
+  const [verificationCode, setVerificationCode] = useState<string>('');
+  const [universityName, setUniversityName] = useState<string>('');
+  const [error, setError] = useState<string>('');
+  const [successMessage, setSuccessMessage] = useState<string>('');
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const [showUniversityNotFoundModal, setShowUniversityNotFoundModal] = useState<boolean>(false);
+  const [universityDomain, setUniversityDomain] = useState<string>('');
 
   // Open enrollment / tester mode
-  const [openUniversities, setOpenUniversities] = useState([]);
-  const [isTester, setIsTester] = useState(false);
-  const [testerEmail, setTesterEmail] = useState('');
-  const [testerError, setTesterError] = useState('');
+  const [openUniversities, setOpenUniversities] = useState<OpenUniversity[]>([]);
+  const [isTester, setIsTester] = useState<boolean>(false);
+  const [testerEmail, setTesterEmail] = useState<string>('');
+  const [testerError, setTesterError] = useState<string>('');
 
   useEffect(() => {
     getOpenUniversities()
@@ -39,7 +40,7 @@ const VerifyEmail = () => {
       .catch(() => {});
   }, []);
 
-  const handleSendCode = async (e, isResend = false) => {
+  const handleSendCode = async (e: React.FormEvent | null, isResend = false) => {
     if (e) e.preventDefault();
     setError('');
 
@@ -65,7 +66,7 @@ const VerifyEmail = () => {
       }
       setResendCooldown(60); // Start 60 second cooldown
       setIsLoading(false);
-    } catch (err) {
+    } catch (err: unknown) {
       if (err instanceof UniversityNotFoundError) {
         // Extract domain from the error or from the email
         const domain = universityEmail.split('@')[1] || universityEmail;
@@ -95,7 +96,7 @@ const VerifyEmail = () => {
     }
   }, [resendCooldown]);
 
-  const handleVerifyCode = async (e) => {
+  const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
@@ -105,13 +106,13 @@ const VerifyEmail = () => {
       // Refresh user data and redirect to success page
       await refreshUser();
       navigate('/auth/success');
-    } catch (err) {
+    } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An error occurred. Please try again.');
       setIsLoading(false);
     }
   };
 
-  const handleJoinAsTester = async (e) => {
+  const handleJoinAsTester = async (e: React.FormEvent) => {
     e.preventDefault();
     setTesterError('');
     if (!testerEmail) {
@@ -124,7 +125,7 @@ const VerifyEmail = () => {
       await joinOpenUniversity(uni.uni_id, testerEmail);
       await refreshUser();
       navigate('/auth/success');
-    } catch (err) {
+    } catch (err: unknown) {
       setTesterError(err instanceof Error ? err.message : 'An error occurred. Please try again.');
       setIsLoading(false);
     }

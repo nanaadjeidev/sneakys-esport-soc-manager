@@ -1,7 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 
-const ParticleBackground = ({
+interface ParticleBackgroundProps {
+  particleCount?: number;
+  particleSpeed?: number;
+  connectionDistance?: number;
+  particleSize?: number;
+  parallaxSpeed?: number;
+}
+
+interface ThemeColors {
+  particleColor: string;
+  glowColor: string;
+  lineColor: string;
+  lineOpacity: number;
+}
+
+interface MousePosition {
+  x: number | null;
+  y: number | null;
+}
+
+const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
   particleCount = 80,
   particleSpeed = 0.3,
   connectionDistance = 150,
@@ -9,12 +29,60 @@ const ParticleBackground = ({
   parallaxSpeed = 0.3,
 }) => {
   const { mode } = useTheme();
-  const canvasRef = useRef(null);
-  const particlesRef = useRef([]);
-  const animationRef = useRef(null);
-  const mouseRef = useRef({ x: null, y: null });
-  const themeColorsRef = useRef({});
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const particlesRef = useRef<Particle[]>([]);
+  const mouseRef = useRef<MousePosition>({ x: null, y: null });
+  const themeColorsRef = useRef<ThemeColors>({
+    particleColor: '#6366f1',
+    glowColor: '#6366f1',
+    lineColor: '#6366f1',
+    lineOpacity: 0.2,
+  });
   const [scrollY, setScrollY] = useState(0);
+
+  // Particle class
+  class Particle {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    size: number;
+    canvasWidth: number;
+    canvasHeight: number;
+
+    constructor(canvasWidth: number, canvasHeight: number) {
+      this.canvasWidth = canvasWidth;
+      this.canvasHeight = canvasHeight;
+      this.x = Math.random() * canvasWidth;
+      this.y = Math.random() * canvasHeight;
+      this.vx = (Math.random() - 0.5) * particleSpeed;
+      this.vy = (Math.random() - 0.5) * particleSpeed;
+      this.size = particleSize;
+    }
+
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+
+      // Bounce off edges
+      if (this.x < 0 || this.x > this.canvasWidth) this.vx *= -1;
+      if (this.y < 0 || this.y > this.canvasHeight) this.vy *= -1;
+
+      // Keep within bounds
+      this.x = Math.max(0, Math.min(this.canvasWidth, this.x));
+      this.y = Math.max(0, Math.min(this.canvasHeight, this.y));
+    }
+
+    draw(ctx: CanvasRenderingContext2D) {
+      const { particleColor, glowColor } = themeColorsRef.current;
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = glowColor;
+      ctx.fillStyle = particleColor;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Keep theme colours in a ref so the canvas loop always reads the latest
   // without needing to restart the animation
@@ -51,58 +119,27 @@ const ParticleBackground = ({
     if (!canvas) return;
 
     const ctx = canvas.getContext('2d');
-    let animationFrameId;
+    if (!ctx) return;
+
+    let animationFrameId: number;
 
     // Set canvas size
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      initParticles(); // Re-init on resize to ensure particles are within bounds
     };
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-
-    // Particle class
-    class Particle {
-      constructor() {
-        this.x = Math.random() * canvas.width;
-        this.y = Math.random() * canvas.height;
-        this.vx = (Math.random() - 0.5) * particleSpeed;
-        this.vy = (Math.random() - 0.5) * particleSpeed;
-        this.size = particleSize;
-      }
-
-      update() {
-        this.x += this.vx;
-        this.y += this.vy;
-
-        // Bounce off edges
-        if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
-        if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
-
-        // Keep within bounds
-        this.x = Math.max(0, Math.min(canvas.width, this.x));
-        this.y = Math.max(0, Math.min(canvas.height, this.y));
-      }
-
-      draw() {
-        const { particleColor, glowColor } = themeColorsRef.current;
-        ctx.shadowBlur = 20;
-        ctx.shadowColor = glowColor;
-        ctx.fillStyle = particleColor;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
+    
     // Initialize particles
     const initParticles = () => {
       particlesRef.current = [];
       for (let i = 0; i < particleCount; i++) {
-        particlesRef.current.push(new Particle());
+        particlesRef.current.push(new Particle(canvas.width, canvas.height));
       }
     };
-    initParticles();
+
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
 
     // Draw connections between particles
     const drawConnections = () => {
@@ -127,7 +164,7 @@ const ParticleBackground = ({
         }
 
         // Connect to mouse if nearby
-        if (mouseRef.current.x && mouseRef.current.y) {
+        if (mouseRef.current.x !== null && mouseRef.current.y !== null) {
           const dx = particles[i].x - mouseRef.current.x;
           const dy = particles[i].y - mouseRef.current.y;
           const distance = Math.sqrt(dx * dx + dy * dy);
@@ -155,7 +192,7 @@ const ParticleBackground = ({
       // Update and draw particles
       particlesRef.current.forEach(particle => {
         particle.update();
-        particle.draw();
+        particle.draw(ctx);
       });
 
       // Draw connections
@@ -166,7 +203,7 @@ const ParticleBackground = ({
     animate();
 
     // Mouse move handler
-    const handleMouseMove = (e) => {
+    const handleMouseMove = (e: MouseEvent) => {
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
     };

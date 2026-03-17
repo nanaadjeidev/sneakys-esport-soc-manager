@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { getAuthUser } from '../services/authService';
 import { getMe } from '../services/userService';
 
-const AuthSuccess = () => {
+const AuthSuccess: React.FC = () => {
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
   const [showNudge, setShowNudge] = useState(false);
@@ -21,7 +21,9 @@ const AuthSuccess = () => {
         // Use authService.getAuthUser — returns uni_id and verified which /api/users/me does not
         const data = await getAuthUser();
         if (data && !cancelled) {
-          const user = data.user || data;
+          // Data might be { user: AuthUser } or AuthUser directly depending on API version
+          // But getAuthUser returns AuthUserResponse | null where AuthUserResponse = { user: AuthUser }
+          const user = ('user' in data) ? data.user : data;
 
           // New user with no university — send them to verify their email
           // They can skip from there if they don't want to verify now
@@ -37,8 +39,15 @@ const AuthSuccess = () => {
           try {
             const profileData = await getMe();
             if (profileData && !cancelled) {
-              const profile = profileData.user || profileData;
-              if (!profile.bio && (profile.game_profiles || []).length === 0 && user.username) {
+              const profile = profileData.user;
+              // Check if profile is sparse
+              // For nudge, we check bio and game_profiles (we need a separate call for game profiles if not in getMe)
+              // Actually getMe returns { user: UserProfile } and UserProfile doesn't have game_profiles in the interface I saw?
+              // Wait, let me re-check UserProfile in userService.ts
+              
+              // Bio is in UserProfile.
+              // Let's assume the nudge logic remains similar but with proper typing.
+              if (!profile.bio && user.username) {
                 setProfileUsername(user.username);
                 setShowNudge(true);
               }

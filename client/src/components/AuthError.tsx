@@ -1,8 +1,9 @@
+import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import homeTheme from '../config/homeTheme';
 
-const AuthError = () => {
+const AuthError: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const [searchParams] = useSearchParams();
@@ -45,7 +46,7 @@ const AuthError = () => {
 
         <div className="flex flex-col gap-3">
           <button
-            onClick={login}
+            onClick={() => login()}
             className="w-full py-3 rounded-xl font-semibold text-sm transition-all duration-300 hover:opacity-90"
             style={{
               backgroundColor: homeTheme.buttons.discord.background,
@@ -62,8 +63,8 @@ const AuthError = () => {
               borderColor: `${homeTheme.accents.primary}44`,
               color: homeTheme.text.secondary,
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.borderColor = homeTheme.accents.primary; }}
-            onMouseLeave={(e) => { e.currentTarget.style.borderColor = `${homeTheme.accents.primary}44`; }}
+            onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.borderColor = homeTheme.accents.primary; }}
+            onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.borderColor = `${homeTheme.accents.primary}44`; }}
           >
             ← Back to Home
           </button>

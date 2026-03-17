@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 import { CharacterRoleMappingModal } from '../templates';
+import type { CustomField } from '../../services/templatesService';
 
 interface RoleEntry {
   id: string;
@@ -11,18 +12,6 @@ interface RoleEntry {
 }
 
 const FLEX_ROLE_ID = 'role_flex_permanent';
-
-interface CustomField {
-  field_id: string;
-  label: string;
-  type: string;
-  required: boolean;
-  options?: string[];
-  showOnCard?: boolean;
-  isPrimaryRank?: boolean;
-  cardOrder?: number;
-  isCore?: boolean;
-}
 
 interface TrialDetail {
   trial_session_id: number;

@@ -721,8 +721,8 @@ const PageBuilder = ({ uniId }: Props) => {
       getPageSections(uniId),
       getPageConfig(uniId),
     ]).then(([sec, cfg]) => {
-      const s = ((sec.sections || []) as PageSection[]).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
-      setSections(s);
+      const s = (sec.sections || []).map(s => ({ ...s, tempId: String(s.section_id) }));
+      setSections(s as SectionItem[]);
       setConfig((cfg as any).config || {});
       setUniIsPremium((cfg as any).is_premium || false);
     }).finally(() => setLoading(false));
@@ -827,7 +827,7 @@ const PageBuilder = ({ uniId }: Props) => {
     // Update local state too so input shows the full URL
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
-      await updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>);
+      await updatePageConfig(uniId, configToSave as any);
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -867,7 +867,7 @@ const PageBuilder = ({ uniId }: Props) => {
 
     try {
       const [, secData] = await Promise.all([
-        updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>),
+        updatePageConfig(uniId, configToSave as any),
         updatePageSections(uniId, positioned),
       ]);
       if ((secData as any).sections) {

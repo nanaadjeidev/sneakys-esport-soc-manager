@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import TemplateCard from './TemplateCard';
 import TemplateDetailModal from './TemplateDetailModal';
 import * as templatesService from '../../services/templatesService';
+import type { CustomField } from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -16,7 +17,7 @@ interface Template {
   template_description?: string;
   game_id: number;
   game_name: string;
-  custom_fields?: any[];
+  custom_fields?: CustomField[];
   custom_role_config: RoleConfig;
   is_featured: boolean;
   is_official?: boolean;
