@@ -113,9 +113,9 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
        lobby_mode, trial_session_id]
     );
 
-    // Notifications logic
-    (() => {
-      (async () => {
+    // Notifications logic — fire-and-forget, must catch to avoid unhandled rejection crashing process
+    (async () => {
+      try {
         const trialUrl = url_slug ? `/university/${url_slug}/trials` : '/dashboard';
         const notifTitle = `${game_name} trials are starting!`;
         const notifBody  = `${uni_name} ${game_name} trials are now underway — good luck!`;
@@ -141,16 +141,19 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
             const channel = await botClient?.channels?.fetch(discord_announcements_channel_id);
             if (channel?.isTextBased()) {
               await channel.send({
-                content: `🚀 **${game_name} Trials are starting!**\nLobbies are being formed. Check the trial page for your assignment: ${process.env.PLATFORM_URL || ''}${trialUrl}`
+                content: `**${game_name} Trials are starting!**\nLobbies are being formed. Check the trial page for your assignment: ${process.env.PLATFORM_URL || ''}${trialUrl}`
               });
             }
-          } catch (err) { console.warn('[committee/start] Discord announcement failed:', err.message); }
+          } catch (err) { logger.warn('committee.trial.start.discord_announce_failed', { error: err.message }); }
         }
-      })();
+      } catch (err) {
+        logger.error('committee.trial.start.notifications_failed', ctx(req, { event: 'committee.trial.start.notifications_failed', error: err.message }));
+      }
     })();
 
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.START_TRIAL, TARGET_TYPES.TRIAL, parseInt(trial_session_id), { lobby_count, lobby_mode });
-    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id), trialAuditEmbed('Trial Started', { trialName: trialCheck.rows[0].title, gameName }));
+    sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id), trialAuditEmbed('Trial Started', { trialName: trialCheck.rows[0].title, gameName: game_name }))
+      .catch(err => logger.error('committee.trial.start.audit_log_failed', { error: err.message }));
 
     // Seed TrialLobbyState with metrics config so TrialsPage picks it up immediately
     if (metrics_config.length > 0 || (metric_weight != null && metric_weight > 0)) {
