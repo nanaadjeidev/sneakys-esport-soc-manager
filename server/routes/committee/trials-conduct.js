@@ -191,6 +191,217 @@ router.post('/:trial_session_id/close', validate(UniTrialParams, 'params'), asyn
 });
 
 /**
+ * GET /:uni_id/trials/:trial_session_id/pre-trial
+ * Return everything the PreTrialPage needs to render:
+ *   - trial metadata
+ *   - accepted/pending signups enriched with characters and rank icons
+ *   - teamSize from the game
+ *   - templateSettings (numeric metric fields + metric_weight)
+ *   - discordConfig (uni guild/channel defaults)
+ *
+ * The `seeding` field on each signup is initial_seeding — the committee's 1-10
+ * score that is never overwritten by TrueSkill. Falls back to rating when
+ * initial_seeding is not yet set (fresh signup that hasn't been rated).
+ */
+router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    // --- Fetch trial + game info ---
+    const trialResult = await req.db.query(
+      `SELECT ts.trial_session_id, ts.title, ts.status, ts.game_id, ts.template_id,
+              ts.custom_fields,
+              g.game_name, g.team_size, g.role_config
+       FROM TrialSession ts
+       JOIN Game g ON g.game_id = ts.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (trialResult.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trialRow = trialResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialRow.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // --- Accepted/pending signups with rank join ---
+    const signupsResult = await req.db.query(
+      `SELECT s.signup_id, s.player_name, s.custom_responses, s.rank_id, s.signed_up_at,
+              s.pre_trial_rank, s.rating, s.initial_seeding,
+              gr.rank_name, gr.rank_tier, gr.icon_url AS rank_icon_url, gr.rank_order
+       FROM TrialSignup s
+       LEFT JOIN GameRank gr ON s.rank_id = gr.rank_id
+       WHERE s.trial_session_id = $1
+         AND s.status IN ('accepted', 'pending')
+         AND (s.no_show IS NULL OR s.no_show = FALSE)
+       ORDER BY
+         CASE WHEN s.pre_trial_rank IS NOT NULL THEN 0 ELSE 1 END,
+         s.pre_trial_rank NULLS LAST,
+         s.initial_seeding DESC NULLS LAST,
+         s.rating DESC NULLS LAST,
+         s.signed_up_at ASC`,
+      [trial_session_id]
+    );
+
+    // --- Character lookup for main enrichment ---
+    const charsResult = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [trialRow.game_id]
+    );
+    const charMap = new Map(charsResult.rows.map(r => [r.character_id, r]));
+
+    // --- Parse custom_fields to find role_selector and character fields ---
+    const parseJson = (raw, fallback) => {
+      if (raw == null) return fallback;
+      if (typeof raw === 'string') { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } }
+      return raw;
+    };
+    const customFields = parseJson(trialRow.custom_fields, []);
+    const roleSelectorIds = customFields.filter(f => f.type === 'role_selector').map(f => f.field_id);
+    const charSelectorIds = customFields.filter(f => f.type === 'multiselect_characters').map(f => f.field_id);
+    const metricFields = customFields.filter(f => f.type === 'number');
+
+    // --- Enrich signups ---
+    const signups = signupsResult.rows.map(row => {
+      const cr = parseJson(row.custom_responses, {});
+
+      // in_game_name
+      const in_game_name = cr.in_game_name || row.player_name;
+
+      // current_rank (text label from GameRank, or stored free-text, or 'Unranked')
+      const current_rank = row.rank_tier
+        ? `${row.rank_name} ${row.rank_tier}`.trim()
+        : row.rank_name || cr.current_rank || 'Unranked';
+
+      // roles from role_selector fields
+      let roleValues = [];
+      for (const fid of roleSelectorIds) {
+        const v = cr[fid];
+        if (Array.isArray(v) && v.length > 0) { roleValues = v.filter(r => typeof r === 'string'); break; }
+        if (v && typeof v === 'string') { roleValues = [v]; break; }
+      }
+      // legacy fallback
+      if (roleValues.length === 0 && cr.roles_positions) {
+        roleValues = typeof cr.roles_positions === 'string'
+          ? cr.roles_positions.split(',').map(r => r.trim())
+          : Array.isArray(cr.roles_positions) ? cr.roles_positions : [];
+      }
+      const roles = roleValues.filter(r => r && r.trim()).join(', ');
+
+      // mains from character fields
+      let charIds = [];
+      let mainCharId = null;
+      for (const fid of charSelectorIds) {
+        const sel = cr[fid];
+        if (sel?.character_ids && Array.isArray(sel.character_ids)) {
+          charIds = sel.character_ids;
+          mainCharId = sel.main_character_id ?? null;
+          break;
+        }
+      }
+      if (charIds.length === 0 && cr.main_characters?.character_ids) {
+        charIds = cr.main_characters.character_ids;
+        mainCharId = cr.main_characters.main_character_id ?? null;
+      }
+      const mains = charIds
+        .map(id => charMap.get(parseInt(id)))
+        .filter(Boolean)
+        .map((char, idx) => ({
+          id: String(charIds[idx]),
+          name: char.character_name,
+          icon: char.icon_url || '',
+          icon_main: char.icon_main_url || '',
+        }));
+
+      // gameRank
+      const gameRank = row.rank_id ? {
+        rank_id: row.rank_id,
+        rank_name: row.rank_name,
+        rank_tier: row.rank_tier || null,
+        icon_url: row.rank_icon_url || null,
+        display_name: row.rank_tier
+          ? `${row.rank_name} ${row.rank_tier}`.trim()
+          : row.rank_name,
+      } : null;
+
+      // seeding: prefer initial_seeding (never overwritten by TrueSkill);
+      // fall back to rating only if initial_seeding is not set yet
+      const rawSeeding = row.initial_seeding ?? row.rating;
+      const seeding = rawSeeding != null ? parseFloat(rawSeeding) : null;
+
+      return {
+        signup_id: row.signup_id,
+        player_name: row.player_name,
+        in_game_name,
+        current_rank,
+        roles,
+        seeding,
+        pre_trial_rank: row.pre_trial_rank,
+        mains,
+        signed_up_at: row.signed_up_at,
+        gameRank,
+      };
+    });
+
+    // --- templateSettings: numeric metric fields and saved metric_weight ---
+    let templateSettings = { metrics: [], metric_weight: 0 };
+    if (trialRow.template_id && metricFields.length === 0) {
+      // If the trial's own custom_fields have no metrics, check the source template
+      const tmplResult = await req.db.query(
+        'SELECT custom_fields FROM TrialTemplate WHERE template_id = $1',
+        [trialRow.template_id]
+      );
+      if (tmplResult.rows.length > 0) {
+        const tmplFields = parseJson(tmplResult.rows[0].custom_fields, []);
+        templateSettings.metrics = tmplFields.filter(f => f.type === 'number');
+      }
+    } else {
+      templateSettings.metrics = metricFields;
+    }
+
+    // --- discordConfig: university guild + channel defaults ---
+    const uniResult = await req.db.query(
+      `SELECT discord_guild_id, discord_default_category_id,
+              discord_staging_voice_id, discord_announcements_channel_id
+       FROM University WHERE uni_id = $1`,
+      [uni_id]
+    );
+    const uniRow = uniResult.rows[0];
+    const discordConfig = uniRow?.discord_guild_id ? {
+      guildId: uniRow.discord_guild_id,
+      defaultCategoryId: uniRow.discord_default_category_id || '',
+      defaultStagingVoiceId: uniRow.discord_staging_voice_id || '',
+      defaultAnnouncementsId: uniRow.discord_announcements_channel_id || '',
+    } : null;
+
+    logger.info('committee.trial.pre_trial_loaded', ctx(req, {
+      event: 'committee.trial.pre_trial_loaded',
+      uniId: uni_id,
+      trialId: trial_session_id,
+      signupCount: signups.length,
+    }));
+
+    res.json({
+      trial: {
+        trial_session_id: trialRow.trial_session_id,
+        title: trialRow.title,
+        status: trialRow.status,
+        game_id: trialRow.game_id,
+        game_name: trialRow.game_name,
+      },
+      teamSize: trialRow.team_size,
+      templateSettings,
+      discordConfig,
+      signups,
+    });
+  } catch (error) {
+    logger.error('committee.trial.pre_trial_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to load pre-trial data' });
+  }
+});
+
+/**
  * GET /:uni_id/trials/:trial_session_id/rankings
  * Get ranked accepted signups for TrueSkill seed or review
  */

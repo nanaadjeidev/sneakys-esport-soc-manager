@@ -904,14 +904,14 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </div>
               </div>
 
-              {/* Rating (1-10 slider) */}
+              {/* Rating (1-10 slider + number input) */}
               {(() => {
                 const displayRating = pendingRatings[signup.signup_id] ?? signup.rating;
                 const ratingValue = Number(displayRating) || 5;
                 return (
                   <div className="mb-4">
                     <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <input
                         type="range"
                         min="1"
@@ -921,20 +921,33 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                         onChange={(e) => handleRatingDrag(signup.signup_id, parseFloat(e.target.value))}
                         onPointerUp={() => handleRatingCommit(signup.signup_id)}
                         onTouchEnd={() => handleRatingCommit(signup.signup_id)}
-                        className="w-full sm:w-40 h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
+                        className="flex-1 min-w-[8rem] h-3 sm:h-2 rounded-lg appearance-none cursor-pointer"
                         style={{
                           background: `linear-gradient(to right, ${getRatingColor(ratingValue)} 0%, ${getRatingColor(ratingValue)} ${(ratingValue - 1) / 9 * 100}%, #374151 ${(ratingValue - 1) / 9 * 100}%, #374151 100%)`,
                         }}
                       />
-                      <span
-                        className="text-lg font-bold min-w-[3rem] text-center px-2 py-1 rounded"
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        value={displayRating != null ? Number(displayRating).toFixed(1) : ''}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!isNaN(v) && v >= 1 && v <= 10) {
+                            handleRatingDrag(signup.signup_id, Math.round(v * 10) / 10);
+                          }
+                        }}
+                        onBlur={() => handleRatingCommit(signup.signup_id)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleRatingCommit(signup.signup_id); }}
+                        className="w-20 text-center font-bold px-2 py-1 rounded border text-sm"
                         style={{
                           color: getRatingColor(ratingValue),
                           backgroundColor: `${getRatingColor(ratingValue)}22`,
+                          borderColor: `${getRatingColor(ratingValue)}55`,
+                          fontSize: '16px',
                         }}
-                      >
-                        {displayRating != null ? Number(displayRating).toFixed(1) : '-'}
-                      </span>
+                      />
                     </div>
                   </div>
                 );

@@ -25,7 +25,8 @@ interface Signup {
   in_game_name: string;
   current_rank: string;
   roles: string;
-  rating: number | null;
+  /** Committee-assigned 1–10 seeding. Never reflects live TrueSkill data. */
+  seeding: number | null;
   pre_trial_rank: number | null;
   mains: PlayerMain[];
   signed_up_at: string;
@@ -159,17 +160,17 @@ const PlayerCard: React.FC<{
         </div>
       )}
 
-      {/* Rating */}
+      {/* Seeding */}
       <div className="text-center flex-shrink-0">
-        {signup.rating != null ? (
+        {signup.seeding != null ? (
           <span
             className="text-lg font-bold px-3 py-1 rounded"
             style={{
-              color: getRatingColor(Number(signup.rating)),
-              backgroundColor: `${getRatingColor(Number(signup.rating))}22`,
+              color: getRatingColor(Number(signup.seeding)),
+              backgroundColor: `${getRatingColor(Number(signup.seeding))}22`,
             }}
           >
-            {Number(signup.rating).toFixed(1)}
+            {Number(signup.seeding).toFixed(1)}
           </span>
         ) : (
           <span className="text-sm" style={{ color: homeTheme.text.muted }}>
@@ -264,12 +265,12 @@ const PreTrialPage: React.FC = () => {
         }
       }
 
-      // Sort by rating descending (unrated players last)
+      // Sort by seeding descending (unrated players last)
       const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
-        if (a.rating == null && b.rating == null) return 0;
-        if (a.rating == null) return 1;
-        if (b.rating == null) return -1;
-        return Number(b.rating) - Number(a.rating);
+        if (a.seeding == null && b.seeding == null) return 0;
+        if (a.seeding == null) return 1;
+        if (b.seeding == null) return -1;
+        return Number(b.seeding) - Number(a.seeding);
       });
       setSignups(sorted);
 
@@ -401,7 +402,7 @@ const PreTrialPage: React.FC = () => {
     );
   }
 
-  const ratedCount = signups.filter(s => s.rating != null).length;
+  const ratedCount = signups.filter(s => s.seeding != null).length;
   const playersNeeded = lobbyCount * teamSize * 2;
   const tooManyLobbies = signups.length < playersNeeded;
 
