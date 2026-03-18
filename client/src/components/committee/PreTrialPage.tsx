@@ -198,7 +198,8 @@ const PreTrialPage: React.FC = () => {
   const [rankBias, setRankBias] = useState<number>(0);
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [metricWeight, setMetricWeight] = useState<number>(0);
-  const [hasMetrics, setHasMetrics] = useState<boolean>(false);
+  const [metricsConfig, setMetricsConfig] = useState<{ id: string; name: string; roles: string[]; weight: number }[]>([]);
+  const [newMetricName, setNewMetricName] = useState<string>('');
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -242,7 +243,12 @@ const PreTrialPage: React.FC = () => {
 
       // Load metric info from template settings
       if (data.templateSettings?.metrics?.length > 0) {
-        setHasMetrics(true);
+        setMetricsConfig(data.templateSettings.metrics.map((m: any) => ({
+          id: m.id || m.field_id || `metric_${Math.random().toString(36).slice(2, 8)}`,
+          name: m.name || m.label || '',
+          roles: m.roles || [],
+          weight: m.weight ?? 1,
+        })));
         setMetricWeight(data.templateSettings.metric_weight ?? 0);
       }
 
@@ -314,6 +320,7 @@ const PreTrialPage: React.FC = () => {
         match_mode: selectedMode || null,
         rank_bias: rankBias,
         metric_weight: metricWeight,
+        metrics_config: metricsConfig,
         discord_category_id: discordCategoryId || null,
         discord_staging_voice_id: discordStagingVoiceId || null,
         discord_announcements_channel_id: discordAnnouncementsId || null,
@@ -657,39 +664,79 @@ const PreTrialPage: React.FC = () => {
               </p>
             </div>
 
-            {/* Metric weight — only shown when template has metrics defined */}
-            {hasMetrics && (
-              <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
-                  Metric influence on final teams
-                </label>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={metricWeight}
-                    onChange={(e) => setMetricWeight(parseInt(e.target.value))}
-                    className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
-                    }}
-                  />
-                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
-                  <span
-                    className="text-sm font-bold min-w-[3ch] text-right"
-                    style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
-                  >
-                    {metricWeight}%
-                  </span>
+            {/* Metrics editor — always visible */}
+            <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+              <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                Committee metrics
+              </label>
+              <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+                Define metrics for rating players during matches (e.g. Communication, Game Sense). Leave empty to use TrueSkill only.
+              </p>
+              {metricsConfig.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {metricsConfig.map(m => (
+                    <span key={m.id} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium" style={{ background: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary }}>
+                      {m.name}
+                      <button onClick={() => setMetricsConfig(prev => prev.filter(x => x.id !== m.id))} className="ml-1 opacity-60 hover:opacity-100">
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                    </span>
+                  ))}
                 </div>
-                <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                  Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
-                </p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Add metric (e.g. Communication)"
+                  value={newMetricName}
+                  onChange={e => setNewMetricName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && newMetricName.trim()) {
+                      setMetricsConfig(prev => [...prev, { id: `metric_${Date.now()}`, name: newMetricName.trim(), roles: [], weight: 1 }]);
+                      setNewMetricName('');
+                    }
+                  }}
+                  className="flex-1 px-3 py-1.5 rounded-lg text-sm outline-none"
+                  style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}25` }}
+                />
+                <button
+                  onClick={() => {
+                    if (newMetricName.trim()) {
+                      setMetricsConfig(prev => [...prev, { id: `metric_${Date.now()}`, name: newMetricName.trim(), roles: [], weight: 1 }]);
+                      setNewMetricName('');
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium"
+                  style={{ background: `${homeTheme.accents.primary}20`, color: homeTheme.accents.primary }}
+                >
+                  Add
+                </button>
               </div>
-            )}
+              {metricsConfig.length > 0 && (
+                <div className="mt-4">
+                  <label className="block text-xs font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                    Metric influence on final teams
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                    <input
+                      type="range" min={0} max={100} step={5}
+                      value={metricWeight}
+                      onChange={(e) => setMetricWeight(parseInt(e.target.value))}
+                      className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                      style={{ background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)` }}
+                    />
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                    <span className="text-sm font-bold min-w-[3ch] text-right" style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}>
+                      {metricWeight}%
+                    </span>
+                  </div>
+                  <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                    Controls how much committee metric ratings affect final team recommendations vs TrueSkill.
+                  </p>
+                </div>
+              )}
+            </div>
 
             {/* Multi-day recommendation for longer trials */}
             {totalTimeMins != null && totalTimeMins > 180 && (

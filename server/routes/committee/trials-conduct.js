@@ -33,6 +33,7 @@ const TrialStartBody = z.object({
   discord_staging_voice_id: z.string().max(30).optional().nullable(),
   discord_announcements_channel_id: z.string().max(30).optional().nullable(),
   lobby_mode: z.boolean().optional(),
+  metrics_config: z.array(z.any()).optional(),
 });
 
 const RankingsBody = z.object({
@@ -57,7 +58,8 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     discord_category_id,
     discord_staging_voice_id,
     discord_announcements_channel_id,
-    lobby_mode = false
+    lobby_mode = false,
+    metrics_config = [],
   } = req.body;
 
   if (!req.session.userId) {
@@ -149,6 +151,19 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
 
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.START_TRIAL, TARGET_TYPES.TRIAL, parseInt(trial_session_id), { lobby_count, lobby_mode });
     sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id), trialAuditEmbed('Trial Started', { trialName: trialCheck.rows[0].title, gameName }));
+
+    // Seed TrialLobbyState with metrics config so TrialsPage picks it up immediately
+    if (metrics_config.length > 0 || (metric_weight != null && metric_weight > 0)) {
+      await req.db.query(
+        `INSERT INTO TrialLobbyState (trial_session_id, lobbies, current_round, metrics_config, metric_weight)
+         VALUES ($1, '[]'::jsonb, 1, $2, $3)
+         ON CONFLICT (trial_session_id) DO UPDATE SET
+           metrics_config = EXCLUDED.metrics_config,
+           metric_weight = EXCLUDED.metric_weight,
+           updated_at = CURRENT_TIMESTAMP`,
+        [trial_session_id, JSON.stringify(metrics_config), metric_weight || 0]
+      );
+    }
 
     res.json({ success: true, message: 'Trial started successfully' });
   } catch (error) {
