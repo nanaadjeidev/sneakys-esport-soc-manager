@@ -524,8 +524,9 @@ const TrialsPage: React.FC = () => {
         if (data.lobbyState.roundNotes) setRoundNotes(data.lobbyState.roundNotes);
       }
 
-      // Initialize lobbies from saved state or create empty ones
-      if (data.lobbyState && data.lobbyState.lobbies) {
+      // Initialize lobbies from saved state or create empty ones.
+      // Must check .length > 0 — [] is truthy but means no assignments yet.
+      if (data.lobbyState && data.lobbyState.lobbies && data.lobbyState.lobbies.length > 0) {
         setLobbies(data.lobbyState.lobbies);
         const round = data.lobbyState.currentRound || 1;
         setCurrentRound(round);

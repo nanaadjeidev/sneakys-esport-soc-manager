@@ -68,8 +68,14 @@ router.get('/page/config', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
-    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
-    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    // Any active committee member can read page config (needed to check is_premium)
+    const memberCheck = await req.db.query(
+      `SELECT 1 FROM UserCommitteeRole ucr
+       JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [req.session.userId, uni_id]
+    );
+    if (memberCheck.rows.length === 0) return res.status(403).json({ error: 'Insufficient permissions' });
     const cfgRes = await req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]);
     res.json({ config: cfgRes.rows[0] || null });
   } catch (error) {
