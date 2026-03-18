@@ -73,10 +73,23 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
     const availablePlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
     const gameConfig = buildGameConfig(trial);
 
-    // Game characters
+    // Game characters with role data, shaped for LiveRatingPanel
     const charsRes = await req.db.query(
-      `SELECT character_id, character_name, icon_url, icon_main_url
-       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      `SELECT gc.character_id AS id,
+              gc.character_name AS name,
+              gc.icon_url AS icon,
+              gc.icon_main_url AS icon_main,
+              gc.character_type AS type,
+              COALESCE(
+                ARRAY_AGG(gcr.role_name ORDER BY gcr.is_primary DESC) FILTER (WHERE gcr.role_name IS NOT NULL),
+                '{}'::TEXT[]
+              ) AS roles,
+              MAX(CASE WHEN gcr.is_primary THEN gcr.role_name END) AS "primaryRole"
+       FROM GameCharacter gc
+       LEFT JOIN GameCharacterRole gcr ON gc.character_id = gcr.character_id
+       WHERE gc.game_id = $1 AND gc.is_active = TRUE
+       GROUP BY gc.character_id, gc.character_name, gc.icon_url, gc.icon_main_url, gc.character_type
+       ORDER BY gc.display_order ASC NULLS LAST, gc.character_name ASC`,
       [trial.game_id]
     );
 
