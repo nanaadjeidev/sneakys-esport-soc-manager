@@ -685,7 +685,7 @@ const PreTrialPage: React.FC = () => {
             {/* Metrics editor — always visible */}
             <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
-                Committee metrics
+                Trial metrics
               </label>
               <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
                 Define metrics for rating players during matches (e.g. Communication, Game Sense). Leave empty to use TrueSkill only.
@@ -694,39 +694,72 @@ const PreTrialPage: React.FC = () => {
                 <div className="space-y-2 mb-3">
                   {metricsConfig.map(m => (
                     <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
-                      {/* Name row */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium" style={{ color: homeTheme.accents.primary }}>{m.name}</span>
+                      {/* Name + weight + remove row */}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={m.name}
+                          onChange={e => setMetricsConfig(prev => prev.map(x =>
+                            x.id === m.id ? { ...x, name: e.target.value } : x
+                          ))}
+                          placeholder="Metric name"
+                          className="flex-1 px-2.5 py-1 rounded text-xs outline-none"
+                          style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+                        />
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-xs" style={{ color: homeTheme.text.muted }}>Weight:</span>
+                          <div className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map(w => (
+                              <button
+                                key={w}
+                                type="button"
+                                onClick={() => setMetricsConfig(prev => prev.map(x =>
+                                  x.id === m.id ? { ...x, weight: w } : x
+                                ))}
+                                className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                style={{
+                                  backgroundColor: (m.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                  color: (m.weight || 1) >= w ? 'white' : homeTheme.text.muted,
+                                }}
+                              >
+                                {w}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <button
                           onClick={() => setMetricsConfig(prev => prev.filter(x => x.id !== m.id))}
-                          className="opacity-50 hover:opacity-100 shrink-0"
+                          className="shrink-0 text-xs font-medium"
+                          style={{ color: '#ef4444' }}
                           aria-label={`Remove metric ${m.name}`}
                         >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                          Remove
                         </button>
                       </div>
-                      {/* Role checkboxes */}
+                      {/* Role toggles */}
                       {availableRoles.length > 0 && (
                         <div className="mt-1.5">
                           <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
-                            Applies to:{' '}
-                            <span style={{ color: `${homeTheme.text.muted}80` }}>
-                              {m.roles.length === 0 ? 'all roles' : ''}
-                            </span>
+                            Applies to{m.roles.length === 0 ? ' all roles' : ''}:
                           </p>
-                          <div className="flex flex-wrap gap-x-3 gap-y-1">
-                            {availableRoles.map(roleName => (
-                              <label key={roleName} className="flex items-center gap-1.5 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={m.roles.includes(roleName)}
-                                  onChange={() => handleMetricRoleToggle(m.id, roleName)}
-                                  className="w-3 h-3 rounded"
-                                  style={{ accentColor: homeTheme.accents.primary }}
-                                />
-                                <span className="text-xs" style={{ color: homeTheme.text.secondary }}>{roleName}</span>
-                              </label>
-                            ))}
+                          <div className="flex flex-wrap gap-1">
+                            {availableRoles.map(roleName => {
+                              const isSelected = m.roles.includes(roleName);
+                              return (
+                                <button
+                                  key={roleName}
+                                  type="button"
+                                  onClick={() => handleMetricRoleToggle(m.id, roleName)}
+                                  className="px-2 py-0.5 rounded text-xs transition-colors"
+                                  style={{
+                                    backgroundColor: isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                    color: isSelected ? 'white' : homeTheme.text.muted,
+                                  }}
+                                >
+                                  {roleName}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}

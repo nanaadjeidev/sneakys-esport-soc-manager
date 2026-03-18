@@ -484,7 +484,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                     const availableRoles = roles.filter(r => r.name.trim()).map(r => r.name.trim());
                     return (
                       <div key={metric.id} className="rounded-lg border border-gray-600 p-3 space-y-2">
-                        {/* Row 1: name, min, max, remove */}
+                        {/* Row 1: name, weight, min–max, remove */}
                         <div className="flex items-center gap-2">
                           <input
                             type="text"
@@ -493,6 +493,18 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                             className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm"
                             placeholder="Metric name (e.g., Aim, Communication)"
                           />
+                          <div className="flex items-center gap-1 text-gray-400 text-xs shrink-0">
+                            <span title="Weight (relative importance)">Wt</span>
+                            <input
+                              type="number"
+                              value={metric.weight}
+                              onChange={(e) => handleMetricChange(index, 'weight', Math.max(1, parseInt(e.target.value) || 1))}
+                              className="w-12 px-1.5 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center text-sm"
+                              min={1}
+                              max={10}
+                              title="Weight (relative importance of this metric vs others)"
+                            />
+                          </div>
                           <div className="flex items-center gap-1 text-gray-400 text-xs shrink-0">
                             <input
                               type="number"
