@@ -452,7 +452,7 @@ router.put('/:trial_session_id/rankings', validate(UniTrialParams, 'params'), va
       await client.query('BEGIN');
       for (const { signup_id, rank } of rankings) {
         await client.query(
-          'UPDATE TrialSignup SET rank = $1 WHERE signup_id = $2 AND trial_session_id = $3',
+          'UPDATE TrialSignup SET "rank" = $1 WHERE signup_id = $2 AND trial_session_id = $3',
           [rank, signup_id, trial_session_id]
         );
       }

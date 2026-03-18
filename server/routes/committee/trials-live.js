@@ -279,51 +279,16 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
     if (stateRes.rows.length === 0) return res.status(400).json({ error: 'No lobby state found' });
     const state = stateRes.rows[0];
 
-    const signupsRes = await req.db.query(
-      `SELECT s.signup_id, s.user_id, s.player_name, s.rank, s.rating, s.role_ratings,
-              u.username, u.display_name
-       FROM TrialSignup s LEFT JOIN "User" u ON s.user_id = u.user_id
-       WHERE s.trial_session_id = $1 AND s.status = 'accepted'`, [trial_session_id]
-    );
+    // Build lobbyState object for processRoundRatings — note the camelCase mapping
+    // from snake_case DB columns, and matchHistory from the TrialSession JSONB.
+    const legacyState = trial.lobby_state || {};
+    const lobbyStateObj = {
+      lobbies: state.lobbies || [],
+      currentRound: state.current_round || 1,
+      matchHistory: legacyState.matchHistory || [],
+    };
 
-    const matchHistoryRes = await req.db.query('SELECT * FROM trial_match_history WHERE trial_session_id = $1', [trial_session_id]);
-
-    const { updatedRatings, newHistoryEntries, currentRatings } = processRoundRatings({
-      trial,
-      state,
-      signups: signupsRes.rows,
-      matchHistory: matchHistoryRes.rows
-    });
-
-    if (updatedRatings.length > 0) {
-      await req.db.query(
-        `UPDATE TrialSignup AS ts
-         SET rating = v.new_rating, role_ratings = v.role_ratings
-         FROM UNNEST($1::int[], $2::numeric[], $3::jsonb[]) AS v(signup_id, new_rating, role_ratings)
-         WHERE ts.signup_id = v.signup_id`,
-        [
-          updatedRatings.map(r => r.playerId),
-          updatedRatings.map(r => r.newRating),
-          updatedRatings.map(r => JSON.stringify(r.roleRatings)),
-        ]
-      );
-    }
-
-    if (newHistoryEntries.length > 0) {
-      const client = await req.db.connect();
-      try {
-        await client.query('BEGIN');
-        for (const entry of newHistoryEntries) {
-          await client.query(
-            `INSERT INTO trial_match_history (trial_session_id, round_number, team_a_ids, team_b_ids, winner_team, lobby_index)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [trial_session_id, state.current_round, entry.teamA, entry.teamB, entry.winner, entry.lobbyIndex]
-          );
-        }
-        await client.query('COMMIT');
-      } catch (err) { await client.query('ROLLBACK'); throw err; }
-      finally { client.release(); }
-    }
+    await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
 
     const nextRound = state.current_round + 1;
     await req.db.query('UPDATE TrialSession SET current_round = $1 WHERE trial_session_id = $2', [nextRound, trial_session_id]);
