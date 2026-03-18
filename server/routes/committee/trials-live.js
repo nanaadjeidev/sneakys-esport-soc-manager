@@ -288,13 +288,31 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
       matchHistory: legacyState.matchHistory || [],
     };
 
-    await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
+    const { fullHistory } = await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
 
     const nextRound = state.current_round + 1;
     await req.db.query('UPDATE TrialSession SET current_round = $1 WHERE trial_session_id = $2', [nextRound, trial_session_id]);
     await req.db.query('UPDATE TrialLobbyState SET current_round = $1, updated_at = NOW() WHERE trial_session_id = $2', [nextRound, trial_session_id]);
 
-    res.json({ success: true, currentRound: nextRound });
+    // Fetch updated players (ratings were just recalculated) and generate round N+1 recommendations
+    const updatedPlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+    const { lobbies: recommendedLobbies } = generateRecommendations({
+      players: updatedPlayers,
+      matchHistory: fullHistory,
+      gameConfig,
+      lobbyCount: trial.lobby_count || 1,
+      currentRound: nextRound,
+      maxRounds: trial.max_rounds || null,
+    });
+
+    res.json({
+      success: true,
+      currentRound: nextRound,
+      recommendedLobbies,
+      updatedPlayers,
+      matchHistory: fullHistory,
+    });
   } catch (error) {
     logger.error('committee.trial.next_round_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to process next round' });
