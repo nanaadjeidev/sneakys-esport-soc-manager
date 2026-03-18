@@ -31,10 +31,10 @@ const LobbyStateBody = z.object({
   lobbies: z.array(z.any()),
   currentRound: z.coerce.number().int().positive().optional(),
   editableFinalTeams: z.array(z.any()).optional(),
-  metricScores: z.record(z.any()).optional(),
+  metricScores: z.record(z.string(), z.any()).optional(),
   metricsConfig: z.array(z.any()).optional(),
   metricWeight: z.coerce.number().int().optional(),
-  roundNotes: z.record(z.any()).optional(),
+  roundNotes: z.record(z.string(), z.any()).optional(),
 });
 
 /**

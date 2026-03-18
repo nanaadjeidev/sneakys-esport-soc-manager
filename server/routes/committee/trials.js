@@ -34,8 +34,8 @@ const TrialBody = z.object({
   signup_deadline: z.string().optional().nullable(),
   custom_fields: z.array(z.any()).optional(),
   auto_accept: z.boolean().optional(),
-  custom_role_config: z.record(z.any()).optional().nullable(),
-  character_role_mappings: z.record(z.any()).optional().nullable(),
+  custom_role_config: z.record(z.string(), z.any()).optional().nullable(),
+  character_role_mappings: z.record(z.string(), z.any()).optional().nullable(),
   template_id: z.coerce.number().int().positive().optional().nullable(),
   create_discord_scheduled_event: z.boolean().optional(),
 });
