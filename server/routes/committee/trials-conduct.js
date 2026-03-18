@@ -226,7 +226,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     // --- Fetch trial + game info ---
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.title, ts.status, ts.game_id, ts.template_id,
-              ts.custom_fields, ts.metric_weight,
+              ts.custom_fields, ts.metric_weight, ts.custom_role_config,
               g.game_name, g.team_size, g.role_config
        FROM TrialSession ts
        JOIN Game g ON g.game_id = ts.game_id
@@ -404,6 +404,9 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
       signupCount: signups.length,
     }));
 
+    const trialRoleConfig = parseJson(trialRow.custom_role_config, {});
+    const roleNames = Object.keys(trialRoleConfig);
+
     res.json({
       trial: {
         trial_session_id: trialRow.trial_session_id,
@@ -413,6 +416,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
         game_name: trialRow.game_name,
       },
       teamSize: trialRow.team_size,
+      roleNames,
       templateSettings,
       discordConfig,
       signups,

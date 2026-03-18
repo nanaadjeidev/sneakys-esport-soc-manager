@@ -200,6 +200,7 @@ const PreTrialPage: React.FC = () => {
   const [metricWeight, setMetricWeight] = useState<number>(0);
   const [metricsConfig, setMetricsConfig] = useState<{ id: string; name: string; roles: string[]; weight: number }[]>([]);
   const [newMetricName, setNewMetricName] = useState<string>('');
+  const [availableRoles, setAvailableRoles] = useState<string[]>([]);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -240,6 +241,11 @@ const PreTrialPage: React.FC = () => {
       setTrial(data.trial);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
+
+      // Load available roles from trial's role config
+      if (Array.isArray(data.roleNames) && data.roleNames.length > 0) {
+        setAvailableRoles(data.roleNames);
+      }
 
       // Load metric info from template settings
       if (data.templateSettings?.metrics?.length > 0) {
@@ -305,6 +311,18 @@ const PreTrialPage: React.FC = () => {
   const estimatedRounds = totalTimeMins
     ? Math.floor(totalTimeMins / (matchDuration + SETUP_BUFFER_MINS))
     : null;
+
+  const handleMetricRoleToggle = (metricId: string, roleName: string) => {
+    setMetricsConfig(prev => prev.map(m => {
+      if (m.id !== metricId) return m;
+      return {
+        ...m,
+        roles: m.roles.includes(roleName)
+          ? m.roles.filter(r => r !== roleName)
+          : [...m.roles, roleName],
+      };
+    }));
+  };
 
   const handleStartTrials = async () => {
     const warningMessage = discordCategoryId
@@ -673,14 +691,46 @@ const PreTrialPage: React.FC = () => {
                 Define metrics for rating players during matches (e.g. Communication, Game Sense). Leave empty to use TrueSkill only.
               </p>
               {metricsConfig.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-3">
+                <div className="space-y-2 mb-3">
                   {metricsConfig.map(m => (
-                    <span key={m.id} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium" style={{ background: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary }}>
-                      {m.name}
-                      <button onClick={() => setMetricsConfig(prev => prev.filter(x => x.id !== m.id))} className="ml-1 opacity-60 hover:opacity-100">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                      </button>
-                    </span>
+                    <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
+                      {/* Name row */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium" style={{ color: homeTheme.accents.primary }}>{m.name}</span>
+                        <button
+                          onClick={() => setMetricsConfig(prev => prev.filter(x => x.id !== m.id))}
+                          className="opacity-50 hover:opacity-100 shrink-0"
+                          aria-label={`Remove metric ${m.name}`}
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                      </div>
+                      {/* Role checkboxes */}
+                      {availableRoles.length > 0 && (
+                        <div className="mt-1.5">
+                          <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
+                            Applies to:{' '}
+                            <span style={{ color: `${homeTheme.text.muted}80` }}>
+                              {m.roles.length === 0 ? 'all roles' : ''}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {availableRoles.map(roleName => (
+                              <label key={roleName} className="flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={m.roles.includes(roleName)}
+                                  onChange={() => handleMetricRoleToggle(m.id, roleName)}
+                                  className="w-3 h-3 rounded"
+                                  style={{ accentColor: homeTheme.accents.primary }}
+                                />
+                                <span className="text-xs" style={{ color: homeTheme.text.secondary }}>{roleName}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
