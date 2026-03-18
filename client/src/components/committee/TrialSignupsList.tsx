@@ -774,7 +774,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                   // Handle multiselect_characters (Mains)
                   if (field.type === 'multiselect_characters') {
                     const hasCharacters = (signup.character_details && signup.character_details.length > 0) ||
-                      (signup.character_names && signup.character_names.length > 0) || signup.main_characters;
+                      (signup.character_names && signup.character_names.length > 0);
                     if (!hasCharacters) return null;
 
                     return (
@@ -849,14 +849,34 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                               </span>
                             )}
                           </div>
-                        ) : (
-                          <p style={{ color: homeTheme.text.primary }}>{signup.main_characters}</p>
-                        )}
+                        ) : null}
                       </div>
                     );
                   }
 
-                  // Handle other field types (text, textarea, select, rank_selector, role_selector)
+                  // Handle rank_selector — show icon + display name from joined rank data
+                  if (field.type === 'rank_selector') {
+                    if (!signup.rank_display_name && !signup.rank_name) return null;
+                    return (
+                      <div key={field.field_id}>
+                        <p className="font-medium mb-1" style={{ color: homeTheme.text.secondary }}>{field.label}</p>
+                        <div className="flex items-center gap-2">
+                          {signup.rank_icon_url && (
+                            <img
+                              src={signup.rank_icon_url}
+                              alt={signup.rank_display_name || ''}
+                              className="w-6 h-6 object-contain"
+                            />
+                          )}
+                          <span style={{ color: homeTheme.text.primary }}>
+                            {signup.rank_display_name || signup.rank_name}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Handle other field types (text, textarea, select, role_selector)
                   const value = getFieldValue(signup, field);
                   if (!value) return null;
 

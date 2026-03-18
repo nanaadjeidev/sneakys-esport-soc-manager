@@ -36,16 +36,101 @@ router.get('/:trial_session_id/signups', validate(UniTrialParams, 'params'), asy
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialCheck.rows[0].game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
+    const gameId = trialCheck.rows[0].game_id;
+
     const result = await req.db.query(
-      `SELECT s.*, u.username, u.avatar_url, u.discord_id
+      `SELECT s.*, u.username, u.avatar_url, u.discord_id,
+              gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url, gr.rank_order,
+              CASE WHEN gr.rank_tier IS NOT NULL AND gr.rank_tier != ''
+                   THEN gr.rank_name || ' ' || gr.rank_tier
+                   ELSE gr.rank_name END as rank_display_name
        FROM TrialSignup s
        LEFT JOIN "User" u ON s.user_id = u.user_id
+       LEFT JOIN GameRank gr ON s.rank_id = gr.rank_id
        WHERE s.trial_session_id = $1
        ORDER BY s.signed_up_at ASC`,
       [trial_session_id]
     );
 
-    res.json({ signups: result.rows });
+    // Build character lookup for enrichment
+    const charsResult = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [gameId]
+    );
+    const charMap = new Map(charsResult.rows.map(r => [r.character_id, r]));
+
+    // Enrich signups with character_details and compute stats
+    let pending = 0, accepted = 0, rejected = 0, waitlist = 0;
+    let ratingSum = 0, ratingCount = 0;
+
+    const signups = result.rows.map(signup => {
+      if (signup.status === 'pending') pending++;
+      else if (signup.status === 'accepted') accepted++;
+      else if (signup.status === 'rejected') rejected++;
+      else if (signup.status === 'waitlist') waitlist++;
+      if (signup.rating != null) { ratingSum += parseFloat(signup.rating); ratingCount++; }
+
+      const customResp = signup.custom_responses || {};
+
+      // Find character selection from custom_responses (modern format)
+      let characterIds = [];
+      let mainCharacterId = null;
+      for (const value of Object.values(customResp)) {
+        if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.character_ids)) {
+          characterIds = value.character_ids;
+          mainCharacterId = value.main_character_id ?? null;
+          break;
+        }
+      }
+
+      // Fallback: parse main_characters text column (legacy JSON)
+      if (characterIds.length === 0 && signup.main_characters) {
+        try {
+          const parsed = typeof signup.main_characters === 'string'
+            ? JSON.parse(signup.main_characters)
+            : signup.main_characters;
+          if (parsed?.character_ids) {
+            characterIds = parsed.character_ids;
+            mainCharacterId = parsed.main_character_id ?? null;
+          }
+        } catch {}
+      }
+
+      const character_details = characterIds
+        .map(id => charMap.get(parseInt(id)))
+        .filter(Boolean)
+        .map(char => ({
+          character_id: char.character_id,
+          character_name: char.character_name,
+          icon_url: char.icon_url,
+          icon_main_url: char.icon_main_url,
+        }));
+
+      const main_character_id = mainCharacterId != null ? parseInt(mainCharacterId) : null;
+      const main_character_name = main_character_id
+        ? (charMap.get(main_character_id)?.character_name ?? null)
+        : null;
+
+      return {
+        ...signup,
+        character_details,
+        character_names: character_details.map(c => c.character_name),
+        main_character_id,
+        main_character_name,
+      };
+    });
+
+    const stats = {
+      total: signups.length,
+      pending,
+      accepted,
+      rejected,
+      waitlist,
+      average_rating: ratingCount > 0 ? (ratingSum / ratingCount).toFixed(2) : null,
+    };
+
+    res.json({ signups, stats });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch signups' });
   }
