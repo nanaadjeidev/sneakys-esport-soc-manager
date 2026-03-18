@@ -979,7 +979,7 @@ export async function getPreTrialData(uniId: number, trialSessionId: number): Pr
 
 export async function startTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/start`, {
-    method: 'PUT',
+    method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
