@@ -401,9 +401,9 @@ router.post('/:trial_session_id/save-teams', validate(UniTrialParams, 'params'),
 
         // Create the team
         const teamRes = await client.query(
-          `INSERT INTO team (uni_id, game_id, team_name, is_active, is_casual, team_rating)
-           VALUES ($1, $2, $3, TRUE, $4, $5) RETURNING team_id, team_name, is_casual, team_rating`,
-          [uni_id, game_id, teamDef.name.trim(), teamDef.isCasual || false, teamDef.rating || null]
+          `INSERT INTO team (uni_id, game_id, team_name, team_type, is_active, is_casual, team_rating, trial_session_id)
+           VALUES ($1, $2, $3, 'student', TRUE, $4, $5, $6) RETURNING team_id, team_name, is_casual, team_rating`,
+          [uni_id, game_id, teamDef.name.trim(), teamDef.isCasual || false, teamDef.rating || null, trial_session_id]
         );
         const team = teamRes.rows[0];
         let playerCount = 0;
