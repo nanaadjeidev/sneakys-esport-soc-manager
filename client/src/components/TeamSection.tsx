@@ -130,52 +130,56 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {/* Claim — closed lock, red outline */}
+          {/* Claim — closed lock with label */}
           {matchStatus === 'in_progress' && onClaimTeam && !claimedBy && (
             <button
               onClick={(e) => { e.stopPropagation(); onClaimTeam(); }}
-              title="Claim team"
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors border border-red-500/40 hover:border-red-500/60"
+              title="Lock this team to yourself so others can't rate it simultaneously"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors border border-red-500/40 hover:border-red-500/60 text-[11px] font-medium"
             >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
+              Lock
             </button>
           )}
-          {/* Release — open lock, green outline */}
+          {/* Release — open lock with label */}
           {matchStatus === 'in_progress' && onReleaseTeam && isClaimedByMe && (
             <button
               onClick={(e) => { e.stopPropagation(); onReleaseTeam(); }}
-              title="Release claim"
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-green-500/10 hover:bg-green-500/20 text-green-400 hover:text-green-300 transition-colors border border-green-500/40 hover:border-green-500/60"
+              title="Release your lock so others can rate this team"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-400 hover:text-green-300 transition-colors border border-green-500/40 hover:border-green-500/60 text-[11px] font-medium"
             >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
               </svg>
+              Unlock
             </button>
           )}
-          {/* Rate (in progress) — icon button */}
+          {/* Rate (in progress) — labelled button */}
           {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
             <button
               onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
-              title="Rate players"
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30"
+              title="Open rating panel for this team's players"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30 text-[11px] font-medium"
             >
-              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
+              Rate
             </button>
           )}
-          {/* Rate / Re-rate (completed) — icon button */}
+          {/* Rate / Re-rate (completed) — labelled button */}
           {matchStatus === 'completed' && hasMetrics && (isClaimedByMe || !claimedBy) && onRateTeam && (
             <button
               onClick={(e) => { e.stopPropagation(); onRateTeam(); }}
-              title={hasTeamRatings ? 'Re-rate players' : 'Rate players'}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30"
+              title={hasTeamRatings ? 'Update ratings for this team' : 'Rate players in this team'}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30 text-[11px] font-medium"
             >
-              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
+              {hasTeamRatings ? 'Re-rate' : 'Rate'}
             </button>
           )}
           {/* View Ratings — icon button with new-ratings dot */}

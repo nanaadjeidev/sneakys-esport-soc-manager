@@ -131,9 +131,14 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
         : [];
     const effectiveRoles = charRoles.length > 0 ? charRoles : [role];
 
-    // Metrics that apply to at least one of the character's effective roles
+    // Metrics that apply to at least one of the character's effective roles.
+    // Comparison is case-insensitive because DB role_name is lowercase while
+    // metric.roles[] are stored as title-cased custom_role_config keys.
     const applicableMetrics = hasMetrics
-      ? metricsConfig.filter(m => m.roles.length === 0 || effectiveRoles.some(r => m.roles.includes(r)))
+      ? metricsConfig.filter(m =>
+          m.roles.length === 0 ||
+          effectiveRoles.some(r => m.roles.some((mr: string) => mr.toLowerCase() === r.toLowerCase()))
+        )
       : [];
 
     return (

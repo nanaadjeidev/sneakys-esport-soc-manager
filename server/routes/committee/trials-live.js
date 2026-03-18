@@ -93,6 +93,42 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
       [trial.game_id]
     );
 
+    // Enrich characters with roles from the template's character_role_mappings.
+    // The canonical GameCharacterRole data may not reflect how the committee has
+    // categorised weapons/heroes for this specific trial (e.g. a weapon listed as
+    // both "Support" and "Slayer").  We merge those extra roles in so that the
+    // LiveRatingPanel shows metrics for ALL applicable classes.
+    if (trial.template_id) {
+      const crmRes = await req.db.query(
+        'SELECT character_role_mappings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      const crm = crmRes.rows[0]?.character_role_mappings;
+      if (crm && typeof crm === 'object') {
+        // Build reverse map: charId (number) → Set of roles
+        const charRoleMap = new Map();
+        for (const [roleName, charIds] of Object.entries(crm)) {
+          if (!Array.isArray(charIds)) continue;
+          for (const cid of charIds) {
+            const key = Number(cid);
+            if (!charRoleMap.has(key)) charRoleMap.set(key, new Set());
+            charRoleMap.get(key).add(roleName);
+          }
+        }
+        // Merge into charsRes rows, deduplicating case-insensitively
+        for (const char of charsRes.rows) {
+          const extra = charRoleMap.get(char.id);
+          if (!extra) continue;
+          const existing = new Set((char.roles || []).map(r => r.toLowerCase()));
+          for (const r of extra) {
+            if (!existing.has(r.toLowerCase())) {
+              char.roles = [...(char.roles || []), r];
+            }
+          }
+        }
+      }
+    }
+
     // Current lobby positions from TrialLobbyState table
     const lsRes = await req.db.query(
       'SELECT * FROM TrialLobbyState WHERE trial_session_id = $1 ORDER BY created_at DESC LIMIT 1',

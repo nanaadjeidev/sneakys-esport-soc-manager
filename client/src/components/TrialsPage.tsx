@@ -276,6 +276,9 @@ const TrialsPage: React.FC = () => {
     matchIndex: number;
     filterTeam?: 'teamA' | 'teamB';
   } | null>(null);
+  // Track which lobby ID was auto-locked when opening the rating panel so we only
+  // release our own auto-lock, not a lock the user intentionally acquired elsewhere.
+  const autoLockedLobbyIdRef = useRef<string | null>(null);
 
   // Default fallback data - Test data as fallback
   const defaultTrialsData = {
@@ -1276,6 +1279,54 @@ const TrialsPage: React.FC = () => {
       lobbyIndex: null,
       matchIndex: null
     });
+  };
+
+  /**
+   * Open the LiveRatingPanel for a match and auto-lock the lobby so other
+   * operators see it is in use. The lock is released automatically on close
+   * (only if we were the ones who acquired it).
+   */
+  const handleOpenLiveRatingPanel = async (
+    lobbyIndex: number,
+    matchIndex: number,
+    filterTeam?: 'teamA' | 'teamB',
+  ): Promise<void> => {
+    // If clicking the same panel that's already open, close it
+    if (
+      liveRatingPanel?.lobbyIndex === lobbyIndex &&
+      liveRatingPanel?.matchIndex === matchIndex &&
+      liveRatingPanel?.filterTeam === filterTeam
+    ) {
+      handleCloseLiveRatingPanel();
+      return;
+    }
+
+    // Release any previous auto-lock before acquiring a new one
+    if (autoLockedLobbyIdRef.current && isConnected) {
+      releaseLobbyLock(autoLockedLobbyIdRef.current);
+      autoLockedLobbyIdRef.current = null;
+    }
+
+    const lobby = lobbies[lobbyIndex];
+    if (isConnected && lobby) {
+      const result = await requestLobbyLock(lobby.id);
+      if (result.granted) {
+        autoLockedLobbyIdRef.current = lobby.id;
+      }
+      // If lock not granted we still open the panel (rating is non-destructive)
+      // — the operator can see who holds the lock from the indicator.
+    }
+
+    setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam });
+  };
+
+  const handleCloseLiveRatingPanel = (): void => {
+    // Release the auto-lock we acquired on open, if any
+    if (autoLockedLobbyIdRef.current && isConnected) {
+      releaseLobbyLock(autoLockedLobbyIdRef.current);
+      autoLockedLobbyIdRef.current = null;
+    }
+    setLiveRatingPanel(null);
   };
 
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
@@ -2630,9 +2681,14 @@ const TrialsPage: React.FC = () => {
                             {lobbyLocks[lobby.id].displayName.charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <span className="text-xs text-amber-300 font-medium">
-                          {lobbyLocks[lobby.id].displayName} is editing
-                        </span>
+                        <div>
+                          <span className="text-xs text-amber-300 font-medium">
+                            {lobbyLocks[lobby.id].displayName} is editing
+                          </span>
+                          <p className="text-[10px] text-amber-400/70 leading-tight">
+                            Lobby locked — changes by others are blocked
+                          </p>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2679,16 +2735,13 @@ const TrialsPage: React.FC = () => {
                           )}
                           {lobbyMode && (match.status === 'in_progress' || match.status === 'completed') && !isViewingHistory && (
                             <button
-                              onClick={() => setLiveRatingPanel(
-                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
-                                  ? null
-                                  : { lobbyIndex, matchIndex }
-                              )}
+                              onClick={() => handleOpenLiveRatingPanel(lobbyIndex, matchIndex)}
                               className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
                                 liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
                                   ? 'bg-purple-500 hover:bg-purple-400 ring-1 ring-purple-400/50'
                                   : 'bg-purple-600/80 hover:bg-purple-500/80'
                               }`}
+                              title="Opens the rating panel and auto-locks this lobby so other operators can see it's in use"
                             >
                               Manage Players
                             </button>
@@ -2761,7 +2814,7 @@ const TrialsPage: React.FC = () => {
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamA')}
                           onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamA ? () => {
-                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamA' });
+                            handleOpenLiveRatingPanel(lobbyIndex, matchIndex, 'teamA');
                           } : undefined}
                           onRateTeam={!isViewingHistory && match.winner && canRateTeamA ? () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' });
@@ -2806,7 +2859,7 @@ const TrialsPage: React.FC = () => {
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamB')}
                           onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamB ? () => {
-                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamB' });
+                            handleOpenLiveRatingPanel(lobbyIndex, matchIndex, 'teamB');
                           } : undefined}
                           onRateTeam={!isViewingHistory && match.winner && canRateTeamB ? () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' });
@@ -3185,7 +3238,7 @@ const TrialsPage: React.FC = () => {
         playerNotes={playerNotes}
         onScoreChange={handleLiveScoreChange}
         onSaveNote={handleSaveNote}
-        onClose={() => setLiveRatingPanel(null)}
+        onClose={handleCloseLiveRatingPanel}
         gameCharacters={gameCharacters}
         onSetPlayedCharacter={handleSetPlayedCharacter}
         filterTeam={liveRatingPanel.filterTeam}
