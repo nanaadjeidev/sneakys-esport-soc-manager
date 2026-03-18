@@ -319,6 +319,142 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
   }
 });
 
+const SaveTeamsBody = z.object({
+  teams: z.array(z.object({
+    name: z.string().min(1).max(100),
+    rating: z.string().max(10).optional().nullable(),
+    isCasual: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+    players: z.array(z.object({
+      signupId: z.coerce.number().int().positive(),
+      isSub: z.boolean().optional(),
+      role: z.string().max(50).optional().nullable(),
+    })),
+  })),
+  mode: z.enum(['replace', 'add']).optional(),
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/save-teams
+ * Persist final team recommendations as official Team records.
+ *
+ * mode='replace': deactivate all existing active teams for this game first.
+ * mode='add'    : leave existing teams intact, just add new ones.
+ *
+ * Players are resolved from TrialSignup.user_id; guest signups (no user_id)
+ * are warned-and-skipped rather than failing the whole request.
+ */
+router.post('/:trial_session_id/save-teams', validate(UniTrialParams, 'params'), validate(SaveTeamsBody), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { teams, mode = 'replace' } = req.body;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialCheck = await req.db.query(
+      'SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const { game_id } = trialCheck.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Resolve all signup IDs to user_ids in one query
+    const allSignupIds = teams.flatMap(t => t.players.map(p => p.signupId));
+    const signupRes = allSignupIds.length > 0
+      ? await req.db.query(
+          'SELECT signup_id, user_id, player_name FROM TrialSignup WHERE signup_id = ANY($1)',
+          [allSignupIds]
+        )
+      : { rows: [] };
+    const signupMap = new Map(signupRes.rows.map(r => [r.signup_id, r]));
+
+    const client = await req.db.connect();
+    const createdTeams = [];
+    const warnings = [];
+
+    try {
+      await client.query('BEGIN');
+
+      if (mode === 'replace') {
+        // Deactivate existing teams and close all active memberships (left_at required by check constraint)
+        const existingTeams = await client.query(
+          'SELECT team_id FROM team WHERE uni_id = $1 AND game_id = $2 AND is_active = TRUE',
+          [uni_id, game_id]
+        );
+        if (existingTeams.rows.length > 0) {
+          const teamIds = existingTeams.rows.map(r => r.team_id);
+          await client.query(
+            'UPDATE team SET is_active = FALSE WHERE team_id = ANY($1)',
+            [teamIds]
+          );
+          await client.query(
+            'UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP WHERE team_id = ANY($1) AND is_active = TRUE',
+            [teamIds]
+          );
+        }
+      }
+
+      for (const teamDef of teams) {
+        if (teamDef.enabled === false) continue;
+
+        // Create the team
+        const teamRes = await client.query(
+          `INSERT INTO team (uni_id, game_id, team_name, is_active, is_casual, team_rating)
+           VALUES ($1, $2, $3, TRUE, $4, $5) RETURNING team_id, team_name, is_casual, team_rating`,
+          [uni_id, game_id, teamDef.name.trim(), teamDef.isCasual || false, teamDef.rating || null]
+        );
+        const team = teamRes.rows[0];
+        let playerCount = 0;
+
+        for (const playerDef of teamDef.players) {
+          const signup = signupMap.get(playerDef.signupId);
+          if (!signup || !signup.user_id) {
+            warnings.push(`${signup?.player_name || `Signup #${playerDef.signupId}`} skipped — no linked account`);
+            continue;
+          }
+
+          await client.query(
+            `INSERT INTO teamuser (user_id, team_id, joined_at, is_active, player_role)
+             VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)`,
+            [signup.user_id, team.team_id, playerDef.role || null]
+          );
+          playerCount++;
+        }
+
+        createdTeams.push({
+          team_id: team.team_id,
+          team_name: team.team_name,
+          team_rating: team.team_rating,
+          is_casual: team.is_casual,
+          player_count: playerCount,
+        });
+      }
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    logger.info('committee.trial.teams_saved', ctx(req, {
+      event: 'committee.trial.teams_saved',
+      uniId: uni_id,
+      trialId: trial_session_id,
+      teamsCreated: createdTeams.length,
+      mode,
+    }));
+
+    res.json({ success: true, createdTeams, warnings });
+  } catch (error) {
+    logger.error('committee.trial.save_teams_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to save teams' });
+  }
+});
+
 const FinishTrialBody = z.object({
   metricScores: z.record(z.string(), z.any()).optional(),
   metricWeight: z.coerce.number().int().min(0).max(100).optional(),
