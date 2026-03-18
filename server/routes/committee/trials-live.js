@@ -319,4 +319,95 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
   }
 });
 
+const FinishTrialBody = z.object({
+  metricScores: z.record(z.string(), z.any()).optional(),
+  metricWeight: z.coerce.number().int().min(0).max(100).optional(),
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/finish-trial
+ * Process final round ratings and generate final team recommendations.
+ * Does NOT close the session — use /close for that.
+ */
+router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'), validate(FinishTrialBody), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { metricScores = {}, metricWeight = 0 } = req.body;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialRes = await req.db.query(
+      `SELECT ts.*, g.game_name, g.team_size, g.role_config
+       FROM TrialSession ts JOIN Game g ON g.game_id = ts.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialRes.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const stateRes = await req.db.query('SELECT * FROM TrialLobbyState WHERE trial_session_id = $1', [trial_session_id]);
+    const state = stateRes.rows[0] || null;
+
+    // Process final round ratings if there is an active lobby state
+    let fullHistory = (trial.lobby_state || {}).matchHistory || [];
+    if (state) {
+      const legacyState = trial.lobby_state || {};
+      const lobbyStateObj = {
+        lobbies: state.lobbies || [],
+        currentRound: state.current_round || 1,
+        matchHistory: legacyState.matchHistory || [],
+      };
+      const result = await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
+      fullHistory = result.fullHistory;
+    }
+
+    // Fetch players with updated ratings
+    const updatedPlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+
+    // Get max rank order for rank bias normalisation
+    const rankRes = await req.db.query(
+      'SELECT MAX(rank_order) AS max_rank_order FROM GameRank WHERE game_id = $1',
+      [trial.game_id]
+    );
+    const maxRankOrder = rankRes.rows[0]?.max_rank_order || null;
+
+    // Normalise metricScores: keys are player IDs (strings from JSON), values may be objects or numbers
+    const normalisedMetricScores = {};
+    for (const [playerId, val] of Object.entries(metricScores)) {
+      normalisedMetricScores[parseInt(playerId)] = typeof val === 'object' && val !== null
+        ? (val.avg ?? val.score ?? 0)
+        : Number(val) || 0;
+    }
+
+    const { teams: finalTeams } = generateFinalTeams({
+      players: updatedPlayers,
+      teamSize: gameConfig.teamSize,
+      roleSlots: gameConfig.roleSlots || null,
+      rankBias: trial.rank_bias ?? 0,
+      maxRankOrder,
+      metricScores: normalisedMetricScores,
+      metricWeight,
+    });
+
+    logger.info('committee.trial.finish_trial', ctx(req, {
+      event: 'committee.trial.finish_trial',
+      uniId: uni_id,
+      trialId: trial_session_id,
+    }));
+
+    res.json({
+      success: true,
+      updatedPlayers,
+      matchHistory: fullHistory,
+      finalTeams,
+    });
+  } catch (error) {
+    logger.error('committee.trial.finish_trial_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to finish trial' });
+  }
+});
+
 export default router;
