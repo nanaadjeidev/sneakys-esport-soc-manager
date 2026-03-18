@@ -211,7 +211,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     // --- Fetch trial + game info ---
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.title, ts.status, ts.game_id, ts.template_id,
-              ts.custom_fields,
+              ts.custom_fields, ts.metric_weight,
               g.game_name, g.team_size, g.role_config
        FROM TrialSession ts
        JOIN Game g ON g.game_id = ts.game_id
@@ -345,16 +345,23 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     });
 
     // --- templateSettings: numeric metric fields and saved metric_weight ---
-    let templateSettings = { metrics: [], metric_weight: 0 };
+    let templateSettings = { metrics: [], metric_weight: trialRow.metric_weight ?? 0 };
     if (trialRow.template_id && metricFields.length === 0) {
-      // If the trial's own custom_fields have no metrics, check the source template
+      // If the trial's own custom_fields have no metric fields, check the source template settings first.
       const tmplResult = await req.db.query(
-        'SELECT custom_fields FROM TrialTemplate WHERE template_id = $1',
+        'SELECT custom_fields, settings FROM TrialTemplate WHERE template_id = $1',
         [trialRow.template_id]
       );
       if (tmplResult.rows.length > 0) {
         const tmplFields = parseJson(tmplResult.rows[0].custom_fields, []);
-        templateSettings.metrics = tmplFields.filter(f => f.type === 'number');
+        const tmplSettings = parseJson(tmplResult.rows[0].settings, {});
+        const settingMetrics = Array.isArray(tmplSettings.metrics) ? tmplSettings.metrics : [];
+        templateSettings.metrics = settingMetrics.length > 0
+          ? settingMetrics
+          : tmplFields.filter(f => f.type === 'number');
+        if (trialRow.metric_weight == null) {
+          templateSettings.metric_weight = tmplSettings.metric_weight ?? 0;
+        }
       }
     } else {
       templateSettings.metrics = metricFields;

@@ -584,6 +584,32 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, opts) {
         ]
       );
 
+      await client.query(
+        `INSERT INTO TrialLobbyState (
+           trial_session_id, lobbies, current_round, editable_final_teams,
+           metric_scores, metrics_config, metric_weight, round_notes
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (trial_session_id) DO UPDATE SET
+           lobbies = EXCLUDED.lobbies,
+           current_round = EXCLUDED.current_round,
+           editable_final_teams = EXCLUDED.editable_final_teams,
+           metric_scores = EXCLUDED.metric_scores,
+           metrics_config = EXCLUDED.metrics_config,
+           metric_weight = EXCLUDED.metric_weight,
+           round_notes = EXCLUDED.round_notes,
+           updated_at = CURRENT_TIMESTAMP`,
+        [
+          trialId,
+          JSON.stringify(lobbyState.lobbies),
+          lobbyState.currentRound,
+          JSON.stringify([]),
+          JSON.stringify({}),
+          JSON.stringify(lobbyState.metricsConfig),
+          lobbyState.metricWeight,
+          JSON.stringify(lobbyState.roundNotes),
+        ]
+      );
+
       console.log(`  Activated trial: ${lobbyCount} lobbies, ${maxRounds} max rounds${lobbyMode ? ', lobby mode' : ''}`);
       if (useMetrics) {
         console.log(`  Metrics configured: ${DEFAULT_METRICS.map(m => m.name).join(', ')}`);
