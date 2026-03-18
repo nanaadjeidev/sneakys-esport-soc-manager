@@ -48,7 +48,7 @@ router.get('/discord', (req, res) => {
   });
 
   const discordAuthUrl = `${DISCORD_OAUTH_URL}?${params}`;
-  res.json({ url: discordAuthUrl });
+  res.redirect(discordAuthUrl);
 });
 
 // Route: GET /api/auth/callback

@@ -233,13 +233,13 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
                 <h4 className="text-sm font-semibold mb-3" style={{ color: homeTheme.text.primary }}>
                   Permissions
                 </h4>
-                {role.permissions.length === 0 ? (
+                {(role.permissions ?? []).length === 0 ? (
                   <p className="text-sm" style={{ color: homeTheme.text.muted }}>
                     No permissions assigned
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    {role.permissions.map((perm, idx) => (
+                    {(role.permissions ?? []).map((perm, idx) => (
                       <div
                         key={idx}
                         className="px-3 py-2 rounded-lg text-sm"

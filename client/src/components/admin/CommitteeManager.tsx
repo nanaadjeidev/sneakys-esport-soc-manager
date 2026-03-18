@@ -108,7 +108,7 @@ const CommitteeManager = () => {
     setError(null);
     try {
       const data = await adminService.getUniversityCommittee(uniId);
-      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
+      setCommitteeMembers((data.members ?? []) as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load committee members');
     } finally {
@@ -347,12 +347,12 @@ const CommitteeManager = () => {
 
                   {/* Permission badges */}
                   <div className="flex flex-wrap gap-2">
-                    {role.permissions.length === 0 ? (
+                    {(role.permissions ?? []).length === 0 ? (
                       <span className="text-xs italic" style={{ color: homeTheme.text.muted }}>
                         No permissions assigned
                       </span>
                     ) : (
-                      role.permissions.map((perm, idx) => (
+                      (role.permissions ?? []).map((perm, idx) => (
                         <span
                           key={idx}
                           className="text-xs px-2.5 py-1 rounded-full"

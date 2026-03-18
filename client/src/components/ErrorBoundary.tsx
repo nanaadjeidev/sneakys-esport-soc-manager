@@ -20,33 +20,28 @@ class ErrorBoundary extends React.Component<Props, State> {
   };
 
   public static getDerivedStateFromError(_: Error): State {
-    // Update state so the next render will show the fallback UI.
     return { hasError: true };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // Fire-and-forget POST to /api/admin/server-logs
-    fetch('/api/admin/server-logs', {
+    fetch('/api/errors/client', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({
-        level: 'error',
-        message: error.message,
-        stack: errorInfo.componentStack ?? '',
+        message: (error.message ?? 'Unknown error').slice(0, 500),
+        stack: (error.stack ?? '').slice(0, 2000),
+        componentStack: (errorInfo.componentStack ?? '').slice(0, 2000),
       }),
-      credentials: 'include'
-    }).catch(e => {
-      // Silent catch as per requirements
-      console.error('ErrorBoundary log failed:', e);
+    }).catch(() => {
+      // Silent catch — don't let error reporting crash the boundary
     });
   }
 
   public render() {
     if (this.state.hasError) {
       return (
-        <div 
+        <div
           className="min-h-screen flex flex-col items-center justify-center px-4"
           style={{ backgroundColor: homeTheme.background.primary }}
         >
