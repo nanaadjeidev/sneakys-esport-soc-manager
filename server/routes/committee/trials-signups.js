@@ -30,10 +30,14 @@ const SignupRatingBody = z.object({
   rating: z.number().min(1).max(10),
 });
 
-const SignupUpdateBody = z.union([
-  z.object({ rating: z.number().min(1).max(10) }),
-  z.object({ status: z.enum(['pending', 'accepted', 'rejected']) }),
-]);
+const SignupUpdateBody = z.object({
+  rating: z.number().min(1).max(10).optional(),
+  status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).optional(),
+  evaluator_notes: z.string().optional(),
+}).refine(
+  data => data.rating !== undefined || data.status !== undefined || data.evaluator_notes !== undefined,
+  { message: 'Must provide at least one field to update' }
+);
 
 /**
  * GET /:uni_id/trials/:trial_session_id/signups
@@ -265,6 +269,138 @@ router.patch('/:trial_session_id/signups/:signup_id/no-show', validate(UniTrialP
 });
 
 /**
+ * GET /:uni_id/trials/signups/:signup_id
+ * Get full detail for a single signup, including character enrichment and comments.
+ */
+router.get('/signups/:signup_id', validate(UniSignupParams, 'params'), async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const signupResult = await req.db.query(
+      `SELECT s.*,
+              ts.title as trial_title, ts.game_id,
+              g.game_name,
+              ev.username as evaluator_name,
+              gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
+       FROM TrialSignup s
+       JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+       JOIN Game g ON ts.game_id = g.game_id
+       LEFT JOIN "User" ev ON s.evaluated_by = ev.user_id
+       LEFT JOIN GameRank gr ON s.rank_id = gr.rank_id
+       WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+
+    if (signupResult.rows.length === 0) return res.status(404).json({ error: 'Signup not found' });
+    const row = signupResult.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', row.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Character enrichment
+    const charsResult = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [row.game_id]
+    );
+    const charMap = new Map(charsResult.rows.map(r => [r.character_id, r]));
+
+    let characterIds = [];
+    let mainCharacterId = null;
+    const customResp = row.custom_responses || {};
+    for (const value of Object.values(customResp)) {
+      if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.character_ids)) {
+        characterIds = value.character_ids;
+        mainCharacterId = value.main_character_id ?? null;
+        break;
+      }
+    }
+    if (characterIds.length === 0 && row.main_characters) {
+      try {
+        const parsed = typeof row.main_characters === 'string'
+          ? JSON.parse(row.main_characters)
+          : row.main_characters;
+        if (parsed?.character_ids) {
+          characterIds = parsed.character_ids;
+          mainCharacterId = parsed.main_character_id ?? null;
+        }
+      } catch {}
+    }
+
+    const character_details = characterIds
+      .map(id => charMap.get(parseInt(id)))
+      .filter(Boolean)
+      .map(char => ({
+        character_id: char.character_id,
+        character_name: char.character_name,
+        icon_url: char.icon_url,
+        icon_main_url: char.icon_main_url,
+      }));
+    const main_character_id = mainCharacterId != null ? parseInt(mainCharacterId) : null;
+    const main_character_name = main_character_id ? (charMap.get(main_character_id)?.character_name ?? null) : null;
+
+    // Comments
+    const commentsResult = await req.db.query(
+      `SELECT tc.comment_id, tc.user_id, u.username as user_name, tc.comment, tc.created_at
+       FROM TrialComment tc
+       JOIN "User" u ON tc.user_id = u.user_id
+       WHERE tc.signup_id = $1
+       ORDER BY tc.created_at ASC`,
+      [signup_id]
+    );
+
+    const signup = { ...row, character_details, character_names: character_details.map(c => c.character_name), main_character_id, main_character_name };
+    res.json({ signup, comments: commentsResult.rows });
+  } catch (error) {
+    logger.error('committee.trial.signup_detail_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch signup details' });
+  }
+});
+
+/**
+ * POST /:uni_id/trials/signups/:signup_id/comments
+ * Add a committee comment to a signup.
+ */
+router.post('/signups/:signup_id/comments', validate(UniSignupParams, 'params'), async (req, res) => {
+  const { uni_id, signup_id } = req.params;
+  const { comment } = req.body;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  if (!comment || typeof comment !== 'string' || !comment.trim()) {
+    return res.status(400).json({ error: 'Comment is required' });
+  }
+
+  try {
+    const signupResult = await req.db.query(
+      `SELECT ts.game_id FROM TrialSignup s
+       JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
+       WHERE s.signup_id = $1 AND ts.uni_id = $2`,
+      [signup_id, uni_id]
+    );
+    if (signupResult.rows.length === 0) return res.status(404).json({ error: 'Signup not found' });
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signupResult.rows[0].game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    await req.db.query(
+      `INSERT INTO TrialComment (signup_id, user_id, comment) VALUES ($1, $2, $3)`,
+      [signup_id, req.session.userId, comment.trim()]
+    );
+
+    logger.info('committee.trial.signup_comment_added', ctx(req, {
+      event: 'committee.trial.signup_comment_added',
+      uniId: uni_id,
+      signupId: signup_id,
+    }));
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.trial.signup_comment_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to add comment' });
+  }
+});
+
+/**
  * PUT /:uni_id/trials/signups/:signup_id
  * Set the committee seeding (1-10) for a signup.
  *
@@ -275,12 +411,12 @@ router.patch('/:trial_session_id/signups/:signup_id/no-show', validate(UniTrialP
  */
 router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(SignupUpdateBody), async (req, res) => {
   const { uni_id, signup_id } = req.params;
-  const { rating, status } = req.body;
+  const { rating, status, evaluator_notes } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
     const signupResult = await req.db.query(
-      `SELECT s.signup_id, s.player_name, ts.game_id, ts.trial_session_id, ts.status
+      `SELECT s.signup_id, s.player_name, ts.game_id
        FROM TrialSignup s
        JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
        WHERE s.signup_id = $1 AND ts.uni_id = $2`,
@@ -293,29 +429,36 @@ router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
+    // Dynamically build SET clause from provided fields
+    const setClauses = [];
+    const values = [];
+    let idx = 1;
+
     if (rating !== undefined) {
-      await req.db.query(
-        `UPDATE TrialSignup SET rating = $1, initial_seeding = $1 WHERE signup_id = $2`,
-        [rating, signup_id]
-      );
-      logger.info('committee.trial.signup_seeding_set', ctx(req, {
-        event: 'committee.trial.signup_seeding_set',
-        uniId: uni_id,
-        signupId: signup_id,
-        rating,
-      }));
-    } else {
-      await req.db.query(
-        `UPDATE TrialSignup SET status = $1 WHERE signup_id = $2`,
-        [status, signup_id]
-      );
-      logger.info('committee.trial.signup_status_set', ctx(req, {
-        event: 'committee.trial.signup_status_set',
-        uniId: uni_id,
-        signupId: signup_id,
-        status,
-      }));
+      setClauses.push(`rating = $${idx++}`, `initial_seeding = $${idx++}`);
+      values.push(rating, rating);
     }
+    if (status !== undefined) {
+      setClauses.push(`status = $${idx++}`);
+      values.push(status);
+    }
+    if (evaluator_notes !== undefined) {
+      setClauses.push(`evaluator_notes = $${idx++}`, `evaluated_by = $${idx++}`, `evaluated_at = NOW()`);
+      values.push(evaluator_notes, req.session.userId);
+    }
+
+    values.push(signup_id);
+    await req.db.query(
+      `UPDATE TrialSignup SET ${setClauses.join(', ')} WHERE signup_id = $${idx}`,
+      values
+    );
+
+    logger.info('committee.trial.signup_updated', ctx(req, {
+      event: 'committee.trial.signup_updated',
+      uniId: uni_id,
+      signupId: signup_id,
+      fields: Object.keys({ rating, status, evaluator_notes }).filter(k => req.body[k] !== undefined),
+    }));
 
     res.json({ success: true });
   } catch (error) {
