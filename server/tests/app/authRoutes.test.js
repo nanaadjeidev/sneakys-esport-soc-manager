@@ -39,10 +39,10 @@ afterAll(async () => {
 });
 
 describe('GET /api/auth/discord', () => {
-  it('returns a Discord OAuth URL', async () => {
+  it('redirects to Discord OAuth URL', async () => {
     const res = await request(ctx.app).get('/api/auth/discord');
-    expect(res.status).toBe(200);
-    expect(res.body.url).toContain('discord.com');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toContain('discord.com');
   });
 });
 
