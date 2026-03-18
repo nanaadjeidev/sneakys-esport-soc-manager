@@ -13,7 +13,7 @@ try {
 export default defineConfig({
   plugins: [react()],
   build: {
-    sourcemap: true,
+    sourcemap: process.env.SOURCEMAP === 'true',
   },
   define: {
     __APP_VERSION__: JSON.stringify(version),

@@ -108,7 +108,7 @@ const CommitteeManager = () => {
     setError(null);
     try {
       const data = await adminService.getUniversityCommittee(uniId);
-      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
+      setCommitteeMembers((data.members ?? []) as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load committee members');
     } finally {
