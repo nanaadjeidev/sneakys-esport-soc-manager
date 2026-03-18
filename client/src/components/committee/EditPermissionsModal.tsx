@@ -252,16 +252,16 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
             {/* Current Permissions */}
             <div>
               <h3 className="text-lg font-bold mb-4" style={{ color: homeTheme.text.primary }}>
-                Current Permissions ({role.permissions.length})
+                Current Permissions ({(role.permissions ?? []).length})
               </h3>
 
-              {role.permissions.length === 0 ? (
+              {(role.permissions ?? []).length === 0 ? (
                 <p className="text-sm text-center py-8" style={{ color: homeTheme.text.muted }}>
                   No permissions assigned yet
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {role.permissions.map((perm, idx) => {
+                  {(role.permissions ?? []).map((perm, idx) => {
                     const permDef = AVAILABLE_PERMISSIONS.find(p => p.type === perm.permission_type);
                     return (
                       <div

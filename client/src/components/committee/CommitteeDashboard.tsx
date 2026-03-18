@@ -95,12 +95,12 @@ const CommitteeDashboard = () => {
       setCanManageEvents(hasManageEventsPerm);
 
       const rolesWithMeta = rolesData as any; // includes isPresident field from API
-      setRoles(rolesData.roles as any[]);
-      setIsCommitteeMember(rolesData.roles.length > 0);
+      setRoles((rolesData.roles ?? []) as any[]);
+      setIsCommitteeMember((rolesData.roles ?? []).length > 0);
       setIsActualPresident(rolesWithMeta.isPresident); // Set the actual president status from API
 
       // Set default role view for all users with roles
-      if (rolesData.roles.length > 0) {
+      if ((rolesData.roles ?? []).length > 0) {
         // Check if there's a saved role view
         const savedRoleId = localStorage.getItem(`committee_view_role_${activeUniId}`);
         if (savedRoleId && rolesData.roles.some((r: any) => r.role_id === parseInt(savedRoleId))) {
