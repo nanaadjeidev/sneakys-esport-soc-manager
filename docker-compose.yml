@@ -24,6 +24,7 @@ services:
       SMTP_FROM: ${SMTP_FROM}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
+      SOURCEMAP: ${SOURCEMAP:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       PLATFORM_URL: ${PLATFORM_URL:-https://esportsunihub.com}
       PLATFORM_OG_IMAGE: ${PLATFORM_OG_IMAGE:-https://esportsunihub.com/favicon.jpg}

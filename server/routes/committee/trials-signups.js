@@ -31,9 +31,9 @@ const SignupRatingBody = z.object({
 });
 
 const SignupUpdateBody = z.object({
-  rating: z.number().min(1).max(10).optional(),
+  rating: z.number().min(1).max(10).nullable().optional(),
   status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).optional(),
-  evaluator_notes: z.string().optional(),
+  evaluator_notes: z.string().nullable().optional(),
 }).refine(
   data => data.rating !== undefined || data.status !== undefined || data.evaluator_notes !== undefined,
   { message: 'Must provide at least one field to update' }
@@ -435,8 +435,13 @@ router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(
     let idx = 1;
 
     if (rating !== undefined) {
-      setClauses.push(`rating = $${idx++}`, `initial_seeding = $${idx++}`);
-      values.push(rating, rating);
+      // null clears the seeding; a number sets it (also writes initial_seeding if non-null)
+      setClauses.push(`rating = $${idx++}`);
+      values.push(rating);
+      if (rating !== null) {
+        setClauses.push(`initial_seeding = $${idx++}`);
+        values.push(rating);
+      }
     }
     if (status !== undefined) {
       setClauses.push(`status = $${idx++}`);
