@@ -38,6 +38,113 @@ const LobbyStateBody = z.object({
 });
 
 /**
+ * GET /:uni_id/trials/session/:trial_session_id/active
+ * Load all data the TrialsPage (live trial organiser) needs on mount.
+ *
+ * Merges:
+ *   - TrialSession metadata (game, settings, started_by, etc.)
+ *   - TrialLobbyState table (current lobby positions, round, metrics)
+ *   - TrialSession.lobby_state JSONB (legacy: rich match history, finalTeams, teamsSaved)
+ *   - Accepted signups transformed to Player format
+ *   - Game config (roles, team size)
+ *   - Game characters
+ */
+router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params'), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialRes = await req.db.query(
+      `SELECT ts.*, g.game_name, g.team_size, g.role_config, g.supports_characters,
+              u_starter.username AS started_by_name
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       LEFT JOIN "User" u_starter ON ts.started_by = u_starter.user_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialRes.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Players and game config
+    const availablePlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+
+    // Game characters
+    const charsRes = await req.db.query(
+      `SELECT character_id, character_name, icon_url, icon_main_url
+       FROM GameCharacter WHERE game_id = $1 AND is_active = TRUE`,
+      [trial.game_id]
+    );
+
+    // Current lobby positions from TrialLobbyState table
+    const lsRes = await req.db.query(
+      'SELECT * FROM TrialLobbyState WHERE trial_session_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [trial_session_id]
+    );
+    const lsRow = lsRes.rows[0] || null;
+
+    // Rich match history + finalTeams + teamsSaved stored in TrialSession.lobby_state JSONB
+    const legacyState = trial.lobby_state || null;
+
+    let lobbyState = null;
+    if (lsRow) {
+      lobbyState = {
+        lobbies: lsRow.lobbies || [],
+        currentRound: lsRow.current_round || 1,
+        editableFinalTeams: lsRow.editable_final_teams || [],
+        metricScores: lsRow.metric_scores || {},
+        metricsConfig: lsRow.metrics_config || [],
+        metricWeight: lsRow.metric_weight ?? 0,
+        roundNotes: lsRow.round_notes || {},
+        matchHistory: legacyState?.matchHistory || [],
+        teamsSaved: legacyState?.teamsSaved || false,
+      };
+    } else if (legacyState) {
+      lobbyState = legacyState;
+    }
+
+    const discordConfig = trial.discord_category_id ? {
+      categoryId: trial.discord_category_id,
+      stagingVoiceId: trial.discord_staging_voice_id || null,
+      announcementsChannelId: trial.discord_announcements_channel_id || null,
+    } : null;
+
+    logger.info('committee.trial.active_session_loaded', ctx(req, {
+      event: 'committee.trial.active_session_loaded',
+      uniId: uni_id,
+      trialId: trial_session_id,
+    }));
+
+    res.json({
+      trial: {
+        game: trial.game_name,
+        game_id: trial.game_id,
+        started_by: trial.started_by,
+        started_by_name: trial.started_by_name,
+        maxRounds: trial.max_rounds,
+        matchMode: trial.match_mode,
+        rankBias: trial.rank_bias ?? 0,
+        lobbyMode: trial.lobby_mode ?? false,
+      },
+      gameConfig,
+      lobbyCount: trial.lobby_count || 1,
+      availablePlayers,
+      discordConfig,
+      gameCharacters: charsRes.rows,
+      lobbyState,
+      finalTeams: legacyState?.finalTeams || null,
+    });
+  } catch (error) {
+    logger.error('committee.trial.active_session_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to load trial data' });
+  }
+});
+
+/**
  * POST /:uni_id/trials/:trial_session_id/observer-token
  * Create a new observer token for external viewing
  */
