@@ -30,6 +30,11 @@ const SignupRatingBody = z.object({
   rating: z.number().min(1).max(10),
 });
 
+const SignupUpdateBody = z.union([
+  z.object({ rating: z.number().min(1).max(10) }),
+  z.object({ status: z.enum(['pending', 'accepted', 'rejected']) }),
+]);
+
 /**
  * GET /:uni_id/trials/:trial_session_id/signups
  * Get all signups for a specific trial
@@ -263,13 +268,14 @@ router.patch('/:trial_session_id/signups/:signup_id/no-show', validate(UniTrialP
  * PUT /:uni_id/trials/signups/:signup_id
  * Set the committee seeding (1-10) for a signup.
  *
- * Writes to both `rating` (used by TrueSkill as the initial mu proxy) and
- * `initial_seeding` (permanently preserved; never overwritten by the trial engine).
+ * Writes either:
+ *   - { rating } → seeding (writes both `rating` and `initial_seeding`)
+ *   - { status } → acceptance status ('pending' | 'accepted' | 'rejected')
  * Route omits trial_session_id because signup_id is globally unique.
  */
-router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(SignupRatingBody), async (req, res) => {
+router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(SignupUpdateBody), async (req, res) => {
   const { uni_id, signup_id } = req.params;
-  const { rating } = req.body;
+  const { rating, status } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -287,24 +293,34 @@ router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', signup.game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-    await req.db.query(
-      `UPDATE TrialSignup
-       SET rating = $1, initial_seeding = $1
-       WHERE signup_id = $2`,
-      [rating, signup_id]
-    );
-
-    logger.info('committee.trial.signup_seeding_set', ctx(req, {
-      event: 'committee.trial.signup_seeding_set',
-      uniId: uni_id,
-      signupId: signup_id,
-      rating,
-    }));
+    if (rating !== undefined) {
+      await req.db.query(
+        `UPDATE TrialSignup SET rating = $1, initial_seeding = $1 WHERE signup_id = $2`,
+        [rating, signup_id]
+      );
+      logger.info('committee.trial.signup_seeding_set', ctx(req, {
+        event: 'committee.trial.signup_seeding_set',
+        uniId: uni_id,
+        signupId: signup_id,
+        rating,
+      }));
+    } else {
+      await req.db.query(
+        `UPDATE TrialSignup SET status = $1 WHERE signup_id = $2`,
+        [status, signup_id]
+      );
+      logger.info('committee.trial.signup_status_set', ctx(req, {
+        event: 'committee.trial.signup_status_set',
+        uniId: uni_id,
+        signupId: signup_id,
+        status,
+      }));
+    }
 
     res.json({ success: true });
   } catch (error) {
-    logger.error('committee.trial.signup_seeding_failed', ctx(req, { error: error.message }));
-    res.status(500).json({ error: 'Failed to update signup rating' });
+    logger.error('committee.trial.signup_update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update signup' });
   }
 });
 
