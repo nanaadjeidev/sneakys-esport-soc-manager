@@ -169,7 +169,10 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Rate
             </button>
           )}
-          {/* Rate / Re-rate (completed) — labelled button */}
+          {/* Rate / Re-rate (completed) — labelled button.
+              Hidden if another operator holds the team claim (they're likely rating it).
+              The auto-lock in TrialsPage.handleOpenLiveRatingPanel ensures claims are
+              released when the panel closes, keeping this gate accurate. */}
           {matchStatus === 'completed' && hasMetrics && (isClaimedByMe || !claimedBy) && onRateTeam && (
             <button
               onClick={(e) => { e.stopPropagation(); onRateTeam(); }}

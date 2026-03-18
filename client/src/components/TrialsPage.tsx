@@ -276,9 +276,14 @@ const TrialsPage: React.FC = () => {
     matchIndex: number;
     filterTeam?: 'teamA' | 'teamB';
   } | null>(null);
-  // Track which lobby ID was auto-locked when opening the rating panel so we only
-  // release our own auto-lock, not a lock the user intentionally acquired elsewhere.
-  const autoLockedLobbyIdRef = useRef<string | null>(null);
+  // Track what was auto-locked when the rating panel opened, so we release only
+  // what we acquired — not a lock the user independently held via Adjust modal.
+  // { type: 'team', lobbyIndex, matchIndex, teamId } or { type: 'lobby', lobbyId }
+  const autoLockRef = useRef<
+    | { type: 'team'; lobbyIndex: number; matchIndex: number; teamId: 'teamA' | 'teamB' }
+    | { type: 'lobby'; lobbyId: number }
+    | null
+  >(null);
 
   // Default fallback data - Test data as fallback
   const defaultTrialsData = {
@@ -1281,17 +1286,30 @@ const TrialsPage: React.FC = () => {
     });
   };
 
+  /** Release whatever auto-lock we acquired when the rating panel was opened. */
+  const releaseAutoLock = (): void => {
+    if (!autoLockRef.current || !isConnected) return;
+    const lock = autoLockRef.current;
+    if (lock.type === 'team') {
+      releaseTeam(lock.lobbyIndex, lock.matchIndex, lock.teamId);
+    } else {
+      releaseLobbyLock(lock.lobbyId);
+    }
+    autoLockRef.current = null;
+  };
+
   /**
-   * Open the LiveRatingPanel for a match and auto-lock the lobby so other
-   * operators see it is in use. The lock is released automatically on close
-   * (only if we were the ones who acquired it).
+   * Open the LiveRatingPanel and auto-acquire the appropriate lock:
+   *  - Per-team panel  → claim the team (claimTeam)
+   *  - Full lobby panel (lobbyMode "Manage Players") → lock the lobby (requestLobbyLock)
+   * The lock is released automatically when the panel closes, only if we acquired it.
    */
   const handleOpenLiveRatingPanel = async (
     lobbyIndex: number,
     matchIndex: number,
     filterTeam?: 'teamA' | 'teamB',
   ): Promise<void> => {
-    // If clicking the same panel that's already open, close it
+    // Toggling the same panel closed
     if (
       liveRatingPanel?.lobbyIndex === lobbyIndex &&
       liveRatingPanel?.matchIndex === matchIndex &&
@@ -1302,30 +1320,33 @@ const TrialsPage: React.FC = () => {
     }
 
     // Release any previous auto-lock before acquiring a new one
-    if (autoLockedLobbyIdRef.current && isConnected) {
-      releaseLobbyLock(autoLockedLobbyIdRef.current);
-      autoLockedLobbyIdRef.current = null;
-    }
+    releaseAutoLock();
 
-    const lobby = lobbies[lobbyIndex];
-    if (isConnected && lobby) {
-      const result = await requestLobbyLock(lobby.id);
-      if (result.granted) {
-        autoLockedLobbyIdRef.current = lobby.id;
+    if (isConnected) {
+      if (filterTeam) {
+        // Per-team: claim that team so other operators see it's in use
+        const result = await claimTeam(lobbyIndex, matchIndex, filterTeam);
+        if (result.granted) {
+          autoLockRef.current = { type: 'team', lobbyIndex, matchIndex, teamId: filterTeam };
+        }
+        // Still open the panel even if claim wasn't granted — they can see who holds it
+      } else {
+        // Full lobby (lobbyMode): lock the lobby
+        const lobby = lobbies[lobbyIndex];
+        if (lobby) {
+          const result = await requestLobbyLock(lobby.id);
+          if (result.granted) {
+            autoLockRef.current = { type: 'lobby', lobbyId: lobby.id };
+          }
+        }
       }
-      // If lock not granted we still open the panel (rating is non-destructive)
-      // — the operator can see who holds the lock from the indicator.
     }
 
     setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam });
   };
 
   const handleCloseLiveRatingPanel = (): void => {
-    // Release the auto-lock we acquired on open, if any
-    if (autoLockedLobbyIdRef.current && isConnected) {
-      releaseLobbyLock(autoLockedLobbyIdRef.current);
-      autoLockedLobbyIdRef.current = null;
-    }
+    releaseAutoLock();
     setLiveRatingPanel(null);
   };
 
