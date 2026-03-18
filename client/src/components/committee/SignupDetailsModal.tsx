@@ -91,7 +91,7 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
       // Attach comments to signup object
       const signupWithComments = { ...data.signup, comments: data.comments || [] };
       setSignup(signupWithComments as unknown as SignupDetails);
-      setRating((data.signup.rating as number) ?? null);
+      setRating(data.signup.rating != null ? parseFloat(String(data.signup.rating)) : null);
       setEvaluatorNotes((data.signup.evaluator_notes as string) || '');
       setStatus((data.signup.status as string) || 'pending');
     } catch (err: any) {
