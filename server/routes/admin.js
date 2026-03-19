@@ -2503,7 +2503,8 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
       values.push(level);
     }
     if (search) {
-      conditions.push(`message ILIKE $${p++}`);
+      conditions.push(`(message ILIKE $${p} OR meta::text ILIKE $${p})`);
+      p++;
       values.push(`%${search.slice(0, 100)}%`);
     }
     if (start_date) {

@@ -77,7 +77,8 @@ router.get('/page/config', async (req, res) => {
     );
     if (memberCheck.rows.length === 0) return res.status(403).json({ error: 'Insufficient permissions' });
     const cfgRes = await req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]);
-    res.json({ config: cfgRes.rows[0] || null });
+    const uniRes = await req.db.query(`SELECT is_premium FROM University WHERE uni_id = $1`, [uni_id]);
+    res.json({ config: cfgRes.rows[0] || null, is_premium: uniRes.rows[0]?.is_premium || false });
   } catch (error) {
     logger.error('committee.page.fetch_config_failed', ctx(req, { event: 'committee.page.fetch_config_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
