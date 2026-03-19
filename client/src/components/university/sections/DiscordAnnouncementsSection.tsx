@@ -147,7 +147,7 @@ const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug, subtitleSt
       {/* Header */}
       <div className="flex items-center gap-2 mb-4">
         <DiscordIcon />
-        <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="" />
+        <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="flex-1" />
       </div>
 
       {isLoading ? (
