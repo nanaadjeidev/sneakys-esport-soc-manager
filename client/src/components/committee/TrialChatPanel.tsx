@@ -68,13 +68,15 @@ function SystemIcon({ icon }: { icon?: ChatMessageIcon }) {
 function SystemMessage({ message }: { message: ChatMessage }) {
   return (
     <div className="flex items-center gap-2 py-0.5 px-1">
-      <div className="flex-1 h-px bg-white/8" />
-      <div className="flex items-center gap-1.5 text-xs text-slate-500 flex-shrink-0 max-w-[80%] text-center">
-        <SystemIcon icon={message.icon} />
-        <span className="leading-tight">{message.text}</span>
-        <span className="text-slate-600 tabular-nums">{formatTime(message.timestamp)}</span>
+      <div className="flex-1 h-px bg-slate-600/60" />
+      <div className="flex items-center gap-1.5 text-xs text-slate-300 flex-shrink-0 max-w-[80%] text-center">
+        <div className="flex items-center gap-1.5 bg-slate-800/60 rounded-full px-2 py-0.5">
+          <SystemIcon icon={message.icon} />
+          <span className="leading-tight">{message.text}</span>
+          <span className="text-slate-500 tabular-nums">{formatTime(message.timestamp)}</span>
+        </div>
       </div>
-      <div className="flex-1 h-px bg-white/8" />
+      <div className="flex-1 h-px bg-slate-600/60" />
     </div>
   );
 }

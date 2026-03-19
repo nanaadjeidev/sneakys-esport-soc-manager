@@ -259,7 +259,7 @@ const TrialsPage: React.FC = () => {
 
   // Metrics state
   const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
-  const [metricWeight, setMetricWeight] = useState<number>(0);
+  const [metricWeight, setMetricWeight] = useState<number>(50);
   const [metricScores, setMetricScores] = useState<MetricScores>({});
   const [newRatingsFlags, setNewRatingsFlags] = useState<Record<string, boolean>>({});
   const [metricsModal, setMetricsModal] = useState<{
@@ -374,7 +374,26 @@ const TrialsPage: React.FC = () => {
 
   // WebSocket real-time collaboration
   const onLobbyUpdated = useCallback((lobbyIndex: number, lobby: Lobby) => {
-    setLobbies(prev => prev.map((l, i) => i === lobbyIndex ? lobby : l));
+    setLobbies(prev => prev.map((l, i) => {
+      if (i !== lobbyIndex) return l;
+      return {
+        ...lobby,
+        matches: lobby.matches.map((incomingMatch, mi) => {
+          const localMatch = l.matches[mi];
+          if (!localMatch) return incomingMatch;
+          const mergeSlots = (incomingSlots: any[], localSlots: any[]) =>
+            incomingSlots.map((slot, si) => ({
+              ...slot,
+              playedCharacter: slot.playedCharacter ?? localSlots[si]?.playedCharacter ?? null,
+            }));
+          return {
+            ...incomingMatch,
+            teamA: { ...incomingMatch.teamA, slots: mergeSlots(incomingMatch.teamA.slots, localMatch.teamA.slots) },
+            teamB: { ...incomingMatch.teamB, slots: mergeSlots(incomingMatch.teamB.slots, localMatch.teamB.slots) },
+          };
+        }),
+      };
+    }));
   }, []);
 
   const onMatchStatusChanged = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
@@ -1655,7 +1674,61 @@ const TrialsPage: React.FC = () => {
     };
 
     if (isAssigned) {
-      // Player is assigned - show option to move to unassigned
+      // Player is assigned - find their current slot so we can exclude it from "Move to..."
+      let currentSlotId: string | null = null;
+      for (const lobby of lobbies) {
+        for (const match of lobby.matches) {
+          for (const slot of [...match.teamA.slots, ...match.teamB.slots]) {
+            if (slot.player?.id === player.id) {
+              currentSlotId = slot.slotId;
+              break;
+            }
+          }
+          if (currentSlotId) break;
+        }
+        if (currentSlotId) break;
+      }
+
+      const availableSlots = getAvailableSlots().filter(slot => slot.slotId !== currentSlotId);
+
+      const moveToSubmenus = availableSlots.length > 0
+        ? (() => {
+            const slotsByLobby = availableSlots.reduce((acc, slot) => {
+              if (!acc[slot.lobbyName]) acc[slot.lobbyName] = [];
+              acc[slot.lobbyName].push(slot);
+              return acc;
+            }, {} as Record<string, typeof availableSlots>);
+
+            return [{
+              label: 'Move to...',
+              icon: (
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                </svg>
+              ),
+              children: Object.entries(slotsByLobby).map(([lobbyName, slots]) => ({
+                label: lobbyName,
+                icon: (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                  </svg>
+                ),
+                children: slots.map(slot => ({
+                  label: slot.currentPlayer
+                    ? `${slot.matchName} - ${slot.teamName} (${slot.role}) - ${slot.currentPlayer.name}`
+                    : `${slot.matchName} - ${slot.teamName} (${slot.role}) - Empty`,
+                  onClick: () => handleAssignToSlot(player, slot.lobbyIndex, slot.matchIndex, slot.slotId),
+                  icon: (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                  )
+                }))
+              }))
+            }];
+          })()
+        : [];
+
       return [
         {
           label: 'Move to Unassigned',
@@ -1666,6 +1739,7 @@ const TrialsPage: React.FC = () => {
             </svg>
           )
         },
+        ...moveToSubmenus,
         notPresentAction,
       ];
     } else {

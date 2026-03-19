@@ -264,4 +264,49 @@ router.get('/:trial_session_id/detail', validate(UniTrialParams, 'params'), asyn
   }
 });
 
+/**
+ * DELETE /:uni_id/trials/:trial_session_id
+ * Hard-delete a trial session and all associated data.
+ * Only the trial's game manager (manage_teams permission) may do this.
+ * Active (in_progress) trials cannot be deleted — close them first.
+ */
+router.delete('/:trial_session_id', validate(UniTrialParams, 'params'), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  const client = await req.db.connect();
+  try {
+    const trialRes = await client.query(
+      'SELECT game_id, status, title FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialRes.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    if (trial.status === 'in_progress') {
+      return res.status(400).json({ error: 'Cannot delete an active trial. Close it first.' });
+    }
+
+    await client.query('BEGIN');
+    // TrialSignup, TrialLobbyState, and trial_observer_token all have ON DELETE CASCADE,
+    // so deleting the parent row cascades automatically.
+    await client.query('DELETE FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
+    await client.query('COMMIT');
+
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.DELETE_TRIAL, TARGET_TYPES.TRIAL, parseInt(trial_session_id), { title: trial.title });
+    logger.info('committee.trial.deleted', ctx(req, { event: 'committee.trial.deleted', uniId: uni_id, trialId: trial_session_id }));
+
+    res.json({ success: true });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    logger.error('committee.trial.delete_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to delete trial' });
+  } finally {
+    client.release();
+  }
+});
+
 export default router;

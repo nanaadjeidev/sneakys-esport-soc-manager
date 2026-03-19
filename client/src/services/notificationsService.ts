@@ -2,9 +2,10 @@ import { parseResponse } from './api';
 
 export interface Notification {
   notification_id: number;
-  type: string;
-  message: string;
-  link: string | null;
+  notification_type: string;
+  title: string;
+  body: string | null;
+  link_url: string | null;
   is_read: boolean;
   created_at: string;
 }

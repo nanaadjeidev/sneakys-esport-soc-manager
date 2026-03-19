@@ -147,7 +147,7 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
         editableFinalTeams: lsRow.editable_final_teams || [],
         metricScores: lsRow.metric_scores || {},
         metricsConfig: lsRow.metrics_config || [],
-        metricWeight: lsRow.metric_weight ?? 0,
+        metricWeight: lsRow.metric_weight ?? 50,
         roundNotes: lsRow.round_notes || {},
         matchHistory: legacyState?.matchHistory || [],
         teamsSaved: legacyState?.teamsSaved || false,
@@ -317,9 +317,13 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
 
     // Build lobbyState object for processRoundRatings — note the camelCase mapping
     // from snake_case DB columns, and matchHistory from the TrialSession JSONB.
+    // Prefer TrialSession.lobby_state.lobbies because it is updated immediately by every
+    // WebSocket event (including match winner), whereas TrialLobbyState.lobbies is only
+    // written by the debounced HTTP save-state call (10 s lag) — so using TrialLobbyState
+    // would cause winners to be missing if the user advances the round quickly.
     const legacyState = trial.lobby_state || {};
     const lobbyStateObj = {
-      lobbies: state.lobbies || [],
+      lobbies: legacyState.lobbies || state.lobbies || [],
       currentRound: state.current_round || 1,
       matchHistory: legacyState.matchHistory || [],
     };
@@ -334,7 +338,7 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
     const updatedPlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
     const gameConfig = buildGameConfig(trial);
     const { lobbies: recommendedLobbies } = generateRecommendations({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       matchHistory: fullHistory,
       gameConfig,
       lobbyCount: trial.lobby_count || 1,
@@ -503,7 +507,7 @@ const FinishTrialBody = z.object({
  */
 router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'), validate(FinishTrialBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { metricScores = {}, metricWeight = 0 } = req.body;
+  const { metricScores = {}, metricWeight = 50 } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -526,8 +530,11 @@ router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'
     let fullHistory = (trial.lobby_state || {}).matchHistory || [];
     if (state) {
       const legacyState = trial.lobby_state || {};
+      // Prefer TrialSession.lobby_state.lobbies (real-time, updated on every socket event
+      // including match winner) over TrialLobbyState.lobbies (debounced HTTP save, can lag
+      // up to 10 s behind, causing winners to be missing when ratings are processed).
       const lobbyStateObj = {
-        lobbies: state.lobbies || [],
+        lobbies: legacyState.lobbies || state.lobbies || [],
         currentRound: state.current_round || 1,
         matchHistory: legacyState.matchHistory || [],
       };

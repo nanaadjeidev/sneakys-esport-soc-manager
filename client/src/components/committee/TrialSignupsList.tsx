@@ -123,6 +123,19 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const [observerLabel, setObserverLabel] = useState('');
   const [observerSaving, setObserverSaving] = useState(false);
 
+  const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
+  const [addPlayerForm, setAddPlayerForm] = useState({
+    player_name: '',
+    player_email: '',
+    discord_username: '',
+    rank_id: '' as string | number,
+    status: 'pending' as 'pending' | 'accepted' | 'rejected' | 'waitlist',
+    evaluator_notes: '',
+  });
+  const [addPlayerSaving, setAddPlayerSaving] = useState(false);
+  const [addPlayerError, setAddPlayerError] = useState<string | null>(null);
+  const [gameRanks, setGameRanks] = useState<{ rank_id: number; rank_name: string; rank_tier: string | null; rank_display_name: string }[]>([]);
+
   useEffect(() => {
     fetchTrial();
     fetchSignups();
@@ -297,6 +310,50 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     }
   };
 
+  const fetchGameRanks = async (gameId: number) => {
+    try {
+      const res = await fetch(`/api/trials/games/${gameId}/ranks`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setGameRanks(data.ranks || []);
+      }
+    } catch {
+      // Non-critical — rank selector degrades gracefully
+    }
+  };
+
+  const handleOpenAddPlayerModal = () => {
+    setAddPlayerForm({ player_name: '', player_email: '', discord_username: '', rank_id: '', status: 'pending', evaluator_notes: '' });
+    setAddPlayerError(null);
+    if (trial?.game_id) fetchGameRanks(trial.game_id);
+    setShowAddPlayerModal(true);
+  };
+
+  const handleAddPlayer = async () => {
+    if (!addPlayerForm.player_name.trim()) {
+      setAddPlayerError('Player name is required');
+      return;
+    }
+    setAddPlayerSaving(true);
+    setAddPlayerError(null);
+    try {
+      await committeeService.addManualSignup(uniId, trialSessionId, {
+        player_name: addPlayerForm.player_name.trim(),
+        player_email: addPlayerForm.player_email.trim() || null,
+        discord_username: addPlayerForm.discord_username.trim() || null,
+        rank_id: addPlayerForm.rank_id ? Number(addPlayerForm.rank_id) : null,
+        status: addPlayerForm.status,
+        evaluator_notes: addPlayerForm.evaluator_notes.trim() || null,
+      });
+      setShowAddPlayerModal(false);
+      fetchSignups();
+    } catch (err: any) {
+      setAddPlayerError(err.message || 'Failed to add player');
+    } finally {
+      setAddPlayerSaving(false);
+    }
+  };
+
   // Update slider visually while dragging (local only, no API call)
   const handleRatingDrag = (signupId: number, rating: number) => {
     setPendingRatings(prev => ({ ...prev, [signupId]: rating }));
@@ -425,6 +482,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
           {trial && (
             <div className="flex flex-wrap gap-2">
+              <button
+                onClick={handleOpenAddPlayerModal}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors"
+                style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary, border: `1px solid ${homeTheme.accents.primary}44` }}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add Player
+              </button>
               {trial.status === 'open' && (
                 <>
                   <button
@@ -997,6 +1064,146 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Add Player Modal */}
+      {showAddPlayerModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
+          <div
+            className="rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+            style={{ backgroundColor: homeTheme.background.secondary }}
+          >
+            {/* Modal Header */}
+            <div className="p-6 border-b flex items-center justify-between sticky top-0 z-10" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
+              <h3 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Add Player Manually</h3>
+              <button
+                onClick={() => setShowAddPlayerModal(false)}
+                className="p-2 rounded-lg transition-colors"
+                style={{ color: homeTheme.text.muted }}
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4">
+              {addPlayerError && (
+                <div className="p-3 rounded-lg border text-sm" style={{ borderColor: '#ef4444', backgroundColor: '#ef444411', color: '#ef4444' }}>
+                  {addPlayerError}
+                </div>
+              )}
+
+              {/* Player Name */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                  Player Name <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  value={addPlayerForm.player_name}
+                  onChange={(e) => setAddPlayerForm(f => ({ ...f, player_name: e.target.value }))}
+                  placeholder="Full name or in-game name"
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+
+              {/* Email */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Email</label>
+                <input
+                  type="email"
+                  value={addPlayerForm.player_email}
+                  onChange={(e) => setAddPlayerForm(f => ({ ...f, player_email: e.target.value }))}
+                  placeholder="player@email.com"
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+
+              {/* Discord */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Discord Username</label>
+                <input
+                  type="text"
+                  value={addPlayerForm.discord_username}
+                  onChange={(e) => setAddPlayerForm(f => ({ ...f, discord_username: e.target.value }))}
+                  placeholder="username or username#0000"
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+
+              {/* Rank */}
+              {gameRanks.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Rank</label>
+                  <select
+                    value={addPlayerForm.rank_id}
+                    onChange={(e) => setAddPlayerForm(f => ({ ...f, rank_id: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                  >
+                    <option value="">-- No rank --</option>
+                    {gameRanks.map(rank => (
+                      <option key={rank.rank_id} value={rank.rank_id}>{rank.rank_display_name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Status */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Initial Status</label>
+                <select
+                  value={addPlayerForm.status}
+                  onChange={(e) => setAddPlayerForm(f => ({ ...f, status: e.target.value as typeof f.status }))}
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="accepted">Accepted</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="waitlist">Waitlist</option>
+                </select>
+              </div>
+
+              {/* Evaluator Notes */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Notes</label>
+                <textarea
+                  value={addPlayerForm.evaluator_notes}
+                  onChange={(e) => setAddPlayerForm(f => ({ ...f, evaluator_notes: e.target.value }))}
+                  rows={3}
+                  placeholder="Optional evaluator notes about this player"
+                  className="w-full px-3 py-2 rounded-lg border resize-none"
+                  style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setShowAddPlayerModal(false)}
+                  className="flex-1 px-4 py-2 rounded-lg font-medium border transition-colors"
+                  style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.text.secondary }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddPlayer}
+                  disabled={addPlayerSaving || !addPlayerForm.player_name.trim()}
+                  className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+                  style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                >
+                  {addPlayerSaving ? 'Adding...' : 'Add Player'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

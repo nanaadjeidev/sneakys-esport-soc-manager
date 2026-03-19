@@ -1101,6 +1101,24 @@ export async function createTrialStagingChannel(uniId: number, trialSessionId: s
   return parseResponse<{ stagingVoiceId: string }>(res);
 }
 
+export async function addManualSignup(uniId: number, trialSessionId: number, payload: {
+  player_name: string;
+  player_email?: string | null;
+  discord_username?: string | null;
+  rank_id?: number | null;
+  status?: 'pending' | 'accepted' | 'rejected' | 'waitlist';
+  custom_responses?: Record<string, unknown>;
+  evaluator_notes?: string | null;
+}): Promise<{ success: boolean; signup_id: number }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups/manual`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; signup_id: number }>(res);
+}
+
 export async function setTrialStagingChannel(uniId: number, trialSessionId: string, stagingVoiceId: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/discord/trials/${trialSessionId}/set-staging`, {
     method: 'PUT',

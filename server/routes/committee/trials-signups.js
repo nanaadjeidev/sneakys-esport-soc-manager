@@ -472,4 +472,78 @@ router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(
   }
 });
 
+/**
+ * POST /:uni_id/trials/:trial_session_id/signups/manual
+ * Committee manually adds a player to a trial, filling in the form on their behalf.
+ */
+const ManualSignupBody = z.object({
+  player_name: z.string().min(1).max(200),
+  player_email: z.string().email().optional().nullable(),
+  discord_username: z.string().max(100).optional().nullable(),
+  rank_id: z.coerce.number().int().positive().optional().nullable(),
+  status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).default('pending'),
+  custom_responses: z.record(z.unknown()).optional(),
+  evaluator_notes: z.string().max(2000).optional().nullable(),
+});
+
+router.post('/:trial_session_id/signups/manual', validate(UniTrialParams, 'params'), validate(ManualSignupBody), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  const { player_name, player_email, discord_username, rank_id, status, custom_responses, evaluator_notes } = req.body;
+
+  try {
+    const trialCheck = await req.db.query(
+      'SELECT game_id, status AS trial_status, title FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialCheck.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Insert — no duplicate check by user_id since manual signups may not have one
+    const result = await req.db.query(
+      `INSERT INTO TrialSignup (
+        trial_session_id, player_name, player_email, discord_username,
+        preferred_contact, custom_responses, status, rank_id,
+        evaluator_notes, evaluated_by, evaluated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING signup_id`,
+      [
+        trial_session_id,
+        player_name.trim(),
+        player_email ? player_email.toLowerCase().trim() : null,
+        discord_username ? discord_username.trim() : null,
+        discord_username ? 'discord' : 'email',
+        custom_responses ? JSON.stringify(custom_responses) : '{}',
+        status,
+        rank_id || null,
+        evaluator_notes || null,
+        evaluator_notes ? req.session.userId : null,
+        evaluator_notes ? new Date() : null,
+      ]
+    );
+
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.APPROVE_SIGNUP, TARGET_TYPES.SIGNUP, result.rows[0].signup_id, {
+      player_name,
+      trial_title: trial.title,
+      manual: true,
+    });
+
+    logger.info('committee.trial.manual_signup_created', ctx(req, {
+      event: 'committee.trial.manual_signup_created',
+      uniId: uni_id,
+      trialSessionId: trial_session_id,
+      signupId: result.rows[0].signup_id,
+    }));
+
+    res.status(201).json({ success: true, signup_id: result.rows[0].signup_id });
+  } catch (error) {
+    logger.error('committee.trial.manual_signup_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to create manual signup' });
+  }
+});
+
 export default router;

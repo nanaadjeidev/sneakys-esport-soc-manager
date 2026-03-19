@@ -13,11 +13,27 @@ import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
 
+// Key by authenticated user ID (more accurate than IP — avoids false positives behind
+// university VPNs/NAT), falling back to real client IP extracted from CF/X-Forwarded-For.
+const getRealIp = (req) => {
+  if (req.headers['cf-connecting-ip']) return req.headers['cf-connecting-ip'];
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) {
+    const first = forwarded.split(',')[0].trim();
+    if (first) return first;
+  }
+  return req.socket?.remoteAddress || 'unknown';
+};
+
 const trialSignupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 5,
+  max: 15,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    // Authenticated users keyed by userId; unauthenticated by real IP
+    return req.session?.userId ? `user:${req.session.userId}` : getRealIp(req);
+  },
   message: {
     error: 'Too many signup attempts',
     message: 'You have exceeded the maximum number of signups allowed per hour. Please try again later.',

@@ -155,8 +155,9 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     sendDiscordAuditLog(req.db, req.app.locals.discordBot?.client, parseInt(uni_id), trialAuditEmbed('Trial Started', { trialName: trialCheck.rows[0].title, gameName: game_name }))
       .catch(err => logger.error('committee.trial.start.audit_log_failed', { error: err.message }));
 
-    // Seed TrialLobbyState with metrics config so TrialsPage picks it up immediately
-    if (metrics_config.length > 0 || (metric_weight != null && metric_weight > 0)) {
+    // Seed TrialLobbyState with metrics config and default weight so TrialsPage picks it up immediately
+    {
+      const seedWeight = metric_weight != null ? metric_weight : 50;
       await req.db.query(
         `INSERT INTO TrialLobbyState (trial_session_id, lobbies, current_round, metrics_config, metric_weight)
          VALUES ($1, '[]'::jsonb, 1, $2, $3)
@@ -164,7 +165,7 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
            metrics_config = EXCLUDED.metrics_config,
            metric_weight = EXCLUDED.metric_weight,
            updated_at = CURRENT_TIMESTAMP`,
-        [trial_session_id, JSON.stringify(metrics_config), metric_weight || 0]
+        [trial_session_id, JSON.stringify(metrics_config), seedWeight]
       );
     }
 
@@ -363,7 +364,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     });
 
     // --- templateSettings: numeric metric fields and saved metric_weight ---
-    let templateSettings = { metrics: [], metric_weight: trialRow.metric_weight ?? 0 };
+    let templateSettings = { metrics: [], metric_weight: trialRow.metric_weight ?? 50 };
     if (trialRow.template_id && metricFields.length === 0) {
       // If the trial's own custom_fields have no metric fields, check the source template settings first.
       const tmplResult = await req.db.query(
@@ -378,7 +379,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
           ? settingMetrics
           : tmplFields.filter(f => f.type === 'number');
         if (trialRow.metric_weight == null) {
-          templateSettings.metric_weight = tmplSettings.metric_weight ?? 0;
+          templateSettings.metric_weight = tmplSettings.metric_weight ?? 50;
         }
       }
     } else {
