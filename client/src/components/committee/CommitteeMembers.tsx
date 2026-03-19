@@ -175,7 +175,9 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
 
             {/* Members List */}
             <div className="space-y-3">
-              {roleData.members.map((member) => (
+              {roleData.members.map((member) => {
+                const canEditDescription = isPresident || member.user_id === user?.user_id;
+                return (
                 <div
                   key={`${member.user_id}-${member.role_id}`}
                   className="p-4 rounded-lg border transition-all duration-200 hover:shadow-md"
@@ -266,36 +268,31 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                           </button>
                         </div>
                       ) : (
-                        {(() => {
-                          const canEditDescription = isPresident || member.user_id === user?.user_id;
-                          return (
-                            <div className="mt-1.5 flex items-center gap-2">
-                              {member.custom_description ? (
-                                <p className="text-xs italic" style={{ color: homeTheme.text.muted }}>
-                                  "{member.custom_description}"
-                                </p>
-                              ) : (
-                                canEditDescription && (
-                                  <p className="text-xs" style={{ color: `${homeTheme.text.muted}88` }}>
-                                    No phrase set
-                                  </p>
-                                )
-                              )}
-                              {canEditDescription && (
-                                <button
-                                  onClick={() => {
-                                    setEditingDescription({ userId: member.user_id, roleId: member.role_id });
-                                    setDescriptionDraft(member.custom_description ?? '');
-                                  }}
-                                  className="text-xs underline shrink-0"
-                                  style={{ color: `${homeTheme.accents.primary}88` }}
-                                >
-                                  {member.custom_description ? 'Edit phrase' : 'Add phrase'}
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })()}
+                        <div className="mt-1.5 flex items-center gap-2">
+                          {member.custom_description ? (
+                            <p className="text-xs italic" style={{ color: homeTheme.text.muted }}>
+                              "{member.custom_description}"
+                            </p>
+                          ) : (
+                            canEditDescription && (
+                              <p className="text-xs" style={{ color: `${homeTheme.text.muted}88` }}>
+                                No phrase set
+                              </p>
+                            )
+                          )}
+                          {canEditDescription && (
+                            <button
+                              onClick={() => {
+                                setEditingDescription({ userId: member.user_id, roleId: member.role_id });
+                                setDescriptionDraft(member.custom_description ?? '');
+                              }}
+                              className="text-xs underline shrink-0"
+                              style={{ color: `${homeTheme.accents.primary}88` }}
+                            >
+                              {member.custom_description ? 'Edit phrase' : 'Add phrase'}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
@@ -338,7 +335,8 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                     </button>
                   )}
                 </div>
-              ))}
+              );
+              })}
             </div>
           </div>
         ))}
