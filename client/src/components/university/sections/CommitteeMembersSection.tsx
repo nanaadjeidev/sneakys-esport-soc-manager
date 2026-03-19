@@ -2,12 +2,15 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PageSection, PublicCommitteeMember } from '../../../types/universityProfile';
 import { getUniversityCommittee, CommitteeYearPublic } from '../../../services/publicService';
+import SectionHeading from './SectionHeading';
 
 interface CommitteeMembersSectionProps {
   section: PageSection;
   accentColor?: string;
   cardColor?: string;
   uniSlug: string;
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
 const Avatar = ({
@@ -139,6 +142,8 @@ const CommitteeMembersSection = ({
   accentColor = '#6366f1',
   cardColor = '#1e293b',
   uniSlug,
+  subtitleStyle,
+  isPremium = false,
 }: CommitteeMembersSectionProps) => {
   const [currentMembers, setCurrentMembers] = useState<PublicCommitteeMember[]>([]);
   const [currentYear, setCurrentYear] = useState<CommitteeYearPublic | null>(null);
@@ -203,7 +208,7 @@ const CommitteeMembersSection = ({
     <div className="py-10 px-4 max-w-7xl mx-auto">
       {/* Section title + year badge */}
       <div className="flex flex-wrap items-center gap-3 mb-8">
-        <h2 className="text-3xl font-bold text-white">{title}</h2>
+        <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="" />
         {currentYear && (
           <span
             className="text-xs font-semibold px-2.5 py-1 rounded-full"

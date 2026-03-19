@@ -73,6 +73,7 @@ export interface PageConfig {
   teams_visibility: TeamsVisibility;
   show_public_member_list?: boolean | null;
   title_style?: string | null;
+  subtitle_style?: string | null;
   updated_at: string;
 }
 
@@ -202,6 +203,7 @@ export interface PageConfigPayload {
   social_links?: SocialLinks;
   teams_visibility?: TeamsVisibility;
   title_style?: string | null;
+  subtitle_style?: string | null;
 }
 
 export interface SectionPayload {

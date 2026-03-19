@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { PublicTeam, PublicTeamMember } from '../../../types/universityProfile';
 import { UserHoverCard } from '../../shared/UserHoverCard';
 import { TeamHoverCard } from '../../shared/TeamHoverCard';
+import SectionHeading from './SectionHeading';
 
 interface ExhibitionRecord {
   team_id: number;
@@ -17,6 +18,8 @@ interface TeamsGridSectionProps {
   cardColor?: string;
   sectionConfig?: Record<string, unknown>;
   exhibitionRecords?: ExhibitionRecord[];
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
 const Avatar = ({ src, name, size = 8 }: { src: string | null; name: string; size?: number }) => {
@@ -200,7 +203,7 @@ const groupByGame = (teams: PublicTeam[]) =>
     return acc;
   }, {});
 
-const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b', sectionConfig, exhibitionRecords = [] }: TeamsGridSectionProps) => {
+const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b', sectionConfig, exhibitionRecords = [], subtitleStyle, isPremium = false }: TeamsGridSectionProps) => {
   const [showInactive, setShowInactive] = useState(false);
 
   const title = (sectionConfig?.title as string) || 'Our Teams';
@@ -234,7 +237,7 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
 
   return (
     <div className="py-10 px-4 max-w-7xl mx-auto">
-      <h2 className="text-3xl font-bold text-white mb-8">{title}</h2>
+      <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} />
 
       {/* Active teams — or empty state when all are inactive */}
       {activeTeams.length === 0 && inactiveTeams.length > 0 && (

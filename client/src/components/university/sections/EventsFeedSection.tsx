@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PublicEvent } from '../../../types/universityProfile';
 import { GameBadge } from '../../shared/GameBadge';
 import * as publicService from '../../../services/publicService';
+import SectionHeading from './SectionHeading';
 
 interface EventsFeedSectionProps {
   events: PublicEvent[];
@@ -9,6 +10,8 @@ interface EventsFeedSectionProps {
   accentColor?: string;
   isAuthenticated?: boolean;
   userId?: number;
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
 const eventTypeBadge = (type: string): { label: string; color: string; bg: string } => {
@@ -31,6 +34,8 @@ const EventsFeedSection = ({
   uniSlug,
   accentColor = '#6366f1',
   isAuthenticated = false,
+  subtitleStyle,
+  isPremium = false,
 }: EventsFeedSectionProps) => {
   const [rsvpStatus, setRsvpStatus] = useState<Record<number, string | null>>({});
   const [rsvpCounts, setRsvpCounts] = useState<Record<number, { going: number; tentative: number }>>({});
@@ -103,7 +108,7 @@ const EventsFeedSection = ({
 
   return (
     <div className="py-10 px-4 max-w-7xl mx-auto">
-      <h2 className="text-3xl font-bold text-white mb-8">Upcoming Events</h2>
+      <SectionHeading text="Upcoming Events" accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} />
       <div className="flex flex-col gap-4">
         {events.slice(0, 6).map((event) => {
           const badge = eventTypeBadge(event.event_type);
