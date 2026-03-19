@@ -505,7 +505,7 @@ const UniversityProfilePage = () => {
         style={{ backgroundColor: bgColor, borderBottom: `1px solid ${accentColor}22` }}
       >
         {/* ── Main header row ── */}
-        <div className="max-w-7xl mx-auto px-4 flex items-center gap-2 h-14">
+        <div className="w-full px-6 flex items-center gap-2 h-14">
           {/* Back to Home */}
           <Link
             to="/"
