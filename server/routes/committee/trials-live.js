@@ -35,6 +35,7 @@ const LobbyStateBody = z.object({
   metricsConfig: z.array(z.any()).optional(),
   metricWeight: z.coerce.number().int().optional(),
   roundNotes: z.record(z.string(), z.any()).optional(),
+  moveOrganisers: z.boolean().optional(),
 });
 
 /**
@@ -151,6 +152,7 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
         roundNotes: lsRow.round_notes || {},
         matchHistory: legacyState?.matchHistory || [],
         teamsSaved: legacyState?.teamsSaved || false,
+        moveOrganisers: legacyState?.moveOrganisers ?? false,
       };
     } else if (legacyState) {
       lobbyState = legacyState;
@@ -259,7 +261,7 @@ router.get('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params'),
  */
 router.post('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params'), validate(LobbyStateBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes } = req.body;
+  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes, moveOrganisers } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -285,6 +287,14 @@ router.post('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params')
       [trial_session_id, JSON.stringify(lobbies), currentRound || 1, JSON.stringify(editableFinalTeams || []),
        JSON.stringify(metricScores || {}), JSON.stringify(metricsConfig || []), metricWeight || 0, JSON.stringify(roundNotes || {})]
     );
+
+    // Persist moveOrganisers into TrialSession.lobby_state so the socket handler can read it at match-start
+    if (moveOrganisers !== undefined) {
+      await req.db.query(
+        `UPDATE TrialSession SET lobby_state = COALESCE(lobby_state, '{}')::jsonb || $1::jsonb WHERE trial_session_id = $2`,
+        [JSON.stringify({ moveOrganisers: !!moveOrganisers }), trial_session_id]
+      );
+    }
 
     res.json({ state: result.rows[0] });
   } catch (error) {

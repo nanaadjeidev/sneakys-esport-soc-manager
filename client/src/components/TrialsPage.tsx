@@ -256,6 +256,7 @@ const TrialsPage: React.FC = () => {
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
   const [summonState, setSummonState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [showDiscordPicker, setShowDiscordPicker] = useState(false);
+  const [moveOrganisers, setMoveOrganisers] = useState(false);
 
   // Metrics state
   const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
@@ -549,6 +550,7 @@ const TrialsPage: React.FC = () => {
         if (data.lobbyState.metricWeight != null) setMetricWeight(data.lobbyState.metricWeight);
         if (data.lobbyState.metricScores) setMetricScores(data.lobbyState.metricScores);
         if (data.lobbyState.roundNotes) setRoundNotes(data.lobbyState.roundNotes);
+        if (data.lobbyState.moveOrganisers != null) setMoveOrganisers(!!data.lobbyState.moveOrganisers);
       }
 
       // Initialize lobbies from saved state or create empty ones.
@@ -642,6 +644,7 @@ const TrialsPage: React.FC = () => {
         ...(metricWeight > 0 ? { metricWeight } : {}),
         ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
         ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
+        moveOrganisers,
       });
       setHasUnsavedChanges(false);
     } catch {
@@ -2222,6 +2225,38 @@ const TrialsPage: React.FC = () => {
                 </button>
               )}
             </div>
+            {discordConfig?.guildId && (
+              <button
+                onClick={() => {
+                  const next = !moveOrganisers;
+                  setMoveOrganisers(next);
+                  // Persist immediately so the socket handler picks it up
+                  if (trial_session_id && uni_id) {
+                    committeeService.saveLobbyState(parseInt(uni_id), parseInt(trial_session_id), {
+                      lobbies,
+                      currentRound,
+                      ...(editableFinalTeams ? { editableFinalTeams } : {}),
+                      ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
+                      ...(metricWeight > 0 ? { metricWeight } : {}),
+                      ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
+                      ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
+                      moveOrganisers: next,
+                    }).catch(() => {});
+                  }
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                  moveOrganisers
+                    ? 'bg-amber-600/20 border-amber-500/40 text-amber-300'
+                    : 'bg-slate-600/20 border-slate-500/40 text-slate-400 hover:bg-slate-600/30'
+                }`}
+                title={moveOrganisers ? 'Organisers will be moved by the bot — click to disable' : 'Organisers are excluded from bot moves — click to enable'}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                Move Organisers: {moveOrganisers ? 'On' : 'Off'}
+              </button>
+            )}
             {discordConfig?.guildId && (
               <button
                 onClick={handleSummonAll}
