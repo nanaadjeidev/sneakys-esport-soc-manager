@@ -571,7 +571,9 @@ router.get('/:slug/announcements', async (req, res) => {
 
 /**
  * GET /api/university/:slug/committee
- * Public committee roster (active roles only)
+ * Public committee roster.
+ * Returns current year label, active committee members (with custom_description),
+ * and past year cohorts with their members.
  */
 router.get('/:slug/committee', async (req, res) => {
   const { slug } = req.params;
@@ -579,9 +581,18 @@ router.get('/:slug/committee', async (req, res) => {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
 
-    const result = await req.db.query(
+    // Current year
+    const yearResult = await req.db.query(
+      `SELECT year_id, year_label FROM committee_year WHERE uni_id = $1 AND is_current = TRUE`,
+      [uni.uni_id]
+    );
+    const currentYear = yearResult.rows[0] ?? null;
+
+    // Active (current) committee members
+    const currentResult = await req.db.query(
       `SELECT cr.role_id, cr.role_name, cr.role_order,
-              u.user_id, u.username, u.display_name, u.avatar_url
+              u.user_id, u.username, u.display_name, u.avatar_url,
+              ucr.custom_description
        FROM committeerole cr
        JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
        JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
@@ -590,7 +601,44 @@ router.get('/:slug/committee', async (req, res) => {
       [uni.uni_id]
     );
 
-    res.json({ committee: result.rows });
+    // Past years with their members
+    const pastYearsResult = await req.db.query(
+      `SELECT cy.year_id, cy.year_label, cy.ended_at,
+              cr.role_id, cr.role_name, cr.role_order,
+              u.user_id, u.username, u.display_name, u.avatar_url,
+              ucr.custom_description
+       FROM committee_year cy
+       JOIN usercommitteerole ucr ON ucr.year_id = cy.year_id
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
+       WHERE cy.uni_id = $1 AND cy.is_current = FALSE
+       ORDER BY cy.ended_at DESC, cr.role_order ASC, u.display_name ASC`,
+      [uni.uni_id]
+    );
+
+    // Group past year rows into { year_id, year_label, members[] }
+    const pastYearsMap = new Map();
+    for (const row of pastYearsResult.rows) {
+      if (!pastYearsMap.has(row.year_id)) {
+        pastYearsMap.set(row.year_id, { year_id: row.year_id, year_label: row.year_label, ended_at: row.ended_at, members: [] });
+      }
+      pastYearsMap.get(row.year_id).members.push({
+        role_id: row.role_id,
+        role_name: row.role_name,
+        role_order: row.role_order,
+        user_id: row.user_id,
+        username: row.username,
+        display_name: row.display_name,
+        avatar_url: row.avatar_url,
+        custom_description: row.custom_description,
+      });
+    }
+
+    res.json({
+      current_year: currentYear,
+      committee: currentResult.rows,
+      past_years: Array.from(pastYearsMap.values()),
+    });
   } catch (error) {
     logger.error('public.committee.fetch_failed', ctx(req, { event: 'public.committee.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch committee' });

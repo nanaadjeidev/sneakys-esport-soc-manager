@@ -4,6 +4,7 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import SignupDetailsModal from './SignupDetailsModal';
 import PremiumBadge from '../shared/PremiumBadge';
+import { MultiSelectCharacters } from '../shared/MultiSelectCharacters';
 import * as committeeService from '../../services/committeeService';
 
 interface TrialSignupsListProps {
@@ -131,6 +132,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
     rank_id: '' as string | number,
     status: 'pending' as 'pending' | 'accepted' | 'rejected' | 'waitlist',
     evaluator_notes: '',
+    customResponses: {} as Record<string, unknown>,
   });
   const [addPlayerSaving, setAddPlayerSaving] = useState(false);
   const [addPlayerError, setAddPlayerError] = useState<string | null>(null);
@@ -323,7 +325,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   };
 
   const handleOpenAddPlayerModal = () => {
-    setAddPlayerForm({ player_name: '', player_email: '', discord_username: '', rank_id: '', status: 'pending', evaluator_notes: '' });
+    setAddPlayerForm({ player_name: '', player_email: '', discord_username: '', rank_id: '', status: 'pending', evaluator_notes: '', customResponses: {} });
     setAddPlayerError(null);
     if (trial?.game_id) fetchGameRanks(trial.game_id);
     setShowAddPlayerModal(true);
@@ -344,6 +346,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         rank_id: addPlayerForm.rank_id ? Number(addPlayerForm.rank_id) : null,
         status: addPlayerForm.status,
         evaluator_notes: addPlayerForm.evaluator_notes.trim() || null,
+        custom_responses: Object.keys(addPlayerForm.customResponses).length > 0 ? addPlayerForm.customResponses : undefined,
       });
       setShowAddPlayerModal(false);
       fetchSignups();
@@ -1170,6 +1173,54 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                   <option value="waitlist">Waitlist</option>
                 </select>
               </div>
+
+              {/* Role selector — rendered if trial has role_selector custom fields */}
+              {trial?.custom_fields?.some(f => f.type === 'role_selector') && trial.custom_role_config && (
+                trial.custom_fields.filter(f => f.type === 'role_selector').map(field => {
+                  const selected: string[] = (addPlayerForm.customResponses[field.field_id] as string[]) || [];
+                  return (
+                    <div key={field.field_id}>
+                      <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>{field.label || 'Roles'}</label>
+                      <div className="flex flex-wrap gap-2">
+                        {Object.keys(trial.custom_role_config!).map(role => {
+                          const active = selected.includes(role);
+                          return (
+                            <button
+                              key={role}
+                              type="button"
+                              onClick={() => {
+                                const next = active ? selected.filter(r => r !== role) : [...selected, role];
+                                setAddPlayerForm(f => ({ ...f, customResponses: { ...f.customResponses, [field.field_id]: next } }));
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors"
+                              style={active
+                                ? { backgroundColor: `${homeTheme.accents.primary}33`, borderColor: homeTheme.accents.primary, color: homeTheme.accents.primary }
+                                : { backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.muted }}
+                            >
+                              {role}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+
+              {/* Character/weapon selector — rendered if trial has multiselect_characters custom fields */}
+              {trial?.custom_fields?.some(f => f.type === 'multiselect_characters') && trial.game_id && (
+                trial.custom_fields.filter(f => f.type === 'multiselect_characters').map(field => (
+                  <div key={field.field_id}>
+                    <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>{field.label || 'Characters / Weapons'}</label>
+                    <MultiSelectCharacters
+                      gameId={trial.game_id}
+                      value={(addPlayerForm.customResponses[field.field_id] as { character_ids: number[]; main_character_id?: number }) || { character_ids: [] }}
+                      onChange={sel => setAddPlayerForm(f => ({ ...f, customResponses: { ...f.customResponses, [field.field_id]: sel } }))}
+                      characterRoleMappings={null}
+                    />
+                  </div>
+                ))
+              )}
 
               {/* Evaluator Notes */}
               <div>

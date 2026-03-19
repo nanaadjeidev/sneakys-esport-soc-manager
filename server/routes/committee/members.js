@@ -2,6 +2,7 @@
  * Committee Members Routes
  *
  * Member management: list, assign role, remove role, handover, all-members, my-permissions, my-roles
+ * Year management: list years, create year, rename year, year-handover (bulk transition)
  * Mounted via server/routes/committee.js
  */
 
@@ -34,6 +35,35 @@ const AssignRoleBody = z.object({
 const HandoverBody = z.object({
   target_user_id: z.coerce.number().int().positive(),
   confirm_username: z.string().min(1),
+});
+
+const YearIdParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  year_id: z.coerce.number().int().positive(),
+});
+
+const UserRoleParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const CreateYearBody = z.object({
+  year_label: z.string().min(1).max(20),
+  set_current: z.boolean().optional().default(false),
+});
+
+const RenameYearBody = z.object({
+  year_label: z.string().min(1).max(20),
+});
+
+const YearHandoverBody = z.object({
+  new_year_label: z.string().min(1).max(20),
+  confirm: z.literal(true),
+});
+
+const UpdateDescriptionBody = z.object({
+  custom_description: z.string().max(50).nullable(),
 });
 
 /**
@@ -116,7 +146,7 @@ router.get('/members', validate(UniIdParams, 'params'), async (req, res) => {
       JOIN "User" u ON ucr.user_id = u.user_id AND u.is_deleted = FALSE
       JOIN committeerole cr ON ucr.role_id = cr.role_id
       WHERE cr.uni_id = $1 AND ucr.is_active = TRUE
-      ORDER BY cr.role_order, ucr.assigned_at`,
+      ORDER BY cr.is_president DESC, cr.role_order, ucr.assigned_at`,
       [uni_id]
     );
 
@@ -192,11 +222,18 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
       }
     }
 
+    // Resolve current committee year (if any) to tag the assignment
+    const yearResult = await req.db.query(
+      `SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE`,
+      [uni_id]
+    );
+    const currentYearId = yearResult.rows[0]?.year_id ?? null;
+
     // Assign the role
     await req.db.query(
-      `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active)
-       VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
-      [user_id, role_id]
+      `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+       VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)`,
+      [user_id, role_id, currentYearId]
     );
 
     // Fire-and-forget Discord role sync
@@ -397,6 +434,13 @@ router.post('/handover', requirePresident(), validate(UniIdParams, 'params'), va
 
     const presidentRoleId = presidentRole.rows[0].role_id;
 
+    // Resolve current year for tagging
+    const yearResult = await req.db.query(
+      `SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE`,
+      [uni_id]
+    );
+    const currentYearId = yearResult.rows[0]?.year_id ?? null;
+
     // Perform handover in a transaction
     const client = await req.db.connect();
     try {
@@ -409,11 +453,11 @@ router.post('/handover', requirePresident(), validate(UniIdParams, 'params'), va
         [currentUserId, presidentRoleId]
       );
 
-      // Assign president role to target
+      // Assign president role to target (tag with current year)
       await client.query(
-        `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active)
-         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
-        [target_user_id, presidentRoleId]
+        `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)`,
+        [target_user_id, presidentRoleId, currentYearId]
       );
 
       await client.query('COMMIT');
@@ -453,6 +497,283 @@ router.post('/handover', requirePresident(), validate(UniIdParams, 'params'), va
   } catch (error) {
     logger.error('committee.president.handover_failed', ctx(req, { event: 'committee.president.handover_failed', uniId: uni_id, toUserId: target_user_id, error: error.message }));
     res.status(500).json({ error: 'Failed to complete handover' });
+  }
+});
+
+// ============================================================================
+// Committee Year Management
+// ============================================================================
+
+/**
+ * GET /api/committee/:uni_id/years
+ * List all committee years for a university (most recent first)
+ */
+router.get('/years', validate(UniIdParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+
+  const isMember = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+     ) AS is_member`,
+    [req.session.userId, uni_id]
+  );
+  if (!isMember.rows[0].is_member) return res.status(403).json({ error: 'Not a committee member' });
+
+  try {
+    const result = await req.db.query(
+      `SELECT year_id, year_label, is_current, started_at, ended_at
+       FROM committee_year
+       WHERE uni_id = $1
+       ORDER BY started_at DESC`,
+      [uni_id]
+    );
+    res.json({ years: result.rows });
+  } catch (error) {
+    logger.error('committee.years.fetch_failed', ctx(req, { event: 'committee.years.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch committee years' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/years
+ * Create a new committee year. If set_current=true, marks it as current (and clears any prior current).
+ * President only.
+ */
+router.post('/years', requirePresident(), validate(UniIdParams, 'params'), validate(CreateYearBody), async (req, res) => {
+  const { uni_id } = req.params;
+  const { year_label, set_current } = req.body;
+
+  const client = await req.db.connect();
+  try {
+    await client.query('BEGIN');
+
+    if (set_current) {
+      // Unmark previous current year
+      await client.query(
+        `UPDATE committee_year SET is_current = FALSE, ended_at = CURRENT_TIMESTAMP
+         WHERE uni_id = $1 AND is_current = TRUE`,
+        [uni_id]
+      );
+    }
+
+    const result = await client.query(
+      `INSERT INTO committee_year (uni_id, year_label, is_current)
+       VALUES ($1, $2, $3)
+       RETURNING year_id, year_label, is_current, started_at`,
+      [uni_id, year_label, set_current ?? false]
+    );
+
+    await client.query('COMMIT');
+
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.GENERAL, TARGET_TYPES.UNIVERSITY, parseInt(uni_id),
+      { action: 'create_committee_year', year_label, set_current }
+    );
+
+    logger.info('committee.year.created', ctx(req, { event: 'committee.year.created', uniId: uni_id, year_label }));
+    res.status(201).json({ year: result.rows[0] });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.constraint === 'uq_committee_year_label') {
+      return res.status(409).json({ error: 'A year with that label already exists' });
+    }
+    logger.error('committee.year.create_failed', ctx(req, { event: 'committee.year.create_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to create committee year' });
+  } finally {
+    client.release();
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/years/:year_id
+ * Rename a committee year. President only.
+ */
+router.patch('/years/:year_id', requirePresident(), validate(YearIdParams, 'params'), validate(RenameYearBody), async (req, res) => {
+  const { uni_id, year_id } = req.params;
+  const { year_label } = req.body;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE committee_year SET year_label = $1
+       WHERE year_id = $2 AND uni_id = $3
+       RETURNING year_id, year_label, is_current`,
+      [year_label, year_id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Year not found' });
+
+    logger.info('committee.year.renamed', ctx(req, { event: 'committee.year.renamed', uniId: uni_id, year_id, year_label }));
+    res.json({ year: result.rows[0] });
+  } catch (error) {
+    if (error.constraint === 'uq_committee_year_label') {
+      return res.status(409).json({ error: 'A year with that label already exists' });
+    }
+    logger.error('committee.year.rename_failed', ctx(req, { event: 'committee.year.rename_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to rename year' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/years/year-handover
+ * Bulk committee handover:
+ *   1. Tags all currently active role assignments with the current year_id
+ *   2. Ends all active role assignments (is_active = FALSE)
+ *   3. Closes current year (is_current = FALSE, ended_at = now)
+ *   4. Creates new year with new_year_label (is_current = TRUE)
+ * President only. Requires { new_year_label, confirm: true }.
+ */
+router.post('/years/year-handover', requirePresident(), validate(UniIdParams, 'params'), validate(YearHandoverBody), async (req, res) => {
+  const { uni_id } = req.params;
+  const { new_year_label } = req.body;
+
+  const client = await req.db.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Get current year (may be null)
+    const currentYearResult = await client.query(
+      `SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE`,
+      [uni_id]
+    );
+    const currentYearId = currentYearResult.rows[0]?.year_id ?? null;
+
+    // Tag active role assignments with current year_id if they don't already have one
+    if (currentYearId) {
+      await client.query(
+        `UPDATE usercommitteerole ucr
+         SET year_id = $1
+         FROM committeerole cr
+         WHERE ucr.role_id = cr.role_id
+           AND cr.uni_id = $2
+           AND ucr.is_active = TRUE
+           AND ucr.year_id IS NULL`,
+        [currentYearId, uni_id]
+      );
+    }
+
+    // End all currently active role assignments for this university
+    const endedResult = await client.query(
+      `UPDATE usercommitteerole ucr
+       SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
+       FROM committeerole cr
+       WHERE ucr.role_id = cr.role_id
+         AND cr.uni_id = $1
+         AND ucr.is_active = TRUE
+       RETURNING ucr.user_id, ucr.role_id`,
+      [uni_id]
+    );
+    const endedCount = endedResult.rows.length;
+
+    // Close current year
+    if (currentYearId) {
+      await client.query(
+        `UPDATE committee_year SET is_current = FALSE, ended_at = CURRENT_TIMESTAMP
+         WHERE year_id = $1`,
+        [currentYearId]
+      );
+    }
+
+    // Create new year as current
+    const newYearResult = await client.query(
+      `INSERT INTO committee_year (uni_id, year_label, is_current)
+       VALUES ($1, $2, TRUE)
+       RETURNING year_id, year_label, is_current, started_at`,
+      [uni_id, new_year_label]
+    );
+    const newYear = newYearResult.rows[0];
+
+    await client.query('COMMIT');
+
+    // Fire-and-forget Discord role removal for all ended assignments
+    const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+    if (memberSync) {
+      for (const row of endedResult.rows) {
+        memberSync.syncCommitteeRoleToDiscord(parseInt(uni_id), row.user_id, row.role_id, 'remove');
+      }
+    }
+
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId,
+      ACTION_TYPES.GENERAL, TARGET_TYPES.UNIVERSITY, parseInt(uni_id),
+      { action: 'year_handover', from_year_id: currentYearId, new_year_label, roles_ended: endedCount }
+    );
+
+    logger.info('committee.year.handover', ctx(req, { event: 'committee.year.handover', uniId: uni_id, newYear: new_year_label, rolesEnded: endedCount }));
+    res.json({ success: true, new_year: newYear, roles_ended: endedCount });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.constraint === 'uq_committee_year_label') {
+      return res.status(409).json({ error: 'A year with that label already exists' });
+    }
+    logger.error('committee.year.handover_failed', ctx(req, { event: 'committee.year.handover_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to perform year handover' });
+  } finally {
+    client.release();
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/members/:user_id/:role_id/description
+ * Update the custom card description for a committee member's role assignment.
+ * Allowed if: the caller is editing their own description, OR the caller is president.
+ */
+router.patch('/members/:user_id/:role_id/description', validate(UserRoleParams, 'params'), validate(UpdateDescriptionBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  const { uni_id, user_id, role_id } = req.params;
+  const { custom_description } = req.body;
+
+  const isSelf = parseInt(user_id) === req.session.userId;
+
+  // If editing someone else's description, must be president
+  if (!isSelf) {
+    const presidentCheck = await req.db.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM usercommitteerole ucr
+         JOIN committeerole cr ON ucr.role_id = cr.role_id
+         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND cr.is_president = TRUE AND ucr.is_active = TRUE
+       ) AS is_president`,
+      [req.session.userId, uni_id]
+    );
+    if (!presidentCheck.rows[0].is_president) {
+      return res.status(403).json({ error: 'You can only edit your own description' });
+    }
+  } else {
+    // Verify caller is an active committee member of this university
+    const memberCheck = await req.db.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM usercommitteerole ucr
+         JOIN committeerole cr ON ucr.role_id = cr.role_id
+         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+       ) AS is_member`,
+      [req.session.userId, uni_id]
+    );
+    if (!memberCheck.rows[0].is_member) {
+      return res.status(403).json({ error: 'Not a committee member' });
+    }
+  }
+
+  try {
+    // Verify role belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_id FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+    if (roleCheck.rows.length === 0) return res.status(404).json({ error: 'Role not found for this university' });
+
+    const result = await req.db.query(
+      `UPDATE usercommitteerole SET custom_description = $1
+       WHERE user_id = $2 AND role_id = $3 AND is_active = TRUE
+       RETURNING user_id, role_id, custom_description`,
+      [custom_description, user_id, role_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Active role assignment not found' });
+
+    res.json({ success: true, custom_description: result.rows[0].custom_description });
+  } catch (error) {
+    logger.error('committee.member.description_update_failed', ctx(req, { event: 'committee.member.description_update_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update description' });
   }
 });
 

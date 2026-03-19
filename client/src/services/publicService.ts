@@ -93,7 +93,10 @@ export interface CommitteeMember {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  role_id: number;
   role_name: string;
+  role_order: number;
+  custom_description?: string | null;
 }
 
 export interface DiscordAnnouncement {
@@ -173,9 +176,22 @@ export async function getUniversityInternalSections(slug: string): Promise<{ sec
   return parseResponse<{ sections: InternalSection[] }>(res);
 }
 
-export async function getUniversityCommittee(slug: string): Promise<{ committee: CommitteeMember[] } | null> {
+export interface CommitteeYearPublic {
+  year_id: number;
+  year_label: string;
+  ended_at?: string | null;
+  members?: CommitteeMember[];
+}
+
+export interface UniversityCommitteeResponse {
+  current_year: CommitteeYearPublic | null;
+  committee: CommitteeMember[];
+  past_years: CommitteeYearPublic[];
+}
+
+export async function getUniversityCommittee(slug: string): Promise<UniversityCommitteeResponse | null> {
   const res = await fetch(`/api/university/${slug}/committee`);
-  return parseResponse<{ committee: CommitteeMember[] }>(res);
+  return parseResponse<UniversityCommitteeResponse>(res);
 }
 
 export async function getUniversityAnnouncements(slug: string): Promise<{ channels: unknown[] } | null> {

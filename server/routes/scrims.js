@@ -237,7 +237,7 @@ router.get('/my-matches', async (req, res) => {
       `SELECT t.team_id, t.team_name, g.game_id, g.game_name, g.image_url AS game_image_url
        FROM team t
        JOIN game g ON g.game_id = t.game_id
-       WHERE t.captain_id = $1`,
+       WHERE t.captain_id = $1 AND t.is_active = TRUE`,
       [req.session.userId]
     );
 

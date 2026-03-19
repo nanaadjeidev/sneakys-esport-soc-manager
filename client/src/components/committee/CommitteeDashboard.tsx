@@ -15,6 +15,7 @@ import DiscordSettings from './DiscordSettings';
 import UniversityPageManager from './UniversityPageManager';
 import WelfareTracking from './WelfareTracking';
 import EventsManagement from './EventsManagement';
+import CommitteeYearManager from './CommitteeYearManager';
 
 const CommitteeDashboard = () => {
   const { user, activeUniId } = useAuth();
@@ -299,6 +300,7 @@ const CommitteeDashboard = () => {
                 <h1 className="text-xl sm:text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
                   {activeTab === 'members' && 'Committee Members'}
                   {activeTab === 'roles' && 'Roles & Permissions'}
+                  {activeTab === 'years' && 'Committee Years'}
                   {activeTab === 'teams' && 'Team Management'}
                   {activeTab === 'trials' && 'Trials Management'}
                   {activeTab === 'templates' && 'Trial Templates'}
@@ -311,6 +313,7 @@ const CommitteeDashboard = () => {
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
                   {activeTab === 'roles' && 'Configure roles and permissions'}
+                  {activeTab === 'years' && 'Manage committee cohort years and perform handovers'}
                   {activeTab === 'teams' && 'Manage your competitive teams'}
                   {activeTab === 'trials' && 'Manage player trials and sign-ups'}
                   {activeTab === 'templates' && 'Browse, create, and manage trial templates'}
@@ -485,6 +488,7 @@ const CommitteeDashboard = () => {
         <div className="px-4 sm:px-8 py-4 sm:py-8">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
           {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
           {activeTab === 'templates' && <TemplatesManagement />}

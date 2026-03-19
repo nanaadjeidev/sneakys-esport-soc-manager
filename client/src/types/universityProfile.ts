@@ -21,6 +21,22 @@ export interface PublicCommitteeMember {
   username: string | null;
   display_name: string;
   avatar_url: string | null;
+  custom_description?: string | null;
+}
+
+export interface CommitteeYear {
+  year_id: number;
+  year_label: string;
+  is_current?: boolean;
+  started_at?: string;
+  ended_at?: string | null;
+  members?: PublicCommitteeMember[];
+}
+
+export interface PublicCommitteeResponse {
+  current_year: CommitteeYear | null;
+  committee: PublicCommitteeMember[];
+  past_years: CommitteeYear[];
 }
 
 export interface SocialLinks {

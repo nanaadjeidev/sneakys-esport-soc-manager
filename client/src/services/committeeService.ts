@@ -325,6 +325,61 @@ export async function removeMemberRole(uniId: number, userId: number, roleId: nu
   return parseResponse<void>(res);
 }
 
+export async function updateMemberDescription(uniId: number, userId: number, roleId: number, custom_description: string | null): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}/description`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ custom_description }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+// ─── Committee Years ──────────────────────────────────────────────────────────
+
+export interface CommitteeYear {
+  year_id: number;
+  year_label: string;
+  is_current: boolean;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export async function getCommitteeYears(uniId: number): Promise<{ years: CommitteeYear[] }> {
+  const res = await fetch(`/api/committee/${uniId}/years`, { credentials: 'include' });
+  return parseResponse<{ years: CommitteeYear[] }>(res);
+}
+
+export async function createCommitteeYear(uniId: number, year_label: string, set_current: boolean): Promise<{ year: CommitteeYear }> {
+  const res = await fetch(`/api/committee/${uniId}/years`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ year_label, set_current }),
+  });
+  return parseResponse<{ year: CommitteeYear }>(res);
+}
+
+export async function renameCommitteeYear(uniId: number, yearId: number, year_label: string): Promise<{ year: CommitteeYear }> {
+  const res = await fetch(`/api/committee/${uniId}/years/${yearId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ year_label }),
+  });
+  return parseResponse<{ year: CommitteeYear }>(res);
+}
+
+export async function performYearHandover(uniId: number, new_year_label: string): Promise<{ success: boolean; new_year: CommitteeYear; roles_ended: number }> {
+  const res = await fetch(`/api/committee/${uniId}/years/year-handover`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ new_year_label, confirm: true }),
+  });
+  return parseResponse<{ success: boolean; new_year: CommitteeYear; roles_ended: number }>(res);
+}
+
 // ─── Teams ───────────────────────────────────────────────────────────────────
 
 export async function getCommitteeTeams(uniId: number, roleParam?: string): Promise<{ teams: CommitteeTeam[] }> {

@@ -572,7 +572,7 @@ router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'
     }
 
     const { teams: finalTeams } = generateFinalTeams({
-      players: updatedPlayers,
+      players: updatedPlayers.filter(p => !p.notPresent),
       teamSize: gameConfig.teamSize,
       roleSlots: gameConfig.roleSlots || null,
       rankBias: trial.rank_bias ?? 0,

@@ -214,6 +214,7 @@ const PreTrialPage: React.FC = () => {
     usedCategoryIds?: string[];
   } | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
+  const [useDiscord, setUseDiscord] = useState(true);
   const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createStagingState, setCreateStagingState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createAnnouncementsState, setCreateAnnouncementsState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -339,9 +340,9 @@ const PreTrialPage: React.FC = () => {
         rank_bias: rankBias,
         metric_weight: metricWeight,
         metrics_config: metricsConfig,
-        discord_category_id: discordCategoryId || null,
-        discord_staging_voice_id: discordStagingVoiceId || null,
-        discord_announcements_channel_id: discordAnnouncementsId || null,
+        discord_category_id: (useDiscord && discordCategoryId) || null,
+        discord_staging_voice_id: (useDiscord && discordStagingVoiceId) || null,
+        discord_announcements_channel_id: (useDiscord && discordAnnouncementsId) || null,
         lobby_mode: lobbyMode,
       });
       navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
@@ -936,28 +937,42 @@ const PreTrialPage: React.FC = () => {
               borderColor: `${homeTheme.accents.primary}22`,
             }}
           >
-            <button
-              onClick={() => setDiscordExpanded(!discordExpanded)}
-              className="w-full flex items-center gap-3 p-5 text-left"
-            >
-              <svg
-                className={`w-4 h-4 transition-transform ${discordExpanded ? 'rotate-90' : ''}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                style={{ color: homeTheme.text.muted }}
+            <div className="w-full flex items-center gap-3 p-5">
+              <button
+                onClick={() => setDiscordExpanded(!discordExpanded)}
+                className="flex items-center gap-3 flex-1 text-left"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
-                <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
-              </svg>
-              <span className="text-sm font-semibold uppercase tracking-wide" style={{ color: homeTheme.text.muted }}>
-                Discord Integration
-              </span>
-            </button>
+                <svg
+                  className={`w-4 h-4 transition-transform ${discordExpanded ? 'rotate-90' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  style={{ color: homeTheme.text.muted }}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" style={{ color: useDiscord ? '#5865F2' : '#64748b' }}>
+                  <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
+                </svg>
+                <span className="text-sm font-semibold uppercase tracking-wide" style={{ color: homeTheme.text.muted }}>
+                  Discord Integration
+                </span>
+              </button>
+              {discordGuildId && (
+                <button
+                  type="button"
+                  onClick={() => setUseDiscord(v => !v)}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors shrink-0"
+                  style={useDiscord
+                    ? { borderColor: '#5865F233', backgroundColor: '#5865F215', color: '#818cf8' }
+                    : { borderColor: `${homeTheme.accents.primary}22`, backgroundColor: 'transparent', color: homeTheme.text.muted }}
+                >
+                  {useDiscord ? 'Enabled' : 'Disabled'}
+                </button>
+              )}
+            </div>
 
-            {discordExpanded && (
+            {discordExpanded && useDiscord && (
               <div className="px-5 pb-5 space-y-4">
                 {!discordGuildId ? (
                   <p className="text-sm" style={{ color: homeTheme.text.muted }}>

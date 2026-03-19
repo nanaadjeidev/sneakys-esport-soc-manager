@@ -233,7 +233,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       gameRank: gameRank,
       rankOrder: signup.rank_order || null,
       discordId: signup.discord_id || null,
-      initialRating: signup.initial_seeding != null ? parseFloat(signup.initial_seeding) : (signup.rating != null ? parseFloat(signup.rating) : null),
+      initialRating: signup.initial_seeding != null ? parseFloat(signup.initial_seeding) : null,
       notPresent: signup.no_show === true,
     };
   });
