@@ -40,7 +40,10 @@ export async function parseResponse<T>(res: Response): Promise<T> {
     502: 'Service temporarily unavailable',
     503: 'Service temporarily unavailable',
   };
-  const message = statusMessages[res.status] ?? `Unexpected error (${res.status})`;
+  const body = await res.json().catch(() => null);
+  const message = (body && typeof body.error === 'string' && body.error)
+    || statusMessages[res.status]
+    || `Unexpected error (${res.status})`;
   if (res.status === 401 || res.status === 403) throw new AuthError(message);
   if (res.status === 400 || res.status === 422) throw new ValidationError(message);
   throw new ServerError(message);
