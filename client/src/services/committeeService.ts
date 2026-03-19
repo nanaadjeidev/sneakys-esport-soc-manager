@@ -12,6 +12,7 @@ export interface CommitteeRole {
   display_order: number;
   discord_role_id: string | null;
   permissions: string[];
+  is_president?: boolean;
 }
 
 export interface CommitteeMember {
@@ -310,9 +311,11 @@ export async function getMembers(uniId: number): Promise<{ members: UniversityUs
 }
 
 export async function assignMemberRole(uniId: number, userId: number, roleId: number): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}`, {
+  const res = await fetch(`/api/committee/${uniId}/members`, {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId, role_id: roleId }),
   });
   return parseResponse<{ success: boolean }>(res);
 }

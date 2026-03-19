@@ -94,7 +94,7 @@ router.get('/all-members', validate(UniIdParams, 'params'), async (req, res) => 
        ORDER BY display_name ASC`,
       [uni_id]
     );
-    res.json({ users: result.rows });
+    res.json({ members: result.rows });
   } catch (error) {
     logger.error('committee.members.fetch_all_failed', ctx(req, { event: 'committee.members.fetch_all_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch members' });
@@ -716,7 +716,7 @@ router.post('/years/year-handover', requirePresident(), validate(UniIdParams, 'p
 /**
  * PATCH /api/committee/:uni_id/members/:user_id/:role_id/description
  * Update the custom card description for a committee member's role assignment.
- * Allowed if: the caller is editing their own description, OR the caller is president.
+ * Only the member themselves can edit their own description.
  */
 router.patch('/members/:user_id/:role_id/description', validate(UserRoleParams, 'params'), validate(UpdateDescriptionBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
@@ -724,34 +724,22 @@ router.patch('/members/:user_id/:role_id/description', validate(UserRoleParams, 
   const { uni_id, user_id, role_id } = req.params;
   const { custom_description } = req.body;
 
-  const isSelf = parseInt(user_id) === req.session.userId;
+  // Only the member themselves can edit their own description
+  if (parseInt(user_id) !== req.session.userId) {
+    return res.status(403).json({ error: 'You can only edit your own description' });
+  }
 
-  // If editing someone else's description, must be president
-  if (!isSelf) {
-    const presidentCheck = await req.db.query(
-      `SELECT EXISTS (
-         SELECT 1 FROM usercommitteerole ucr
-         JOIN committeerole cr ON ucr.role_id = cr.role_id
-         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND cr.is_president = TRUE AND ucr.is_active = TRUE
-       ) AS is_president`,
-      [req.session.userId, uni_id]
-    );
-    if (!presidentCheck.rows[0].is_president) {
-      return res.status(403).json({ error: 'You can only edit your own description' });
-    }
-  } else {
-    // Verify caller is an active committee member of this university
-    const memberCheck = await req.db.query(
-      `SELECT EXISTS (
-         SELECT 1 FROM usercommitteerole ucr
-         JOIN committeerole cr ON ucr.role_id = cr.role_id
-         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-       ) AS is_member`,
-      [req.session.userId, uni_id]
-    );
-    if (!memberCheck.rows[0].is_member) {
-      return res.status(403).json({ error: 'Not a committee member' });
-    }
+  // Verify caller is an active committee member of this university
+  const memberCheck = await req.db.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
+     ) AS is_member`,
+    [req.session.userId, uni_id]
+  );
+  if (!memberCheck.rows[0].is_member) {
+    return res.status(403).json({ error: 'Not a committee member' });
   }
 
   try {

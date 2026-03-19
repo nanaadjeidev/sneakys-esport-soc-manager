@@ -176,7 +176,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
             {/* Members List */}
             <div className="space-y-3">
               {roleData.members.map((member) => {
-                const canEditDescription = isPresident || member.user_id === user?.user_id;
+                const canEditDescription = member.user_id === user?.user_id;
                 return (
                 <div
                   key={`${member.user_id}-${member.role_id}`}

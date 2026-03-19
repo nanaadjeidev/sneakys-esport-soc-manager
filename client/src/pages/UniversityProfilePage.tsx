@@ -10,7 +10,9 @@ import {
   PublicAchievement,
   ArticleSummary,
   ArticleFull,
+  PublicCommitteeMember,
 } from '../types/universityProfile';
+import type { CommitteeYearPublic } from '../services/publicService';
 import { useAuth } from '../contexts/AuthContext';
 import * as publicService from '../services/publicService';
 import ShareButton from '../components/shared/ShareButton';
@@ -35,6 +37,7 @@ function detectTab(path: string): string {
   if (path.endsWith('/articles')) return 'articles';
   if (path.endsWith('/members-only')) return 'members-only';
   if (path.endsWith('/members')) return 'members';
+  if (path.endsWith('/committee')) return 'committee';
   return 'home';
 }
 
@@ -490,6 +493,7 @@ const UniversityProfilePage = () => {
     { id: 'events', label: 'Events', icon: null, path: `/university/${uniSlug}/events` },
     { id: 'articles', label: 'Articles', icon: null, path: `/university/${uniSlug}/articles` },
     { id: 'members', label: 'Members', icon: null, path: `/university/${uniSlug}/members` },
+    { id: 'committee', label: 'Committee', icon: null, path: `/university/${uniSlug}/committee` },
     ...(isMember ? [{ id: 'members-only', label: 'Members Only', icon: <LockIcon />, path: `/university/${uniSlug}/members-only` }] : []),
   ];
 
@@ -525,28 +529,6 @@ const UniversityProfilePage = () => {
           {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
 
           <div className="flex-1" />
-
-          {/* Tabs — desktop only (md+) */}
-          <div className="hidden md:flex items-center gap-1 shrink-0">
-            {tabItems.map((t) => (
-              <Link
-                key={t.id}
-                to={t.path}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                  tab === t.id || (tab === 'article' && t.id === 'articles') ? '' : 'text-gray-400 hover:text-white'
-                }`}
-                style={
-                  tab === t.id || (tab === 'article' && t.id === 'articles')
-                    ? { backgroundColor: `${accentColor}22`, color: accentColor }
-                    : {}
-                }
-              >
-                {t.icon
-                  ? <span className="inline-flex items-center gap-1 whitespace-nowrap">{t.icon}{t.label}</span>
-                  : t.label}
-              </Link>
-            ))}
-          </div>
 
           {/* Social icons — lg+ only */}
           {hasSocials && (
@@ -600,9 +582,9 @@ const UniversityProfilePage = () => {
           )}
         </div>
 
-        {/* ── Tab strip + pinned actions — mobile only ── */}
+        {/* ── Tab strip — all screen sizes ── */}
         <div
-          className="md:hidden flex items-center h-10"
+          className="flex items-center"
           style={{ borderTop: `1px solid ${accentColor}22` }}
         >
           {/* Scrollable tabs — takes all available width */}
@@ -610,12 +592,12 @@ const UniversityProfilePage = () => {
             className="flex-1 overflow-x-auto"
             style={{ scrollbarWidth: 'none' } as React.CSSProperties}
           >
-            <div className="flex items-center px-3 gap-1 h-10" style={{ minWidth: 'max-content' }}>
+            <div className="flex items-center px-3 gap-0.5" style={{ minWidth: 'max-content' }}>
               {tabItems.map((t) => (
                 <Link
                   key={t.id}
                   to={t.path}
-                  className={`px-3 py-1 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+                  className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                     tab === t.id || (tab === 'article' && t.id === 'articles') ? '' : 'text-gray-400 hover:text-white'
                   }`}
                   style={
@@ -632,10 +614,10 @@ const UniversityProfilePage = () => {
             </div>
           </div>
 
-          {/* Pinned welfare + report icons — always visible at right edge */}
+          {/* Pinned welfare + report icons — mobile only (desktop has them in row above) */}
           {(isMember || user) && (
             <div
-              className="flex items-center gap-1 px-2 shrink-0"
+              className="md:hidden flex items-center gap-1 px-2 shrink-0"
               style={{ borderLeft: `1px solid ${accentColor}22` }}
             >
               {isMember && (
@@ -687,6 +669,7 @@ const UniversityProfilePage = () => {
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members-only' && isMember && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
         {tab === 'members-only' && !isMember && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
@@ -880,6 +863,192 @@ function renderSection(
 }
 
 // ============================================================================
+// Committee Tab
+// ============================================================================
+const CommitteeTabAvatar = ({ src, name, accentColor }: { src: string | null; name: string; accentColor: string }) => {
+  const initials = name.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
+  if (src) return <img src={src} alt={name} className="w-14 h-14 rounded-full object-cover shrink-0" style={{ outline: `2px solid ${accentColor}33` }} />;
+  return (
+    <div className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-sm font-bold"
+      style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+      {initials || '?'}
+    </div>
+  );
+};
+
+type CommitteeRoleGroup = { roleId: number; roleName: string; members: PublicCommitteeMember[] };
+function groupCommitteeByRole(members: PublicCommitteeMember[]): CommitteeRoleGroup[] {
+  const grouped: CommitteeRoleGroup[] = [];
+  for (const m of members) {
+    const existing = grouped.find(g => g.roleId === m.role_id);
+    if (existing) existing.members.push(m);
+    else grouped.push({ roleId: m.role_id, roleName: m.role_name, members: [m] });
+  }
+  return grouped;
+}
+
+const CommitteeTab = ({
+  uniSlug,
+  accentColor,
+  cardColor,
+  textColor,
+}: {
+  uniSlug: string;
+  accentColor: string;
+  cardColor: string;
+  textColor: string;
+}) => {
+  const [currentMembers, setCurrentMembers] = useState<PublicCommitteeMember[]>([]);
+  const [currentYear, setCurrentYear] = useState<CommitteeYearPublic | null>(null);
+  const [pastYears, setPastYears] = useState<CommitteeYearPublic[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [expandedPastYears, setExpandedPastYears] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    publicService.getUniversityCommittee(uniSlug)
+      .then(d => {
+        if (d) {
+          setCurrentMembers(d.committee ?? []);
+          setCurrentYear(d.current_year ?? null);
+          setPastYears(d.past_years ?? []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, [uniSlug]);
+
+  const togglePastYear = (yearId: number) => {
+    setExpandedPastYears(prev => {
+      const next = new Set(prev);
+      if (next.has(yearId)) next.delete(yearId); else next.add(yearId);
+      return next;
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-12">
+        <div className="h-8 w-48 rounded mb-8 animate-pulse" style={{ backgroundColor: `${accentColor}22` }} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          {[...Array(6)].map((_, i) => (
+            <div key={i} className="rounded-xl p-5 animate-pulse" style={{ backgroundColor: cardColor }}>
+              <div className="w-14 h-14 rounded-full mx-auto mb-3" style={{ backgroundColor: `${accentColor}22` }} />
+              <div className="h-3 w-20 rounded mx-auto" style={{ backgroundColor: `${accentColor}22` }} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const grouped = groupCommitteeByRole(currentMembers);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-10">
+      <div className="flex flex-wrap items-center gap-3 mb-8">
+        <h1 className="text-3xl font-bold" style={{ color: textColor }}>Committee</h1>
+        {currentYear && (
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full"
+            style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+            {currentYear.year_label}
+          </span>
+        )}
+      </div>
+
+      {currentMembers.length === 0 && pastYears.length === 0 && (
+        <p className="text-center py-12" style={{ color: textColor, opacity: 0.5 }}>No committee members listed yet.</p>
+      )}
+
+      {/* Current committee — grouped by role */}
+      {grouped.map(group => (
+        <div key={group.roleId} className="mb-10">
+          <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
+            {group.roleName}
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {group.members.map(member => {
+              const card = (
+                <div className="rounded-xl p-5 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
+                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                  <p className="mt-3 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                  {member.custom_description && (
+                    <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
+                      "{member.custom_description}"
+                    </p>
+                  )}
+                </div>
+              );
+              return member.username ? (
+                <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{card}</Link>
+              ) : (
+                <div key={`${member.user_id}-${member.role_id}`}>{card}</div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      {/* Past committees */}
+      {pastYears.length > 0 && (
+        <div className="mt-10 space-y-3">
+          <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: textColor, opacity: 0.5 }}>
+            Past Committees
+          </h3>
+          {pastYears.map(year => {
+            const isOpen = expandedPastYears.has(year.year_id);
+            const pastGrouped = groupCommitteeByRole(year.members ?? []);
+            return (
+              <div key={year.year_id} className="rounded-xl border overflow-hidden" style={{ borderColor: `${accentColor}22` }}>
+                <button
+                  onClick={() => togglePastYear(year.year_id)}
+                  className="w-full flex items-center justify-between px-5 py-4 text-left transition-colors"
+                  style={{ backgroundColor: `${accentColor}0d` }}
+                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${accentColor}1a`; }}
+                  onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${accentColor}0d`; }}
+                >
+                  <span className="font-semibold" style={{ color: textColor }}>{year.year_label} Committee</span>
+                  <div className="flex items-center gap-3">
+                    {year.members && year.members.length > 0 && (
+                      <span className="text-xs" style={{ color: accentColor }}>{year.members.length} {year.members.length === 1 ? 'member' : 'members'}</span>
+                    )}
+                    <svg className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} style={{ color: accentColor }}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </button>
+                {isOpen && (
+                  <div className="px-5 py-5" style={{ backgroundColor: `${accentColor}08` }}>
+                    {pastGrouped.length > 0 ? pastGrouped.map(group => (
+                      <div key={group.roleId} className="mb-8">
+                        <h4 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>{group.roleName}</h4>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                          {group.members.map(member => (
+                            <div key={`${member.user_id}-${member.role_id}`}
+                              className="rounded-xl p-4 flex flex-col items-center text-center border"
+                              style={{ backgroundColor: cardColor, borderColor: `${accentColor}18` }}>
+                              <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                              <p className="mt-2 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )) : (
+                      <p className="text-sm" style={{ color: textColor, opacity: 0.4 }}>No member data for this year.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
 // Public Members Grid Tab — visible to all users
 // ============================================================================
 const MembersGridTab = ({
@@ -992,10 +1161,14 @@ const MembersTab = ({
 // ============================================================================
 const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicTeam[]; accentColor: string; cardColor: string; textColor: string }) => {
   const [filter, setFilter] = useState<'all' | 'student' | 'alumni'>('all');
+  const [showInactive, setShowInactive] = useState(false);
   const filtered = teams.filter((t) =>
     filter === 'all' ? true : t.team_type === filter
   );
-  const grouped = filtered.reduce<Record<string, PublicTeam[]>>((acc, t) => {
+  const activeFiltered = filtered.filter(t => t.is_active !== false);
+  const inactiveFiltered = filtered.filter(t => t.is_active === false);
+  const displayTeams = showInactive ? filtered : activeFiltered;
+  const grouped = displayTeams.reduce<Record<string, PublicTeam[]>>((acc, t) => {
     if (!acc[t.game_name]) acc[t.game_name] = [];
     acc[t.game_name].push(t);
     return acc;
@@ -1018,9 +1191,13 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
           ))}
         </div>
       </div>
-      {filtered.length === 0 ? (
+      {activeFiltered.length === 0 && inactiveFiltered.length === 0 && (
         <p className="text-center py-12" style={{ color: textColor, opacity: 0.6 }}>No teams found.</p>
-      ) : (
+      )}
+      {activeFiltered.length === 0 && inactiveFiltered.length > 0 && !showInactive && (
+        <p className="py-4" style={{ color: textColor, opacity: 0.5 }}>No active teams at the moment.</p>
+      )}
+      {Object.entries(grouped).length > 0 && (
         Object.entries(grouped).map(([gameName, gameTeams]) => (
           <div key={gameName} className="mb-10">
             <h3 className="text-xl font-semibold mb-4 flex items-center gap-2" style={{ color: accentColor }}>
@@ -1133,6 +1310,21 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
             </div>
           </div>
         ))
+      )}
+      {inactiveFiltered.length > 0 && (
+        <div className="mt-6">
+          <button
+            onClick={() => setShowInactive(prev => !prev)}
+            className="text-sm font-medium transition-colors px-3 py-1 rounded-full border"
+            style={{
+              color: '#64748b',
+              borderColor: '#64748b33',
+              backgroundColor: showInactive ? '#64748b18' : 'transparent',
+            }}
+          >
+            {showInactive ? 'Hide inactive teams' : `Show inactive teams (${inactiveFiltered.length})`}
+          </button>
+        </div>
       )}
     </div>
   );

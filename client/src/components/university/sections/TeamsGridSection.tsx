@@ -236,7 +236,10 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
     <div className="py-10 px-4 max-w-7xl mx-auto">
       <h2 className="text-3xl font-bold text-white mb-8">{title}</h2>
 
-      {/* Active teams */}
+      {/* Active teams — or empty state when all are inactive */}
+      {activeTeams.length === 0 && inactiveTeams.length > 0 && (
+        <p className="text-gray-400 text-sm mb-4">No active teams at the moment.</p>
+      )}
       {Object.entries(activeGrouped).map(([gameName, gameTeams]) => (
         <TeamsGameGroup
           key={gameName}
@@ -250,23 +253,9 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
 
       {/* Inactive teams — collapsed by default */}
       {inactiveTeams.length > 0 && (
-        <div className="mt-4">
-          <button
-            onClick={() => setShowInactive(prev => !prev)}
-            className="flex items-center gap-2 text-sm font-medium mb-4 transition-opacity hover:opacity-80"
-            style={{ color: '#64748b' }}
-          >
-            <svg
-              className={`w-4 h-4 transition-transform ${showInactive ? 'rotate-90' : ''}`}
-              fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-            {showInactive ? 'Hide' : 'Show'} inactive teams ({inactiveTeams.length})
-          </button>
-
+        <div className="mt-6">
           {showInactive && (
-            <div className="opacity-70">
+            <div className="opacity-70 mb-4">
               {Object.entries(inactiveGrouped).map(([gameName, gameTeams]) => (
                 <TeamsGameGroup
                   key={gameName}
@@ -279,6 +268,17 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
               ))}
             </div>
           )}
+          <button
+            onClick={() => setShowInactive(prev => !prev)}
+            className="text-sm font-medium transition-colors px-3 py-1 rounded-full border"
+            style={{
+              color: '#64748b',
+              borderColor: '#64748b33',
+              backgroundColor: showInactive ? '#64748b18' : 'transparent',
+            }}
+          >
+            {showInactive ? 'Hide inactive teams' : `Show inactive teams (${inactiveTeams.length})`}
+          </button>
         </div>
       )}
     </div>
