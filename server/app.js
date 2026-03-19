@@ -586,7 +586,7 @@ export async function createApp({
           created_at,
           is_premium,
           (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
-          0 as team_count
+          (SELECT COUNT(*) FROM team WHERE team.uni_id = University.uni_id AND team.is_active = TRUE) as team_count
         FROM University
         ORDER BY is_premium DESC, uni_name ASC
       `);
