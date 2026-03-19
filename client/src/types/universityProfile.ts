@@ -56,6 +56,7 @@ export interface PageConfig {
   social_links: SocialLinks;
   teams_visibility: TeamsVisibility;
   show_public_member_list?: boolean | null;
+  title_style?: string | null;
   updated_at: string;
 }
 
@@ -98,6 +99,7 @@ export interface PublicTeam {
   game_name: string;
   game_image_url: string | null;
   logo_url: string | null;
+  is_active: boolean;
   team_type: 'student' | 'alumni';
   team_rating: string | null;
   captain_name: string | null; // null when anonymous
@@ -183,6 +185,7 @@ export interface PageConfigPayload {
   right_sidebar_width?: number | null;
   social_links?: SocialLinks;
   teams_visibility?: TeamsVisibility;
+  title_style?: string | null;
 }
 
 export interface SectionPayload {

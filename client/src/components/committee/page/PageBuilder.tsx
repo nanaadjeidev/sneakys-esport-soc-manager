@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -944,6 +944,56 @@ const PageBuilder = ({ uniId }: Props) => {
             defaultValue="#6366f1"
             onChange={v => setConfig(c => ({ ...c, accent_color: v }))}
           />
+
+          {/* Title style — premium only */}
+          {uniIsPremium ? (
+            <div className="sm:col-span-2">
+              <label className="text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.secondary }}>
+                Hero Title Style
+                <span className="text-xs px-1.5 py-0.5 rounded font-semibold"
+                  style={{ backgroundColor: '#f59e0b22', color: '#fbbf24' }}>
+                  Premium
+                </span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {([
+                  { value: 'default',  label: 'Default',  preview: { color: '#ffffff' } },
+                  { value: 'gradient', label: 'Gradient', preview: { background: `linear-gradient(135deg, #ffffff 20%, ${config.accent_color || '#6366f1'})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' } },
+                  { value: 'glow',     label: 'Glow',     preview: { color: '#ffffff', textShadow: `0 0 12px ${config.accent_color || '#6366f1'}cc` } },
+                  { value: 'metallic', label: 'Metallic', preview: { background: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 25%, #f8fafc 50%, #94a3b8 75%, #e2e8f0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' } },
+                ] as const).map(style => {
+                  const isActive = (config.title_style || 'default') === style.value;
+                  return (
+                    <button
+                      key={style.value}
+                      type="button"
+                      onClick={() => setConfig(c => ({ ...c, title_style: style.value }))}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all"
+                      style={{
+                        borderColor: isActive ? (config.accent_color || '#6366f1') : `${homeTheme.accents.primary}22`,
+                        backgroundColor: isActive ? `${config.accent_color || '#6366f1'}15` : homeTheme.background.primary,
+                      }}
+                    >
+                      <span className="text-lg font-extrabold leading-none" style={style.preview as React.CSSProperties}>Aa</span>
+                      <span className="text-xs" style={{ color: isActive ? (config.accent_color || '#6366f1') : homeTheme.text.muted }}>{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="sm:col-span-2">
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl border"
+                style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
+                <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: '#f59e0b' }}>
+                  <path fillRule="evenodd" d="M10 1l2.928 5.932 6.543.952-4.735 4.615 1.117 6.512L10 15.934l-5.853 3.077 1.117-6.512L.529 7.884l6.543-.952L10 1z" clipRule="evenodd" />
+                </svg>
+                <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Hero title styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature — upgrade to unlock gradient, glow, and metallic title effects.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="sm:col-span-2">
             <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Subtitle</label>

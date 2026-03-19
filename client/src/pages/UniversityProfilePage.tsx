@@ -737,6 +737,7 @@ const HomeTab = ({
           config={profile.config}
           uniName={profile.uni_name}
           logoUrl={profile.logo_url}
+          isPremium={profile.is_premium}
         />
         <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor, opacity: 0.6 }}>
           <p className="text-lg">This page hasn't been set up yet.</p>
@@ -854,6 +855,7 @@ function renderSection(
           config={profile.config}
           uniName={profile.uni_name}
           logoUrl={profile.logo_url}
+          isPremium={profile.is_premium}
         />
       );
     case 'teams_grid':

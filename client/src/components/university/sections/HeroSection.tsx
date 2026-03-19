@@ -1,3 +1,4 @@
+import React from 'react';
 import { PageSection, PageConfig } from '../../../types/universityProfile';
 
 interface HeroSectionProps {
@@ -5,14 +6,42 @@ interface HeroSectionProps {
   config: PageConfig | null;
   uniName: string;
   logoUrl?: string | null;
+  isPremium?: boolean;
 }
 
-const HeroSection = ({ section, config, uniName, logoUrl }: HeroSectionProps) => {
+function getTitleStyle(titleStyle: string | null | undefined, accentColor: string): React.CSSProperties {
+  switch (titleStyle) {
+    case 'gradient':
+      return {
+        background: `linear-gradient(135deg, #ffffff 20%, ${accentColor})`,
+        WebkitBackgroundClip: 'text',
+        WebkitTextFillColor: 'transparent',
+        backgroundClip: 'text',
+      };
+    case 'glow':
+      return {
+        color: '#ffffff',
+        textShadow: `0 0 20px ${accentColor}99, 0 0 50px ${accentColor}55, 0 0 80px ${accentColor}33`,
+      };
+    case 'metallic':
+      return {
+        background: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 25%, #f8fafc 50%, #94a3b8 75%, #e2e8f0 100%)',
+        WebkitBackgroundClip: 'text',
+        WebkitTextFillColor: 'transparent',
+        backgroundClip: 'text',
+      };
+    default:
+      return { color: '#ffffff' };
+  }
+}
+
+const HeroSection = ({ section, config, uniName, logoUrl, isPremium }: HeroSectionProps) => {
   const title = (section.config?.title as string) || config?.hero_title || uniName;
   const subtitle = (section.config?.subtitle as string) || config?.hero_subtitle || '';
   const hasSectionBg = !!(section.config?.bg_image as string);
   const bgImage = (section.config?.bg_image as string) || config?.hero_image_url || '';
   const accentColor = config?.accent_color || '#6366f1';
+  const titleStyle = isPremium ? getTitleStyle(config?.title_style, accentColor) : { color: '#ffffff' };
   // Section-level focal point overrides page-level; page-level used when section has no own bg
   const focalX = hasSectionBg
     ? ((section.config?.focal_x as number) ?? 50)
@@ -43,7 +72,7 @@ const HeroSection = ({ section, config, uniName, logoUrl }: HeroSectionProps) =>
         )}
         <h1
           className="text-4xl md:text-6xl font-extrabold mb-4 tracking-tight"
-          style={{ color: '#ffffff' }}
+          style={titleStyle}
         >
           {title}
         </h1>

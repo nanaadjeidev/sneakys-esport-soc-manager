@@ -54,7 +54,7 @@ router.get('/:slug', async (req, res) => {
         `SELECT uni_id, hero_title, hero_subtitle, hero_image_url, about_text,
                 accent_color, bg_color, card_color, text_color, discord_widget_url,
                 left_sidebar_width, right_sidebar_width, social_links, teams_visibility,
-                updated_at
+                title_style, updated_at
          FROM universitypageconfig WHERE uni_id = $1`,
         [uni.uni_id]
       ),
@@ -110,6 +110,7 @@ router.get('/:slug/teams', async (req, res) => {
         t.team_name,
         t.team_type,
         t.team_rating,
+        t.is_active,
         t.captain_id,
         t.nse_link,
         t.nuel_link,
@@ -146,7 +147,7 @@ router.get('/:slug/teams', async (req, res) => {
       LEFT JOIN "User" mu ON tu.user_id = mu.user_id
       LEFT JOIN team_category tc ON tc.category_id = t.category_id
       WHERE t.uni_id = $1
-      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.is_active, t.captain_id,
                t.nse_link, t.nuel_link, t.logo_url, t.category_id, tc.name, t.category_rank,
                g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
       ORDER BY g.game_name, t.team_name`,
@@ -585,7 +586,7 @@ router.get('/:slug/committee', async (req, res) => {
        JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
        JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
        WHERE cr.uni_id = $1
-       ORDER BY cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
+       ORDER BY cr.is_president DESC, cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
       [uni.uni_id]
     );
 

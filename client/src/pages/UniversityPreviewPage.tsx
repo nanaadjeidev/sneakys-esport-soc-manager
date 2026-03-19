@@ -31,6 +31,7 @@ const UniversityPreviewPage = () => {
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const [uniName, setUniName] = useState('Preview');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [isPremium, setIsPremium] = useState(false);
   const [teams, setTeams] = useState<PublicTeam[]>([]);
   const [events, setEvents] = useState<PublicEvent[]>([]);
   const [achievements, setAchievements] = useState<PublicAchievement[]>([]);
@@ -54,6 +55,7 @@ const UniversityPreviewPage = () => {
       if (profile) {
         setUniName(profile.uni_name || 'Preview');
         setLogoUrl(profile.logo_url || null);
+        setIsPremium(profile.is_premium || false);
       }
       setTeams(t?.teams ?? []);
       setEvents(e?.events ?? []);
@@ -109,7 +111,7 @@ const UniversityPreviewPage = () => {
           const renderOne = (section: PageSection) => {
             switch (section.section_type) {
               case 'hero':
-                return <HeroSection key={section.section_id} section={section} config={config} uniName={uniName} logoUrl={logoUrl} />;
+                return <HeroSection key={section.section_id} section={section} config={config} uniName={uniName} logoUrl={logoUrl} isPremium={isPremium} />;
               case 'teams_grid':
                 return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} sectionConfig={section.config} />;
               case 'achievement_list':
