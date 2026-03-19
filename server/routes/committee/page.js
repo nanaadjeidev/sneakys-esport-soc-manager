@@ -105,7 +105,7 @@ router.put('/page/config', async (req, res) => {
       ? title_style
       : 'default';
 
-    const VALID_SUBTITLE_STYLES = ['plain', 'eyebrow', 'badge', 'divider', 'tag'];
+    const VALID_SUBTITLE_STYLES = ['plain', 'underline', 'overline', 'pill', 'ruled'];
     const resolvedSubtitleStyle = isPremium && VALID_SUBTITLE_STYLES.includes(subtitle_style)
       ? subtitle_style
       : 'plain';

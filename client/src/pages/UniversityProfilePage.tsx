@@ -592,7 +592,7 @@ const UniversityProfilePage = () => {
             className="flex-1 overflow-x-auto"
             style={{ scrollbarWidth: 'none' } as React.CSSProperties}
           >
-            <div className="flex items-center justify-center px-3 gap-0.5" style={{ minWidth: 'max-content' }}>
+            <div className="flex items-center justify-center px-3 py-2 gap-0.5" style={{ minWidth: 'max-content' }}>
               {tabItems.map((t) => (
                 <Link
                   key={t.id}
