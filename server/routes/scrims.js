@@ -116,7 +116,7 @@ router.get('/board', validate(BoardQuery, 'query'), async (req, res) => {
        JOIN team t ON t.team_id = sr.team_id
        JOIN university u ON u.uni_id = sr.uni_id
        JOIN game g ON g.game_id = sr.game_id
-       JOIN "User" uc ON uc.user_id = sr.created_by
+       LEFT JOIN "User" uc ON uc.user_id = sr.created_by AND uc.is_deleted = FALSE
        WHERE ${conditions.join(' AND ')}
        ORDER BY sr.created_at DESC`,
       params

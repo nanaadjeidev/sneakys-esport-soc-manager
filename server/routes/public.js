@@ -583,7 +583,7 @@ router.get('/:slug/committee', async (req, res) => {
               u.user_id, u.username, u.display_name, u.avatar_url
        FROM committeerole cr
        JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
-       JOIN "User" u ON u.user_id = ucr.user_id
+       JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
        WHERE cr.uni_id = $1
        ORDER BY cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
       [uni.uni_id]
@@ -625,6 +625,7 @@ router.get('/:slug/members', async (req, res) => {
        FROM "User"
        WHERE uni_id = $1
          AND verified = TRUE
+         AND is_deleted = FALSE
          AND COALESCE(hide_from_member_list, FALSE) = FALSE
        ORDER BY display_name ASC`,
       [uni.uni_id]
@@ -687,7 +688,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     let subjectUserId = null;
     if (subject_username) {
       const subjectRes = await req.db.query(
-        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 LIMIT 1`,
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
         [subject_username.trim(), uni.uni_id]
       );
       subjectUserId = subjectRes.rows[0]?.user_id || null;
@@ -752,7 +753,7 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: 'You have already reported this page' });
+      return res.status(409).json({ error: "You've already reported this university — we're looking into it!" });
     }
     logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });

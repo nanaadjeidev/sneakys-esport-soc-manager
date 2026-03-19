@@ -59,7 +59,8 @@ router.get('/all-members', validate(UniIdParams, 'params'), async (req, res) => 
     const result = await req.db.query(
       `SELECT user_id, username, display_name, avatar_url
        FROM "User"
-       WHERE uni_id = $1 OR secondary_uni_id = $1
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND is_deleted = FALSE
        ORDER BY display_name ASC`,
       [uni_id]
     );
@@ -112,7 +113,7 @@ router.get('/members', validate(UniIdParams, 'params'), async (req, res) => {
         -- Check if this is the president
         (cr.is_president = TRUE) as is_president
       FROM usercommitteerole ucr
-      JOIN "User" u ON ucr.user_id = u.user_id
+      JOIN "User" u ON ucr.user_id = u.user_id AND u.is_deleted = FALSE
       JOIN committeerole cr ON ucr.role_id = cr.role_id
       WHERE cr.uni_id = $1 AND ucr.is_active = TRUE
       ORDER BY cr.role_order, ucr.assigned_at`,

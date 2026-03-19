@@ -694,6 +694,26 @@ export async function createApp({
       url: req.originalUrl,
       ip: getRealIp(req),
     });
+
+    // Notify all platform admins — fire-and-forget so this never blocks the response
+    pool.query('SELECT user_id FROM "User" WHERE is_platform_admin = TRUE AND is_deleted = FALSE')
+      .then(({ rows }) => {
+        if (!rows.length) return;
+        const values = rows.map((_, i) => `($${i * 5 + 1}, $${i * 5 + 2}, $${i * 5 + 3}, $${i * 5 + 4}, $${i * 5 + 5})`).join(', ');
+        const params = rows.flatMap(r => [
+          r.user_id,
+          'system_error',
+          'Server Error',
+          `${req.method} ${req.originalUrl} — ${err.message}`,
+          '/admin',
+        ]);
+        return pool.query(
+          `INSERT INTO notification (user_id, notification_type, title, body, link_url) VALUES ${values}`,
+          params
+        );
+      })
+      .catch(notifErr => logger.error('Failed to send 500 admin notifications', { error: notifErr.message }));
+
     res.status(500).json({
       error: 'Internal server error',
       message: err.message

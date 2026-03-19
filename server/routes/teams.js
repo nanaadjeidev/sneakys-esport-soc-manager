@@ -294,7 +294,7 @@ router.post('/:team_id/report', reportLimiter, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: 'You have already reported this team' });
+      return res.status(409).json({ error: "You've already reported this team — we're looking into it!" });
     }
     logger.error('teams.report.submit_failed', ctx(req, { event: 'teams.report.submit_failed', teamId: req.params.team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
