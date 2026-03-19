@@ -226,7 +226,7 @@ export async function deletePageArticle(uniId: number, id: number): Promise<void
 
 // ─── Images ──────────────────────────────────────────────────────────────────
 
-export async function uploadPageImage(uniId: number, imageType: string, file: File): Promise<{ url: string }> {
+export async function uploadPageImage(uniId: number, file: File, imageType: string): Promise<{ url: string }> {
   const form = new FormData();
   form.append('image', file);
   form.append('type', imageType);

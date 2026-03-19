@@ -81,7 +81,7 @@ router.get('/:team_id', async (req, res) => {
          tu.user_id, mu.username, mu.display_name, mu.avatar_url,
          tu.player_role, tu.is_active,
          (tu.user_id = t.captain_id) AS is_captain,
-         mu.is_premium
+         mu.is_premium, mu.is_deleted
        FROM teamuser tu
        JOIN "User" mu ON mu.user_id = tu.user_id
        JOIN team t ON t.team_id = tu.team_id

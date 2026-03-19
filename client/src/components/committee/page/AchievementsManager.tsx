@@ -17,6 +17,7 @@ interface TeamOption {
   team_name: string;
   game_id: number | null;
   game_name: string | null;
+  created_at?: string | null;
 }
 
 interface Props { uniId: number; }
@@ -46,7 +47,8 @@ const AchievementsManager = ({ uniId }: Props) => {
         team_id: t.team_id,
         team_name: t.team_name,
         game_id: t.game_id,
-        game_name: t.game_name
+        game_name: t.game_name,
+        created_at: t.created_at,
       })));
     }).finally(() => setIsLoading(false));
   }, [uniId]);
@@ -113,9 +115,9 @@ const AchievementsManager = ({ uniId }: Props) => {
                     <span className="text-xs px-2 py-0.5 rounded bg-white/5" style={{ color: homeTheme.text.muted }}>{ach.season}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3" style={{ color: homeTheme.text.secondary }}>
                   {ach.game_id && (
-                    <GameBadge game={{ game_id: ach.game_id, game_name: ach.game_name || '' }} size="xs" />
+                    <GameBadge game={{ game_id: ach.game_id, game_name: ach.game_name || '', image_url: ach.game_image_url }} size="xs" />
                   )}
                   <p className="text-sm truncate" style={{ color: homeTheme.text.secondary }}>
                     {ach.team_name || 'Individual'}

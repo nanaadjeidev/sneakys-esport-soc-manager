@@ -139,6 +139,7 @@ interface RosterMember {
   is_active: boolean;
   is_captain: boolean;
   is_premium?: boolean;
+  is_deleted?: boolean;
 }
 
 interface Achievement {
@@ -646,7 +647,7 @@ const TeamPage = () => {
             <div className="space-y-2">
               {roster.map(m => (
                 <div key={m.user_id} className="flex items-center gap-2.5">
-                  {m.username ? (
+                  {m.username && !m.is_deleted ? (
                     <Link to={`/user/${m.username}`} className="shrink-0">
                       {m.avatar_url ? (
                         <img src={m.avatar_url} alt=""
@@ -663,23 +664,17 @@ const TeamPage = () => {
                       )}
                     </Link>
                   ) : (
-                    m.avatar_url ? (
-                      <img src={m.avatar_url} alt=""
-                        className="w-8 h-8 rounded-full object-cover shrink-0"
-                        style={{ border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)' }} />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                        style={{
-                          backgroundColor: 'rgba(99,102,241,0.2)', color: '#818cf8',
-                          border: m.is_captain ? '1.5px solid #eab308' : '1.5px solid var(--border)',
-                        }}>
-                        {m.display_name[0]?.toUpperCase()}
-                      </div>
-                    )
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                      style={{
+                        backgroundColor: 'rgba(99,102,241,0.1)', color: '#818cf850',
+                        border: m.is_captain ? '1.5px solid #eab30850' : '1.5px solid var(--border)',
+                      }}>
+                      {m.is_deleted ? '?' : (m.display_name[0]?.toUpperCase())}
+                    </div>
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                    {m.username ? (
+                    {m.username && !m.is_deleted ? (
                       <UserHoverCard username={m.username}>
                         <Link to={`/user/${m.username}`}
                           className="text-sm font-medium truncate block hover:underline underline-offset-2"
@@ -689,9 +684,11 @@ const TeamPage = () => {
                       </UserHoverCard>
                     ) : (
                       <span className="text-sm font-medium truncate block"
-                        style={{ color: 'var(--text-primary)' }}>{m.display_name}</span>
+                        style={{ color: 'var(--text-muted)' }}>
+                        {m.is_deleted ? `@${m.username}` : m.display_name}
+                      </span>
                     )}
-                    {m.is_premium && <PremiumBadge variant="user" size={11} />}
+                    {m.is_premium && !m.is_deleted && <PremiumBadge variant="user" size={11} />}
                     </div>
                     <div className="flex items-center gap-1">
                       {m.is_captain && (
