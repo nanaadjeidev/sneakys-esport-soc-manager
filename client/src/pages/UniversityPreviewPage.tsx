@@ -113,21 +113,21 @@ const UniversityPreviewPage = () => {
               case 'hero':
                 return <HeroSection key={section.section_id} section={section} config={config} uniName={uniName} logoUrl={logoUrl} isPremium={isPremium} />;
               case 'teams_grid':
-                return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} sectionConfig={section.config} />;
+                return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} sectionConfig={section.config} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'achievement_list':
-                return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} />;
+                return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'events_feed':
-                return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} />;
+                return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'rich_text':
-                return <RichTextSection key={section.section_id} section={section} accentColor={accentColor} />;
+                return <RichTextSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'custom_image':
                 return <CustomImageSection key={section.section_id} section={section} accentColor={accentColor} />;
               case 'discord_widget':
                 return <DiscordWidgetSection key={section.section_id} section={section} accentColor={accentColor} bgColor={bgColor} />;
               case 'discord_announcements':
-                return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug || ''} />;
+                return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug || ''} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'committee_grid':
-                return <CommitteeMembersSection key={section.section_id} section={section} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} uniSlug={uniSlug || ''} />;
+                return <CommitteeMembersSection key={section.section_id} section={section} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} uniSlug={uniSlug || ''} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               default:
                 return null;
             }
