@@ -100,6 +100,7 @@ const MeetingBody = z.object({
   voice_channel_id: z.string().max(30).optional().nullable(),
   notify_channel_id: z.string().max(30).optional().nullable(),
   invitee_user_ids: z.array(z.number().int().positive()).optional().default([]),
+  manual_attendees: z.array(z.string().min(1).max(100)).optional().default([]),
   reminders: z.array(z.object({
     hours_before: z.number().positive(),
     label: z.string().max(50),
@@ -112,6 +113,7 @@ const UpdateMeetingBody = z.object({
   voice_channel_id: z.string().max(30).optional().nullable(),
   notify_channel_id: z.string().max(30).optional().nullable(),
   notes: z.string().optional().nullable(),
+  manual_attendees: z.array(z.string().min(1).max(100)).optional(),
 });
 
 const AttendanceBody = z.object({
@@ -239,7 +241,7 @@ router.get('/meetings/:id', validate(UniAndIdParams, 'params'), async (req, res)
 router.post('/meetings', validate(MeetingBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
-  const { title, scheduled_at, recurrence, voice_channel_id, notify_channel_id, invitee_user_ids, reminders } = req.body;
+  const { title, scheduled_at, recurrence, voice_channel_id, notify_channel_id, invitee_user_ids, manual_attendees, reminders } = req.body;
 
   try {
     const canManage = await assertManageMeetings(req.db, req.session.userId, uni_id);
@@ -277,10 +279,10 @@ router.post('/meetings', validate(MeetingBody), async (req, res) => {
     const insertedMeetings = [];
     for (const date of instanceDates) {
       const r = await req.db.query(
-        `INSERT INTO meeting (series_id, uni_id, title, scheduled_at, voice_channel_id, notify_channel_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO meeting (series_id, uni_id, title, scheduled_at, voice_channel_id, notify_channel_id, manual_attendees, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *`,
-        [seriesId, uni_id, title, date.toISOString(), voice_channel_id || null, notify_channel_id || null, req.session.userId]
+        [seriesId, uni_id, title, date.toISOString(), voice_channel_id || null, notify_channel_id || null, manual_attendees || [], req.session.userId]
       );
       insertedMeetings.push(r.rows[0]);
     }
@@ -375,6 +377,7 @@ router.put('/meetings/:id', validate(UniAndIdParams, 'params'), validate(UpdateM
     if (voice_channel_id !== undefined) { updates.push(`voice_channel_id = $${p++}`); values.push(voice_channel_id); }
     if (notify_channel_id !== undefined) { updates.push(`notify_channel_id = $${p++}`); values.push(notify_channel_id); }
     if (notes !== undefined) { updates.push(`notes = $${p++}`); values.push(notes); }
+    if (req.body.manual_attendees !== undefined) { updates.push(`manual_attendees = $${p++}`); values.push(req.body.manual_attendees); }
     if (updates.length === 0) return res.status(400).json({ error: 'No fields to update' });
 
     values.push(id);

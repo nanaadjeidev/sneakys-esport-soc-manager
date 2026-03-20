@@ -1201,6 +1201,7 @@ export interface Meeting {
   notify_channel_id: string | null;
   notes: string | null;
   notes_posted: boolean;
+  manual_attendees: string[];
   created_by: number | null;
   created_at: string;
   creator_name: string | null;

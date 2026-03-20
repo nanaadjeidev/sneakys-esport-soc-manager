@@ -121,6 +121,8 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
   const [voiceChannelId, setVoiceChannelId] = useState('');
   const [notifyChannelId, setNotifyChannelId] = useState('');
   const [selectedInvitees, setSelectedInvitees] = useState<number[]>([]);
+  const [manualAttendees, setManualAttendees] = useState<string[]>([]);
+  const [manualInput, setManualInput] = useState('');
   const [selectedReminders, setSelectedReminders] = useState<boolean[]>([false, true, false]);
 
   const [members, setMembers] = useState<CommitteeMember[]>([]);
@@ -134,8 +136,13 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
   useEffect(() => {
     (async () => {
       try {
-        const membersData = await committeeService.getAllMembers(uniId);
-        setMembers((membersData.members ?? []) as CommitteeMember[]);
+        const membersData = await committeeService.getMembers(uniId);
+        // Deduplicate by user_id (members with multiple roles appear once per role)
+        const seen = new Map<number, CommitteeMember>();
+        for (const m of (membersData.members ?? []) as CommitteeMember[]) {
+          if (!seen.has(m.user_id)) seen.set(m.user_id, m);
+        }
+        setMembers([...seen.values()]);
       } catch { /* non-fatal */ }
 
       setLoadingChannels(true);
@@ -181,6 +188,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
         voice_channel_id: voiceChannelId || null,
         notify_channel_id: notifyChannelId || null,
         invitee_user_ids: selectedInvitees,
+        manual_attendees: manualAttendees,
         reminders,
       });
       onCreated();
@@ -378,6 +386,58 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
                 );
               })}
             </div>
+          </div>
+
+          {/* Manual attendees */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Manual Attendees <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>(guests — not tracked)</span>
+            </label>
+            <div className="flex gap-2 mb-2">
+              <input
+                type="text"
+                value={manualInput}
+                onChange={e => setManualInput(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && manualInput.trim()) {
+                    e.preventDefault();
+                    if (!manualAttendees.includes(manualInput.trim())) {
+                      setManualAttendees(prev => [...prev, manualInput.trim()]);
+                    }
+                    setManualInput('');
+                  }
+                }}
+                placeholder="Type a name and press Enter"
+                maxLength={100}
+                className="flex-1 px-3 py-2 rounded-lg border outline-none"
+                style={{ ...inputStyle, fontSize: '16px' }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (manualInput.trim() && !manualAttendees.includes(manualInput.trim())) {
+                    setManualAttendees(prev => [...prev, manualInput.trim()]);
+                  }
+                  setManualInput('');
+                }}
+                className="px-3 py-2 rounded-lg text-sm font-medium"
+                style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+              >
+                Add
+              </button>
+            </div>
+            {manualAttendees.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {manualAttendees.map((name, i) => (
+                  <span key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}15`, color: homeTheme.text.secondary }}>
+                    {name}
+                    <button type="button" onClick={() => setManualAttendees(prev => prev.filter((_, j) => j !== i))}
+                      style={{ color: homeTheme.text.muted }} className="hover:text-white">&times;</button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Reminders */}
@@ -954,6 +1014,23 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                     </div>
                   )}
                 </div>
+
+                {/* Manual attendees */}
+                {(detailMeeting.manual_attendees ?? []).length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
+                      Manual Attendees <span style={{ color: homeTheme.text.muted }}>(guests — not tracked)</span>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detailMeeting.manual_attendees.map((name, i) => (
+                        <span key={i} className="px-2 py-0.5 rounded-full text-xs"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}15`, color: homeTheme.text.secondary }}>
+                          {name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Reminders */}
                 {reminders.length > 0 && (
