@@ -121,6 +121,7 @@ const ScrimsPage = () => {
 
   const [loadingBoard, setLoadingBoard] = useState(true);
   const [loadingMyMatches, setLoadingMyMatches] = useState(false);
+  const [myMatchesError, setMyMatchesError] = useState(false);
 
   const [filterGame, setFilterGame] = useState<number | ''>('');
   const [filterType, setFilterType] = useState<'' | 'scrim' | 'exhibition'>('');
@@ -149,6 +150,7 @@ const ScrimsPage = () => {
   const fetchMyMatches = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoadingMyMatches(true);
+    setMyMatchesError(false);
     try {
       const data = await getMyMatches();
       setMyMatches((data?.matches as unknown as Match[]) || []);
@@ -156,7 +158,7 @@ const ScrimsPage = () => {
       setIncomingApplications((data?.incoming_applications as unknown as Application[]) || []);
       setMyApplications((data?.my_applications as unknown as MyApplication[]) || []);
     } catch {
-      // leave existing state on error
+      setMyMatchesError(true);
     } finally {
       setLoadingMyMatches(false);
     }
@@ -206,7 +208,7 @@ const ScrimsPage = () => {
                 Find opponents · arrange matches · track results
               </p>
             </div>
-            {isCaptain && (
+            {isAuthenticated && (
               <div className="flex gap-2 w-full sm:w-auto">
                 <button onClick={() => setPostMode('board')}
                   className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-semibold text-white min-h-[44px]"
@@ -225,6 +227,13 @@ const ScrimsPage = () => {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6">
+
+        {/* My matches fetch error banner */}
+        {myMatchesError && (
+          <div className="mb-4 px-4 py-3 rounded-lg text-sm" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
+            Could not load your match data. Please refresh the page to try again.
+          </div>
+        )}
 
         {/* Mobile tab switcher (captains only) */}
         {isCaptain && (
