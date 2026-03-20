@@ -73,7 +73,11 @@ export function createSupportServerSyncFeature() {
         }
       };
 
-      // ── Core sync logic ─────────────────────────────────────────────────────
+      // ── Core sync logic: full reconcile for one member ──────────────────────
+      //
+      // Fetches the user's ground truth from the DB (university, committee
+      // status, admin status) then diffs against their current Discord roles,
+      // adding what they should have and removing what they shouldn't.
       const syncMember = async (member) => {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
@@ -81,55 +85,82 @@ export function createSupportServerSyncFeature() {
 
         const discordId = member.id;
 
-        // Look up user and their university
+        // Look up user, their university, and all known university role IDs
         let userRow;
+        let allUniRoles; // Map<discord_role_id, uni_id> — all roles across all unis
         try {
-          const res = await pool.query(
-            `SELECT u.user_id, u.uni_id, u.is_platform_admin,
-                    uni.support_server_role_id
-             FROM "User" u
-             LEFT JOIN university uni ON uni.uni_id = u.uni_id
-             WHERE u.discord_id = $1
-             LIMIT 1`,
-            [discordId]
-          );
-          if (res.rows.length === 0) return; // Not a registered user
-          userRow = res.rows[0];
+          const [userRes, uniRolesRes] = await Promise.all([
+            pool.query(
+              `SELECT u.user_id, u.uni_id, u.is_platform_admin,
+                      uni.support_server_role_id AS correct_uni_role_id
+               FROM "User" u
+               LEFT JOIN university uni ON uni.uni_id = u.uni_id
+               WHERE u.discord_id = $1
+               LIMIT 1`,
+              [discordId]
+            ),
+            pool.query(
+              `SELECT support_server_role_id FROM university
+               WHERE support_server_role_id IS NOT NULL`
+            ),
+          ]);
+          if (userRes.rows.length === 0) return; // Not a registered user
+          userRow = userRes.rows[0];
+          allUniRoles = new Set(uniRolesRes.rows.map(r => r.support_server_role_id));
         } catch (err) {
           console.warn('[supportServerSync] DB lookup error:', err.message);
           return;
         }
 
-        const { user_id, uni_id, is_platform_admin, support_server_role_id } = userRow;
-
-        // University role
-        if (uni_id && support_server_role_id) {
-          await safeAddRole(member, support_server_role_id);
-        }
-
-        // Committee role — check for any active committee assignment
+        const { user_id, uni_id, is_platform_admin, correct_uni_role_id } = userRow;
         const committeeRoleId = cfg['support_server_committee_role_id'];
-        if (committeeRoleId && uni_id) {
+        const adminRoleId     = cfg['support_server_admin_role_id'];
+
+        // ── Determine what the user SHOULD have ────────────────────────────
+        const shouldHaveUniRole      = uni_id && correct_uni_role_id ? correct_uni_role_id : null;
+        let shouldHaveCommitteeRole  = false;
+        let shouldHaveAdminRole      = !!is_platform_admin;
+
+        if (committeeRoleId && user_id) {
           try {
             const res = await pool.query(
               `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND is_active = TRUE LIMIT 1`,
               [user_id]
             );
-            if (res.rows.length > 0) {
-              await safeAddRole(member, committeeRoleId);
-            }
+            shouldHaveCommitteeRole = res.rows.length > 0;
           } catch (err) {
             console.warn('[supportServerSync] Committee check error:', err.message);
           }
         }
 
-        // Platform admin role
-        const adminRoleId = cfg['support_server_admin_role_id'];
-        if (adminRoleId && is_platform_admin) {
-          await safeAddRole(member, adminRoleId);
+        // ── University roles: add correct, remove stale ─────────────────────
+        for (const roleId of allUniRoles) {
+          if (roleId === shouldHaveUniRole) {
+            await safeAddRole(member, roleId);
+          } else {
+            await safeRemoveRole(member, roleId);
+          }
         }
 
-        // Record membership
+        // ── Committee role ──────────────────────────────────────────────────
+        if (committeeRoleId) {
+          if (shouldHaveCommitteeRole) {
+            await safeAddRole(member, committeeRoleId);
+          } else {
+            await safeRemoveRole(member, committeeRoleId);
+          }
+        }
+
+        // ── Admin role ──────────────────────────────────────────────────────
+        if (adminRoleId) {
+          if (shouldHaveAdminRole) {
+            await safeAddRole(member, adminRoleId);
+          } else {
+            await safeRemoveRole(member, adminRoleId);
+          }
+        }
+
+        // Record membership (idempotent)
         try {
           await pool.query(
             `INSERT INTO support_server_member (discord_id, joined_at)
@@ -142,8 +173,9 @@ export function createSupportServerSyncFeature() {
         }
       };
 
-      // ── Re-sync a specific user (called externally when roles change) ────────
+      // ── Re-sync by discord_id (called externally when platform state changes)
       const syncUserInSupportServer = async (discordId) => {
+        if (!discordId) return;
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
         if (!supportServerId) return;
@@ -152,45 +184,22 @@ export function createSupportServerSyncFeature() {
         if (!guild) return;
 
         const member = await guild.members.fetch(discordId).catch(() => null);
-        if (!member) return;
+        if (!member) return; // User is not in the support server — nothing to do
 
         await syncMember(member);
       };
 
-      // Remove / add committee role in support server when platform roles change
-      const syncCommitteeRoleInSupportServer = async (discordId, hasCommitteeRole) => {
-        const cfg = await getConfig();
-        const supportServerId = cfg['support_server_id'];
-        const committeeRoleId = cfg['support_server_committee_role_id'];
-        if (!supportServerId || !committeeRoleId) return;
-
-        const guild = client.guilds.cache.get(supportServerId);
-        if (!guild) return;
-
-        const member = await guild.members.fetch(discordId).catch(() => null);
-        if (!member) return;
-
-        if (hasCommitteeRole) {
-          await safeAddRole(member, committeeRoleId);
-        } else {
-          // Only remove if they have no other active committee roles
-          try {
-            const userRes = await pool.query(
-              `SELECT u.user_id FROM "User" u WHERE u.discord_id = $1 LIMIT 1`,
-              [discordId]
-            );
-            if (userRes.rows.length === 0) return;
-            const userId = userRes.rows[0].user_id;
-            const remaining = await pool.query(
-              `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND is_active = TRUE LIMIT 1`,
-              [userId]
-            );
-            if (remaining.rows.length === 0) {
-              await safeRemoveRole(member, committeeRoleId);
-            }
-          } catch (err) {
-            console.warn('[supportServerSync] Committee role removal check error:', err.message);
-          }
+      // ── Re-sync by platform user_id (convenience for routes that have user_id)
+      const syncUserByPlatformId = async (userId) => {
+        try {
+          const res = await pool.query(
+            `SELECT discord_id FROM "User" WHERE user_id = $1`,
+            [userId]
+          );
+          const discordId = res.rows[0]?.discord_id;
+          if (discordId) await syncUserInSupportServer(discordId);
+        } catch (err) {
+          console.warn('[supportServerSync] syncUserByPlatformId error:', err.message);
         }
       };
 
@@ -220,7 +229,7 @@ export function createSupportServerSyncFeature() {
 
       return {
         syncUserInSupportServer,
-        syncCommitteeRoleInSupportServer,
+        syncUserByPlatformId,
         invalidateConfig,
       };
     },

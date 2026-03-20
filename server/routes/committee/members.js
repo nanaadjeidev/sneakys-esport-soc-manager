@@ -236,9 +236,11 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
       [user_id, role_id, currentYearId]
     );
 
-    // Fire-and-forget Discord role sync
+    // Fire-and-forget Discord role sync (uni server + support server)
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'add');
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     // Fire-and-forget email + in-app + push notification to the newly assigned committee member
     (() => {
@@ -334,9 +336,11 @@ router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniTeam
       return res.status(404).json({ error: 'Active role assignment not found' });
     }
 
-    // Fire-and-forget Discord role removal sync
+    // Fire-and-forget Discord role removal sync (uni server + support server)
     req.app.locals.discordBot?.getFeature?.('memberSync')
       ?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(user_id), parseInt(role_id), 'remove');
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     // Fire-and-forget in-app + push notification for role removal
     (() => {
@@ -468,10 +472,13 @@ router.post('/handover', requirePresident(), validate(UniIdParams, 'params'), va
       client.release();
     }
 
-    // Fire-and-forget Discord role sync for both users
+    // Fire-and-forget Discord role sync for both users (uni server + support server)
     const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
     memberSync?.syncCommitteeRoleToDiscord(parseInt(uni_id), currentUserId, presidentRoleId, 'remove');
     memberSync?.syncCommitteeRoleToDiscord(parseInt(uni_id), parseInt(target_user_id), presidentRoleId, 'add');
+    const supportSync = req.app.locals.discordBot?.getFeature?.('supportServerSync');
+    supportSync?.syncUserByPlatformId(currentUserId);
+    supportSync?.syncUserByPlatformId(parseInt(target_user_id));
 
     // Log the action
     await logCommitteeAction(
@@ -686,11 +693,19 @@ router.post('/years/year-handover', requirePresident(), validate(UniIdParams, 'p
 
     await client.query('COMMIT');
 
-    // Fire-and-forget Discord role removal for all ended assignments
-    const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+    // Fire-and-forget Discord role removal for all ended assignments (uni server + support server)
+    const memberSync   = req.app.locals.discordBot?.getFeature?.('memberSync');
+    const supportSync  = req.app.locals.discordBot?.getFeature?.('supportServerSync');
+    const affectedUserIds = new Set();
     if (memberSync) {
       for (const row of endedResult.rows) {
         memberSync.syncCommitteeRoleToDiscord(parseInt(uni_id), row.user_id, row.role_id, 'remove');
+        affectedUserIds.add(row.user_id);
+      }
+    }
+    if (supportSync) {
+      for (const userId of affectedUserIds) {
+        supportSync.syncUserByPlatformId(userId);
       }
     }
 

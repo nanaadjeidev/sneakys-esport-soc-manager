@@ -709,6 +709,10 @@ router.post('/users/:user_id/promote-admin', validate(UserIdParams, 'params'), a
       ipAddress: getClientIp(req)
     });
 
+    // Re-sync support server roles to assign admin role
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
+
     res.json({ user: result.rows[0] });
   } catch (error) {
     logger.error('admin.user.promote_failed', ctx(req, { event: 'admin.user.promote_failed', error: error?.message || String(error) }));
@@ -749,6 +753,10 @@ router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), as
       actionDetails: { username: result.rows[0].username },
       ipAddress: getClientIp(req)
     });
+
+    // Re-sync support server roles to remove admin role
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     res.json({ user: result.rows[0] });
   } catch (error) {
@@ -901,6 +909,10 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       },
       ipAddress: getClientIp(req)
     });
+
+    // Re-sync support server roles: removes old university role, assigns new one
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     res.json({ success: true });
   } catch (error) {
