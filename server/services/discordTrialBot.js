@@ -11,7 +11,7 @@ export async function initDiscordTrialBot(pool) {
     pool,
     features: [
       createTrialAutomationFeature(),
-      createVoicePresenceFeature(),
+      createVoicePresenceFeature(pool),
       createMemberSyncFeature(),
       createAnnouncementFeedFeature(),
       createWelfareCommandsFeature(),
