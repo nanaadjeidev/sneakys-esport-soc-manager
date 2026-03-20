@@ -34,6 +34,18 @@ router.get('/', requireAuth, async (req, res) => {
     if (!userRow) return res.status(404).json({ error: 'User not found' });
 
     const uniId = userRow.uni_id;
+
+    // Block dashboard if the user's university is disabled
+    if (uniId) {
+      const uniStatus = await req.db.query(
+        'SELECT is_disabled FROM university WHERE uni_id = $1',
+        [uniId]
+      );
+      if (uniStatus.rows[0]?.is_disabled) {
+        return res.status(403).json({ error: 'university_disabled' });
+      }
+    }
+
     const thirtyDaysOut = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
     const [

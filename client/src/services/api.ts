@@ -19,6 +19,13 @@ export class NotFoundError extends Error {
   }
 }
 
+export class GoneError extends Error {
+  constructor(msg = 'This page is no longer available') {
+    super(msg);
+    this.name = 'GoneError';
+  }
+}
+
 export class ServerError extends Error {
   constructor(msg = 'Server error') {
     super(msg);
@@ -46,5 +53,6 @@ export async function parseResponse<T>(res: Response): Promise<T> {
     || `Unexpected error (${res.status})`;
   if (res.status === 401 || res.status === 403) throw new AuthError(message);
   if (res.status === 400 || res.status === 422) throw new ValidationError(message);
+  if (res.status === 410) throw new GoneError(message);
   throw new ServerError(message);
 }

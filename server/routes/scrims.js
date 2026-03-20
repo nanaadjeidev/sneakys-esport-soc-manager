@@ -114,7 +114,7 @@ router.get('/board', validate(BoardQuery, 'query'), async (req, res) => {
                WHERE sa.request_id = sr.request_id AND sa.status = 'pending') AS application_count
        FROM scrim_request sr
        JOIN team t ON t.team_id = sr.team_id
-       JOIN university u ON u.uni_id = sr.uni_id
+       JOIN university u ON u.uni_id = sr.uni_id AND u.is_hidden = FALSE AND u.is_disabled = FALSE
        JOIN game g ON g.game_id = sr.game_id
        LEFT JOIN "User" uc ON uc.user_id = sr.created_by AND uc.is_deleted = FALSE
        WHERE ${conditions.join(' AND ')}
@@ -140,7 +140,7 @@ router.get('/universities', validate(UniversitiesQuery, 'query'), async (req, re
       `SELECT DISTINCT u.uni_id, u.uni_name, u.society_name, u.url_slug, u.logo_url
        FROM university u
        JOIN team t ON t.uni_id = u.uni_id
-       WHERE t.game_id = $1
+       WHERE t.game_id = $1 AND u.is_hidden = FALSE AND u.is_disabled = FALSE
        ORDER BY u.uni_name`,
       [game_id]
     );
@@ -158,7 +158,7 @@ router.get('/universities', validate(UniversitiesQuery, 'query'), async (req, re
 router.get('/teams', validate(TeamsQuery, 'query'), async (req, res) => {
   const { game_id, uni_id } = req.query;
 
-  const conditions = ['t.game_id = $1'];
+  const conditions = ['t.game_id = $1', 'u.is_hidden = FALSE', 'u.is_disabled = FALSE'];
   const params = [game_id];
   if (uni_id) {
     params.push(uni_id);

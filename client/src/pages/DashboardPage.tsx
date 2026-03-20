@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 import { useAuth } from '../contexts/AuthContext';
+import { AuthError } from '../services/api';
 import Navbar from '../components/Navbar';
 import * as userService from '../services/userService';
 import * as publicService from '../services/publicService';
@@ -216,6 +217,7 @@ const DashboardPage: React.FC = () => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [uniDisabled, setUniDisabled] = useState(false);
 
   // RSVP local state overrides (eventId → status | null)
   const [rsvpOverrides, setRsvpOverrides] = useState<Record<number, 'going' | 'tentative' | null>>({});
@@ -237,7 +239,11 @@ const DashboardPage: React.FC = () => {
       const data = await userService.getDashboard();
       setData(data as DashboardData);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to load dashboard');
+      if (e instanceof AuthError && e.message === 'university_disabled') {
+        setUniDisabled(true);
+      } else {
+        setError(e instanceof Error ? e.message : 'Failed to load dashboard');
+      }
     } finally {
       setLoading(false);
     }
@@ -309,6 +315,30 @@ const DashboardPage: React.FC = () => {
               <SkeletonLine h="h-40" />
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (uniDisabled) {
+    return (
+      <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+        <Navbar />
+        <div className="max-w-lg mx-auto px-4 pt-32 text-center">
+          <div
+            className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5"
+            style={{ backgroundColor: 'rgba(239,68,68,0.15)' }}
+          >
+            <svg className="w-8 h-8" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+            </svg>
+          </div>
+          <p className="text-xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+            Dashboard Unavailable
+          </p>
+          <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+            Your university has been disabled on this platform. Please contact your society committee or a platform administrator for more information.
+          </p>
         </div>
       </div>
     );

@@ -241,6 +241,8 @@ router.get('/universities', async (req, res) => {
         open_enrollment,
         is_premium,
         premium_since,
+        is_hidden,
+        is_disabled,
         created_at,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         (SELECT COUNT(*) FROM Team WHERE Team.uni_id = University.uni_id) as team_count,
@@ -1121,6 +1123,82 @@ router.put('/universities/:uni_id/premium', validate(UniIdParams, 'params'), val
   } catch (error) {
     logger.error('admin.university.premium_toggle_failed', ctx(req, { event: 'admin.university.premium_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update university premium status' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/hide
+ * Toggle university visibility in scrim searches and the universities listing
+ * body: { hide: boolean }
+ */
+router.put('/universities/:uni_id/hide', validate(UniIdParams, 'params'), validate(z.object({ hide: z.boolean() })), async (req, res) => {
+  const { uni_id } = req.params;
+  const { hide } = req.body;
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      'UPDATE University SET is_hidden = $1 WHERE uni_id = $2',
+      [hide, uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: hide ? 'hide_university' : 'unhide_university',
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_hidden: hide });
+  } catch (error) {
+    logger.error('admin.university.hide_toggle_failed', ctx(req, { event: 'admin.university.hide_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update university visibility' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/disable
+ * Toggle university disabled state — blocks committee portal, member dashboard, and public page
+ * body: { disable: boolean }
+ */
+router.put('/universities/:uni_id/disable', validate(UniIdParams, 'params'), validate(z.object({ disable: z.boolean() })), async (req, res) => {
+  const { uni_id } = req.params;
+  const { disable } = req.body;
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      'UPDATE University SET is_disabled = $1 WHERE uni_id = $2',
+      [disable, uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: disable ? 'disable_university' : 'enable_university',
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_disabled: disable });
+  } catch (error) {
+    logger.error('admin.university.disable_toggle_failed', ctx(req, { event: 'admin.university.disable_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update university disabled state' });
   }
 });
 

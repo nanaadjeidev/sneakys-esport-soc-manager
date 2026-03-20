@@ -27,6 +27,8 @@ export interface AdminUniversity {
   url_slug: string | null;
   is_premium: boolean;
   premium_since: string | null;
+  is_hidden: boolean;
+  is_disabled: boolean;
   member_count: number;
   created_at: string;
 }
@@ -268,6 +270,26 @@ export async function setUniversityPremium(uniId: number, grant: boolean): Promi
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ grant }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setUniversityHidden(uniId: number, hide: boolean): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/hide`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hide }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setUniversityDisabled(uniId: number, disable: boolean): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/disable`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disable }),
   });
   return parseResponse<{ success: boolean }>(res);
 }

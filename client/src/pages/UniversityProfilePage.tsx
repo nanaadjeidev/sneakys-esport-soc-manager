@@ -14,6 +14,7 @@ import {
 } from '../types/universityProfile';
 import type { CommitteeYearPublic } from '../services/publicService';
 import { useAuth } from '../contexts/AuthContext';
+import { GoneError } from '../services/api';
 import * as publicService from '../services/publicService';
 import ShareButton from '../components/shared/ShareButton';
 import HeroSection from '../components/university/sections/HeroSection';
@@ -369,6 +370,7 @@ const UniversityProfilePage = () => {
   const [memberListDisabled, setMemberListDisabled] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isDisabled, setIsDisabled] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [welfareReportOpen, setWelfareReportOpen] = useState(false);
 
@@ -394,7 +396,13 @@ const UniversityProfilePage = () => {
         }
         setProfile(data);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load university profile.'))
+      .catch((e) => {
+        if (e instanceof GoneError) {
+          setIsDisabled(true);
+        } else {
+          setError(e instanceof Error ? e.message : 'Failed to load university profile.');
+        }
+      })
       .finally(() => setIsLoading(false));
   }, [slug]);
 
@@ -456,6 +464,29 @@ const UniversityProfilePage = () => {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2" style={{ borderColor: '#6366f1' }} />
+      </div>
+    );
+  }
+
+  if (isDisabled) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+        <div className="text-center max-w-md px-6">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5" style={{ backgroundColor: 'rgba(239,68,68,0.15)' }}>
+            <svg className="w-8 h-8" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+            </svg>
+          </div>
+          <p className="text-2xl font-bold text-white mb-2">Page Unavailable</p>
+          <p className="text-gray-400 mb-6">This university page has been taken offline and is no longer accessible.</p>
+          <button
+            onClick={() => navigate('/universities')}
+            className="px-6 py-3 rounded-lg font-semibold text-white"
+            style={{ backgroundColor: '#6366f1' }}
+          >
+            Browse Universities
+          </button>
+        </div>
       </div>
     );
   }

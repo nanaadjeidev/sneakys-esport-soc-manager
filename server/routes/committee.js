@@ -21,6 +21,23 @@ import discordRouter from './committee/discord.js';
 
 const router = express.Router();
 
+// Block all committee access when the university is disabled
+router.param('uni_id', async (req, res, next, uni_id) => {
+  try {
+    const result = await req.db.query(
+      'SELECT is_disabled FROM university WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'University not found' });
+    if (result.rows[0].is_disabled) {
+      return res.status(403).json({ error: 'university_disabled' });
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Mount domain routers with the university ID prefix
 // Monolith routes mostly start with /api/committee/:uni_id/...
 router.use('/:uni_id', membersRouter);
