@@ -310,6 +310,50 @@ function setupCron(pool) {
     } catch (err) {
       logger.error('[cron/reminders] Error processing reminders', { error: err.message });
     }
+
+    // --- Meeting reminders ---
+    try {
+      const meetingJoined = await pool.query(
+        `WITH due AS (
+           SELECT mr.reminder_id, mr.meeting_id, mr.uni_id, mr.offset_label,
+                  m.title AS meeting_title, m.scheduled_at
+           FROM meeting_reminder mr
+           JOIN meeting m ON m.meeting_id = mr.meeting_id
+           WHERE mr.sent = FALSE AND mr.remind_at <= NOW()
+           LIMIT 100
+         )
+         SELECT d.*, mi.user_id
+         FROM due d
+         JOIN meeting_invitee mi ON mi.meeting_id = d.meeting_id
+           AND mi.attendance != 'absent'`
+      );
+
+      if (meetingJoined.rows.length > 0) {
+        // Bulk insert notifications
+        await pool.query(
+          `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+           SELECT v.user_id, v.uni_id, 'meeting_reminder', v.title, v.body, '/committee'
+           FROM UNNEST($1::int[], $2::int[], $3::text[], $4::text[])
+             AS v(user_id, uni_id, title, body)`,
+          [
+            meetingJoined.rows.map(r => r.user_id),
+            meetingJoined.rows.map(r => r.uni_id),
+            meetingJoined.rows.map(r => `Reminder: ${r.meeting_title}`),
+            meetingJoined.rows.map(r => `${r.offset_label || 'Upcoming'}: ${r.meeting_title}`),
+          ]
+        );
+
+        // Bulk mark sent
+        const meetingReminderIds = [...new Set(meetingJoined.rows.map(r => r.reminder_id))];
+        await pool.query(
+          `UPDATE meeting_reminder SET sent = TRUE, sent_at = NOW()
+           WHERE reminder_id = ANY($1::int[])`,
+          [meetingReminderIds]
+        );
+      }
+    } catch (err) {
+      logger.error('[cron/meeting-reminders] Error processing meeting reminders', { error: err.message });
+    }
   });
 
   // Prune server_log rows older than 30 days — runs daily at 03:00

@@ -17,6 +17,7 @@ import trialsSignupsRouter from './committee/trials-signups.js';
 import pageRouter from './committee/page.js';
 import welfareRouter from './committee/welfare.js';
 import eventsRouter from './committee/events.js';
+import meetingsRouter from './committee/meetings.js';
 import discordRouter from './committee/discord.js';
 
 const router = express.Router();
@@ -54,6 +55,7 @@ router.use('/:uni_id', pageRouter);
 // We'll mount eventsRouter at both root and /page to be safe,
 // or just ensure eventsRouter handles both if needed.
 router.use('/:uni_id', eventsRouter);
+router.use('/:uni_id', meetingsRouter);
 
 // Trials have specific nested paths under /:uni_id/trials
 router.use('/:uni_id/trials', trialsRouter);
