@@ -1186,3 +1186,333 @@ export async function setTrialStagingChannel(uniId: number, trialSessionId: stri
   });
   return parseResponse<{ success: boolean }>(res);
 }
+
+// ─── Meetings ─────────────────────────────────────────────────────────────────
+
+export interface Meeting {
+  meeting_id: number;
+  series_id: number | null;
+  uni_id: number;
+  title: string;
+  scheduled_at: string;
+  ended_at: string | null;
+  status: 'upcoming' | 'in_progress' | 'completed' | 'cancelled';
+  voice_channel_id: string | null;
+  notify_channel_id: string | null;
+  notes: string | null;
+  notes_posted: boolean;
+  created_by: number | null;
+  created_at: string;
+  creator_name: string | null;
+  creator_username: string | null;
+  recurrence: 'once' | 'weekly' | 'biweekly' | 'triweekly' | null;
+  invitee_count?: number;
+  present_count?: number;
+  apology_count?: number;
+  absent_count?: number;
+  pending_count?: number;
+}
+
+export interface MeetingInvitee {
+  invitee_id: number;
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  attendance: 'pending' | 'present' | 'apology' | 'absent';
+  updated_at: string;
+}
+
+export interface MeetingReminder {
+  reminder_id: number;
+  remind_at: string;
+  offset_label: string | null;
+  sent: boolean;
+  sent_at: string | null;
+}
+
+export interface CreateMeetingPayload {
+  title: string;
+  scheduled_at: string;
+  recurrence: 'once' | 'weekly' | 'biweekly' | 'triweekly';
+  voice_channel_id?: string | null;
+  notify_channel_id?: string | null;
+  invitee_user_ids: number[];
+  reminders: { hours_before: number; label: string }[];
+}
+
+export async function getMeetings(
+  uniId: number,
+  status: 'upcoming' | 'past' | 'all' = 'all',
+  limit = 50,
+  offset = 0
+): Promise<{ meetings: Meeting[]; total: number }> {
+  const res = await fetch(
+    `/api/committee/${uniId}/meetings?status=${status}&limit=${limit}&offset=${offset}`,
+    { credentials: 'include' }
+  );
+  return parseResponse<{ meetings: Meeting[]; total: number }>(res);
+}
+
+export async function getMeeting(
+  uniId: number,
+  meetingId: number
+): Promise<{ meeting: Meeting; invitees: MeetingInvitee[]; reminders: MeetingReminder[] }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, { credentials: 'include' });
+  return parseResponse<{ meeting: Meeting; invitees: MeetingInvitee[]; reminders: MeetingReminder[] }>(res);
+}
+
+export async function createMeeting(
+  uniId: number,
+  payload: CreateMeetingPayload
+): Promise<{ success: boolean; meetings: Meeting[]; series_id: number | null }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; meetings: Meeting[]; series_id: number | null }>(res);
+}
+
+export async function updateMeeting(
+  uniId: number,
+  meetingId: number,
+  data: Partial<Pick<Meeting, 'title' | 'scheduled_at' | 'voice_channel_id' | 'notify_channel_id' | 'notes'>>
+): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function deleteMeeting(uniId: number, meetingId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function startMeeting(uniId: number, meetingId: number): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function endMeeting(uniId: number, meetingId: number): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/end`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function updateAttendance(
+  uniId: number,
+  meetingId: number,
+  userId: number,
+  attendance: 'pending' | 'present' | 'apology' | 'absent'
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/invitees/${userId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ attendance }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function addMeetingReminders(
+  uniId: number,
+  meetingId: number,
+  reminders: { hours_before: number; label: string }[]
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/reminders`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function postMeetingNotes(uniId: number, meetingId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/post-notes`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export function getMeetingCalendarUrl(uniId: number, meetingId: number): string {
+  return `/api/committee/${uniId}/meetings/${meetingId}/calendar.ics`;
+}
+
+// ─── Meetings ─────────────────────────────────────────────────────────────────
+
+export interface Meeting {
+  meeting_id: number;
+  series_id: number | null;
+  uni_id: number;
+  title: string;
+  scheduled_at: string;
+  ended_at: string | null;
+  status: 'upcoming' | 'in_progress' | 'completed' | 'cancelled';
+  voice_channel_id: string | null;
+  notify_channel_id: string | null;
+  notes: string | null;
+  notes_posted: boolean;
+  created_by: number | null;
+  created_at: string;
+  creator_name: string | null;
+  creator_username: string | null;
+  recurrence: 'once' | 'weekly' | 'biweekly' | 'triweekly' | null;
+  invitee_count?: number;
+  present_count?: number;
+  apology_count?: number;
+  absent_count?: number;
+  pending_count?: number;
+}
+
+export interface MeetingInvitee {
+  invitee_id: number;
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  attendance: 'pending' | 'present' | 'apology' | 'absent';
+  updated_at: string;
+}
+
+export interface MeetingReminder {
+  reminder_id: number;
+  remind_at: string;
+  offset_label: string | null;
+  sent: boolean;
+  sent_at: string | null;
+}
+
+export interface CreateMeetingPayload {
+  title: string;
+  scheduled_at: string;
+  recurrence: 'once' | 'weekly' | 'biweekly' | 'triweekly';
+  voice_channel_id?: string | null;
+  notify_channel_id?: string | null;
+  invitee_user_ids: number[];
+  reminders: { hours_before: number; label: string }[];
+}
+
+export async function getMeetings(
+  uniId: number,
+  status: 'all' | 'upcoming' | 'past' = 'all',
+  limit = 50,
+  offset = 0
+): Promise<{ meetings: Meeting[]; total: number }> {
+  const res = await fetch(
+    `/api/committee/${uniId}/meetings?status=${status}&limit=${limit}&offset=${offset}`,
+    { credentials: 'include' }
+  );
+  return parseResponse<{ meetings: Meeting[]; total: number }>(res);
+}
+
+export async function getMeeting(
+  uniId: number,
+  meetingId: number
+): Promise<{ meeting: Meeting; invitees: MeetingInvitee[]; reminders: MeetingReminder[] }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, { credentials: 'include' });
+  return parseResponse<{ meeting: Meeting; invitees: MeetingInvitee[]; reminders: MeetingReminder[] }>(res);
+}
+
+export async function createMeeting(
+  uniId: number,
+  payload: CreateMeetingPayload
+): Promise<{ success: boolean; meetings: Meeting[]; series_id: number | null }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; meetings: Meeting[]; series_id: number | null }>(res);
+}
+
+export async function updateMeeting(
+  uniId: number,
+  meetingId: number,
+  data: Partial<Pick<Meeting, 'title' | 'scheduled_at' | 'voice_channel_id' | 'notify_channel_id' | 'notes'>>
+): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function deleteMeeting(uniId: number, meetingId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function startMeeting(uniId: number, meetingId: number): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function endMeeting(uniId: number, meetingId: number): Promise<{ success: boolean; meeting: Meeting }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/end`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; meeting: Meeting }>(res);
+}
+
+export async function updateAttendance(
+  uniId: number,
+  meetingId: number,
+  userId: number,
+  attendance: 'pending' | 'present' | 'apology' | 'absent'
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/invitees/${userId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ attendance }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function addMeetingReminders(
+  uniId: number,
+  meetingId: number,
+  reminders: { hours_before: number; label: string }[]
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/reminders`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function postMeetingNotes(uniId: number, meetingId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}/post-notes`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}

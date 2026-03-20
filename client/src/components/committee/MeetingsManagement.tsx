@@ -1,0 +1,913 @@
+import { useState, useEffect, useCallback } from 'react';
+import homeTheme from '../../config/homeTheme';
+import * as committeeService from '../../services/committeeService';
+import type {
+  Meeting,
+  MeetingInvitee,
+  MeetingReminder,
+  CreateMeetingPayload,
+} from '../../services/committeeService';
+import MeetingNotesEditor from './MeetingNotesEditor';
+
+interface Props {
+  uniId: number;
+  canManage: boolean;
+}
+
+// ─── Status helpers ───────────────────────────────────────────────────────────
+
+const STATUS_LABELS: Record<string, string> = {
+  upcoming: 'Upcoming',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+  upcoming:    { bg: '#3b82f611', text: '#60a5fa' },
+  in_progress: { bg: '#22c55e22', text: '#4ade80' },
+  completed:   { bg: '#71717a22', text: '#a1a1aa' },
+  cancelled:   { bg: '#ef444422', text: '#f87171' },
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const colors = STATUS_COLORS[status] ?? STATUS_COLORS.upcoming;
+  return (
+    <span
+      className="text-xs px-2 py-0.5 rounded-full font-medium"
+      style={{ backgroundColor: colors.bg, color: colors.text }}
+    >
+      {STATUS_LABELS[status] ?? status}
+    </span>
+  );
+}
+
+// ─── Attendance helpers ───────────────────────────────────────────────────────
+
+const ATTENDANCE_LABELS = { pending: '?', present: 'Present', apology: 'Apology', absent: 'Absent' };
+const ATTENDANCE_COLORS: Record<string, string> = {
+  pending:  '#6b7280',
+  present:  '#4ade80',
+  apology:  '#fbbf24',
+  absent:   '#f87171',
+};
+
+// ─── Google Calendar URL builder ─────────────────────────────────────────────
+
+function googleCalUrl(meeting: Meeting): string {
+  const start = new Date(meeting.scheduled_at);
+  const end = meeting.ended_at
+    ? new Date(meeting.ended_at)
+    : new Date(start.getTime() + 60 * 60 * 1000);
+  const fmt = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: meeting.title,
+    dates: `${fmt(start)}/${fmt(end)}`,
+    details: meeting.notes ? meeting.notes.substring(0, 500) : '',
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+// ─── Create meeting modal ─────────────────────────────────────────────────────
+
+interface DiscordChannel { id: string; name: string; parentId?: string | null }
+interface CommitteeMember { user_id: number; username: string; display_name: string }
+
+interface CreateModalProps {
+  uniId: number;
+  onClose: () => void;
+  onCreated: () => void;
+}
+
+const REMINDER_PRESETS = [
+  { hours_before: 24, label: '24 hours before' },
+  { hours_before: 1,  label: '1 hour before'   },
+  { hours_before: 0.5, label: '30 min before'  },
+];
+
+function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
+  const [title, setTitle] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [recurrence, setRecurrence] = useState<CreateMeetingPayload['recurrence']>('once');
+  const [voiceChannelId, setVoiceChannelId] = useState('');
+  const [notifyChannelId, setNotifyChannelId] = useState('');
+  const [selectedInvitees, setSelectedInvitees] = useState<number[]>([]);
+  const [selectedReminders, setSelectedReminders] = useState<boolean[]>([false, true, false]);
+
+  const [members, setMembers] = useState<CommitteeMember[]>([]);
+  const [voiceChannels, setVoiceChannels] = useState<DiscordChannel[]>([]);
+  const [textChannels, setTextChannels] = useState<DiscordChannel[]>([]);
+  const [loadingChannels, setLoadingChannels] = useState(false);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const membersData = await committeeService.getAllMembers(uniId);
+        setMembers((membersData.members ?? []) as CommitteeMember[]);
+      } catch { /* non-fatal */ }
+
+      setLoadingChannels(true);
+      try {
+        const chData = await committeeService.getDiscordChannels(uniId);
+        setVoiceChannels((chData as any).voiceChannels ?? []);
+        setTextChannels((chData as any).textChannels ?? []);
+      } catch { /* non-fatal */ } finally {
+        setLoadingChannels(false);
+      }
+    })();
+  }, [uniId]);
+
+  const toggleInvitee = (userId: number) => {
+    setSelectedInvitees(prev =>
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const handleSubmit = async () => {
+    if (!title.trim()) return setError('Title is required.');
+    if (!scheduledAt) return setError('Date and time are required.');
+    setSaving(true);
+    setError(null);
+    try {
+      const reminders = REMINDER_PRESETS.filter((_, i) => selectedReminders[i]);
+      await committeeService.createMeeting(uniId, {
+        title: title.trim(),
+        scheduled_at: new Date(scheduledAt).toISOString(),
+        recurrence,
+        voice_channel_id: voiceChannelId || null,
+        notify_channel_id: notifyChannelId || null,
+        invitee_user_ids: selectedInvitees,
+        reminders,
+      });
+      onCreated();
+    } catch (e: any) {
+      setError(e?.message ?? 'Failed to create meeting.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputStyle = {
+    backgroundColor: homeTheme.background.primary,
+    borderColor: `${homeTheme.accents.primary}33`,
+    color: homeTheme.text.primary,
+    fontSize: '16px',
+  };
+
+  const recurrenceInstanceCount: Record<string, string> = {
+    once: '1 meeting',
+    weekly: '52 meetings (1 year)',
+    biweekly: '26 meetings (1 year)',
+    triweekly: '18 meetings (~1 year)',
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl overflow-y-auto"
+        style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '92vh' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b sticky top-0"
+          style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
+          <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Create Meeting</h3>
+          <button onClick={onClose} style={{ color: homeTheme.text.muted }}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* Title */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Title <span style={{ color: homeTheme.accents.primary }}>*</span>
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder="e.g. Weekly Committee Meeting"
+              maxLength={200}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Date & Time */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Date & Time <span style={{ color: homeTheme.accents.primary }}>*</span>
+            </label>
+            <input
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={e => setScheduledAt(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Recurrence */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Recurrence</label>
+            <select
+              value={recurrence}
+              onChange={e => setRecurrence(e.target.value as CreateMeetingPayload['recurrence'])}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={inputStyle}
+            >
+              <option value="once">Once</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Biweekly (every 2 weeks)</option>
+              <option value="triweekly">Triweekly (every 3 weeks)</option>
+            </select>
+            <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+              Will generate: {recurrenceInstanceCount[recurrence]}
+            </p>
+          </div>
+
+          {/* Voice channel */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Voice Channel <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>(for auto-attendance)</span>
+            </label>
+            {loadingChannels ? (
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading channels…</p>
+            ) : (
+              <select
+                value={voiceChannelId}
+                onChange={e => setVoiceChannelId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={inputStyle}
+              >
+                <option value="">— None —</option>
+                {voiceChannels.map(ch => (
+                  <option key={ch.id} value={ch.id}>{ch.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Notify channel */}
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Notes Channel <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>(for posting notes to Discord)</span>
+            </label>
+            {loadingChannels ? (
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading channels…</p>
+            ) : (
+              <select
+                value={notifyChannelId}
+                onChange={e => setNotifyChannelId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={inputStyle}
+              >
+                <option value="">— None —</option>
+                {textChannels.map(ch => (
+                  <option key={ch.id} value={ch.id}>{ch.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Invite members */}
+          <div>
+            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+              Invite Members <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>({selectedInvitees.length} selected)</span>
+            </label>
+            <div className="max-h-40 overflow-y-auto rounded-lg border p-2 space-y-1"
+              style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
+              {members.length === 0 ? (
+                <p className="text-sm px-2 py-1" style={{ color: homeTheme.text.muted }}>No committee members found</p>
+              ) : members.map(m => (
+                <label key={m.user_id} className="flex items-center gap-2 px-2 py-1 rounded cursor-pointer hover:bg-white/5">
+                  <input
+                    type="checkbox"
+                    checked={selectedInvitees.includes(m.user_id)}
+                    onChange={() => toggleInvitee(m.user_id)}
+                    className="shrink-0"
+                  />
+                  <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                    {m.display_name || m.username}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Reminders */}
+          <div>
+            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Reminders</label>
+            <div className="space-y-1">
+              {REMINDER_PRESETS.map((preset, i) => (
+                <label key={i} className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedReminders[i]}
+                    onChange={() => setSelectedReminders(prev => prev.map((v, j) => j === i ? !v : v))}
+                  />
+                  <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{preset.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <p className="text-sm px-3 py-2 rounded-lg" style={{ backgroundColor: '#ef444422', color: '#f87171' }}>{error}</p>
+          )}
+
+          <div className="flex gap-3 pt-2">
+            <button
+              onClick={onClose}
+              className="flex-1 px-4 py-2.5 rounded-lg text-sm font-medium border"
+              style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={saving}
+              className="flex-1 px-4 py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+              style={{ backgroundColor: homeTheme.accents.primary }}
+            >
+              {saving ? 'Creating…' : 'Create Meeting'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+const MeetingsManagement = ({ uniId, canManage }: Props) => {
+  const [statusFilter, setStatusFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [totalMeetings, setTotalMeetings] = useState(0);
+  const [isLoadingList, setIsLoadingList] = useState(true);
+
+  const [selectedMeetingId, setSelectedMeetingId] = useState<number | null>(null);
+  const [detailMeeting, setDetailMeeting] = useState<Meeting | null>(null);
+  const [invitees, setInvitees] = useState<MeetingInvitee[]>([]);
+  const [reminders, setReminders] = useState<MeetingReminder[]>([]);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showNotesEditor, setShowNotesEditor] = useState(false);
+
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<string | null>(null); // tracks which action is in flight
+
+  // ─── Data fetching ──────────────────────────────────────────────────────────
+
+  const fetchMeetings = useCallback(async () => {
+    setIsLoadingList(true);
+    try {
+      const data = await committeeService.getMeetings(uniId, statusFilter);
+      setMeetings(data.meetings);
+      setTotalMeetings(data.total);
+    } catch {
+      setMeetings([]);
+    } finally {
+      setIsLoadingList(false);
+    }
+  }, [uniId, statusFilter]);
+
+  useEffect(() => { fetchMeetings(); }, [fetchMeetings]);
+
+  const fetchDetail = useCallback(async (meetingId: number) => {
+    setIsLoadingDetail(true);
+    setActionError(null);
+    try {
+      const data = await committeeService.getMeeting(uniId, meetingId);
+      setDetailMeeting(data.meeting);
+      setInvitees(data.invitees);
+      setReminders(data.reminders);
+    } catch {
+      setDetailMeeting(null);
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  }, [uniId]);
+
+  useEffect(() => {
+    if (selectedMeetingId !== null) fetchDetail(selectedMeetingId);
+  }, [selectedMeetingId, fetchDetail]);
+
+  // ─── Actions ────────────────────────────────────────────────────────────────
+
+  const handleStart = async () => {
+    if (!detailMeeting) return;
+    setActionLoading('start');
+    setActionError(null);
+    try {
+      await committeeService.startMeeting(uniId, detailMeeting.meeting_id);
+      await Promise.all([fetchMeetings(), fetchDetail(detailMeeting.meeting_id)]);
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to start meeting');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleEnd = async () => {
+    if (!detailMeeting) return;
+    setActionLoading('end');
+    setActionError(null);
+    try {
+      await committeeService.endMeeting(uniId, detailMeeting.meeting_id);
+      await Promise.all([fetchMeetings(), fetchDetail(detailMeeting.meeting_id)]);
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to end meeting');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!detailMeeting) return;
+    if (!window.confirm(`Delete "${detailMeeting.title}"? This cannot be undone.`)) return;
+    setActionLoading('delete');
+    setActionError(null);
+    try {
+      await committeeService.deleteMeeting(uniId, detailMeeting.meeting_id);
+      setSelectedMeetingId(null);
+      setDetailMeeting(null);
+      await fetchMeetings();
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to delete meeting');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handlePostNotes = async () => {
+    if (!detailMeeting) return;
+    setActionLoading('post');
+    setActionError(null);
+    try {
+      await committeeService.postMeetingNotes(uniId, detailMeeting.meeting_id);
+      await fetchDetail(detailMeeting.meeting_id);
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to post notes to Discord');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleAttendanceChange = async (userId: number, attendance: MeetingInvitee['attendance']) => {
+    if (!detailMeeting) return;
+    try {
+      await committeeService.updateAttendance(uniId, detailMeeting.meeting_id, userId, attendance);
+      setInvitees(prev => prev.map(inv =>
+        inv.user_id === userId ? { ...inv, attendance } : inv
+      ));
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to update attendance');
+    }
+  };
+
+  const handleSaveNotes = async (notes: string) => {
+    if (!detailMeeting) return;
+    await committeeService.updateMeeting(uniId, detailMeeting.meeting_id, { notes });
+    setDetailMeeting(prev => prev ? { ...prev, notes } : prev);
+    setShowNotesEditor(false);
+  };
+
+  const handleDownloadIcs = () => {
+    if (!detailMeeting) return;
+    window.location.href = committeeService.getMeetingCalendarUrl(uniId, detailMeeting.meeting_id);
+  };
+
+  // ─── Render ─────────────────────────────────────────────────────────────────
+
+  const inputStyle = {
+    backgroundColor: homeTheme.background.primary,
+    borderColor: `${homeTheme.accents.primary}33`,
+    color: homeTheme.text.primary,
+  };
+
+  return (
+    <>
+      {showNotesEditor && detailMeeting && (
+        <MeetingNotesEditor
+          meeting={detailMeeting}
+          onSave={handleSaveNotes}
+          onClose={() => setShowNotesEditor(false)}
+        />
+      )}
+
+      {showCreateModal && (
+        <CreateMeetingModal
+          uniId={uniId}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={() => { setShowCreateModal(false); fetchMeetings(); }}
+        />
+      )}
+
+      <div className="flex flex-col md:flex-row gap-6 min-h-[600px]">
+        {/* ── Left panel: meeting list ───────────────────────────────────── */}
+        <div
+          className={`w-full md:w-80 shrink-0 flex flex-col rounded-xl border overflow-hidden ${selectedMeetingId !== null ? 'hidden md:flex' : 'flex'}`}
+          style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}
+        >
+          {/* List header */}
+          <div className="p-4 border-b space-y-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+            {/* Status tabs */}
+            <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              {(['upcoming', 'past', 'all'] as const).map(s => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className="flex-1 py-1.5 text-xs font-medium capitalize transition-colors"
+                  style={{
+                    backgroundColor: statusFilter === s ? `${homeTheme.accents.primary}22` : 'transparent',
+                    color: statusFilter === s ? homeTheme.accents.primary : homeTheme.text.muted,
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            {canManage && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="w-full py-2 rounded-lg text-sm font-semibold text-white"
+                style={{ backgroundColor: homeTheme.accents.primary }}
+              >
+                + New Meeting
+              </button>
+            )}
+          </div>
+
+          {/* Meeting list */}
+          <div className="flex-1 overflow-y-auto">
+            {isLoadingList ? (
+              <div className="flex items-center justify-center p-8">
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+              </div>
+            ) : meetings.length === 0 ? (
+              <div className="p-6 text-center">
+                <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                  No {statusFilter !== 'all' ? statusFilter : ''} meetings found.
+                </p>
+                {canManage && statusFilter === 'upcoming' && (
+                  <button
+                    onClick={() => setShowCreateModal(true)}
+                    className="mt-3 text-sm underline"
+                    style={{ color: homeTheme.accents.primary }}
+                  >
+                    Create the first one
+                  </button>
+                )}
+              </div>
+            ) : meetings.map(meeting => {
+              const isSelected = meeting.meeting_id === selectedMeetingId;
+              return (
+                <button
+                  key={meeting.meeting_id}
+                  onClick={() => setSelectedMeetingId(meeting.meeting_id)}
+                  className="w-full text-left px-4 py-3 border-b transition-colors"
+                  style={{
+                    borderColor: `${homeTheme.accents.primary}11`,
+                    backgroundColor: isSelected ? `${homeTheme.accents.primary}11` : 'transparent',
+                  }}
+                  onMouseEnter={e => { if (!isSelected) e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}08`; }}
+                  onMouseLeave={e => { if (!isSelected) e.currentTarget.style.backgroundColor = 'transparent'; }}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                      {meeting.title}
+                    </p>
+                    <StatusBadge status={meeting.status} />
+                  </div>
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    {new Date(meeting.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {' '}at{' '}
+                    {new Date(meeting.scheduled_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                  {(meeting.invitee_count ?? 0) > 0 && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                      {meeting.invitee_count} invited · {meeting.present_count} present · {meeting.pending_count} pending
+                    </p>
+                  )}
+                  {meeting.recurrence && meeting.recurrence !== 'once' && (
+                    <p className="text-xs mt-0.5" style={{ color: homeTheme.accents.primary }}>
+                      {meeting.recurrence}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {totalMeetings > meetings.length && (
+            <div className="p-3 border-t text-center" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Showing {meetings.length} of {totalMeetings}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* ── Right panel: detail ────────────────────────────────────────── */}
+        <div className={`flex-1 ${selectedMeetingId === null ? 'hidden md:flex md:items-center md:justify-center' : 'flex flex-col'}`}>
+          {selectedMeetingId === null ? (
+            <div className="text-center" style={{ color: homeTheme.text.muted }}>
+              <svg className="w-12 h-12 mx-auto mb-3 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                  d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <p className="text-sm">Select a meeting to view details</p>
+            </div>
+          ) : isLoadingDetail ? (
+            <div className="flex items-center justify-center p-12">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+            </div>
+          ) : detailMeeting ? (
+            <div
+              className="rounded-xl border overflow-hidden"
+              style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}
+            >
+              {/* Detail header */}
+              <div className="px-5 py-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                {/* Back button (mobile only) */}
+                <button
+                  className="md:hidden flex items-center gap-1 text-sm mb-3"
+                  style={{ color: homeTheme.text.muted }}
+                  onClick={() => setSelectedMeetingId(null)}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                  </svg>
+                  Back
+                </button>
+
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>
+                        {detailMeeting.title}
+                      </h3>
+                      <StatusBadge status={detailMeeting.status} />
+                    </div>
+                    <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                      {new Date(detailMeeting.scheduled_at).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}
+                    </p>
+                    {detailMeeting.recurrence && detailMeeting.recurrence !== 'once' && (
+                      <p className="text-xs mt-0.5 capitalize" style={{ color: homeTheme.accents.primary }}>
+                        {detailMeeting.recurrence} series
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Action buttons */}
+                  {canManage && (
+                    <div className="flex flex-wrap gap-2">
+                      {detailMeeting.status === 'upcoming' && (
+                        <button
+                          onClick={handleStart}
+                          disabled={actionLoading === 'start'}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                          style={{ backgroundColor: '#22c55e' }}
+                        >
+                          {actionLoading === 'start' ? '…' : 'Start Meeting'}
+                        </button>
+                      )}
+                      {detailMeeting.status === 'in_progress' && (
+                        <button
+                          onClick={handleEnd}
+                          disabled={actionLoading === 'end'}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                          style={{ backgroundColor: '#ef4444' }}
+                        >
+                          {actionLoading === 'end' ? '…' : 'End Meeting'}
+                        </button>
+                      )}
+                      {(detailMeeting.status === 'in_progress' || detailMeeting.status === 'completed') && (
+                        <button
+                          onClick={() => setShowNotesEditor(true)}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium border"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+                        >
+                          {detailMeeting.notes ? 'Edit Notes' : 'Write Notes'}
+                        </button>
+                      )}
+                      {detailMeeting.status === 'completed' && detailMeeting.notes && !detailMeeting.notes_posted && (
+                        <button
+                          onClick={handlePostNotes}
+                          disabled={actionLoading === 'post'}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                          style={{ backgroundColor: '#5865F222', color: '#7289da' }}
+                        >
+                          {actionLoading === 'post' ? '…' : 'Post Notes to Discord'}
+                        </button>
+                      )}
+                      {detailMeeting.status !== 'in_progress' && (
+                        <button
+                          onClick={handleDelete}
+                          disabled={actionLoading === 'delete'}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                          style={{ backgroundColor: '#ef444411', color: '#f87171' }}
+                        >
+                          {actionLoading === 'delete' ? '…' : 'Delete'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {detailMeeting.notes_posted && (
+                  <p className="text-xs mt-2" style={{ color: '#4ade80' }}>
+                    Notes posted to Discord
+                  </p>
+                )}
+
+                {actionError && (
+                  <p className="text-sm mt-2 px-3 py-2 rounded-lg"
+                    style={{ backgroundColor: '#ef444422', color: '#f87171' }}>
+                    {actionError}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-5 space-y-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 280px)' }}>
+                {/* Meta info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {detailMeeting.voice_channel_id && (
+                    <div>
+                      <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Voice Channel</p>
+                      <p className="text-sm font-mono" style={{ color: homeTheme.text.secondary }}>
+                        {detailMeeting.voice_channel_id}
+                      </p>
+                    </div>
+                  )}
+                  {detailMeeting.notify_channel_id && (
+                    <div>
+                      <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Notes Channel</p>
+                      <p className="text-sm font-mono" style={{ color: homeTheme.text.secondary }}>
+                        {detailMeeting.notify_channel_id}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Calendar export */}
+                {(detailMeeting.status === 'upcoming' || detailMeeting.status === 'in_progress') && (
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={googleCalUrl(detailMeeting)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border"
+                      style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+                    >
+                      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      Add to Google Calendar
+                    </a>
+                    <button
+                      onClick={handleDownloadIcs}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border"
+                      style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+                    >
+                      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      Download .ics
+                    </button>
+                  </div>
+                )}
+
+                {/* Notes preview */}
+                {detailMeeting.notes ? (
+                  <div>
+                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Meeting Notes</p>
+                    <div
+                      className="px-4 py-3 rounded-lg text-sm whitespace-pre-wrap"
+                      style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary, fontFamily: 'monospace', fontSize: '13px' }}
+                    >
+                      {detailMeeting.notes.substring(0, 500)}
+                      {detailMeeting.notes.length > 500 && (
+                        <span style={{ color: homeTheme.text.muted }}> … (click "Edit Notes" to view all)</span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-4 py-3 rounded-lg" style={{ backgroundColor: homeTheme.background.primary }}>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                      No notes yet.
+                      {canManage && (detailMeeting.status === 'in_progress' || detailMeeting.status === 'completed') && (
+                        <> <button onClick={() => setShowNotesEditor(true)} className="underline" style={{ color: homeTheme.accents.primary }}>Write notes</button>.</>
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {/* Invitees table */}
+                <div>
+                  <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
+                    Attendance ({invitees.length} invited)
+                  </p>
+                  {invitees.length === 0 ? (
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>No invitees.</p>
+                  ) : (
+                    <div className="rounded-lg border overflow-hidden" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr style={{ backgroundColor: homeTheme.background.primary }}>
+                            <th className="text-left px-4 py-2 text-xs font-medium" style={{ color: homeTheme.text.muted }}>Member</th>
+                            <th className="text-left px-4 py-2 text-xs font-medium" style={{ color: homeTheme.text.muted }}>Attendance</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {invitees.map(inv => (
+                            <tr key={inv.invitee_id} className="border-t" style={{ borderColor: `${homeTheme.accents.primary}11` }}>
+                              <td className="px-4 py-2.5">
+                                <span style={{ color: homeTheme.text.primary }}>
+                                  {inv.display_name || inv.username}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                {canManage ? (
+                                  <select
+                                    value={inv.attendance}
+                                    onChange={e => handleAttendanceChange(inv.user_id, e.target.value as MeetingInvitee['attendance'])}
+                                    className="px-2 py-1 rounded border text-xs outline-none"
+                                    style={{
+                                      ...inputStyle,
+                                      color: ATTENDANCE_COLORS[inv.attendance],
+                                      fontSize: '12px',
+                                    }}
+                                  >
+                                    <option value="pending">? Pending</option>
+                                    <option value="present">Present</option>
+                                    <option value="apology">Apology</option>
+                                    <option value="absent">Absent</option>
+                                  </select>
+                                ) : (
+                                  <span
+                                    className="text-xs px-2 py-0.5 rounded-full font-medium"
+                                    style={{ color: ATTENDANCE_COLORS[inv.attendance] }}
+                                  >
+                                    {ATTENDANCE_LABELS[inv.attendance]}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Reminders */}
+                {reminders.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Reminders</p>
+                    <div className="space-y-1">
+                      {reminders.map(r => (
+                        <div key={r.reminder_id} className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.secondary }}>
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: r.sent ? '#4ade80' : homeTheme.text.muted }}
+                          />
+                          <span>{r.offset_label ?? 'Reminder'}</span>
+                          <span style={{ color: homeTheme.text.muted }}>
+                            — {new Date(r.remind_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                          </span>
+                          {r.sent && <span style={{ color: '#4ade80' }}>sent</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="text-center p-8" style={{ color: homeTheme.text.muted }}>
+              <p className="text-sm">Meeting not found.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default MeetingsManagement;

@@ -15,6 +15,7 @@ import DiscordSettings from './DiscordSettings';
 import UniversityPageManager from './UniversityPageManager';
 import WelfareTracking from './WelfareTracking';
 import EventsManagement from './EventsManagement';
+import MeetingsManagement from './MeetingsManagement';
 import CommitteeYearManager from './CommitteeYearManager';
 
 const CommitteeDashboard = () => {
@@ -35,6 +36,7 @@ const CommitteeDashboard = () => {
   const [canManageTasks, setCanManageTasks] = useState(false);
   const [canManageWelfare, setCanManageWelfare] = useState(false);
   const [canManageEvents, setCanManageEvents] = useState(false);
+  const [canManageMeetings, setCanManageMeetings] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -94,6 +96,10 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
       );
       setCanManageEvents(hasManageEventsPerm);
+      const hasManageMeetingsPerm = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'manage_meetings' || p.permission_type === 'admin'
+      );
+      setCanManageMeetings(hasManageMeetingsPerm);
 
       const rolesWithMeta = rolesData as any; // includes isPresident field from API
       setRoles((rolesData.roles ?? []) as any[]);
@@ -148,6 +154,9 @@ const CommitteeDashboard = () => {
         setCanManageEvents(selectedRolePerms.some(
           (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
         ));
+        setCanManageMeetings(selectedRolePerms.some(
+          (p: any) => p.permission_type === 'manage_meetings' || p.permission_type === 'admin'
+        ));
       }
     } else {
       // Non-presidents get combined permissions from all their roles
@@ -169,6 +178,9 @@ const CommitteeDashboard = () => {
       ));
       setCanManageEvents(uniquePermissions.some(
         (p: any) => p.permission_type === 'manage_events' || p.permission_type === 'admin'
+      ));
+      setCanManageMeetings(uniquePermissions.some(
+        (p: any) => p.permission_type === 'manage_meetings' || p.permission_type === 'admin'
       ));
     }
   };
@@ -286,6 +298,7 @@ const CommitteeDashboard = () => {
         isAdmin={permissions.some((p: any) => p.permission_type === 'admin')}
         canManageWelfare={canManageWelfare}
         canManageEvents={canManageEvents}
+        canManageMeetings={canManageMeetings}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -309,6 +322,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'settings' && 'Settings'}
                   {activeTab === 'welfare' && 'Welfare Tracking'}
                   {activeTab === 'events' && 'Events Management'}
+                  {activeTab === 'meetings' && 'Meetings'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
@@ -322,6 +336,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'settings' && 'Manage university integrations'}
                   {activeTab === 'welfare' && 'Track and manage member welfare concerns'}
                   {activeTab === 'events' && 'Create and manage university events, RSVPs, and reminders'}
+                  {activeTab === 'meetings' && 'Schedule meetings, track attendance, and share notes'}
                 </p>
               </div>
               {isPresident && (
@@ -498,6 +513,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'settings' && <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'welfare' && <WelfareTracking uniId={activeUniId!} />}
           {activeTab === 'events' && <EventsManagement uniId={activeUniId!} canManage={canManageEvents || isPresident} />}
+          {activeTab === 'meetings' && <MeetingsManagement uniId={activeUniId!} canManage={canManageMeetings || isActualPresident} />}
         </div>
       </div>
     </div>
