@@ -73,7 +73,34 @@ function googleCalUrl(meeting: Meeting): string {
 // ─── Create meeting modal ─────────────────────────────────────────────────────
 
 interface DiscordChannel { id: string; name: string; parentId?: string | null }
+interface DiscordChannelGroup { label: string; channels: DiscordChannel[] }
 interface CommitteeMember { user_id: number; username: string; display_name: string }
+
+// Themed checkbox — replaces native <input type="checkbox"> throughout the modal
+function ThemedCheckbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onChange}
+      className="shrink-0 relative flex items-center justify-center rounded"
+      style={{
+        width: 18,
+        height: 18,
+        backgroundColor: checked ? homeTheme.accents.primary : 'transparent',
+        border: `2px solid ${checked ? homeTheme.accents.primary : `${homeTheme.accents.primary}55`}`,
+        transition: 'background-color 0.15s, border-color 0.15s',
+      }}
+      aria-checked={checked}
+      role="checkbox"
+    >
+      {checked && (
+        <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+          <path d="M1 4l2.5 2.5L9 1" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
 
 interface CreateModalProps {
   uniId: number;
@@ -97,8 +124,8 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
   const [selectedReminders, setSelectedReminders] = useState<boolean[]>([false, true, false]);
 
   const [members, setMembers] = useState<CommitteeMember[]>([]);
-  const [voiceChannels, setVoiceChannels] = useState<DiscordChannel[]>([]);
-  const [textChannels, setTextChannels] = useState<DiscordChannel[]>([]);
+  const [voiceGroups, setVoiceGroups] = useState<DiscordChannelGroup[]>([]);
+  const [textGroups, setTextGroups] = useState<DiscordChannelGroup[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -113,9 +140,21 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
 
       setLoadingChannels(true);
       try {
-        const chData = await committeeService.getDiscordChannels(uniId);
-        setVoiceChannels((chData as any).voiceChannels ?? []);
-        setTextChannels((chData as any).textChannels ?? []);
+        const [mainData, committeeData] = await Promise.allSettled([
+          committeeService.getDiscordChannels(uniId),
+          committeeService.getDiscordCommitteeChannels(uniId),
+        ]);
+        const main = mainData.status === 'fulfilled' ? mainData.value as any : null;
+        const comm = committeeData.status === 'fulfilled' ? committeeData.value as any : null;
+        const hasBoth = !!(main?.voiceChannels?.length && comm?.voiceChannels?.length);
+        const vGroups: DiscordChannelGroup[] = [];
+        const tGroups: DiscordChannelGroup[] = [];
+        if (main?.voiceChannels?.length) vGroups.push({ label: hasBoth ? 'Main Server' : 'Voice Channels', channels: main.voiceChannels });
+        if (comm?.voiceChannels?.length) vGroups.push({ label: 'Committee Server', channels: comm.voiceChannels });
+        if (main?.textChannels?.length) tGroups.push({ label: hasBoth ? 'Main Server' : 'Text Channels', channels: main.textChannels });
+        if (comm?.textChannels?.length) tGroups.push({ label: 'Committee Server', channels: comm.textChannels });
+        setVoiceGroups(vGroups);
+        setTextGroups(tGroups);
       } catch { /* non-fatal */ } finally {
         setLoadingChannels(false);
       }
@@ -251,8 +290,10 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
                 style={inputStyle}
               >
                 <option value="">— None —</option>
-                {voiceChannels.map(ch => (
-                  <option key={ch.id} value={ch.id}>{ch.name}</option>
+                {voiceGroups.map(g => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
+                  </optgroup>
                 ))}
               </select>
             )}
@@ -273,8 +314,10 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
                 style={inputStyle}
               >
                 <option value="">— None —</option>
-                {textChannels.map(ch => (
-                  <option key={ch.id} value={ch.id}>{ch.name}</option>
+                {textGroups.map(g => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
+                  </optgroup>
                 ))}
               </select>
             )}
@@ -282,26 +325,58 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
 
           {/* Invite members */}
           <div>
-            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
-              Invite Members <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>({selectedInvitees.length} selected)</span>
-            </label>
-            <div className="max-h-40 overflow-y-auto rounded-lg border p-2 space-y-1"
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
+                Invite Members <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>({selectedInvitees.length} selected)</span>
+              </label>
+              {members.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedInvitees(
+                    selectedInvitees.length === members.length ? [] : members.map(m => m.user_id)
+                  )}
+                  className="text-xs font-medium"
+                  style={{ color: homeTheme.accents.primary }}
+                >
+                  {selectedInvitees.length === members.length ? 'Deselect All' : 'Select All'}
+                </button>
+              )}
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-lg border p-2 space-y-0.5"
               style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
               {members.length === 0 ? (
                 <p className="text-sm px-2 py-1" style={{ color: homeTheme.text.muted }}>No committee members found</p>
-              ) : members.map(m => (
-                <label key={m.user_id} className="flex items-center gap-2 px-2 py-1 rounded cursor-pointer hover:bg-white/5">
-                  <input
-                    type="checkbox"
-                    checked={selectedInvitees.includes(m.user_id)}
-                    onChange={() => toggleInvitee(m.user_id)}
-                    className="shrink-0"
-                  />
-                  <span className="text-sm" style={{ color: homeTheme.text.primary }}>
-                    {m.display_name || m.username}
-                  </span>
-                </label>
-              ))}
+              ) : members.map(m => {
+                const checked = selectedInvitees.includes(m.user_id);
+                return (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    onClick={() => toggleInvitee(m.user_id)}
+                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded text-left transition-colors"
+                    style={{ backgroundColor: checked ? `${homeTheme.accents.primary}11` : 'transparent' }}
+                  >
+                    <ThemedCheckbox checked={checked} onChange={() => toggleInvitee(m.user_id)} />
+                    {(m as any).avatar_url ? (
+                      <img
+                        src={(m as any).avatar_url}
+                        alt=""
+                        className="w-6 h-6 rounded-full shrink-0 object-cover"
+                      />
+                    ) : (
+                      <div
+                        className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-xs font-bold"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                      >
+                        {(m.display_name || m.username).charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="text-sm truncate" style={{ color: homeTheme.text.primary }}>
+                      {m.display_name || m.username}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -310,14 +385,18 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
             <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Reminders</label>
             <div className="space-y-1">
               {REMINDER_PRESETS.map((preset, i) => (
-                <label key={i} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setSelectedReminders(prev => prev.map((v, j) => j === i ? !v : v))}
+                  className="flex items-center gap-2 cursor-pointer w-full text-left"
+                >
+                  <ThemedCheckbox
                     checked={selectedReminders[i]}
                     onChange={() => setSelectedReminders(prev => prev.map((v, j) => j === i ? !v : v))}
                   />
                   <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{preset.label}</span>
-                </label>
+                </button>
               ))}
             </div>
           </div>
