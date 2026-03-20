@@ -5,6 +5,7 @@ import { createMemberSyncFeature } from './discordBot/features/memberSync.js';
 import { createAnnouncementFeedFeature } from './discordBot/features/announcementFeed.js';
 import { createWelfareCommandsFeature } from './discordBot/features/welfareCommands.js';
 import { createCommitteeCommandsFeature } from './discordBot/features/committeeCommands.js';
+import { createSupportServerSyncFeature } from './discordBot/features/supportServerSync.js';
 
 export async function initDiscordTrialBot(pool) {
   const bot = await initDiscordBot({
@@ -16,6 +17,7 @@ export async function initDiscordTrialBot(pool) {
       createAnnouncementFeedFeature(),
       createWelfareCommandsFeature(),
       createCommitteeCommandsFeature(),
+      createSupportServerSyncFeature(),
     ],
   });
 

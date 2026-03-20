@@ -48,6 +48,13 @@ router.get('/', requireAuth, async (req, res) => {
 
     const thirtyDaysOut = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
+    // Fetch user's discord_id for support server membership check
+    const discordIdRes = await req.db.query(
+      `SELECT discord_id FROM "User" WHERE user_id = $1`,
+      [userId]
+    );
+    const discordId = discordIdRes.rows[0]?.discord_id || null;
+
     const [
       teamsRes,
       trialsRes,
@@ -55,6 +62,8 @@ router.get('/', requireAuth, async (req, res) => {
       scrimsRes,
       statsRes,
       notifRes,
+      supportServerRes,
+      inSupportServerRes,
     ] = await Promise.all([
       // My teams
       req.db.query(
@@ -141,6 +150,17 @@ router.get('/', requireAuth, async (req, res) => {
          LIMIT 5`,
         [userId]
       ),
+      // Support server invite link
+      req.db.query(
+        `SELECT value FROM platform_config WHERE key = 'support_server_invite'`
+      ),
+      // Whether this user is in the support server
+      discordId
+        ? req.db.query(
+            `SELECT 1 FROM support_server_member WHERE discord_id = $1`,
+            [discordId]
+          )
+        : Promise.resolve({ rows: [] }),
     ]);
 
     res.json({
@@ -152,6 +172,8 @@ router.get('/', requireAuth, async (req, res) => {
       recent_notifications: notifRes.rows,
       uni_id:               uniId,
       uni_slug:             userRow.uni_slug || null,
+      support_server_invite: supportServerRes.rows[0]?.value || null,
+      in_support_server:    inSupportServerRes.rows.length > 0,
     });
   } catch (err) {
     logger.error('dashboard.fetch_failed', ctx(req, { event: 'dashboard.fetch_failed', error: err.message }));

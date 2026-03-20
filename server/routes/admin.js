@@ -3093,5 +3093,133 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
   }
 });
 
+// ─── Support Server ──────────────────────────────────────────────────────────
+
+const SupportServerBody = z.object({
+  support_server_id:              z.string().min(1).optional(),
+  support_server_invite:          z.string().url().or(z.string().length(0)).optional().nullable(),
+  support_server_name:            z.string().max(100).optional().nullable(),
+  support_server_committee_role_id: z.string().optional().nullable(),
+  support_server_admin_role_id:   z.string().optional().nullable(),
+});
+
+const UniSupportRoleBody = z.object({
+  support_server_role_id: z.string().optional().nullable(),
+});
+
+/**
+ * GET /api/admin/support-server
+ * Returns current support server configuration from platform_config.
+ */
+router.get('/support-server', requirePlatformAdmin, async (req, res) => {
+  try {
+    const [configRes, unisRes] = await Promise.all([
+      req.db.query(
+        `SELECT key, value FROM platform_config
+         WHERE key IN (
+           'support_server_id',
+           'support_server_invite',
+           'support_server_name',
+           'support_server_committee_role_id',
+           'support_server_admin_role_id'
+         )`
+      ),
+      req.db.query(
+        `SELECT uni_id, uni_name, url_slug, support_server_role_id
+         FROM university
+         WHERE is_hidden = FALSE OR is_hidden IS NULL
+         ORDER BY uni_name ASC`
+      ),
+    ]);
+
+    const config = {};
+    for (const row of configRes.rows) config[row.key] = row.value;
+
+    res.json({
+      support_server_id:                config['support_server_id'] || null,
+      support_server_invite:            config['support_server_invite'] || null,
+      support_server_name:              config['support_server_name'] || null,
+      support_server_committee_role_id: config['support_server_committee_role_id'] || null,
+      support_server_admin_role_id:     config['support_server_admin_role_id'] || null,
+      universities: unisRes.rows,
+    });
+  } catch (err) {
+    logger.error('admin.support-server.get_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to load support server config' });
+  }
+});
+
+/**
+ * PUT /api/admin/support-server
+ * Update support server configuration keys.
+ */
+router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody), async (req, res) => {
+  const keys = [
+    'support_server_id',
+    'support_server_invite',
+    'support_server_name',
+    'support_server_committee_role_id',
+    'support_server_admin_role_id',
+  ];
+
+  try {
+    for (const key of keys) {
+      if (req.body[key] !== undefined) {
+        const val = req.body[key] === '' ? null : req.body[key];
+        if (val === null) {
+          await req.db.query('DELETE FROM platform_config WHERE key = $1', [key]);
+        } else {
+          await req.db.query(
+            `INSERT INTO platform_config (key, value) VALUES ($1, $2)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+            [key, val]
+          );
+        }
+      }
+    }
+
+    // Invalidate bot config cache if bot is running
+    try {
+      const bot = req.app.get('discordBot');
+      bot?.getFeature?.('supportServerSync')?.invalidateConfig?.();
+    } catch {
+      // Bot may not be running — non-fatal
+    }
+
+    await createAuditLog(req, 'support_server_config_updated', { fields: Object.keys(req.body) });
+    logger.info('admin.support-server.updated', ctx(req, {}));
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error('admin.support-server.update_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to update support server config' });
+  }
+});
+
+/**
+ * PUT /api/admin/support-server/university/:uni_id/role
+ * Set the support server Discord role ID for a specific university.
+ */
+router.put(
+  '/support-server/university/:uni_id/role',
+  requirePlatformAdmin,
+  validate(UniIdParams, 'params'),
+  validate(UniSupportRoleBody),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    const { support_server_role_id } = req.body;
+    try {
+      await req.db.query(
+        `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
+        [support_server_role_id || null, uni_id]
+      );
+      await createAuditLog(req, 'university_support_role_updated', { uni_id, support_server_role_id });
+      res.json({ ok: true });
+    } catch (err) {
+      logger.error('admin.support-server.uni-role-update_failed', ctx(req, { error: err.message }));
+      res.status(500).json({ error: 'Failed to update university support server role' });
+    }
+  }
+);
+
 export default router;
 
