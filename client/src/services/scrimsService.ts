@@ -94,7 +94,8 @@ export interface PostScrimInvitePayload {
 
 export interface RecordResultPayload {
   winner_team_id: number | null;
-  is_draw: boolean;
+  score?: string | null;
+  notes?: string | null;
 }
 
 export interface MatchDetail {
