@@ -34,7 +34,7 @@ interface Props {
 
 type Mode = 'board' | 'invite';
 
-const BEST_OF_OPTIONS = [1, 3, 5, 7] as const;
+const BEST_OF_OPTIONS = [1, 3, 5, 7, 9, 11] as const;
 
 export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode = 'board' }: Props) => {
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -54,6 +54,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
   const [opponentTeamId, setOpponentTeamId] = useState<number | ''>('');
   const [loadingUnis, setLoadingUnis] = useState(false);
   const [loadingUniTeams, setLoadingUniTeams] = useState(false);
+  const [teamSearch, setTeamSearch] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +77,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
   // Fetch teams when a university is selected
   useEffect(() => {
     if (mode !== 'invite' || !currentTeam || !selectedUni) { setUniTeams([]); return; }
+    setTeamSearch('');
     setLoadingUniTeams(true);
     setOpponentTeamId('');
     getScrimTeams(currentTeam.game_id, Number(selectedUni))
@@ -326,18 +328,33 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
                     <p className="text-xs text-white/30">No eligible teams at this university.</p>
                   ) : (
                     <div className="space-y-1.5">
-                      {uniTeams.map(t => (
-                        <button key={t.team_id} type="button"
-                          onClick={() => setOpponentTeamId(t.team_id)}
-                          className="w-full text-left px-3 py-2 rounded-lg border text-sm transition-all"
-                          style={{
-                            borderColor: opponentTeamId === t.team_id ? '#6366f1' : 'rgba(255,255,255,0.1)',
-                            backgroundColor: opponentTeamId === t.team_id ? 'rgba(99,102,241,0.15)' : 'transparent',
-                            color: opponentTeamId === t.team_id ? '#a5b4fc' : 'rgba(255,255,255,0.6)',
-                          }}>
-                          {t.team_name}
-                        </button>
-                      ))}
+                      {uniTeams.length > 4 && (
+                        <input
+                          type="text"
+                          value={teamSearch}
+                          onChange={e => setTeamSearch(e.target.value)}
+                          placeholder="Search teams…"
+                          className={inputCls}
+                          style={{ fontSize: 16 }}
+                        />
+                      )}
+                      {uniTeams
+                        .filter(t => t.team_name.toLowerCase().includes(teamSearch.toLowerCase()))
+                        .map(t => (
+                          <button key={t.team_id} type="button"
+                            onClick={() => setOpponentTeamId(t.team_id)}
+                            className="w-full text-left px-3 py-2 rounded-lg border text-sm transition-all"
+                            style={{
+                              borderColor: opponentTeamId === t.team_id ? '#6366f1' : 'rgba(255,255,255,0.1)',
+                              backgroundColor: opponentTeamId === t.team_id ? 'rgba(99,102,241,0.15)' : 'transparent',
+                              color: opponentTeamId === t.team_id ? '#a5b4fc' : 'rgba(255,255,255,0.6)',
+                            }}>
+                            {t.team_name}
+                          </button>
+                        ))}
+                      {teamSearch && uniTeams.filter(t => t.team_name.toLowerCase().includes(teamSearch.toLowerCase())).length === 0 && (
+                        <p className="text-xs text-white/30 px-1">No teams match your search.</p>
+                      )}
                     </div>
                   )}
                 </div>

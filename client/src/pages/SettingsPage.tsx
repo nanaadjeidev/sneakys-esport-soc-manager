@@ -19,8 +19,9 @@ const NOTIF_GROUPS = [
   {
     label: 'Matches & Scrims',
     items: [
-      { key: 'match_results', label: 'Match results' },
-      { key: 'scrim_result',  label: 'Scrim / exhibition results' },
+      { key: 'scrim_challenge', label: 'Scrim / exhibition challenges' },
+      { key: 'match_results',   label: 'Match results' },
+      { key: 'scrim_result',    label: 'Scrim / exhibition results' },
     ],
   },
   {
@@ -679,9 +680,9 @@ const SettingsPage = () => {
 
           {/* Notification table */}
           <div className="mt-2 rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-            {/* Column headers */}
+            {/* Column headers — desktop only */}
             <div
-              className="grid items-center px-4 py-3"
+              className="hidden sm:grid items-center px-4 py-3"
               style={{
                 gridTemplateColumns: '1fr 80px 80px 100px',
                 backgroundColor: 'rgba(255,255,255,0.04)',
@@ -725,35 +726,44 @@ const SettingsPage = () => {
                 {group.items.map(({ key, label }) => (
                   <div
                     key={key}
-                    className="grid items-center px-4 py-3"
-                    style={{
-                      gridTemplateColumns: '1fr 80px 80px 100px',
-                      borderTop: '1px solid rgba(255,255,255,0.04)',
-                    }}
+                    className="px-4 py-3"
+                    style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
                   >
-                    <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!emailPrefs[key]}
-                        onChange={v => toggleEmail(key, v)}
-                        disabled={!hasEmail}
-                        aria-label={`Email notifications for ${label}`}
-                      />
+                    {/* Mobile layout — label above, toggles in a row */}
+                    <div className="sm:hidden">
+                      <span className="text-sm block mb-2.5" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                      <div className="flex gap-5 flex-wrap">
+                        {([
+                          { ch: 'email' as const,   checked: !!emailPrefs[key],   onChange: (v: boolean) => toggleEmail(key, v),   disabled: !hasEmail },
+                          { ch: 'push' as const,    checked: !!pushPrefs[key],    onChange: (v: boolean) => togglePush(key, v),    disabled: !pushEnabled },
+                          { ch: 'discord' as const, checked: !!discordPrefs[key], onChange: (v: boolean) => toggleDiscord(key, v), disabled: false },
+                        ]).map(({ ch, checked, onChange, disabled }) => (
+                          <div key={ch} className="flex items-center gap-2">
+                            <span className="text-xs" style={{ color: channelMeta[ch].available ? homeTheme.text.muted : 'rgba(255,255,255,0.2)' }}>
+                              {channelMeta[ch].label}
+                            </span>
+                            <Toggle
+                              checked={checked}
+                              onChange={onChange}
+                              disabled={disabled}
+                              aria-label={`${channelMeta[ch].label} notifications for ${label}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!pushPrefs[key]}
-                        onChange={v => togglePush(key, v)}
-                        disabled={!pushEnabled}
-                        aria-label={`Push notifications for ${label}`}
-                      />
-                    </div>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!discordPrefs[key]}
-                        onChange={v => toggleDiscord(key, v)}
-                        aria-label={`Discord DM notifications for ${label}`}
-                      />
+                    {/* Desktop layout — 4-column grid */}
+                    <div className="hidden sm:grid items-center" style={{ gridTemplateColumns: '1fr 80px 80px 100px' }}>
+                      <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!emailPrefs[key]} onChange={v => toggleEmail(key, v)} disabled={!hasEmail} aria-label={`Email notifications for ${label}`} />
+                      </div>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!pushPrefs[key]} onChange={v => togglePush(key, v)} disabled={!pushEnabled} aria-label={`Push notifications for ${label}`} />
+                      </div>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!discordPrefs[key]} onChange={v => toggleDiscord(key, v)} aria-label={`Discord DM notifications for ${label}`} />
+                      </div>
                     </div>
                   </div>
                 ))}
