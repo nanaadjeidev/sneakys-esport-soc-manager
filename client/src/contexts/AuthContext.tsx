@@ -22,7 +22,7 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  /** The university the user is currently operating as — active_uni_id if set, else uni_id */
+  /** The university the user is currently operating as - active_uni_id if set, else uni_id */
   activeUniId: number | null;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -65,11 +65,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       setUser((data as unknown as { user: User } | null)?.user ?? null);
     } catch (err) {
       if (err instanceof AuthError) {
-        // 401 — not logged in, clear error flag
+        // 401 - not logged in, clear error flag
         setAuthError(null);
         setUser(null);
       } else {
-        // 429, 500, etc — surface a generic error code so the UI can react
+        // 429, 500, etc - surface a generic error code so the UI can react
         setAuthError(500);
         setUser(null);
       }
@@ -87,7 +87,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       await authLogout();
       setUser(null);
     } catch {
-      // ignore — user treated as logged out regardless
+      // ignore - user treated as logged out regardless
     }
   };
 

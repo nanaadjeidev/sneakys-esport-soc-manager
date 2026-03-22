@@ -288,7 +288,7 @@ const DashboardPage: React.FC = () => {
         }
       }
     } catch {
-      // Non-fatal — keep UI consistent
+      // Non-fatal - keep UI consistent
     } finally {
       setRsvpLoadingMap(m => ({ ...m, [eventId]: false }));
     }

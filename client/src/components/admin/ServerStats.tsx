@@ -135,7 +135,7 @@ const ServerStats = () => {
             Server Stats
           </h1>
           <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
-            Runtime health metrics — auto-refreshes every 30 seconds
+            Runtime health metrics - auto-refreshes every 30 seconds
           </p>
         </div>
         <div className="flex items-center gap-3">

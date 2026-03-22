@@ -113,12 +113,12 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
        lobby_mode, trial_session_id]
     );
 
-    // Notifications logic — fire-and-forget, must catch to avoid unhandled rejection crashing process
+    // Notifications logic - fire-and-forget, must catch to avoid unhandled rejection crashing process
     (async () => {
       try {
         const trialUrl = url_slug ? `/university/${url_slug}/trials` : '/dashboard';
         const notifTitle = `${game_name} trials are starting!`;
-        const notifBody  = `${uni_name} ${game_name} trials are now underway — good luck!`;
+        const notifBody  = `${uni_name} ${game_name} trials are now underway - good luck!`;
 
         const botClient = req.app.locals.discordBot?.client;
         const userIds = signupsRes.rows.map(r => r.user_id);
@@ -218,7 +218,7 @@ router.post('/:trial_session_id/close', validate(UniTrialParams, 'params'), asyn
  *   - templateSettings (numeric metric fields + metric_weight)
  *   - discordConfig (uni guild/channel defaults)
  *
- * The `seeding` field on each signup is initial_seeding — the committee's 1-10
+ * The `seeding` field on each signup is initial_seeding - the committee's 1-10
  * score that is never overwritten by TrueSkill. Falls back to rating when
  * initial_seeding is not yet set (fresh signup that hasn't been rated).
  */

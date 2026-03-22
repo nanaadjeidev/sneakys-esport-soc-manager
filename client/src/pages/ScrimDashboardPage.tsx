@@ -356,7 +356,7 @@ const StartMatchPanel = ({
     finally { setLoading(false); }
   };
 
-  // Channels already created — show confirmation
+  // Channels already created - show confirmation
   if (match.discord_category_id) {
     return (
       <div className="rounded-xl px-4 py-3 flex items-center gap-3"
@@ -377,7 +377,7 @@ const StartMatchPanel = ({
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {iAmRequester ? 'Waiting for opponent to confirm start' : 'Opponent wants to start — confirm?'}
+              {iAmRequester ? 'Waiting for opponent to confirm start' : 'Opponent wants to start - confirm?'}
             </p>
             {timeLeft !== null && (
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -412,7 +412,7 @@ const StartMatchPanel = ({
     );
   }
 
-  // No active request — show Request Start button
+  // No active request - show Request Start button
   if (!isEitherCaptain) return null;
 
   return (
@@ -650,7 +650,7 @@ const ScrimDashboardPage = () => {
           />
         )}
 
-        {/* Action buttons — only visible to captains of either team */}
+        {/* Action buttons - only visible to captains of either team */}
         {(canRecordGame || canCancelMatch) && (
           <div className="flex flex-wrap gap-3">
             {canRecordGame && (
@@ -690,7 +690,7 @@ const ScrimDashboardPage = () => {
         {/* per_game confirmation mode notice */}
         {match.confirm_mode === 'per_game' && match.status === 'accepted' && (
           <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
-            Per-game confirmation is on — each game result must be confirmed before the next can be submitted.
+            Per-game confirmation is on - each game result must be confirmed before the next can be submitted.
           </p>
         )}
       </div>

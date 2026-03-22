@@ -175,7 +175,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Scheduled: {formattedDate}</p>
       )}
 
-      {/* Pending result — waiting for other team to confirm */}
+      {/* Pending result - waiting for other team to confirm */}
       {showPendingResult && (
         <div className="rounded-lg px-3 py-2.5 space-y-2"
           style={{ backgroundColor: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
@@ -333,7 +333,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
           </button>
         )}
 
-        {/* Record result — only when accepted and no pending result */}
+        {/* Record result - only when accepted and no pending result */}
         {match.status === 'accepted' && isEitherCaptain && !match.result_status && (
           <button onClick={() => onRecordResult(match)}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"

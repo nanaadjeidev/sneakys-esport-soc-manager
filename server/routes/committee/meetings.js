@@ -324,7 +324,7 @@ router.post('/meetings', validate(MeetingBody), async (req, res) => {
                 if (!dmUser) return;
                 await dmUser.send(`You've been invited to a meeting: **${title}**\nDate: ${new Date(firstMeeting.scheduled_at).toLocaleString()}`);
               } catch {
-                // fire-and-forget — ignore DM failures
+                // fire-and-forget - ignore DM failures
               }
             })();
           }

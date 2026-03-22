@@ -48,7 +48,7 @@ afterAll(async () => {
 });
 
 describe('committee-trials', () => {
-  describe('auth boundaries — trials', () => {
+  describe('auth boundaries - trials', () => {
     it('GET /:uni_id/trials → 401 unauthenticated', async () => {
       const res = await request(ctx.app).get(`/api/committee/${uniId}/trials`);
       expect(res.status).toBe(401);
@@ -91,7 +91,7 @@ describe('committee-trials', () => {
     });
   });
 
-  describe('POST /:uni_id/trials — validation', () => {
+  describe('POST /:uni_id/trials - validation', () => {
     it('rejects missing title → 400', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)

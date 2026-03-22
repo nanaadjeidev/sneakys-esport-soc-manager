@@ -163,7 +163,7 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
       });
     }
 
-    // Bot is present — now verify user has MANAGE_GUILD permission via Discord API
+    // Bot is present - now verify user has MANAGE_GUILD permission via Discord API
     const token = await getValidDiscordToken(req.db, req.session.userId);
     const guilds = await getUserGuilds(token);
 

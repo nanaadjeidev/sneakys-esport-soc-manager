@@ -87,7 +87,7 @@ export function createSupportServerSyncFeature() {
 
         // Look up user, their university, and all known university role IDs
         let userRow;
-        let allUniRoles; // Map<discord_role_id, uni_id> — all roles across all unis
+        let allUniRoles; // Map<discord_role_id, uni_id> - all roles across all unis
         try {
           const [userRes, uniRolesRes] = await Promise.all([
             pool.query(
@@ -184,7 +184,7 @@ export function createSupportServerSyncFeature() {
         if (!guild) return;
 
         const member = await guild.members.fetch(discordId).catch(() => null);
-        if (!member) return; // User is not in the support server — nothing to do
+        if (!member) return; // User is not in the support server - nothing to do
 
         await syncMember(member);
       };

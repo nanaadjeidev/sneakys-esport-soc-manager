@@ -7,7 +7,7 @@ let mockWriteText: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   mockWriteText = vi.fn().mockResolvedValue(undefined);
-  // vi.stubGlobal reliably replaces navigator — Object.defineProperty doesn't override
+  // vi.stubGlobal reliably replaces navigator - Object.defineProperty doesn't override
   // jsdom's non-configurable clipboard getter, but stubGlobal works via defineProperty on globalThis.
   vi.stubGlobal('navigator', {
     clipboard: { writeText: mockWriteText },
@@ -88,7 +88,7 @@ describe('ShareButton (button variant)', () => {
     // act() flushes the async handleShare (writeText resolves synchronously as a microtask)
     await act(async () => { fireEvent.click(screen.getByRole('button')); });
     expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
-    // Advance past the 2s reset timer — use act() so React processes the state update
+    // Advance past the 2s reset timer - use act() so React processes the state update
     act(() => { vi.advanceTimersByTime(2000); });
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
     vi.useRealTimers();

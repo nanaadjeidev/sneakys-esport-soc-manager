@@ -68,7 +68,7 @@ const UpdateDescriptionBody = z.object({
 
 /**
  * GET /api/committee/:uni_id/all-members
- * All university members (not just committee) — for team roster management.
+ * All university members (not just committee) - for team roster management.
  */
 router.get('/all-members', validate(UniIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
@@ -246,12 +246,16 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
     (() => {
       (async () => {
         try {
-          const uniResult = await req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]);
+          const [uniResult, recipientResult, assignerResult] = await Promise.all([
+            req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]),
+            req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [user_id]),
+            req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [req.session.userId]),
+          ]);
           const uniName = uniResult.rows[0]?.uni_name || 'your university';
-          const recipientResult = await req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [user_id]);
           const recipientName = recipientResult.rows[0]?.display_name || recipientResult.rows[0]?.username || 'there';
+          const assignedByName = assignerResult.rows[0]?.display_name || assignerResult.rows[0]?.username || null;
           sendEmailIfPreferred(req.db, parseInt(user_id), 'committee_position', () =>
-            buildCommitteeRoleEmail({ recipientName, roleName, uniName })
+            buildCommitteeRoleEmail({ recipientName, roleName, uniName, assignedByName })
           );
           await req.db.query(
             `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
@@ -1232,7 +1236,7 @@ router.patch('/alumni-applications/:application_id',
         const uniIdInt = parseInt(uni_id);
 
         if (!targetUser.uni_id) {
-          // User has no university — assign as primary with alumni flag
+          // User has no university - assign as primary with alumni flag
           await req.db.query(
             `UPDATE "User" SET uni_id = $1, is_alumni = TRUE, verified = TRUE WHERE user_id = $2`,
             [uniIdInt, app.user_id]
@@ -1243,7 +1247,7 @@ router.patch('/alumni-applications/:application_id',
             [uniIdInt, app.user_id]
           );
         } else {
-          // Both slots filled — just mark alumni
+          // Both slots filled - just mark alumni
           await req.db.query(
             `UPDATE "User" SET is_alumni = TRUE WHERE user_id = $1`,
             [app.user_id]

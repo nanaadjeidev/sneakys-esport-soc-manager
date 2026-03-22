@@ -888,7 +888,7 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       );
     }
 
-    // Update user's university — clear email/verified so they need to re-verify
+    // Update user's university - clear email/verified so they need to re-verify
     await req.db.query(
       `UPDATE "User"
        SET uni_id = $2,
@@ -1178,7 +1178,7 @@ router.put('/universities/:uni_id/hide', validate(UniIdParams, 'params'), valida
 
 /**
  * PUT /api/admin/universities/:uni_id/disable
- * Toggle university disabled state — blocks committee portal, member dashboard, and public page
+ * Toggle university disabled state - blocks committee portal, member dashboard, and public page
  * body: { disable: boolean }
  */
 router.put('/universities/:uni_id/disable', validate(UniIdParams, 'params'), validate(z.object({ disable: z.boolean() })), async (req, res) => {
@@ -2552,7 +2552,7 @@ router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams,
     if (isClosing) {
       const rep = result.rows[0];
       sendEmailIfPreferred(req.db, rep.reported_by, 'report_received', () =>
-        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status })
+        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status, resolutionNote: rep.resolution_note || null })
       );
     }
 
@@ -2940,7 +2940,7 @@ router.post('/backups/trigger', requirePlatformAdmin, validate(TriggerBackupBody
 
     res.status(202).json({ backup: row.rows[0] });
 
-    // Background execution — fire and forget
+    // Background execution - fire and forget
     runBackup(req.db, 'manual', req.adminUser.userId, row.rows[0].id)
       .catch((err) => {
         logger.error('[admin/backups] Manual backup failed', { error: err.message, backup_id: row.rows[0].id });
@@ -3043,12 +3043,12 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
     // CPU load averages
     const [load_1, load_5, load_15] = os.loadavg();
 
-    // Disk — statfs on the server directory (same partition as backups)
+    // Disk - statfs on the server directory (same partition as backups)
     const diskStats = await statfs(path.resolve(__dirname, '..'));
     const disk_total = diskStats.blocks * diskStats.bsize;
     const disk_free = diskStats.bfree * diskStats.bsize;
 
-    // Backup folder size — readdir + stat loop (no du CLI)
+    // Backup folder size - readdir + stat loop (no du CLI)
     let backup_size = 0;
     let backup_count = 0;
     try {
@@ -3059,17 +3059,17 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
         if (s.isFile()) { backup_size += s.size; backup_count++; }
       }
     } catch {
-      // BACKUPS_DIR may not exist yet — silently handle
+      // BACKUPS_DIR may not exist yet - silently handle
     }
 
-    // Docker detection — /.dockerenv file check only (no subprocess)
+    // Docker detection - /.dockerenv file check only (no subprocess)
     let docker = null;
     try {
       const { access } = await import('node:fs/promises');
       await access('/.dockerenv');
       docker = { available: true, detection_method: 'dockerenv_file' };
     } catch {
-      // Not in Docker — omit section
+      // Not in Docker - omit section
     }
 
     logger.info('admin.server-stats.read', ctx(req, {}));
@@ -3195,7 +3195,7 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
       const bot = req.app.get('discordBot');
       bot?.getFeature?.('supportServerSync')?.invalidateConfig?.();
     } catch {
-      // Bot may not be running — non-fatal
+      // Bot may not be running - non-fatal
     }
 
     await createAuditLog(req, 'support_server_config_updated', { fields: Object.keys(req.body) });
@@ -3268,7 +3268,7 @@ router.get('/scrims/matches', requirePlatformAdmin, async (req, res) => {
 
 /**
  * PUT /api/admin/scrims/matches/:matchId/override
- * Override a match result — force-sets winner, score, and marks complete.
+ * Override a match result - force-sets winner, score, and marks complete.
  */
 router.put('/scrims/matches/:matchId/override', requirePlatformAdmin, async (req, res) => {
   const { matchId } = req.params;
@@ -3397,7 +3397,7 @@ router.get('/universities/:uni_id/reverification', validate(UniIdParams, 'params
 
 /**
  * POST /api/admin/universities/:uni_id/reverification/start
- * Start a reverification campaign — flags all non-alumni students.
+ * Start a reverification campaign - flags all non-alumni students.
  */
 router.post('/universities/:uni_id/reverification/start', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;

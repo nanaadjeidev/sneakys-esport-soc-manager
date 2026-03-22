@@ -178,7 +178,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
       await committeeService.assignTeamCategory(uniId, teamId, team.category_id, rank);
       await fetchData();
     } catch {
-      // Non-critical — user can try again
+      // Non-critical - user can try again
     }
   };
 

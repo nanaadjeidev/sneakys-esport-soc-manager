@@ -72,6 +72,7 @@ export interface PageConfig {
   social_links: SocialLinks;
   teams_visibility: TeamsVisibility;
   show_public_member_list?: boolean | null;
+  hide_members_only_from_alumni?: boolean | null;
   title_style?: string | null;
   subtitle_style?: string | null;
   updated_at: string;

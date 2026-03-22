@@ -220,7 +220,7 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, opts) {
   console.log(`  Ranks available: ${ranks.length}`);
   console.log(`  Players to create: ${playerCount}`);
   if (active) {
-    console.log(`  Mode: in_progress (active) — ${lobbyCount} ${lobbyMode ? 'lobby-mode' : 'standard'} lobbies, ${maxRounds} rounds max`);
+    console.log(`  Mode: in_progress (active) - ${lobbyCount} ${lobbyMode ? 'lobby-mode' : 'standard'} lobbies, ${maxRounds} rounds max`);
   }
   if (useMetrics) console.log(`  Metrics: ${DEFAULT_METRICS.map(m => m.name).join(', ')}`);
   if (noShowPct > 0) console.log(`  No-show rate: ${noShowPct}%`);
@@ -636,13 +636,13 @@ async function createTrial(gameId, uniId, creatorUserId, playerCount, opts) {
     if (!dryRun) {
       console.log(`\nTrial created! ID: ${trialId}`);
       if (active) {
-        console.log(`Status: in_progress — navigate to the operator view to start testing`);
+        console.log(`Status: in_progress - navigate to the operator view to start testing`);
         console.log(`\nNext step: click "Recommend Lobbies" in the operator view to distribute players`);
         if (useMetrics) {
           console.log(`Rate modal: after setting a match winner, use the Rate button to test ratings`);
         }
       } else {
-        console.log(`Status: open — go to the pre-trial page to accept signups and start the trial`);
+        console.log(`Status: open - go to the pre-trial page to accept signups and start the trial`);
       }
     }
 

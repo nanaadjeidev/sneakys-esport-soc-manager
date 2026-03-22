@@ -153,7 +153,7 @@ const CommitteeDashboard = () => {
         }
       }
     } catch {
-      // Non-critical — user will see "not a committee member" state
+      // Non-critical - user will see "not a committee member" state
     } finally {
       setIsLoading(false);
     }

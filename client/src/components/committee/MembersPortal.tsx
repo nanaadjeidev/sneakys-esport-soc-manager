@@ -382,7 +382,7 @@ const MembersTab: React.FC<MembersTabProps> = ({ uniId }) => {
       {confirmAlumni && (
         <ConfirmModal
           title="Mark as Alumni"
-          body={`Mark ${confirmAlumni.display_name} (@${confirmAlumni.username}) as alumni? This cannot be undone by the committee — only a platform admin can reverse it.`}
+          body={`Mark ${confirmAlumni.display_name} (@${confirmAlumni.username}) as alumni? Once marked, they will need to reverify using their student email to regain student status. This cannot be undone by the committee - only a platform admin can reverse it.`}
           confirmLabel="Mark as Alumni"
           confirmStyle="warning"
           onConfirm={handleMarkAlumni}

@@ -37,7 +37,7 @@ router.post('/client', clientErrorLimiter, (req, res) => {
     return res.json({ ok: true });
   }
 
-  // Basic payload validation — message must be a non-empty string
+  // Basic payload validation - message must be a non-empty string
   if (!message || typeof message !== 'string') {
     return res.json({ ok: true });
   }

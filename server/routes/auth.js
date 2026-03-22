@@ -190,7 +190,7 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
       })();
     }
 
-    // Always redirect to success — unverified users access the app in restricted mode
+    // Always redirect to success - unverified users access the app in restricted mode
     // and can verify their university email from Settings.
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
     const redirectPath = '/auth/success';
@@ -611,7 +611,7 @@ router.post('/join-open-university', validate(JoinOpenUniversityBody), async (re
       return res.status(400).json({ error: 'This email is already registered to another account' });
     }
 
-    // Assign user to university immediately — no email verification needed
+    // Assign user to university immediately - no email verification needed
     await req.db.query(
       `UPDATE "User"
        SET uni_id = $1, personal_email = $2, verified = TRUE
@@ -694,7 +694,7 @@ router.post('/alumni-apply', validate(AlumniApplicationBody), async (req, res) =
       return res.status(400).json({ error: 'You are already a member of this university' });
     }
 
-    // Insert application — unique index on (user_id, uni_id) WHERE pending prevents duplicates
+    // Insert application - unique index on (user_id, uni_id) WHERE pending prevents duplicates
     await req.db.query(
       `INSERT INTO alumni_applications (user_id, uni_id, message)
        VALUES ($1, $2, $3)`,

@@ -74,7 +74,7 @@ const UniversityPageManager = ({ uniId }: Props) => {
         ))}
       </div>
 
-      {/* Sub-tab content — kept mounted to preserve unsaved state */}
+      {/* Sub-tab content - kept mounted to preserve unsaved state */}
       <div style={{ display: activeTab === 'builder' ? undefined : 'none' }}>
         <PageBuilder uniId={uniId} />
       </div>

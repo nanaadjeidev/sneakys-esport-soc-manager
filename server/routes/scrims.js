@@ -345,7 +345,7 @@ router.get('/my-matches', async (req, res) => {
 
 /**
  * POST /api/scrims/request
- * Captain only — post an open board request.
+ * Captain only - post an open board request.
  */
 router.post('/request', requireAuth, validate(PostRequestSchema), async (req, res) => {
   const { team_id, match_type, message, scheduled_at, best_of, confirm_mode, create_discord_channels } = req.body;
@@ -394,7 +394,7 @@ router.post('/request', requireAuth, validate(PostRequestSchema), async (req, re
 
 /**
  * DELETE /api/scrims/request/:id
- * Captain (owner) — cancel own board request.
+ * Captain (owner) - cancel own board request.
  */
 router.delete('/request/:id', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
@@ -434,7 +434,7 @@ router.delete('/request/:id', validate(IdParams, 'params'), async (req, res) => 
 
 /**
  * POST /api/scrims/board/:request_id/apply
- * Captain — apply to a board post to request a match.
+ * Captain - apply to a board post to request a match.
  */
 router.post('/board/:request_id/apply', validate(RequestIdParams, 'params'), validate(ApplyBody), async (req, res) => {
   if (!req.session.userId) {
@@ -518,7 +518,7 @@ router.post('/board/:request_id/apply', validate(RequestIdParams, 'params'), val
 
 /**
  * PUT /api/scrims/application/:id/respond
- * Poster captain — accept or decline an incoming application.
+ * Poster captain - accept or decline an incoming application.
  * Accepting creates the match and declines all other pending applications for that request.
  */
 router.put('/application/:id/respond', validate(IdParams, 'params'), validate(RespondBody), async (req, res) => {
@@ -650,7 +650,7 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
 
 /**
  * POST /api/scrims/invite
- * Captain — send a direct invite to a specific team.
+ * Captain - send a direct invite to a specific team.
  */
 router.post('/invite', validate(InviteBody), async (req, res) => {
   if (!req.session.userId) {
@@ -722,6 +722,7 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
         buildScrimChallengeEmail({
           matchType: match_type,
           challengerName: challengerTeam?.team_name || 'a team',
+          challengedTeamName: challengedTeam?.team_name || null,
           gameName: challengedTeam?.game_name || '',
           scheduledAt: scheduled_at || null,
         })
@@ -744,7 +745,7 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
 
 /**
  * PUT /api/scrims/match/:id/respond
- * Captain (challenged team) — accept or decline a direct invite.
+ * Captain (challenged team) - accept or decline a direct invite.
  */
 router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondBody), async (req, res) => {
   if (!req.session.userId) {
@@ -821,7 +822,7 @@ router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondB
 
 /**
  * PUT /api/scrims/match/:id/cancel
- * Captain (either team) — cancel a pending or accepted match.
+ * Captain (either team) - cancel a pending or accepted match.
  */
 router.put('/match/:id/cancel', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
@@ -871,7 +872,7 @@ router.put('/match/:id/cancel', validate(IdParams, 'params'), async (req, res) =
 
 /**
  * POST /api/scrims/match/:id/result
- * Captain (either side) — submit a result for confirmation by the other team.
+ * Captain (either side) - submit a result for confirmation by the other team.
  * Match stays 'accepted'; result gets result_status='pending' until the other team confirms.
  */
 router.post('/match/:id/result', validate(IdParams, 'params'), validate(ResultBody), async (req, res) => {
@@ -921,7 +922,7 @@ router.post('/match/:id/result', validate(IdParams, 'params'), validate(ResultBo
       if (existing.rows[0].result_status === 'pending') {
         return res.status(409).json({ error: 'Result already submitted; waiting for confirmation' });
       }
-      // disputed — allow overwrite
+      // disputed - allow overwrite
       await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
     }
 
@@ -946,7 +947,7 @@ router.post('/match/:id/result', validate(IdParams, 'params'), validate(ResultBo
 
 /**
  * PUT /api/scrims/match/:id/confirm-result
- * Captain of the team that did NOT submit the result — confirm it.
+ * Captain of the team that did NOT submit the result - confirm it.
  * Once confirmed, match becomes 'completed'.
  */
 router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req, res) => {
@@ -1018,7 +1019,7 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
       const isWin = winnerId == null ? null : Number(winnerId) === Number(teamId);
       const outcomeLabel = isWin === null ? 'drawn' : isWin ? 'won' : 'lost';
       const typeLabel = match_type === 'exhibition' ? 'Exhibition match' : 'Scrim';
-      const notifTitle = `${typeLabel} result confirmed — you ${outcomeLabel}`;
+      const notifTitle = `${typeLabel} result confirmed - you ${outcomeLabel}`;
       const notifBody = `Match vs ${opponentName}${score ? ` · ${score}` : ''} has been confirmed.`;
 
       req.db.query(
@@ -1031,8 +1032,10 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
         buildScrimResultEmail({
           matchType: match_type,
           opponentName,
+          gameName: match.game_name || null,
           scoreSummary: score || null,
           isWin,
+          matchUrl,
         })
       );
     });
@@ -1054,7 +1057,7 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
 
 /**
  * GET /api/scrims/match/:id
- * Authenticated member of either team — full match details with game history and computed score.
+ * Authenticated member of either team - full match details with game history and computed score.
  */
 router.get('/match/:id', validate(IdParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
@@ -1147,7 +1150,7 @@ router.get('/match/:id', validate(IdParams, 'params'), async (req, res) => {
 
 /**
  * POST /api/scrims/match/:id/game
- * Captain (either team) — submit a per-game result.
+ * Captain (either team) - submit a per-game result.
  * For per_game confirm_mode, blocks submission if the last game is still pending confirmation.
  * Auto-completes the match if best_of winner is reached.
  */
@@ -1254,7 +1257,7 @@ router.post('/match/:id/game', validate(IdParams, 'params'), validate(GameResult
 
 /**
  * PUT /api/scrims/match/:id/game/:game_id/confirm
- * Opposing captain — confirm a pending game result.
+ * Opposing captain - confirm a pending game result.
  */
 router.put('/match/:id/game/:game_id/confirm', validate(MatchGameParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
@@ -1332,7 +1335,7 @@ router.put('/match/:id/game/:game_id/confirm', validate(MatchGameParams, 'params
 
 /**
  * PUT /api/scrims/match/:id/game/:game_id/dispute
- * Opposing captain — dispute a pending game result (deletes it so either team can resubmit).
+ * Opposing captain - dispute a pending game result (deletes it so either team can resubmit).
  */
 router.put('/match/:id/game/:game_id/dispute', validate(MatchGameParams, 'params'), async (req, res) => {
   if (!req.session.userId) {
@@ -1378,7 +1381,7 @@ router.put('/match/:id/game/:game_id/dispute', validate(MatchGameParams, 'params
 
 /**
  * PUT /api/scrims/match/:id/dispute-result
- * Captain of the team that did NOT submit — dispute and clear the pending result.
+ * Captain of the team that did NOT submit - dispute and clear the pending result.
  * Either team can then resubmit.
  */
 router.put('/match/:id/dispute-result', validate(IdParams, 'params'), validate(DisputeBody), async (req, res) => {
@@ -1489,7 +1492,7 @@ router.put('/match/:id/dispute-result', validate(IdParams, 'params'), validate(D
 
 /**
  * POST /api/scrims/match/:id/request-start
- * Either captain — sends a "ready to start" notification to the other team's captain.
+ * Either captain - sends a "ready to start" notification to the other team's captain.
  * Stores a 5-minute expiry; the other captain must confirm before it lapses.
  * The request can be re-sent after the previous one expires.
  */
@@ -1577,7 +1580,7 @@ router.post('/match/:id/request-start', validate(IdParams, 'params'), requireAut
 
 /**
  * POST /api/scrims/match/:id/confirm-start
- * The OTHER captain (not the requester) — confirms the start request, triggering Discord channel creation.
+ * The OTHER captain (not the requester) - confirms the start request, triggering Discord channel creation.
  */
 router.post('/match/:id/confirm-start', validate(IdParams, 'params'), requireAuth, async (req, res) => {
   const { id: matchId } = req.params;
@@ -1660,7 +1663,7 @@ router.post('/match/:id/confirm-start', validate(IdParams, 'params'), requireAut
 
 /**
  * POST /api/scrims/match/:id/cancel-start
- * Either captain — cancels a pending start request (the requester withdraws, or opponent declines).
+ * Either captain - cancels a pending start request (the requester withdraws, or opponent declines).
  * The requester can send a new request afterwards.
  */
 router.post('/match/:id/cancel-start', validate(IdParams, 'params'), requireAuth, async (req, res) => {

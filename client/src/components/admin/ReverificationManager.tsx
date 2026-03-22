@@ -130,7 +130,7 @@ const ReverificationManager: React.FC = () => {
         >
           <div className="px-6 py-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
             <h2 className="font-semibold" style={{ color: homeTheme.text.primary }}>
-              {selectedUni?.uni_name} — Member Stats
+              {selectedUni?.uni_name} - Member Stats
             </h2>
           </div>
 
@@ -176,7 +176,7 @@ const ReverificationManager: React.FC = () => {
       {/* Action Cards */}
       {selectedUniId && (
         <div className="grid gap-4 md:grid-cols-3">
-          {/* Step 1 — Start Campaign */}
+          {/* Step 1 - Start Campaign */}
           <div
             className="rounded-xl border p-5 flex flex-col gap-4"
             style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}
@@ -200,7 +200,7 @@ const ReverificationManager: React.FC = () => {
             </button>
           </div>
 
-          {/* Step 2 — Convert Non-Verified */}
+          {/* Step 2 - Convert Non-Verified */}
           <div
             className="rounded-xl border p-5 flex flex-col gap-4"
             style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}
@@ -224,7 +224,7 @@ const ReverificationManager: React.FC = () => {
             </button>
           </div>
 
-          {/* Cancel — Clear Flags */}
+          {/* Cancel - Clear Flags */}
           <div
             className="rounded-xl border p-5 flex flex-col gap-4"
             style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}

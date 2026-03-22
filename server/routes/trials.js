@@ -13,7 +13,7 @@ import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
 
-// Key by authenticated user ID (more accurate than IP — avoids false positives behind
+// Key by authenticated user ID (more accurate than IP - avoids false positives behind
 // university VPNs/NAT), falling back to real client IP extracted from CF/X-Forwarded-For.
 const getRealIp = (req) => {
   if (req.headers['cf-connecting-ip']) return req.headers['cf-connecting-ip'];
@@ -341,7 +341,7 @@ router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (re
       });
     }
 
-    // Check max signups — premium unis allow waitlist overflow, free unis block
+    // Check max signups - premium unis allow waitlist overflow, free unis block
     const isFull = trial.max_signups && parseInt(trial.current_signups) >= trial.max_signups;
     const useWaitlist = isFull && uni_is_premium;
     if (isFull && !uni_is_premium) {
@@ -478,8 +478,9 @@ router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (re
       buildTrialSignupConfirmationEmail({
         gameName: actualGameName,
         uniName: uni_name,
-        trialDate: trial.signup_deadline
-          ? new Date(trial.signup_deadline).toLocaleDateString('en-GB')
+        signupStatus,
+        signupDeadline: trial.signup_deadline
+          ? new Date(trial.signup_deadline).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
           : null,
       })
     );

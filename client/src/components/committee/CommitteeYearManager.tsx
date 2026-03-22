@@ -77,7 +77,7 @@ const CommitteeYearManager = ({ uniId, isPresident }: CommitteeYearManagerProps)
       const data = await committeeService.getCommitteeYears(uniId);
       setYears(data.years);
     } catch {
-      // Non-critical — stays empty
+      // Non-critical - stays empty
     } finally {
       setIsLoading(false);
     }
@@ -152,7 +152,7 @@ const CommitteeYearManager = ({ uniId, isPresident }: CommitteeYearManagerProps)
       for (const row of validRows) {
         try {
           await committeeService.assignMemberRole(uniId, row.userId!, row.roleId!);
-        } catch { /* non-fatal — user can assign manually */ }
+        } catch { /* non-fatal - user can assign manually */ }
       }
 
       // 3. Optionally hand over presidency

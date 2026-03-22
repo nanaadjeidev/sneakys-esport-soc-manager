@@ -12,7 +12,7 @@ beforeAll(async () => {
   userId = user.rows[0].user_id;
   uniId = user.rows[0].uni_id;
 
-  // President role (is_president = TRUE — set by migration 081)
+  // President role (is_president = TRUE - set by migration 081)
   const presidentRole = await ctx.pool.query(
     'SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE', [uniId]
   );
@@ -126,7 +126,7 @@ describe('committee-members', () => {
 
     it('adds existing user_id or returns 409 if already member', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      // sneaky is already a member — sending with their president role_id
+      // sneaky is already a member - sending with their president role_id
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/members`)
         .send({ user_id: userId, role_id: presidentRoleId });
@@ -144,7 +144,7 @@ describe('committee-members', () => {
       const testUserId = newUser.rows[0].user_id;
 
       const authed = await createTestApp({ testSessionUserId: testUserId });
-      // Route requires /:user_id/:role_id — provide both
+      // Route requires /:user_id/:role_id - provide both
       const res = await request(authed.app)
         .delete(`/api/committee/${uniId}/members/${userId}/${presidentRoleId}`);
       expect(res.status).toBe(403);

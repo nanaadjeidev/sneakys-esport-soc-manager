@@ -281,7 +281,7 @@ function setupCron(pool) {
         ]
       );
 
-      // Fire-and-forget email/push — NOT DB round-trips, leave as loop
+      // Fire-and-forget email/push - NOT DB round-trips, leave as loop
       for (const [, r] of byReminder) {
         for (const user_id of r.userIds) {
           sendEmailIfPreferred(pool, user_id, 'event_reminder', () =>
@@ -356,8 +356,8 @@ function setupCron(pool) {
     }
   });
 
-  // Prune server_log rows older than 30 days — runs daily at 03:00
-  // Log pruning and backup — daily at 03:00
+  // Prune server_log rows older than 30 days - runs daily at 03:00
+  // Log pruning and backup - daily at 03:00
   cron.schedule('0 3 * * *', async () => {
     // --- Automated database backup ---
     try {
@@ -365,7 +365,7 @@ function setupCron(pool) {
       await runBackup(pool, 'auto', null, null);
       logger.info('[cron/backup] Automated backup completed successfully');
 
-      // Prune auto backups — keep last 14 completed
+      // Prune auto backups - keep last 14 completed
       const pruned = await pool.query(`
         DELETE FROM backup_file
         WHERE id IN (
@@ -740,7 +740,7 @@ export async function createApp({
       ip: getRealIp(req),
     });
 
-    // Notify all platform admins — fire-and-forget so this never blocks the response
+    // Notify all platform admins - fire-and-forget so this never blocks the response
     pool.query('SELECT user_id FROM "User" WHERE is_platform_admin = TRUE AND is_deleted = FALSE')
       .then(({ rows }) => {
         if (!rows.length) return;
@@ -749,7 +749,7 @@ export async function createApp({
           r.user_id,
           'system_error',
           'Server Error',
-          `${req.method} ${req.originalUrl} — ${err.message}`,
+          `${req.method} ${req.originalUrl} - ${err.message}`,
           '/admin',
         ]);
         return pool.query(
@@ -958,7 +958,7 @@ ${urls.map(u => `  <url>
         ? new Date(uni.session_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
         : null;
       const statusNote = isOpen && sessionDate
-        ? ` Trials open — ${sessionDate}.`
+        ? ` Trials open - ${sessionDate}.`
         : isOpen
           ? ' Trials currently open.'
           : '';
@@ -1085,7 +1085,7 @@ ${urls.map(u => `  <url>
     },
     '/about': {
       title: "About | Sneaky's Esports Uni Hub",
-      description: "Learn about Sneaky's Esports Uni Hub — the platform connecting UK university esports societies.",
+      description: "Learn about Sneaky's Esports Uni Hub - the platform connecting UK university esports societies.",
     },
     '/templates': {
       title: "Templates | Sneaky's Esports Uni Hub",

@@ -683,7 +683,7 @@ const PreTrialPage: React.FC = () => {
               </p>
             </div>
 
-            {/* Metrics editor — always visible */}
+            {/* Metrics editor - always visible */}
             <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Trial metrics

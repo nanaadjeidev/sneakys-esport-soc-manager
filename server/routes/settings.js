@@ -78,7 +78,7 @@ router.get('/', requireAuth, async (req, res) => {
 router.put('/personal-email', requireAuth, validate(PersonalEmailBody), async (req, res) => {
   const { personal_email } = req.body;
 
-  // Basic validation — allow null/empty to clear it
+  // Basic validation - allow null/empty to clear it
   const email = personal_email ? personal_email.trim().toLowerCase() : null;
 
   try {
@@ -147,7 +147,7 @@ router.put('/university-email', requireAuth, validate(UniversityEmailBody), asyn
   const email = university_email.trim().toLowerCase();
 
   try {
-    // Extract domain (support subdomains — match longest suffix)
+    // Extract domain (support subdomains - match longest suffix)
     const emailDomain = email.split('@')[1];
 
     // Find a university whose email_domain matches the email
@@ -192,7 +192,7 @@ router.put('/university-email', requireAuth, validate(UniversityEmailBody), asyn
       return res.json({ success: true, university: { uni_id: newUni.uni_id, uni_name: newUni.uni_name } });
     }
 
-    // Different university — mark user inactive on old uni's active teams
+    // Different university - mark user inactive on old uni's active teams
     let teamsDeactivated = 0;
     if (oldUniId) {
       const deactivateResult = await req.db.query(

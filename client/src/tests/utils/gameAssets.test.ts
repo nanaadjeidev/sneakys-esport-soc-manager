@@ -14,7 +14,7 @@ describe('getAssetsByIds', () => {
     expect(getAssetsByIds(['nonexistent-id'], 'valorant')).toEqual([]);
   });
 
-  // valorant — use real agent ids from types/valorant.ts
+  // valorant - use real agent ids from types/valorant.ts
   it('returns matching valorant agents by real id', () => {
     const results = getAssetsByIds(['astra', 'breach'], 'valorant');
     expect(results.length).toBe(2);
@@ -25,7 +25,7 @@ describe('getAssetsByIds', () => {
     });
   });
 
-  // overwatch — use real hero id from types/overwatch.ts
+  // overwatch - use real hero id from types/overwatch.ts
   it('returns matching overwatch heroes by real id', () => {
     const results = getAssetsByIds(['ana'], 'overwatch');
     expect(results.length).toBe(1);
@@ -36,7 +36,7 @@ describe('getAssetsByIds', () => {
     expect(getAssetsByIds(['not-a-hero'], 'overwatch')).toEqual([]);
   });
 
-  // league — use real champion id from types/league.ts
+  // league - use real champion id from types/league.ts
   it('returns matching league champions by real id', () => {
     const results = getAssetsByIds(['aatrox', 'ahri'], 'league');
     expect(results.length).toBe(2);
@@ -46,7 +46,7 @@ describe('getAssetsByIds', () => {
     expect(getAssetsByIds(['not-a-champ'], 'league')).toEqual([]);
   });
 
-  // siege — use real operator id from types/siege.ts
+  // siege - use real operator id from types/siege.ts
   it('returns matching siege operators by real id', () => {
     const results = getAssetsByIds(['sledge'], 'siege');
     expect(results.length).toBe(1);
@@ -57,7 +57,7 @@ describe('getAssetsByIds', () => {
     expect(getAssetsByIds(['not-an-op'], 'siege')).toEqual([]);
   });
 
-  // splatoon — use real weapon id from types/weapons.ts
+  // splatoon - use real weapon id from types/weapons.ts
   it('returns matching splatoon weapons by real id', () => {
     const results = getAssetsByIds(['52_gal'], 'splatoon');
     expect(results.length).toBe(1);

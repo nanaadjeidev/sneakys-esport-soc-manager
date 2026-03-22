@@ -384,7 +384,7 @@ const VerifyEmail: React.FC = () => {
               onClick={() => navigate('/')}
               className="text-xs text-gray-500 hover:text-gray-300 transition-colors underline underline-offset-2"
             >
-              Skip for now — I'll verify my university later in Settings
+              Skip for now. I'll verify my university later in Settings.
             </button>
           )}
         </div>
@@ -417,7 +417,7 @@ const VerifyEmail: React.FC = () => {
                 <div>
                   <p className="text-amber-300 font-semibold text-sm">Are you an alumnus / alumna?</p>
                   <p className="text-amber-200/70 text-xs mt-1">
-                    Apply to join your university's esports society as alumni — the committee will review your application.
+                    Apply to join your university's esports society as alumni. The committee will review your application.
                   </p>
                   <p className="text-amber-400 text-xs font-medium mt-2 flex items-center gap-1">
                     Apply to join as alumni
@@ -488,7 +488,7 @@ const VerifyEmail: React.FC = () => {
                     onChange={e => setAlumniMessage(e.target.value)}
                     maxLength={500}
                     rows={3}
-                    placeholder="Tell the committee about yourself — graduation year, games you played, your society involvement..."
+                    placeholder="Tell the committee about yourself: graduation year, games you played, your society involvement..."
                     className="w-full px-4 py-2.5 rounded-lg bg-white/20 border border-white/30 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none text-sm"
                     style={{ fontSize: 16 }}
                     disabled={alumniLoading}
@@ -524,7 +524,7 @@ const VerifyEmail: React.FC = () => {
           </div>
         )}
 
-        {/* Tester / open enrollment section — only shown when there are open-enrollment universities */}
+        {/* Tester / open enrollment section - only shown when there are open-enrollment universities */}
         {openUniversities.length > 0 && step === 1 && (
           <div className="mt-6">
             <div className="flex items-center gap-3 mb-4">

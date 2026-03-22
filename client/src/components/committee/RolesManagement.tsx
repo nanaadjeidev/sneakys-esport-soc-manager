@@ -50,7 +50,7 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
       for (const r of rolesData) edits[r.role_id] = String(r.role_order);
       setOrderEdits(edits);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     } finally {
       setIsLoading(false);
     }

@@ -384,6 +384,9 @@ const UniversityProfilePage = () => {
   // Unverified users are restricted from members-only content.
   const isMember = !!(user?.uni_id && user?.verified && profile && user.uni_id === profile.uni_id);
 
+  // Alumni are blocked from the members-only section when the committee has enabled that setting.
+  const canSeeMembersOnly = isMember && !(user?.is_alumni && profile?.config?.hide_members_only_from_alumni);
+
   // Fetch profile on mount
   useEffect(() => {
     if (!slug) return;
@@ -431,14 +434,14 @@ const UniversityProfilePage = () => {
           .catch(() => {});
       }
     } else if (tab === 'members') {
-      // Public members list — no auth required
+      // Public members list - no auth required
       publicService.getUniversityMembers(slug)
         .then((d) => {
           setPublicMembers((d as { members?: { username: string; display_name: string; avatar_url: string | null }[]; disabled?: boolean } | null)?.members ?? []);
           setMemberListDisabled((d as { disabled?: boolean } | null)?.disabled === true);
         })
         .catch(() => {});
-    } else if (tab === 'members-only' && isMember) {
+    } else if (tab === 'members-only' && canSeeMembersOnly) {
       Promise.all([
         publicService.getUniversityInternalSections(slug),
         publicService.getUniversityMembersAuth(slug),
@@ -458,7 +461,7 @@ const UniversityProfilePage = () => {
         setAchievements(a?.achievements ?? []);
       }).catch(() => {});
     }
-  }, [slug, tab, profile, location.pathname, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, tab, profile, location.pathname, isMember, canSeeMembersOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) {
     return (
@@ -525,7 +528,7 @@ const UniversityProfilePage = () => {
     { id: 'articles', label: 'Articles', icon: null, path: `/university/${uniSlug}/articles` },
     { id: 'members', label: 'Members', icon: null, path: `/university/${uniSlug}/members` },
     { id: 'committee', label: 'Committee', icon: null, path: `/university/${uniSlug}/committee` },
-    ...(isMember ? [{ id: 'members-only', label: 'Members Only', icon: <LockIcon />, path: `/university/${uniSlug}/members-only` }] : []),
+    ...(canSeeMembersOnly ? [{ id: 'members-only', label: 'Members Only', icon: <LockIcon />, path: `/university/${uniSlug}/members-only` }] : []),
   ];
 
   return (
@@ -561,7 +564,7 @@ const UniversityProfilePage = () => {
 
           <div className="flex-1" />
 
-          {/* Social icons — lg+ only */}
+          {/* Social icons - lg+ only */}
           {hasSocials && (
             <div className="hidden lg:flex items-center gap-2 ml-1">
               {Object.entries(socialLinks)
@@ -578,7 +581,7 @@ const UniversityProfilePage = () => {
             style={{ color: 'var(--text-muted)' }}
           />
 
-          {/* Welfare — desktop only; pinned in tab strip on mobile */}
+          {/* Welfare - desktop only; pinned in tab strip on mobile */}
           {isMember && (
             <button
               onClick={() => setWelfareReportOpen(true)}
@@ -595,7 +598,7 @@ const UniversityProfilePage = () => {
             </button>
           )}
 
-          {/* Report — desktop only; pinned in tab strip on mobile */}
+          {/* Report - desktop only; pinned in tab strip on mobile */}
           {user && (
             <button
               onClick={() => setReportOpen(true)}
@@ -613,12 +616,12 @@ const UniversityProfilePage = () => {
           )}
         </div>
 
-        {/* ── Tab strip — all screen sizes ── */}
+        {/* ── Tab strip - all screen sizes ── */}
         <div
           className="flex items-center"
           style={{ borderTop: `1px solid ${accentColor}22` }}
         >
-          {/* Scrollable tabs — takes all available width */}
+          {/* Scrollable tabs - takes all available width */}
           <div
             className="flex-1 overflow-x-auto"
             style={{ scrollbarWidth: 'none' } as React.CSSProperties}
@@ -645,7 +648,7 @@ const UniversityProfilePage = () => {
             </div>
           </div>
 
-          {/* Pinned welfare + report icons — mobile only (desktop has them in row above) */}
+          {/* Pinned welfare + report icons - mobile only (desktop has them in row above) */}
           {(isMember || user) && (
             <div
               className="md:hidden flex items-center gap-1 px-2 shrink-0"
@@ -701,10 +704,10 @@ const UniversityProfilePage = () => {
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'members-only' && isMember && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
-        {tab === 'members-only' && !isMember && (
+        {tab === 'members-only' && canSeeMembersOnly && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
+        {tab === 'members-only' && !canSeeMembersOnly && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
-            <p className="text-lg">You must be a member of this university to view this page.</p>
+            <p className="text-lg">{isMember ? 'This section is not available to alumni.' : 'You must be a member of this university to view this page.'}</p>
           </div>
         )}
       </main>
@@ -713,7 +716,7 @@ const UniversityProfilePage = () => {
 };
 
 // ============================================================================
-// Home Tab — renders page sections
+// Home Tab - renders page sections
 // ============================================================================
 const HomeTab = ({
   profile,
@@ -990,7 +993,7 @@ const CommitteeTab = ({
         <p className="text-center py-12" style={{ color: textColor, opacity: 0.5 }}>No committee members listed yet.</p>
       )}
 
-      {/* Current committee — grouped by role */}
+      {/* Current committee - grouped by role */}
       {grouped.map(group => (
         <div key={group.roleId} className="mb-10">
           <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
@@ -1080,7 +1083,7 @@ const CommitteeTab = ({
 };
 
 // ============================================================================
-// Public Members Grid Tab — visible to all users
+// Public Members Grid Tab - visible to all users
 // ============================================================================
 const MembersGridTab = ({
   members,
@@ -1136,7 +1139,7 @@ const MembersGridTab = ({
 );
 
 // ============================================================================
-// Members Tab — internal sections + members directory (visible only to uni members)
+// Members Tab - internal sections + members directory (visible only to uni members)
 // ============================================================================
 const MembersTab = ({
   profile,

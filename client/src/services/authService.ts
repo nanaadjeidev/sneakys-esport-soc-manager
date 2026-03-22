@@ -86,7 +86,7 @@ export class UniversityNotFoundError extends Error {
 export class RateLimitError extends Error {
   retryAfter: number;
   constructor(retryAfter: number) {
-    super(`Too many requests — please wait ${retryAfter}s before trying again`);
+    super(`Too many requests - please wait ${retryAfter}s before trying again`);
     this.name = 'RateLimitError';
     this.retryAfter = retryAfter;
   }

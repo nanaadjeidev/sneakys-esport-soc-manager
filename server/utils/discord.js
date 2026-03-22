@@ -32,7 +32,7 @@ export async function refreshDiscordToken(refreshToken) {
     logger.error('discord.token.refresh_failed', { event: 'discord.token.refresh_failed', discordError: error.response?.data?.error, error: error.message });
     // invalid_grant = refresh token expired/revoked; signal callers to clear stored tokens
     if (discordError === 'invalid_grant') {
-      const err = new Error('Discord token revoked — user must reconnect');
+      const err = new Error('Discord token revoked - user must reconnect');
       err.code = 'DISCORD_TOKEN_REVOKED';
       throw err;
     }

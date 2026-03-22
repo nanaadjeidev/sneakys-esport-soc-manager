@@ -36,7 +36,7 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // We need team IDs for the override — fetch from match detail on open.
+  // We need team IDs for the override - fetch from match detail on open.
   const [challengerTeamId, setChallengerTeamId] = useState<number | null>(null);
   const [challengedTeamId, setChallengedTeamId] = useState<number | null>(null);
 
@@ -425,7 +425,7 @@ const ScrimsManager = () => {
                             ? 'Confirmed'
                             : m.result_status === 'pending'
                               ? 'Pending'
-                              : '—'}
+                              : '-'}
                       </td>
                       <td className="px-4 py-3">
                         <button onClick={() => setOverrideMatch(m)}

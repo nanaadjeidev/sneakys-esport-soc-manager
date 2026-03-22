@@ -40,7 +40,7 @@ const Navbar: React.FC = () => {
         const data = await getMyPermissions(activeUniId);
         setIsCommitteeMember((data.permissions?.length ?? 0) > 0);
       } catch {
-        // Non-critical — committee status defaults to false
+        // Non-critical - committee status defaults to false
       }
     };
 

@@ -79,7 +79,7 @@ export interface Player {
   rankOrder?: number | null; // GameRank.rank_order for rank bias
   discordId?: string | null; // Discord user ID for voice presence
   initialRating?: number | null; // Committee-set pre-trial seed (1-10 scale)
-  notPresent?: boolean; // Player is marked as not present — excluded from auto-assign/AI but stays in unassigned list
+  notPresent?: boolean; // Player is marked as not present - excluded from auto-assign/AI but stays in unassigned list
 }
 
 export type MatchStatus = 'pending' | 'in_progress' | 'completed';
@@ -148,10 +148,10 @@ export interface TeamClaim {
 // matchKey (e.g. "0_1" for lobbyIndex_matchIndex) -> { teamA?: TeamClaim, teamB?: TeamClaim }
 export type MatchClaimMap = Record<string, { teamA?: TeamClaim; teamB?: TeamClaim }>;
 
-// lobbyIndex -> TeamClaim — used in lobby mode where one operator claims a whole lobby
+// lobbyIndex -> TeamClaim - used in lobby mode where one operator claims a whole lobby
 export type LobbyClaimMap = Record<number, TeamClaim>;
 
-// socketId -> { displayName } — tracks which operators have the rate modal open
+// socketId -> { displayName } - tracks which operators have the rate modal open
 export interface RateModalUser {
   displayName: string;
 }

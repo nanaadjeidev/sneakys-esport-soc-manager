@@ -1,6 +1,6 @@
 /**
  * Public Stats Route
- * GET /api/stats — returns platform-wide counts, cached for 15 minutes
+ * GET /api/stats - returns platform-wide counts, cached for 15 minutes
  */
 
 import express from 'express';
@@ -15,7 +15,7 @@ const TTL_MS = 15 * 60 * 1000; // 15 minutes
 
 /**
  * GET /api/stats
- * Public endpoint — no auth required
+ * Public endpoint - no auth required
  */
 router.get('/', async (req, res) => {
   // Serve from cache if still valid

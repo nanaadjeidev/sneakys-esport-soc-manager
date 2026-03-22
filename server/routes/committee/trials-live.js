@@ -325,11 +325,11 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
     if (stateRes.rows.length === 0) return res.status(400).json({ error: 'No lobby state found' });
     const state = stateRes.rows[0];
 
-    // Build lobbyState object for processRoundRatings — note the camelCase mapping
+    // Build lobbyState object for processRoundRatings - note the camelCase mapping
     // from snake_case DB columns, and matchHistory from the TrialSession JSONB.
     // Prefer TrialSession.lobby_state.lobbies because it is updated immediately by every
     // WebSocket event (including match winner), whereas TrialLobbyState.lobbies is only
-    // written by the debounced HTTP save-state call (10 s lag) — so using TrialLobbyState
+    // written by the debounced HTTP save-state call (10 s lag) - so using TrialLobbyState
     // would cause winners to be missing if the user advances the round quickly.
     const legacyState = trial.lobby_state || {};
     const lobbyStateObj = {
@@ -461,7 +461,7 @@ router.post('/:trial_session_id/save-teams', validate(UniTrialParams, 'params'),
         for (const playerDef of teamDef.players) {
           const signup = signupMap.get(playerDef.signupId);
           if (!signup || !signup.user_id) {
-            warnings.push(`${signup?.player_name || `Signup #${playerDef.signupId}`} skipped — no linked account`);
+            warnings.push(`${signup?.player_name || `Signup #${playerDef.signupId}`} skipped - no linked account`);
             continue;
           }
 
@@ -513,7 +513,7 @@ const FinishTrialBody = z.object({
 /**
  * POST /:uni_id/trials/:trial_session_id/finish-trial
  * Process final round ratings and generate final team recommendations.
- * Does NOT close the session — use /close for that.
+ * Does NOT close the session - use /close for that.
  */
 router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'), validate(FinishTrialBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;

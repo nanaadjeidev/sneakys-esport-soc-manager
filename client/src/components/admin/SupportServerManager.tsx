@@ -100,7 +100,7 @@ export default function SupportServerManager() {
         setTimeout(() => setSaved(false), 2500);
       }
     } catch {
-      setSaveError('Network error — please try again');
+      setSaveError('Network error. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -121,7 +121,7 @@ export default function SupportServerManager() {
         setUniSaveError(data.error || 'Failed to save');
       }
     } catch {
-      setUniSaveError('Network error — please try again');
+      setUniSaveError('Network error. Please try again.');
     } finally {
       setSavingUniId(null);
     }

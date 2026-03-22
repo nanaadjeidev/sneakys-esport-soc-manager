@@ -42,7 +42,7 @@ export async function parseResponse<T>(res: Response): Promise<T> {
     404: 'Not found',
     409: 'Conflict with existing data',
     422: 'Validation failed',
-    429: 'Too many requests — please wait before trying again',
+    429: 'Too many requests - please wait before trying again',
     500: 'An unexpected server error occurred',
     502: 'Service temporarily unavailable',
     503: 'Service temporarily unavailable',

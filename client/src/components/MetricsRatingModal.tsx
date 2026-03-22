@@ -332,7 +332,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
             <p className="text-[11px] text-amber-300 leading-snug">
-              Playing as <strong>{playedCharacter?.name}</strong> — metrics shown cover all applicable roles.
+              Playing as <strong>{playedCharacter?.name}</strong> - metrics shown cover all applicable roles.
             </p>
           </div>
         )}
@@ -424,7 +424,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {readOnly
-                ? 'Live view — updates as ratings are submitted.'
+                ? 'Live view - updates as ratings are submitted.'
                 : 'Rate each player on the metrics below. Scores save when you submit.'}
             </p>
           </div>

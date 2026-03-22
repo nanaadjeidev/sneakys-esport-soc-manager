@@ -503,7 +503,7 @@ router.post('/:trial_session_id/signups/manual', validate(UniTrialParams, 'param
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-    // Insert — no duplicate check by user_id since manual signups may not have one
+    // Insert - no duplicate check by user_id since manual signups may not have one
     const result = await req.db.query(
       `INSERT INTO TrialSignup (
         trial_session_id, player_name, player_email, discord_username,

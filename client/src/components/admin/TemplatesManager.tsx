@@ -158,7 +158,7 @@ const TemplatesManager: React.FC = () => {
         Templates
       </h1>
       <p className="text-sm mb-6" style={{ color: homeTheme.text.muted }}>
-        Manage trial templates — mark official, feature, or delete.
+        Manage trial templates - mark official, feature, or delete.
       </p>
 
       {/* Filters */}
@@ -284,7 +284,7 @@ const TemplatesManager: React.FC = () => {
 
                       {/* Creator */}
                       <td className="px-4 py-3" style={{ color: homeTheme.text.secondary }}>
-                        {template.creator_name || <span style={{ color: homeTheme.text.muted }}>—</span>}
+                        {template.creator_name || <span style={{ color: homeTheme.text.muted }}>-</span>}
                       </td>
 
                       {/* Flags */}

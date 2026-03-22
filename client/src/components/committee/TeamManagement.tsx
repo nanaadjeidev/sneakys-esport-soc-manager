@@ -55,7 +55,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
       setCanManageAll((teamsData as unknown as { canManageAll?: boolean }).canManageAll ?? false);
       setManagedGameIds((teamsData as unknown as { managed_game_ids?: number[] }).managed_game_ids ?? null);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     } finally {
       setIsLoading(false);
     }
@@ -901,7 +901,7 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
       const data = await committeeService.getAllMembers(uniId);
       setUsers(data.members as unknown as UniversityMember[]);
     } catch {
-      // Non-critical — list stays empty
+      // Non-critical - list stays empty
     } finally {
       setIsLoading(false);
     }
@@ -1020,7 +1020,7 @@ const AddPlayerModal = ({ isOpen, uniId, teamId, onSuccess, onClose }: AddPlayer
           )}
         </div>
 
-        {/* Footer — role + confirm */}
+        {/* Footer - role + confirm */}
         <div className="p-4 border-t space-y-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
           {selected && (
             <div className="flex items-center gap-2 text-sm px-1" style={{ color: homeTheme.text.secondary }}>

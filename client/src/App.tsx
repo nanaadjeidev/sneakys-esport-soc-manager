@@ -111,7 +111,7 @@ const App: React.FC = () => {
                 {/* Explicit error routes (e.g. navigated to from auth context or API handlers) */}
                 <Route path="/error/:code" element={<ErrorPage />} />
 
-                {/* 404 catch-all — must be last */}
+                {/* 404 catch-all - must be last */}
                 <Route path="*" element={<ErrorPage code={404} />} />
               </Routes>
             </Router>

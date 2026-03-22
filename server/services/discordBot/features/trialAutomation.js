@@ -412,7 +412,7 @@ export function createTrialAutomationFeature() {
               ].filter(Boolean);
 
               const embed = new EmbedBuilder()
-                .setTitle(`${matchName} — ${lobbyName}`)
+                .setTitle(`${matchName} - ${lobbyName}`)
                 .setColor(0x7C3AED)
                 .setTimestamp();
 

@@ -303,7 +303,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
         <p className="text-[10px] text-slate-400 truncate mt-0.5">{lobbyName}: {match.name}</p>
       </div>
       <div className="flex items-center gap-1 flex-shrink-0 ml-2">
-        {/* Expand / compress toggle — clearly different icons */}
+        {/* Expand / compress toggle - clearly different icons */}
         <button
           onClick={() => setIsExpanded(v => !v)}
           title={isExpanded ? 'Collapse to sidebar' : 'Pop out'}

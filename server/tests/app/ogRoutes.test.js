@@ -59,7 +59,7 @@ describe('OG article route', () => {
   const ua = { 'User-Agent': 'Discordbot/2.0' };
 
   it('returns non-500 for bot on article URL (route exists and handles the path)', async () => {
-    // If no article exists in test DB, falls through to next() — not a 500.
+    // If no article exists in test DB, falls through to next() - not a 500.
     const res = await request(app)
       .get('/university/university-of-portsmouth/articles/test-article-slug')
       .set(ua);

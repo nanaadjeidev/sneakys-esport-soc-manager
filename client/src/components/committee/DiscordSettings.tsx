@@ -210,7 +210,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     finally { setLoadingAnnMessages(false); }
   };
 
-  // Fetch the user's Discord guilds — uses authService, special reconnect handling
+  // Fetch the user's Discord guilds - uses authService, special reconnect handling
   const fetchDiscordGuilds = async (): Promise<Guild[] | null> => {
     const data = await authService.getDiscordGuilds();
     const MANAGE_GUILD = 0x20;

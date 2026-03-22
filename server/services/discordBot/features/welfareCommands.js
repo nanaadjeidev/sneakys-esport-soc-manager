@@ -17,7 +17,7 @@ export function createWelfareCommandsFeature() {
       const clientId = env.DISCORD_CLIENT_ID;
 
       if (!clientId) {
-        console.warn('[welfareCommands] DISCORD_CLIENT_ID not set — slash commands disabled');
+        console.warn('[welfareCommands] DISCORD_CLIENT_ID not set - slash commands disabled');
         return {};
       }
 
@@ -287,7 +287,7 @@ export function createWelfareCommandsFeature() {
             }
 
             const lines = result.rows.map(t =>
-              `${URGENCY_EMOJI[t.urgency] || ''} **${t.ticket_ref}** — ${t.subject}\n  ${STATUS_EMOJI[t.status] || ''} \`${t.status.replace('_', ' ')}\` · ${CATEGORY_LABELS[t.category] || t.category}${t.assigned_display_name ? ` · Assigned: ${t.assigned_display_name}` : ''}`
+              `${URGENCY_EMOJI[t.urgency] || ''} **${t.ticket_ref}** - ${t.subject}\n  ${STATUS_EMOJI[t.status] || ''} \`${t.status.replace('_', ' ')}\` · ${CATEGORY_LABELS[t.category] || t.category}${t.assigned_display_name ? ` · Assigned: ${t.assigned_display_name}` : ''}`
             );
             return interaction.editReply(`**Welfare Tickets (${statusFilter.replace('_', ' ')})**\n\n${lines.join('\n\n')}`);
           }
@@ -309,7 +309,7 @@ export function createWelfareCommandsFeature() {
             }
             const t = res.rows[0];
             const lines = [
-              `**${t.ticket_ref}** — ${t.subject}`,
+              `**${t.ticket_ref}** - ${t.subject}`,
               `${URGENCY_EMOJI[t.urgency] || ''} ${t.urgency} urgency · ${STATUS_EMOJI[t.status] || ''} ${t.status.replace('_', ' ')} · ${CATEGORY_LABELS[t.category] || t.category}`,
               t.subject_username ? `Member: ${t.subject_display_name} (@${t.subject_username})` : '',
               t.assigned_display_name ? `Assigned to: ${t.assigned_display_name}` : 'Unassigned',

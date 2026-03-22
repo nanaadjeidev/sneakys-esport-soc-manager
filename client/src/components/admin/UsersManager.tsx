@@ -265,7 +265,7 @@ const UsersManager = () => {
       ));
       setSelectedUser(prev => prev ? { ...prev, is_premium: grant } : prev);
     } catch {
-      // silent — premium toggle failure is non-critical
+      // silent - premium toggle failure is non-critical
     }
   };
 

@@ -170,7 +170,7 @@ const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
         </div>
       </div>
 
-      {/* Back to Site — prominent, top of nav */}
+      {/* Back to Site - prominent, top of nav */}
       <div className="px-3 sm:px-4 pt-3 sm:pt-4">
         <button
           onClick={() => handleNavClick('/')}

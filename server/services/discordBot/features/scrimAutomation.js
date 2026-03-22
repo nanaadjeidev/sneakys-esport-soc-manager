@@ -5,9 +5,9 @@
  * when a scrim match is accepted:
  *
  *   📁 scrim-{game}-{team1}-vs-{team2}  (category)
- *     🔊 lobby              — visible to members of both universities
- *     🔊 {team1Name}        — restricted to team1's active members only
- *     🔊 {team2Name}        — restricted to team2's active members only
+ *     🔊 lobby              - visible to members of both universities
+ *     🔊 {team1Name}        - restricted to team1's active members only
+ *     🔊 {team2Name}        - restricted to team2's active members only
  *
  * Team channels have:
  *   - @everyone: ViewChannel + Connect denied
@@ -189,7 +189,7 @@ export function createScrimAutomationFeature() {
           const t2Part    = sanitizeChannelName(team2Name) || 'team-b';
           const categoryName = `scrim-${gamePart}-${t1Part}-vs-${t2Part}`.slice(0, 100);
 
-          // Create category — deny @everyone so all 3 channels inherit it
+          // Create category - deny @everyone so all 3 channels inherit it
           const category = await guild.channels.create({
             name: categoryName,
             type: ChannelType.GuildCategory,
@@ -199,7 +199,7 @@ export function createScrimAutomationFeature() {
             reason: `Scrim match #${matchId}: ${team1Name} vs ${team2Name}`,
           });
 
-          // Lobby VC — open to both universities (via roles) and all individual members
+          // Lobby VC - open to both universities (via roles) and all individual members
           const lobbyOverwrites = buildLobbyOverwrites(
             guild,
             [team1RoleId, team2RoleId].filter(Boolean),
@@ -215,7 +215,7 @@ export function createScrimAutomationFeature() {
             reason: `Scrim #${matchId} lobby`,
           });
 
-          // Team 1 VC — restricted to team1 members only
+          // Team 1 VC - restricted to team1 members only
           const team1ChannelName = sanitizeChannelName(team1Name) || 'team-a';
           await guild.channels.create({
             name: team1ChannelName,
@@ -226,7 +226,7 @@ export function createScrimAutomationFeature() {
             reason: `Scrim #${matchId} team channel for ${team1Name}`,
           });
 
-          // Team 2 VC — restricted to team2 members only
+          // Team 2 VC - restricted to team2 members only
           const team2ChannelName = sanitizeChannelName(team2Name) || 'team-b';
           await guild.channels.create({
             name: team2ChannelName,

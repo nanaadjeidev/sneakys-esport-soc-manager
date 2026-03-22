@@ -107,7 +107,7 @@ const DISCORD_COLORS = {
 
 /**
  * Post a structured embed to the university's configured Discord audit log channel.
- * Fire-and-forget — never throws.
+ * Fire-and-forget - never throws.
  *
  * @param {Object} pool      pg Pool
  * @param {Object} botClient discord.js Client (may be null)

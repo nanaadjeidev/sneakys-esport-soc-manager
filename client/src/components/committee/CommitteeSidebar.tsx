@@ -197,7 +197,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
         </p>
       </div>
 
-      {/* Back to Home — top of nav, prominent */}
+      {/* Back to Home - top of nav, prominent */}
       <div className="px-4 pt-4">
         <button
           onClick={() => navigate('/')}

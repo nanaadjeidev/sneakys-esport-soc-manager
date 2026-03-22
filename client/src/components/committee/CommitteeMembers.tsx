@@ -47,7 +47,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       const data = await committeeService.getMembers(uniId);
       setMembers(data.members as unknown as Member[]);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     } finally {
       setIsLoading(false);
     }

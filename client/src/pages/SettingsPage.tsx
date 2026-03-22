@@ -228,7 +228,7 @@ const SettingsPage = () => {
   const [pushLoading, setPushLoading] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
-  // Unified notification preferences — one object per channel
+  // Unified notification preferences - one object per channel
   const [emailPrefs,   setEmailPrefs]   = useState<Record<string, boolean>>(DEFAULT_PREFS);
   const [pushPrefs,    setPushPrefs]     = useState<Record<string, boolean>>(DEFAULT_PREFS);
   const [discordPrefs, setDiscordPrefs] = useState<Record<string, boolean>>(DEFAULT_PREFS);
@@ -528,7 +528,7 @@ const SettingsPage = () => {
   );
 
   const hasEmail = !!settings?.personal_email;
-  const hasDiscord = true; // always true — users sign in via Discord
+  const hasDiscord = true; // always true - users sign in via Discord
 
   // ── Computed channel availability ──────────────────────────────────────────
 
@@ -630,7 +630,7 @@ const SettingsPage = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                 </svg>
               }>
-                <strong>Email</strong> notifications are disabled — add a personal email in Account settings above.
+                <strong>Email</strong> notifications are disabled - add a personal email in Account settings above.
               </InfoBanner>
             )}
             {pushSupported && !pushEnabled && (
@@ -690,7 +690,7 @@ const SettingsPage = () => {
 
           {/* Notification table */}
           <div className="mt-2 rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-            {/* Column headers — desktop only */}
+            {/* Column headers - desktop only */}
             <div
               className="hidden sm:grid items-center px-4 py-3"
               style={{
@@ -723,7 +723,7 @@ const SettingsPage = () => {
               const isCollapsed = collapsedGroups.has(group.label);
               return (
               <div key={group.label}>
-                {/* Group label — acts as a collapse toggle */}
+                {/* Group label - acts as a collapse toggle */}
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.label)}
@@ -750,7 +750,7 @@ const SettingsPage = () => {
                     className="px-4 py-3"
                     style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
                   >
-                    {/* Mobile layout — label above, toggles in a row */}
+                    {/* Mobile layout - label above, toggles in a row */}
                     <div className="sm:hidden">
                       <span className="text-sm block mb-2.5" style={{ color: homeTheme.text.secondary }}>{label}</span>
                       <div className="flex gap-5 flex-wrap">
@@ -773,7 +773,7 @@ const SettingsPage = () => {
                         ))}
                       </div>
                     </div>
-                    {/* Desktop layout — 4-column grid */}
+                    {/* Desktop layout - 4-column grid */}
                     <div className="hidden sm:grid items-center" style={{ gridTemplateColumns: '1fr 80px 80px 100px' }}>
                       <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
                       <div className="flex justify-center">
@@ -956,7 +956,7 @@ const SettingsPage = () => {
                 <div>
                   <p className="text-xs font-medium text-white/50 mb-1">Join as a Tester</p>
                   <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing. Enter any email address — no university email required.
+                    <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing. Enter any email address - no university email required.
                   </p>
                 </div>
                 <div className="flex gap-2">

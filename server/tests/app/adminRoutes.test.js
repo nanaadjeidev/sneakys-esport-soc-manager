@@ -195,37 +195,37 @@ describe('Backup endpoints', () => {
     if (nonAdminAuthed) await nonAdminAuthed.pool.end();
   });
 
-  it('GET /api/admin/backups — returns 401 without session', async () => {
+  it('GET /api/admin/backups - returns 401 without session', async () => {
     const res = await request(ctx.app).get('/api/admin/backups');
     expect(res.status).toBe(401);
   });
 
-  it('GET /api/admin/backups — returns 403 for non-admin', async () => {
+  it('GET /api/admin/backups - returns 403 for non-admin', async () => {
     if (!nonAdminAuthed) return; // skip if no non-admin user in test DB
     const res = await request(nonAdminAuthed.app).get('/api/admin/backups');
     expect(res.status).toBe(403);
   });
 
-  it('GET /api/admin/backups — returns 200 with backup list for admin', async () => {
+  it('GET /api/admin/backups - returns 200 with backup list for admin', async () => {
     const res = await request(authed.app).get('/api/admin/backups');
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('backups');
     expect(Array.isArray(res.body.backups)).toBe(true);
   });
 
-  it('GET /api/admin/backups/disk-status — returns 200 with disk info', async () => {
+  it('GET /api/admin/backups/disk-status - returns 200 with disk info', async () => {
     const res = await request(authed.app).get('/api/admin/backups/disk-status');
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('available_bytes');
     expect(res.body).toHaveProperty('low_space');
   });
 
-  it('POST /api/admin/backups/trigger — returns 401 without session', async () => {
+  it('POST /api/admin/backups/trigger - returns 401 without session', async () => {
     const res = await request(ctx.app).post('/api/admin/backups/trigger');
     expect(res.status).toBe(401);
   });
 
-  it('POST /api/admin/backups/trigger — returns 202 with in_progress backup for admin', async () => {
+  it('POST /api/admin/backups/trigger - returns 202 with in_progress backup for admin', async () => {
     const res = await request(authed.app).post('/api/admin/backups/trigger');
     expect(res.status).toBe(202);
     expect(res.body).toHaveProperty('backup');
@@ -233,7 +233,7 @@ describe('Backup endpoints', () => {
     expect(res.body.backup.type).toBe('manual');
   });
 
-  it('POST /api/admin/backups/trigger — returns 409 when one already in_progress', async () => {
+  it('POST /api/admin/backups/trigger - returns 409 when one already in_progress', async () => {
     // Manually insert an in_progress row to guarantee conflict
     await authed.pool.query(
       "INSERT INTO backup_file (filename, file_path, type, status) VALUES ('test.sql.gz', '/tmp/test.sql.gz', 'manual', 'in_progress')"
@@ -247,24 +247,24 @@ describe('Backup endpoints', () => {
     await authed.pool.query("DELETE FROM backup_file WHERE filename = 'test.sql.gz'");
   });
 
-  it('GET /api/admin/backups/:id/download — returns 404 for nonexistent id', async () => {
+  it('GET /api/admin/backups/:id/download - returns 404 for nonexistent id', async () => {
     const res = await request(authed.app).get('/api/admin/backups/99999/download');
     expect(res.status).toBe(404);
   });
 
-  it('DELETE /api/admin/backups/:id — returns 404 for nonexistent id', async () => {
+  it('DELETE /api/admin/backups/:id - returns 404 for nonexistent id', async () => {
     const res = await request(authed.app).delete('/api/admin/backups/99999');
     expect(res.status).toBe(404);
   });
 });
 
 describe('User Management Extensions', () => {
-  it('PUT /api/admin/users/:user_id/secondary-university — rejects unauthenticated', async () => {
+  it('PUT /api/admin/users/:user_id/secondary-university - rejects unauthenticated', async () => {
     const res = await request(ctx.app).put(`/api/admin/users/${adminUserId}/secondary-university`);
     expect(res.status).toBe(401);
   });
 
-  it('PUT /api/admin/users/:user_id/secondary-university — returns 400 for invalid body', async () => {
+  it('PUT /api/admin/users/:user_id/secondary-university - returns 400 for invalid body', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app)
       .put(`/api/admin/users/${adminUserId}/secondary-university`)
@@ -273,7 +273,7 @@ describe('User Management Extensions', () => {
     await authed.pool.end();
   });
 
-  it('PUT /api/admin/users/:user_id/secondary-university — updates secondary university', async () => {
+  it('PUT /api/admin/users/:user_id/secondary-university - updates secondary university', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // Use the same uniId for testing (though it should ideally be different, it validates the endpoint)
     // We'll use a different one if possible, but for CI/test seed, uniId is safe to use.
@@ -284,7 +284,7 @@ describe('User Management Extensions', () => {
     await authed.pool.end();
   });
 
-  it('PATCH /api/admin/users/:user_id/university — rejects same university', async () => {
+  it('PATCH /api/admin/users/:user_id/university - rejects same university', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app)
       .patch(`/api/admin/users/${adminUserId}/university`)
@@ -295,12 +295,12 @@ describe('User Management Extensions', () => {
 });
 
 describe('Server Logs Management', () => {
-  it('DELETE /api/admin/server-logs — rejects unauthenticated', async () => {
+  it('DELETE /api/admin/server-logs - rejects unauthenticated', async () => {
     const res = await request(ctx.app).delete('/api/admin/server-logs');
     expect(res.status).toBe(401);
   });
 
-  it('DELETE /api/admin/server-logs — clears logs', async () => {
+  it('DELETE /api/admin/server-logs - clears logs', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).delete('/api/admin/server-logs');
     expect(res.status).toBe(200);
@@ -310,7 +310,7 @@ describe('Server Logs Management', () => {
 });
 
 describe('University & Committee Management', () => {
-  it('PUT /api/admin/universities/:uni_id — updates university', async () => {
+  it('PUT /api/admin/universities/:uni_id - updates university', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app)
       .put(`/api/admin/universities/${uniId}`)
@@ -320,7 +320,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('DELETE /api/admin/universities/:uni_id — deletes university', async () => {
+  it('DELETE /api/admin/universities/:uni_id - deletes university', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // Create a new university for deletion to avoid deleting the seed one
     const newUniRes = await request(authed.app)
@@ -337,7 +337,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('GET /api/admin/universities/:uni_id/roles — returns roles', async () => {
+  it('GET /api/admin/universities/:uni_id/roles - returns roles', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get(`/api/admin/universities/${uniId}/roles`);
     expect(res.status).toBe(200);
@@ -345,7 +345,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/universities/:uni_id/roles — creates a role', async () => {
+  it('POST /api/admin/universities/:uni_id/roles - creates a role', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const roleName = `Test Role ${Date.now()}`;
     const res = await request(authed.app)
@@ -356,7 +356,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('GET /api/admin/committee-roles/history — returns history', async () => {
+  it('GET /api/admin/committee-roles/history - returns history', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get('/api/admin/committee-roles/history');
     expect(res.status).toBe(200);
@@ -364,7 +364,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/committee-roles/assign — assigns a role', async () => {
+  it('POST /api/admin/committee-roles/assign - assigns a role', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // We need a role and a user. Use existing uniId.
     const roleRes = await authed.pool.query('SELECT role_id FROM CommitteeRole WHERE uni_id = $1 LIMIT 1', [uniId]);
@@ -379,7 +379,7 @@ describe('University & Committee Management', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/committee-roles/end — ends a role assignment', async () => {
+  it('POST /api/admin/committee-roles/end - ends a role assignment', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const activeRoleRes = await authed.pool.query(
       'SELECT user_id, role_id FROM UserCommitteeRole WHERE is_active = TRUE LIMIT 1'
@@ -396,7 +396,7 @@ describe('University & Committee Management', () => {
 });
 
 describe('Team & Game Management', () => {
-  it('GET /api/admin/teams — returns teams', async () => {
+  it('GET /api/admin/teams - returns teams', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get('/api/admin/teams');
     expect(res.status).toBe(200);
@@ -404,7 +404,7 @@ describe('Team & Game Management', () => {
     await authed.pool.end();
   });
 
-  it('PATCH /api/admin/teams/:id/active — toggles team status', async () => {
+  it('PATCH /api/admin/teams/:id/active - toggles team status', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // Find a team id first
     const teamRes = await authed.pool.query('SELECT team_id FROM Team LIMIT 1');
@@ -419,7 +419,7 @@ describe('Team & Game Management', () => {
     await authed.pool.end();
   });
 
-  it('GET /api/admin/games/:game_id — returns game details', async () => {
+  it('GET /api/admin/games/:game_id - returns game details', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const gameRes = await authed.pool.query('SELECT game_id FROM Game LIMIT 1');
     const gameId = gameRes.rows[0].game_id;
@@ -429,7 +429,7 @@ describe('Team & Game Management', () => {
     await authed.pool.end();
   });
 
-  it('GET /api/admin/games/:game_id — returns 404 for non-existent game', async () => {
+  it('GET /api/admin/games/:game_id - returns 404 for non-existent game', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get('/api/admin/games/99999');
     expect(res.status).toBe(404);
@@ -438,7 +438,7 @@ describe('Team & Game Management', () => {
 });
 
 describe('Template Management Extensions', () => {
-  it('GET /api/admin/templates — returns templates', async () => {
+  it('GET /api/admin/templates - returns templates', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get('/api/admin/templates');
     expect(res.status).toBe(200);
@@ -446,7 +446,7 @@ describe('Template Management Extensions', () => {
     await authed.pool.end();
   });
 
-  it('PUT /api/admin/templates/:id/flags — updates flags', async () => {
+  it('PUT /api/admin/templates/:id/flags - updates flags', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const templateRes = await authed.pool.query('SELECT template_id FROM TrialTemplate LIMIT 1');
     if (templateRes.rows.length > 0) {
@@ -459,7 +459,7 @@ describe('Template Management Extensions', () => {
     await authed.pool.end();
   });
 
-  it('DELETE /api/admin/templates/:id — deletes template', async () => {
+  it('DELETE /api/admin/templates/:id - deletes template', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // Create a dummy template to delete
     const gameRes = await authed.pool.query('SELECT game_id FROM Game LIMIT 1');
@@ -477,7 +477,7 @@ describe('Template Management Extensions', () => {
 });
 
 describe('Admin Coverage Extensions', () => {
-  it('GET /api/admin/university-users/:uni_id — returns users', async () => {
+  it('GET /api/admin/university-users/:uni_id - returns users', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get(`/api/admin/university-users/${uniId}`);
     expect(res.status).toBe(200);
@@ -485,7 +485,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/users/:user_id/assign-manager — assigns manager', async () => {
+  it('POST /api/admin/users/:user_id/assign-manager - assigns manager', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app)
       .post(`/api/admin/users/${adminUserId}/assign-manager`)
@@ -494,14 +494,14 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('DELETE /api/admin/users/:user_id/university-manager/:uni_id — removes manager', async () => {
+  it('DELETE /api/admin/users/:user_id/university-manager/:uni_id - removes manager', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).delete(`/api/admin/users/${adminUserId}/university-manager/${uniId}`);
     expect([200, 404]).toContain(res.status);
     await authed.pool.end();
   });
 
-  it('POST /api/admin/universities/:uni_id/roles/:role_id/permissions — rejects missing type', async () => {
+  it('POST /api/admin/universities/:uni_id/roles/:role_id/permissions - rejects missing type', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const roleRes = await authed.pool.query('SELECT role_id FROM CommitteeRole LIMIT 1');
     if (roleRes.rows.length > 0) {
@@ -514,7 +514,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('GET /api/admin/games/:game_id/characters — returns characters', async () => {
+  it('GET /api/admin/games/:game_id/characters - returns characters', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const gameRes = await authed.pool.query('SELECT game_id FROM Game LIMIT 1');
     const gameId = gameRes.rows[0].game_id;
@@ -524,7 +524,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/games/:game_id/characters — creates character', async () => {
+  it('POST /api/admin/games/:game_id/characters - creates character', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const gameRes = await authed.pool.query('SELECT game_id FROM Game LIMIT 1');
     const gameId = gameRes.rows[0].game_id;
@@ -535,7 +535,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('PUT /api/admin/reports/:report_id — updates report', async () => {
+  it('PUT /api/admin/reports/:report_id - updates report', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     // Insert a dummy report using the correct platform_report table schema
     await authed.pool.query(
@@ -554,7 +554,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/teams — creates team', async () => {
+  it('POST /api/admin/teams - creates team', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const gameRes = await authed.pool.query('SELECT game_id FROM Game LIMIT 1');
     const gameId = gameRes.rows[0].game_id;
@@ -569,7 +569,7 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('DELETE /api/admin/teams/:team_id — deletes team', async () => {
+  it('DELETE /api/admin/teams/:team_id - deletes team', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const teamRes = await authed.pool.query('SELECT team_id FROM Team LIMIT 1');
     if (teamRes.rows.length > 0) {
@@ -580,14 +580,14 @@ describe('Admin Coverage Extensions', () => {
     await authed.pool.end();
   });
 
-  it('POST /api/admin/upload/logo — returns 400 with no file', async () => {
+  it('POST /api/admin/upload/logo - returns 400 with no file', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).post('/api/admin/upload/logo');
     expect(res.status).toBe(400);
     await authed.pool.end();
   });
 
-  it('GET /api/admin/reports — returns 403 for non-admin', async () => {
+  it('GET /api/admin/reports - returns 403 for non-admin', async () => {
     const nonAdmin = await ctx.pool.query('SELECT user_id FROM "User" WHERE is_platform_admin = FALSE LIMIT 1');
     if (nonAdmin.rows.length > 0) {
       const nonAdminAuthed = await createTestApp({ testSessionUserId: nonAdmin.rows[0].user_id });
@@ -597,7 +597,7 @@ describe('Admin Coverage Extensions', () => {
     }
   });
 
-  it('GET /api/admin/server-logs — returns 403 for non-admin', async () => {
+  it('GET /api/admin/server-logs - returns 403 for non-admin', async () => {
     const nonAdmin = await ctx.pool.query('SELECT user_id FROM "User" WHERE is_platform_admin = FALSE LIMIT 1');
     if (nonAdmin.rows.length > 0) {
       const nonAdminAuthed = await createTestApp({ testSessionUserId: nonAdmin.rows[0].user_id });
@@ -609,12 +609,12 @@ describe('Admin Coverage Extensions', () => {
 });
 
 describe('Server Stats', () => {
-  it('GET /api/admin/server-stats — rejects unauthenticated request with 401', async () => {
+  it('GET /api/admin/server-stats - rejects unauthenticated request with 401', async () => {
     const res = await request(ctx.app).get('/api/admin/server-stats');
     expect(res.status).toBe(401);
   });
 
-  it('GET /api/admin/server-stats — returns 200 with expected shape for admin', async () => {
+  it('GET /api/admin/server-stats - returns 200 with expected shape for admin', async () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app).get('/api/admin/server-stats');
     expect(res.status).toBe(200);

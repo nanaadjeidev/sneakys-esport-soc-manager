@@ -15,7 +15,7 @@ const lobbyClaims = new Map();
 // Map<trialSessionId, Map<socketId, { displayName }>>
 // Tracks which operators currently have the rate modal open
 const rateModalState = new Map();
-// Map<trialSessionId, Array<ChatMessage>> — limited to 100 messages per session
+// Map<trialSessionId, Array<ChatMessage>> - limited to 100 messages per session
 const chatHistory = new Map();
 
 const CHAT_HISTORY_LIMIT = 100;

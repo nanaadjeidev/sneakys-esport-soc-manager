@@ -268,7 +268,7 @@ router.get('/:trial_session_id/detail', validate(UniTrialParams, 'params'), asyn
  * DELETE /:uni_id/trials/:trial_session_id
  * Hard-delete a trial session and all associated data.
  * Only the trial's game manager (manage_teams permission) may do this.
- * Active (in_progress) trials cannot be deleted — close them first.
+ * Active (in_progress) trials cannot be deleted - close them first.
  */
 router.delete('/:trial_session_id', validate(UniTrialParams, 'params'), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;

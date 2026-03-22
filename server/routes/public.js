@@ -336,7 +336,7 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
       `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
        VALUES ($1, $2, 'event_rsvp_update', $3, $4, $5)`,
       [req.session.userId, uni.uni_id,
-       `RSVP confirmed — ${ev.title}`,
+       `RSVP confirmed: ${ev.title}`,
        `You are marked as "${status}" for ${ev.title}.`,
        `/university/${slug}/events`]
     );
@@ -350,10 +350,12 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
         rsvpStatus: status,
         eventDate: ev.event_date,
         location: ev.location,
+        uniName: uni.uni_name,
+        uniSlug: slug,
       })
     );
     sendPushToUser(req.db, req.session.userId, {
-      title: `RSVP confirmed — ${ev.title}`,
+      title: `RSVP confirmed: ${ev.title}`,
       body: `You are marked as "${status}" for ${ev.title}.`,
       url: `/university/${slug}/events`,
     }, 'event_rsvp_update');
@@ -784,8 +786,8 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
       [
         ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
         subjectUserId,
-        anonFlag ? null : req.session.userId,          // reporter_id — null when anonymous
-        anonFlag ? req.session.userId : null,           // anonymous_reporter_id — stored but never exposed
+        anonFlag ? null : req.session.userId,          // reporter_id - null when anonymous
+        anonFlag ? req.session.userId : null,           // anonymous_reporter_id - stored but never exposed
         anonFlag,
       ]
     );
@@ -829,7 +831,7 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: "You've already reported this university — we're looking into it!" });
+      return res.status(409).json({ error: "You've already reported this university - we're looking into it!" });
     }
     logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
