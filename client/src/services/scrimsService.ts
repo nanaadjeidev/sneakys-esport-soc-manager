@@ -160,12 +160,12 @@ export async function getMyMatches(): Promise<MyMatchesResponse> {
   return parseResponse<MyMatchesResponse>(res);
 }
 
-export async function applyToScrimBoard(requestId: number, message: string | null): Promise<{ success: boolean }> {
+export async function applyToScrimBoard(requestId: number, teamId: number, message: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/scrims/board/${requestId}/apply`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ my_team_id: teamId, message }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
