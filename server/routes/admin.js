@@ -3314,5 +3314,58 @@ router.put('/scrims/matches/:matchId/override', requirePlatformAdmin, async (req
   }
 });
 
+/**
+ * GET /api/admin/scrims/disputes
+ */
+router.get('/scrims/disputes', requirePlatformAdmin, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT sd.dispute_id, sd.match_id, sd.reason, sd.status,
+              sd.resolved_at, sd.resolution_note, sd.created_at,
+              u.username AS disputed_by_username, u.display_name AS disputed_by_name,
+              ru.display_name AS resolved_by_name,
+              t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+              g.game_name
+       FROM scrim_dispute sd
+       JOIN "User" u ON u.user_id = sd.disputed_by
+       LEFT JOIN "User" ru ON ru.user_id = sd.resolved_by
+       JOIN scrim_match sm ON sm.match_id = sd.match_id
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       JOIN game g ON g.game_id = sm.game_id
+       ORDER BY sd.created_at DESC`
+    );
+    res.json({ disputes: result.rows });
+  } catch (err) {
+    logger.error('admin.scrims.disputes_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to fetch disputes' });
+  }
+});
+
+/**
+ * PUT /api/admin/scrims/disputes/:disputeId/resolve
+ */
+router.put('/scrims/disputes/:disputeId/resolve', requirePlatformAdmin, async (req, res) => {
+  const { disputeId } = req.params;
+  const { resolution_note } = req.body;
+  try {
+    const result = await req.db.query(
+      `UPDATE scrim_dispute
+       SET status = 'resolved', resolved_by = $1, resolved_at = NOW(), resolution_note = $2
+       WHERE dispute_id = $3 AND status = 'open'
+       RETURNING dispute_id`,
+      [req.session.userId, resolution_note || null, disputeId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Dispute not found or already resolved' });
+    }
+    logger.info('admin.scrim.dispute.resolved', ctx(req, { disputeId, resolvedBy: req.session.userId }));
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('admin.scrims.dispute_resolve_failed', ctx(req, { disputeId, error: err.message }));
+    res.status(500).json({ error: 'Failed to resolve dispute' });
+  }
+});
+
 export default router;
 

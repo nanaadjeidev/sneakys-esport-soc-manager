@@ -1425,6 +1425,12 @@ router.put('/match/:id/dispute-result', validate(IdParams, 'params'), validate(D
     const baseUrl = process.env.PLATFORM_URL || '';
     const matchUrl = `${baseUrl}/scrims/match/${matchId}`;
 
+    // Record the dispute before deleting the result
+    await req.db.query(
+      `INSERT INTO scrim_dispute (match_id, disputed_by, reason) VALUES ($1, $2, $3)`,
+      [matchId, req.session.userId, reason || null]
+    );
+
     // Delete the result so either side can resubmit
     await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
 

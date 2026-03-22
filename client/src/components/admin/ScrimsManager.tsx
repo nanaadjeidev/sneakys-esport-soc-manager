@@ -27,8 +27,11 @@ interface OverrideModalProps {
 }
 
 const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
+  // Pre-populate scores from existing match.score ("X-Y")
+  const existingScores = match.score?.split('-') ?? [];
+  const [challengerScore, setChallengerScore] = useState(existingScores[0] ?? '');
+  const [challengedScore, setChallengedScore] = useState(existingScores[1] ?? '');
   const [winnerId, setWinnerId] = useState<'challenger' | 'challenged' | 'draw' | ''>('');
-  const [score, setScore] = useState(match.score || '');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -52,13 +55,27 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
     : winnerId === 'challenged' ? challengedTeamId
     : null;
 
+  const cScore = challengerScore === '' ? null : parseInt(challengerScore, 10);
+  const dScore = challengedScore === '' ? null : parseInt(challengedScore, 10);
+  const bothFilled = cScore !== null && dScore !== null && !isNaN(cScore) && !isNaN(dScore);
+
+  // Auto-suggest winner when scores change, but admin can still override
+  useEffect(() => {
+    if (!bothFilled) return;
+    if (cScore! > dScore!) setWinnerId('challenger');
+    else if (dScore! > cScore!) setWinnerId('challenged');
+    else setWinnerId('draw');
+  }, [challengerScore, challengedScore]);
+
+  const scoreString = bothFilled ? `${cScore}-${dScore}` : null;
+
   const handleSubmit = async () => {
     if (!winnerId) { setError('Select a winner or draw'); return; }
     setSubmitting(true); setError('');
     try {
       await adminOverrideMatch(match.match_id, {
         winner_team_id: resolvedWinnerId,
-        score: score || null,
+        score: scoreString,
         notes: notes || null,
       });
       onDone();
@@ -72,6 +89,7 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
 
   const inputCls = 'w-full px-3 py-2 rounded-lg text-sm border focus:outline-none';
   const inputStyle = { backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary };
+  const scoreInputCls = 'w-full px-3 py-2 rounded-lg text-sm border focus:outline-none text-center text-xl font-bold';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
@@ -85,11 +103,29 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
             <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
               {match.challenger_name} vs {match.challenged_name}
             </p>
-            <p className="text-xs" style={{ color: homeTheme.text.muted }}>{match.game_name}</p>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>{match.game_name}{match.best_of ? ` · Best of ${match.best_of}` : ''}</p>
+          </div>
+
+          {/* Per-team score inputs */}
+          <div>
+            <label className="block text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Score</label>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 flex flex-col gap-1">
+                <span className="text-xs text-center truncate" style={{ color: homeTheme.text.muted }}>{match.challenger_name}</span>
+                <input type="number" min={0} className={scoreInputCls} style={inputStyle}
+                  value={challengerScore} onChange={e => setChallengerScore(e.target.value)} placeholder="0" />
+              </div>
+              <span className="shrink-0 font-bold pt-5" style={{ color: homeTheme.text.muted }}>–</span>
+              <div className="flex-1 flex flex-col gap-1">
+                <span className="text-xs text-center truncate" style={{ color: homeTheme.text.muted }}>{match.challenged_name}</span>
+                <input type="number" min={0} className={scoreInputCls} style={inputStyle}
+                  value={challengedScore} onChange={e => setChallengedScore(e.target.value)} placeholder="0" />
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-medium" style={{ color: homeTheme.text.muted }}>Result</label>
+            <label className="block text-xs font-medium" style={{ color: homeTheme.text.muted }}>Result (auto-suggested from score, override if needed)</label>
             {[
               { val: 'challenger' as const, label: `${match.challenger_name} wins` },
               { val: 'challenged' as const, label: `${match.challenged_name} wins` },
@@ -105,13 +141,6 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
                 {opt.label}
               </button>
             ))}
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>
-              Score <span style={{ color: homeTheme.text.muted }}>(optional, e.g. 2-1)</span>
-            </label>
-            <input type="text" className={inputCls} style={inputStyle} value={score} onChange={e => setScore(e.target.value)} placeholder="2-1" />
           </div>
 
           <div>
@@ -148,13 +177,34 @@ const STATUS_LABELS: Record<string, { color: string; label: string }> = {
   cancelled: { color: '#94a3b8', label: 'Cancelled' },
 };
 
+interface Dispute {
+  dispute_id: number;
+  match_id: number;
+  reason: string | null;
+  status: 'open' | 'resolved';
+  resolved_at: string | null;
+  resolution_note: string | null;
+  created_at: string;
+  disputed_by_username: string;
+  disputed_by_name: string;
+  resolved_by_name: string | null;
+  challenger_name: string;
+  challenged_name: string;
+  game_name: string;
+}
+
 const ScrimsManager = () => {
+  const [tab, setTab] = useState<'matches' | 'disputes'>('matches');
   const [matches, setMatches] = useState<AdminMatch[]>([]);
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('');
   const [overrideMatch, setOverrideMatch] = useState<AdminMatch | null>(null);
+  const [resolvingId, setResolvingId] = useState<number | null>(null);
+  const [resolveNote, setResolveNote] = useState('');
+  const [resolveError, setResolveError] = useState('');
 
   const fetchMatches = useCallback(async () => {
     try {
@@ -167,7 +217,33 @@ const ScrimsManager = () => {
     }
   }, []);
 
-  useEffect(() => { fetchMatches(); }, [fetchMatches]);
+  const fetchDisputes = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/scrims/disputes', { credentials: 'include' });
+      const data = await res.json();
+      setDisputes(data.disputes || []);
+    } catch { /* non-critical */ }
+  }, []);
+
+  useEffect(() => { fetchMatches(); fetchDisputes(); }, [fetchMatches, fetchDisputes]);
+
+  const resolveDispute = async (disputeId: number) => {
+    setResolveError('');
+    try {
+      const res = await fetch(`/api/admin/scrims/disputes/${disputeId}/resolve`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resolution_note: resolveNote }),
+      });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error); }
+      setResolvingId(null);
+      setResolveNote('');
+      fetchDisputes();
+    } catch (e) {
+      setResolveError(e instanceof Error ? e.message : 'Failed');
+    }
+  };
 
   const filtered = matches.filter(m => {
     if (filterStatus && m.status !== filterStatus) return false;
@@ -181,23 +257,103 @@ const ScrimsManager = () => {
     color: homeTheme.text.secondary,
   };
 
+  const openDisputes = disputes.filter(d => d.status === 'open').length;
+
   return (
     <div>
       <div className="mb-6">
         <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Scrims &amp; Matches</h2>
         <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
-          View all matches and override results if reported incorrectly.
+          View all matches, override results, and manage disputes.
         </p>
       </div>
 
-      {error && (
+      {/* Tabs */}
+      <div className="flex gap-1 mb-6 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        {([['matches', 'Matches'], ['disputes', `Disputes${openDisputes > 0 ? ` (${openDisputes})` : ''}`]] as const).map(([key, label]) => (
+          <button key={key} onClick={() => setTab(key)}
+            className="px-4 py-2 text-sm font-medium transition-colors relative"
+            style={{ color: tab === key ? homeTheme.accents.primary : homeTheme.text.muted }}>
+            {label}
+            {tab === key && <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-t" style={{ backgroundColor: homeTheme.accents.primary }} />}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'disputes' && (
+        <div className="space-y-3">
+          {disputes.length === 0 ? (
+            <div className="py-12 text-center rounded-xl" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}22` }}>
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>No disputes on record.</p>
+            </div>
+          ) : disputes.map(d => (
+            <div key={d.dispute_id} className="rounded-xl p-4 space-y-2"
+              style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${d.status === 'open' ? 'rgba(239,68,68,0.3)' : `${homeTheme.accents.primary}22`}` }}>
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>
+                    {d.challenger_name} vs {d.challenged_name}
+                    <span className="ml-2 text-xs font-normal" style={{ color: homeTheme.text.muted }}>#{d.match_id} · {d.game_name}</span>
+                  </p>
+                  <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                    Disputed by <span style={{ color: homeTheme.text.secondary }}>{d.disputed_by_name}</span>
+                    {' · '}{new Date(d.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  style={{ backgroundColor: d.status === 'open' ? 'rgba(239,68,68,0.12)' : 'rgba(34,197,94,0.12)', color: d.status === 'open' ? '#f87171' : '#4ade80' }}>
+                  {d.status === 'open' ? 'Open' : 'Resolved'}
+                </span>
+              </div>
+              {d.reason && <p className="text-sm italic" style={{ color: homeTheme.text.secondary }}>"{d.reason}"</p>}
+              {d.status === 'resolved' && d.resolved_by_name && (
+                <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Resolved by {d.resolved_by_name}{d.resolution_note ? `: ${d.resolution_note}` : ''}
+                </p>
+              )}
+              {d.status === 'open' && (
+                resolvingId === d.dispute_id ? (
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      className="flex-1 px-3 py-1.5 rounded-lg text-xs border focus:outline-none"
+                      style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                      placeholder="Resolution note (optional)"
+                      value={resolveNote}
+                      onChange={e => setResolveNote(e.target.value)}
+                    />
+                    <button onClick={() => resolveDispute(d.dispute_id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                      style={{ background: `linear-gradient(135deg,${homeTheme.accents.primary},${homeTheme.accents.secondary})` }}>
+                      Confirm
+                    </button>
+                    <button onClick={() => { setResolvingId(null); setResolveNote(''); }}
+                      className="px-3 py-1.5 rounded-lg text-xs border"
+                      style={{ color: homeTheme.text.muted, borderColor: `${homeTheme.accents.primary}33` }}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button onClick={() => { setResolvingId(d.dispute_id); setResolveError(''); }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium border"
+                    style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.3)' }}>
+                    Mark Resolved
+                  </button>
+                )
+              )}
+              {resolveError && resolvingId === d.dispute_id && <p className="text-xs text-red-400">{resolveError}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'matches' && error && (
+
         <div className="mb-4 px-4 py-3 rounded-lg text-sm text-red-400" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
           {error}
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-4">
+      {tab === 'matches' && <div className="flex flex-wrap gap-3 mb-4">
         <select className="px-3 py-2 rounded-lg text-sm border focus:outline-none"
           style={selectStyle} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
           <option value="">All statuses</option>
@@ -211,9 +367,9 @@ const ScrimsManager = () => {
           <option value="scrim">Scrims</option>
           <option value="exhibition">Exhibition</option>
         </select>
-      </div>
+      </div>}
 
-      {loading ? (
+      {tab === 'matches' && (loading ? (
         <div className="py-12 flex justify-center">
           <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
         </div>
@@ -290,7 +446,7 @@ const ScrimsManager = () => {
             </table>
           </div>
         </div>
-      )}
+      ))}
 
       {overrideMatch && (
         <OverrideModal
