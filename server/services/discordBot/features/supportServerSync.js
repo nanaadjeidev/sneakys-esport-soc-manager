@@ -225,6 +225,35 @@ export function createSupportServerSyncFeature() {
         }
       });
 
+      // ── Startup backfill: sync all current support server members ───────────
+      // Handles members who joined before the bot started listening for events.
+      client.once('ready', async () => {
+        try {
+          const cfg = await getConfig();
+          const supportServerId = cfg['support_server_id'];
+          if (!supportServerId) return;
+
+          const guild = client.guilds.cache.get(supportServerId);
+          if (!guild) return;
+
+          const members = await guild.members.fetch();
+          console.log(`[supportServerSync] Backfilling ${members.size} existing support server members`);
+
+          for (const member of members.values()) {
+            if (member.user.bot) continue;
+            try {
+              await syncMember(member);
+            } catch (err) {
+              console.warn(`[supportServerSync] Backfill error for ${member.id}:`, err.message);
+            }
+          }
+
+          console.log('[supportServerSync] Startup backfill complete');
+        } catch (err) {
+          console.warn('[supportServerSync] Startup backfill failed:', err.message);
+        }
+      });
+
       console.log('[supportServerSync] Listening for support server member events');
 
       // ── Create a Discord role in the support server for a new university ───
