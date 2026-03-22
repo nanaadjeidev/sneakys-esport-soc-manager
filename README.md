@@ -1,102 +1,211 @@
 # Sneaky's Esport SoC Manager
 
-A full-stack application for managing esports trials, player assignments, and match organization.
+Sneaky's Esport SoC Manager is a full stack platform for running a university esports society. It combines public society pages, Discord-assisted onboarding, committee tooling, trials operations, scrims coordination, player profiles, notifications, and platform administration in one codebase.
 
-## Project Structure
+The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/client) and an Express/PostgreSQL server in [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server). The backend serves both JSON APIs and the built single page application.
 
-```
+## What The Platform Does
+
+- Manages universities, users, committee roles, and society configuration
+- Runs committee workflows for teams, meetings, events, page content, and welfare tickets
+- Supports full trial lifecycle management from signup to live lobbies and final team export
+- Provides reusable trial templates with custom fields, role mappings, and sharing workflows
+- Supports public-facing university pages with articles, achievements, events, committee listings, and member listings
+- Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
+- Stores user profile customization, game profiles, spotlight content, and privacy preferences
+- Integrates with Discord for onboarding, guild linking, committee sync, event import, and operational utilities
+- Includes platform admin tooling for backups, audit logs, reports, templates, reverification, and moderation
+
+## Repository Layout
+
+```text
 sneakys-esport-soc-manager/
-├── client/               # React frontend
-│   ├── src/
-│   ├── index.html
-│   ├── vite.config.js
-│   └── package.json
-├── server/               # Express.js backend
-│   ├── index.js
-│   └── package.json
-└── package.json         # Root package.json with scripts
+├── client/              React application built with Vite
+├── server/              Express application, route handlers, middleware, utilities
+├── database/            Schema, seed data, and SQL migrations
+├── docs/                Additional documentation
+├── data/                Static JSON datasets used by parts of the app
+├── images/              Public image assets
+├── docker-compose.yml   Local development services
+├── ROUTES.md            Route inventory and endpoint behavior reference
+└── README.md            Project overview and setup guide
 ```
+
+## Technology Stack
+
+### Frontend
+
+- React 18
+- Vite
+- Tailwind CSS
+- Testing Library
+- Vitest
+- Socket.IO client
+
+### Backend
+
+- Node.js with ES modules
+- Express
+- PostgreSQL
+- `express-session` with PostgreSQL session storage
+- Zod request validation
+- Vitest and Supertest
+- Socket.IO
+
+### Infrastructure
+
+- Docker Compose for local PostgreSQL
+- File uploads for logos and profile media
+- Environment-variable based configuration for uploads, email, OAuth, and push notifications
+
+## Release Table
+
+| Version | Status | Release Date | Summary |
+| --- | --- | --- | --- |
+| `1.0.0-beta` | Current documented release | 2026-03-01 documentation refresh | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
+| `1.1.0-beta` | Scrim improvements, Alumni system | 2026-03-01 | Updating scrim flow, sign up flow|
 
 ## Getting Started
 
-### Installation
+## Prerequisites
 
-Install dependencies for both client and server:
+- Node.js 18 or newer
+- npm
+- PostgreSQL, either local or via Docker Compose
+
+## Install Dependencies
+
+Install everything from the project root:
 
 ```bash
 npm run install:all
 ```
 
-Or install individually:
+Or install package dependencies individually:
+
 ```bash
 cd client && npm install
 cd ../server && npm install
 ```
 
-### Development
+## Environment Setup
 
-#### Run the full application (production-like):
+The server loads environment variables from the root `.env` file. Important values include:
+
+- `DATABASE_URL` for the main application database
+- `TEST_DATABASE_URL` for server integration tests
+- `SESSION_SECRET` for session signing
+- Discord OAuth and bot credentials
+- SMTP or Resend settings for transactional mail
+- `UPLOADS_DIR` and `LOGOS_DIR` if you want files stored outside the repo
+- `PLATFORM_URL` for generated public links and metadata
+
+If you are running tests that touch the database, ensure `TEST_DATABASE_URL` points at a disposable test database.
+
+## Running The Database With Docker
+
+Start PostgreSQL from the repository root:
+
 ```bash
-npm run dev
-```
-This builds the client and serves it through Express on `http://localhost:3000`
-
-#### Development with hot-reload:
-
-For client development with Vite hot-reload:
-```bash
-npm run dev:client
-```
-This runs Vite dev server on `http://localhost:5173`
-
-For server development:
-```bash
-npm run dev:server
-```
-
-### Production Build
-
-Build the client and start the server:
-```bash
-npm start
+docker compose up -d postgres
 ```
 
-Or build the client separately:
-```bash
-npm run build
-```
+The default Compose service publishes PostgreSQL on port `5432`.
 
-## API Endpoints
+## Development Commands
 
-- `GET /api/health` - Health check endpoint
-- `GET /trials` - Serves the trials page (React app)
-- `GET /*` - All other routes serve the React app (SPA routing)
+### Root
 
-## Features
+- `npm run install:all`
+  Installs dependencies for the root, client, and server packages.
+- `npm run dev`
+  Starts the backend development server from the root package.
+- `npm run dev:client`
+  Starts the Vite frontend development server.
+- `npm run dev:server`
+  Starts the Express backend development server.
+- `npm run build`
+  Builds the client application.
+- `npm start`
+  Builds the client and starts the backend in production mode.
 
-- Player management and assignment
-- Match creation and organization
-- Lobby management
-- Role-based team composition
-- Drag-and-drop player assignments
-- Context menu for quick actions
-- Player notes and ratings
+### Client
 
-## Tech Stack
+Run from [`client/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/client):
 
-### Frontend
-- React 18
-- Vite
-- TailwindCSS
-- DND Kit (drag and drop)
+- `npm test`
+  Runs the client Vitest suite once.
+- `npm run test:watch`
+  Runs client tests in watch mode.
 
-### Backend
-- Express.js
-- Node.js (ES modules)
-- CORS enabled
+### Server
 
-## Development Notes
+Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 
-- The server uses `node --watch` for auto-restart on file changes
-- Client builds to `client/dist/` which is served by Express
-- All routes serve the React app for SPA routing support
+- `npm test`
+  Runs the server Vitest suite once.
+- `npm run test:watch`
+  Runs server tests in watch mode.
+- `npm run coverage`
+  Runs server tests with V8 coverage reporting.
+
+## Documentation
+
+- [`ROUTES.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/ROUTES.md)
+  Root level route catalog covering API endpoints, public pages, static assets, and realtime events.
+- [`docs/backend-api.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/docs/backend-api.md)
+  Backend API reference with grouped route descriptions.
+
+## Application Areas
+
+### Public Experience
+
+- University public pages
+- Public articles, achievements, committee listing, events, and members
+- Public trial signup pages
+- Public team pages
+
+### Member Experience
+
+- Account and profile management
+- University verification and open university joining
+- Notifications and push subscriptions
+- Privacy and communication preferences
+- Game-specific profile data
+
+### Committee Experience
+
+- Committee members, roles, permissions, years, and handover flows
+- Team and category management
+- Event and meeting operations
+- Welfare ticket handling
+- Trials setup, signups, rankings, live lobbies, and finishing workflows
+- Page builder and article management
+- Discord integration controls
+
+### Platform Admin Experience
+
+- University and user administration
+- Template moderation
+- Reports and audit logs
+- Backups and server stats
+- Scrim dispute resolution
+- Reverification workflows
+
+## Testing Notes
+
+- Client tests are mostly unit and component focused.
+- Server tests include route-level integration coverage and require a working test database.
+- Many server tests assume seeded data from [`database/seed.sql`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/database/seed.sql).
+- For local route testing, starting the Compose PostgreSQL service is usually sufficient if your test database URL points to that instance.
+
+## Build And Runtime Notes
+
+- The Express server serves API routes first and then falls back to the built React app for single page application routing.
+- Public media is served from `/images` and `/public`.
+- Upload and logo directories can be moved outside the repository via environment variables.
+- Socket.IO is used for live trial coordination and related realtime workflows.
+
+## Current Documentation Scope
+
+This README is intended to be a current project guide rather than a changelog. The route-by-route inventory now lives in [`ROUTES.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/ROUTES.md), which should be updated whenever endpoints are added, renamed, or removed.
