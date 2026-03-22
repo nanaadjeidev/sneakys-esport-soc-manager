@@ -69,8 +69,8 @@ describe('committee-members', () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app).get(`/api/committee/${uniId}/all-members`);
       expect(res.status).toBe(200);
-      expect(res.body.users).toBeDefined();
-      expect(Array.isArray(res.body.users)).toBe(true);
+      expect(res.body.members).toBeDefined();
+      expect(Array.isArray(res.body.members)).toBe(true);
       await authed.pool.end();
     });
   });
