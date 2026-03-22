@@ -27,6 +27,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import ReverificationBanner from './components/ReverificationBanner';
 
 /**
  * Main App component.
@@ -39,6 +40,7 @@ const App: React.FC = () => {
         <AuthProvider>
           <DialogProvider>
             <Router>
+              <ReverificationBanner />
               <Routes>
                 <Route path="/" element={<Homepage />} />
                 <Route path="/universities" element={<UniversitiesPage />} />

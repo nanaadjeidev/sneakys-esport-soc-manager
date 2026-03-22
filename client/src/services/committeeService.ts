@@ -1354,3 +1354,98 @@ export async function postMeetingNotes(uniId: number, meetingId: number): Promis
 export function getMeetingCalendarUrl(uniId: number, meetingId: number): string {
   return `/api/committee/${uniId}/meetings/${meetingId}/calendar.ics`;
 }
+
+// ─── Members Portal ───────────────────────────────────────────────────────────
+
+export interface PortalMember {
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  university_email: string | null;
+  is_alumni: boolean;
+  needs_reverification: boolean;
+  verified: boolean;
+  created_at: string;
+  is_primary: boolean;
+}
+
+export interface AlumniApplication {
+  application_id: number;
+  status: 'pending' | 'approved' | 'rejected';
+  message: string | null;
+  applied_at: string;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  user_id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  discord_id: string | null;
+  reviewed_by_username: string | null;
+  reviewed_by_display_name: string | null;
+}
+
+export interface PortalMembersResponse {
+  members: PortalMember[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export async function getPortalMembers(
+  uniId: number,
+  params: { page?: number; limit?: number; search?: string; filter?: 'all' | 'student' | 'alumni' }
+): Promise<PortalMembersResponse> {
+  const query = new URLSearchParams();
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
+  if (params.search) query.set('search', params.search);
+  if (params.filter) query.set('filter', params.filter);
+  const qs = query.toString();
+  const res = await fetch(`/api/committee/${uniId}/portal-members${qs ? `?${qs}` : ''}`, {
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export async function removePortalMember(uniId: number, userId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/portal-members/${userId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export async function markMemberAlumni(uniId: number, userId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/portal-members/${userId}/alumni`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export async function getAlumniApplications(
+  uniId: number,
+  status: 'pending' | 'approved' | 'rejected' = 'pending'
+): Promise<{ applications: AlumniApplication[] }> {
+  const res = await fetch(`/api/committee/${uniId}/alumni-applications?status=${status}`, {
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export async function reviewAlumniApplication(
+  uniId: number,
+  applicationId: number,
+  action: 'approved' | 'rejected',
+  reviewNotes?: string
+): Promise<{ success: boolean; action: string }> {
+  const res = await fetch(`/api/committee/${uniId}/alumni-applications/${applicationId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, review_notes: reviewNotes || null }),
+  });
+  return parseResponse(res);
+}

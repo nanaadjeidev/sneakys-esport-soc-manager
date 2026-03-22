@@ -10,11 +10,12 @@ interface CommitteeSidebarProps {
   canManageWelfare?: boolean;
   canManageEvents?: boolean;
   canManageMeetings?: boolean;
+  canManageMembers?: boolean;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -25,6 +26,16 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
       ),
+    },
+    {
+      id: 'members-portal',
+      label: 'Members Portal',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+        </svg>
+      ),
+      manageMembersOnly: true,
     },
     {
       id: 'roles',
@@ -142,13 +153,14 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
       presidentOrAdmin: true,
     },
-  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean; eventsOnly?: boolean; disabled?: boolean }>;
+  ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean; eventsOnly?: boolean; manageMembersOnly?: boolean; disabled?: boolean }>;
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.presidentOnly && !isPresident) return false;
     if (tab.presidentOrAdmin && !isPresident && !isAdmin) return false;
     if (tab.welfareOnly && !canManageWelfare && !isPresident && !isAdmin) return false;
     if (tab.eventsOnly && !canManageEvents && !isPresident && !isAdmin) return false;
+    if (tab.manageMembersOnly && !canManageMembers && !isPresident && !isAdmin) return false;
     return true;
   });
 

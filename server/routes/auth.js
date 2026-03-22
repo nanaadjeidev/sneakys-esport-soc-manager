@@ -227,7 +227,7 @@ router.get('/user', async (req, res) => {
     const result = await req.db.query(
       `SELECT user_id, username, display_name, discord_id, avatar_url,
               university_email, personal_email, uni_id, secondary_uni_id, active_uni_id,
-              verified, is_alumni, is_platform_admin, created_at
+              verified, is_alumni, needs_reverification, is_platform_admin, created_at
        FROM "User" WHERE user_id = $1`,
       [req.session.userId]
     );
@@ -499,13 +499,14 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
            personal_email = COALESCE(pending_personal_email, personal_email),
            uni_id = $1,
            verified = TRUE,
+           needs_reverification = FALSE,
            email_verification_code = NULL,
            email_verification_code_expires_at = NULL,
            pending_university_email = NULL,
            pending_personal_email = NULL
        WHERE user_id = $2
        RETURNING user_id, username, display_name, discord_id, avatar_url,
-                 university_email, personal_email, uni_id, verified, is_alumni, created_at`,
+                 university_email, personal_email, uni_id, verified, is_alumni, needs_reverification, created_at`,
       [university.uni_id, req.session.userId]
     );
 
@@ -630,4 +631,91 @@ router.post('/join-open-university', validate(JoinOpenUniversityBody), async (re
   }
 });
 
+// ─── Alumni Application Schemas ───────────────────────────────────────────────
+const AlumniApplicationBody = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  message: z.string().max(500).optional().nullable(),
+});
+
+const GetUniversitiesQuery = z.object({
+  q: z.string().optional(),
+});
+
+/**
+ * GET /api/auth/universities-list
+ * Return all active universities for the alumni application university picker.
+ */
+router.get('/universities-list', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT uni_id, uni_name, email_domain, logo_url
+       FROM university
+       WHERE is_disabled = FALSE
+       ORDER BY uni_name ASC`
+    );
+    res.json({ universities: result.rows });
+  } catch (error) {
+    logger.error('auth.universities_list.failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch universities' });
+  }
+});
+
+/**
+ * POST /api/auth/alumni-apply
+ * Authenticated user submits an alumni application to a university.
+ * The committee (manage_members) can then approve or reject it.
+ */
+router.post('/alumni-apply', validate(AlumniApplicationBody), async (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  const { uni_id, message } = req.body;
+
+  try {
+    // University must exist and be active
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM university WHERE uni_id = $1 AND is_disabled = FALSE',
+      [uni_id]
+    );
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    // User must not already be a member of this university
+    const userResult = await req.db.query(
+      'SELECT user_id, uni_id, secondary_uni_id, is_alumni FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    const user = userResult.rows[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    if (user.uni_id === uni_id || user.secondary_uni_id === uni_id) {
+      return res.status(400).json({ error: 'You are already a member of this university' });
+    }
+
+    // Insert application — unique index on (user_id, uni_id) WHERE pending prevents duplicates
+    await req.db.query(
+      `INSERT INTO alumni_applications (user_id, uni_id, message)
+       VALUES ($1, $2, $3)`,
+      [req.session.userId, uni_id, message || null]
+    );
+
+    logger.info('auth.alumni_apply.submitted', ctx(req, {
+      event: 'auth.alumni_apply.submitted',
+      uniId: uni_id,
+      uniName: uniResult.rows[0].uni_name,
+    }));
+
+    res.status(201).json({ success: true, university: uniResult.rows[0].uni_name });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(400).json({ error: 'You already have a pending application for this university' });
+    }
+    logger.error('auth.alumni_apply.failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to submit alumni application' });
+  }
+});
+
 export default router;
+

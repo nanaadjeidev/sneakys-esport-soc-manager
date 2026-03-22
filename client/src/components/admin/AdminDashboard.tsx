@@ -14,6 +14,7 @@ import BackupsManager from './BackupsManager';
 import TemplatesManager from './TemplatesManager';
 import SupportServerManager from './SupportServerManager';
 import ScrimsManager from './ScrimsManager';
+import ReverificationManager from './ReverificationManager';
 import homeTheme from '../../config/homeTheme';
 
 const AdminDashboard = () => {
@@ -54,6 +55,7 @@ const AdminDashboard = () => {
           <Route path="/backups" element={<BackupsManager />} />
           <Route path="/support-server" element={<SupportServerManager />} />
           <Route path="/scrims" element={<ScrimsManager />} />
+          <Route path="/reverification" element={<ReverificationManager />} />
         </Routes>
       </div>
     </div>

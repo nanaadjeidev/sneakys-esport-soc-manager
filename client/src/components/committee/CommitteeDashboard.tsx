@@ -17,6 +17,7 @@ import WelfareTracking from './WelfareTracking';
 import EventsManagement from './EventsManagement';
 import MeetingsManagement from './MeetingsManagement';
 import CommitteeYearManager from './CommitteeYearManager';
+import MembersPortal from './MembersPortal';
 
 const CommitteeDashboard = () => {
   const { user, activeUniId } = useAuth();
@@ -37,6 +38,7 @@ const CommitteeDashboard = () => {
   const [canManageWelfare, setCanManageWelfare] = useState(false);
   const [canManageEvents, setCanManageEvents] = useState(false);
   const [canManageMeetings, setCanManageMeetings] = useState(false);
+  const [canManageMembers, setCanManageMembers] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -118,6 +120,10 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_meetings' || p.permission_type === 'admin'
       );
       setCanManageMeetings(hasManageMeetingsPerm);
+      const hasManageMembersPerm = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'manage_members' || p.permission_type === 'admin'
+      );
+      setCanManageMembers(hasManageMembersPerm);
 
       const rolesWithMeta = rolesData as any; // includes isPresident field from API
       setRoles((rolesData.roles ?? []) as any[]);
@@ -317,6 +323,7 @@ const CommitteeDashboard = () => {
         canManageWelfare={canManageWelfare}
         canManageEvents={canManageEvents}
         canManageMeetings={canManageMeetings}
+        canManageMembers={canManageMembers}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -330,6 +337,7 @@ const CommitteeDashboard = () => {
               <div>
                 <h1 className="text-xl sm:text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
                   {activeTab === 'members' && 'Committee Members'}
+                  {activeTab === 'members-portal' && 'Members Portal'}
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'years' && 'Committee Years'}
                   {activeTab === 'teams' && 'Team Management'}
@@ -344,6 +352,7 @@ const CommitteeDashboard = () => {
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
+                  {activeTab === 'members-portal' && 'Manage university members and review alumni applications'}
                   {activeTab === 'roles' && 'Configure roles and permissions'}
                   {activeTab === 'years' && 'Manage committee cohort years and perform handovers'}
                   {activeTab === 'teams' && 'Manage your competitive teams'}
@@ -571,6 +580,7 @@ const CommitteeDashboard = () => {
         {/* Content */}
         <div className="px-4 sm:px-8 py-4 sm:py-8 max-w-7xl mx-auto">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
+          {activeTab === 'members-portal' && <MembersPortal uniId={activeUniId!} />}
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}

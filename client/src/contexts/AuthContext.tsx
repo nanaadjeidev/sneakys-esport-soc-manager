@@ -15,6 +15,7 @@ interface User {
   active_uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
+  needs_reverification: boolean;
   is_platform_admin: boolean;
   created_at: string;
 }

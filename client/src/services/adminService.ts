@@ -630,3 +630,41 @@ export async function getServerStats(): Promise<ServerStatsData> {
   const res = await fetch('/api/admin/server-stats', { credentials: 'include' });
   return parseResponse<ServerStatsData>(res);
 }
+
+// ─── Reverification Campaigns ─────────────────────────────────────────────────
+
+export interface ReverificationStats {
+  pending_count: string;
+  verified_count: string;
+  alumni_count: string;
+  total_count: string;
+}
+
+export async function getReverificationStats(uniId: number): Promise<{ stats: ReverificationStats }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/reverification`, { credentials: 'include' });
+  return parseResponse<{ stats: ReverificationStats }>(res);
+}
+
+export async function startReverificationCampaign(uniId: number): Promise<{ success: boolean; flagged_count: number }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/reverification/start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; flagged_count: number }>(res);
+}
+
+export async function convertUnverifiedToAlumni(uniId: number): Promise<{ success: boolean; converted_count: number }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/reverification/convert`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; converted_count: number }>(res);
+}
+
+export async function clearReverificationCampaign(uniId: number): Promise<{ success: boolean; cleared_count: number }> {
+  const res = await fetch(`/api/admin/universities/${uniId}/reverification/clear`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; cleared_count: number }>(res);
+}

@@ -3367,5 +3367,154 @@ router.put('/scrims/disputes/:disputeId/resolve', requirePlatformAdmin, async (r
   }
 });
 
+// ─── Student Reverification ───────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/universities/:uni_id/reverification
+ * Get current reverification campaign status for a university.
+ */
+router.get('/universities/:uni_id/reverification', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE needs_reverification = TRUE) AS pending_count,
+         COUNT(*) FILTER (WHERE needs_reverification = FALSE AND is_alumni = FALSE) AS verified_count,
+         COUNT(*) FILTER (WHERE is_alumni = TRUE) AS alumni_count,
+         COUNT(*) AS total_count
+       FROM "User"
+       WHERE uni_id = $1 OR secondary_uni_id = $1`,
+      [uni_id]
+    );
+
+    res.json({ stats: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.reverification.stats_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch reverification stats' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/start
+ * Start a reverification campaign — flags all non-alumni students.
+ */
+router.post('/universities/:uni_id/reverification/start', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const uniCheck = await req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]);
+    if (uniCheck.rows.length === 0) return res.status(404).json({ error: 'University not found' });
+
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = TRUE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND is_alumni = FALSE
+         AND needs_reverification = FALSE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_started',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        uni_name: uniCheck.rows[0].uni_name,
+        flagged_count: updateResult.rowCount,
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.started', ctx(req, {
+      event: 'admin.reverification.started',
+      uniId: uni_id,
+      flaggedCount: updateResult.rowCount,
+    }));
+
+    res.json({ success: true, flagged_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.start_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to start reverification campaign' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/convert
+ * Convert all users who still need reverification to alumni.
+ */
+router.post('/universities/:uni_id/reverification/convert', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const uniCheck = await req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]);
+    if (uniCheck.rows.length === 0) return res.status(404).json({ error: 'University not found' });
+
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET is_alumni = TRUE, needs_reverification = FALSE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND needs_reverification = TRUE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_converted',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        uni_name: uniCheck.rows[0].uni_name,
+        converted_count: updateResult.rowCount,
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.converted', ctx(req, {
+      event: 'admin.reverification.converted',
+      uniId: uni_id,
+      convertedCount: updateResult.rowCount,
+    }));
+
+    res.json({ success: true, converted_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.convert_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to convert users to alumni' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/clear
+ * Cancel the current reverification campaign (clears all pending flags).
+ */
+router.post('/universities/:uni_id/reverification/clear', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = FALSE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND needs_reverification = TRUE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_cleared',
+      targetUniId: parseInt(uni_id),
+      actionDetails: { cleared_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true, cleared_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.clear_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to clear reverification campaign' });
+  }
+});
+
 export default router;
 
