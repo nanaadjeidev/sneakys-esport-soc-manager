@@ -65,6 +65,16 @@ const ResultBody = z.object({
   notes: z.string().optional().nullable(),
 });
 
+const GameResultBody = z.object({
+  winner_team_id: z.coerce.number().int().positive().optional().nullable(),
+  notes: z.string().max(500).optional().nullable(),
+});
+
+const MatchGameParams = z.object({
+  id: z.coerce.number().int().positive(),
+  game_id: z.coerce.number().int().positive(),
+});
+
 // --- Middleware ---
 const requireAuth = (req, res, next) => {
   if (!req.session.userId) {
