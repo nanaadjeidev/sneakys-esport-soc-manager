@@ -240,7 +240,7 @@ export async function respondToMatch(matchId: number, action: 'accept' | 'declin
 
 export async function cancelMatch(matchId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/scrims/match/${matchId}/cancel`, {
-    method: 'POST',
+    method: 'PUT',
     credentials: 'include',
   });
   return parseResponse<{ success: boolean }>(res);
