@@ -19,9 +19,10 @@ const NOTIF_GROUPS = [
   {
     label: 'Matches & Scrims',
     items: [
-      { key: 'scrim_challenge', label: 'Scrim / exhibition challenges' },
-      { key: 'match_results',   label: 'Match results' },
-      { key: 'scrim_result',    label: 'Scrim / exhibition results' },
+      { key: 'scrim_challenge',    label: 'Scrim / exhibition challenges' },
+      { key: 'scrim_start_request', label: 'Match start requests' },
+      { key: 'match_results',      label: 'Match results' },
+      { key: 'scrim_result',       label: 'Scrim / exhibition results' },
     ],
   },
   {
@@ -236,6 +237,15 @@ const SettingsPage = () => {
   const [emailSaveState,   setEmailSaveState]   = useState<SaveState>({ saving: false, saved: false });
   const [pushSaveState,    setPushSaveState]     = useState<SaveState>({ saving: false, saved: false });
   const [discordSaveState, setDiscordSaveState] = useState<SaveState>({ saving: false, saved: false });
+
+  // Collapsible notification groups (collapsed = in this set)
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (label: string) =>
+    setCollapsedGroups(prev => {
+      const next = new Set(prev);
+      next.has(label) ? next.delete(label) : next.add(label);
+      return next;
+    });
 
   // Delete account
   const [deleteStage, setDeleteStage] = useState<'idle' | 'confirm'>('idle');
@@ -709,11 +719,15 @@ const SettingsPage = () => {
             </div>
 
             {/* Rows by group */}
-            {NOTIF_GROUPS.map((group, gi) => (
+            {NOTIF_GROUPS.map((group, gi) => {
+              const isCollapsed = collapsedGroups.has(group.label);
+              return (
               <div key={group.label}>
-                {/* Group label */}
-                <div
-                  className="px-4 py-2"
+                {/* Group label — acts as a collapse toggle */}
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.label)}
+                  className="w-full flex items-center justify-between px-4 py-2 text-left"
                   style={{
                     backgroundColor: 'rgba(255,255,255,0.02)',
                     borderTop: gi > 0 ? '1px solid rgba(255,255,255,0.06)' : undefined,
@@ -722,8 +736,15 @@ const SettingsPage = () => {
                   <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: homeTheme.text.muted }}>
                     {group.label}
                   </span>
-                </div>
-                {group.items.map(({ key, label }) => (
+                  <svg
+                    className={`w-3 h-3 transition-transform ${isCollapsed ? '' : 'rotate-180'}`}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                    style={{ color: homeTheme.text.muted }}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {!isCollapsed && group.items.map(({ key, label }) => (
                   <div
                     key={key}
                     className="px-4 py-3"
@@ -768,7 +789,8 @@ const SettingsPage = () => {
                   </div>
                 ))}
               </div>
-            ))}
+            );
+            })}
           </div>
 
           {/* Discord DM info */}

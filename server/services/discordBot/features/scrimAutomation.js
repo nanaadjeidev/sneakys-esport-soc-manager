@@ -169,6 +169,15 @@ export function createScrimAutomationFeature() {
             getTeamMemberDiscordIds(team2Id),
           ]);
 
+          // Pre-fetch all team members into the guild cache so their IDs are
+          // valid for permission overwrites (Discord.js requires cached members).
+          const allMemberIds = [...new Set([...team1Ids, ...team2Ids])];
+          if (allMemberIds.length > 0) {
+            await guild.members.fetch({ user: allMemberIds }).catch(err =>
+              console.warn('[scrimAutomation] Partial member fetch failure:', err.message)
+            );
+          }
+
           // Gather university support server roles
           const uniRoleMap = await getUniRoles([team1UniId, team2UniId]);
           const team1RoleId = uniRoleMap[team1UniId] || null;

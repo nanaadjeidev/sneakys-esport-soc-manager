@@ -119,6 +119,10 @@ export interface MatchDetail {
   best_of: BestOf | null;
   confirm_mode: ConfirmMode;
   create_discord_channels: boolean;
+  discord_category_id: string | null;
+  start_requested_at: string | null;
+  start_request_expires_at: string | null;
+  start_requested_by: number | null;
   winner_team_id: number | null;
   score: string | null;
   result_notes: string | null;
@@ -297,6 +301,30 @@ export async function disputeGame(matchId: number, gameId: number): Promise<{ su
 export async function adminGetMatches(): Promise<{ matches: unknown[] }> {
   const res = await fetch('/api/admin/scrims/matches', { credentials: 'include' });
   return parseResponse<{ matches: unknown[] }>(res);
+}
+
+export async function requestMatchStart(matchId: number): Promise<{ success: boolean; expires_at: string }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/request-start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; expires_at: string }>(res);
+}
+
+export async function confirmMatchStart(matchId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/confirm-start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function cancelMatchStart(matchId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/cancel-start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
 }
 
 export async function adminOverrideMatch(

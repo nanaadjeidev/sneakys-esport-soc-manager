@@ -474,6 +474,31 @@ router.post('/board/:request_id/apply', validate(RequestIdParams, 'params'), val
       [requestId, my_team_id, message || null, req.session.userId]
     );
 
+    // Notify the poster team captain that a new application has arrived
+    const posterTeamRes = await req.db.query(
+      `SELECT t.captain_id, t.team_name, g.game_name
+       FROM team t JOIN game g ON g.game_id = t.game_id
+       WHERE t.team_id = $1`,
+      [request.team_id]
+    );
+    const posterTeam = posterTeamRes.rows[0];
+    const applicantTeamRes = await req.db.query('SELECT team_name FROM team WHERE team_id = $1', [my_team_id]);
+    const applicantTeamName = applicantTeamRes.rows[0]?.team_name || 'A team';
+
+    if (posterTeam?.captain_id) {
+      const typeLabel = request.match_type === 'exhibition' ? 'exhibition match' : 'scrim';
+      const notifTitle = `New ${typeLabel} application from ${applicantTeamName}`;
+      const notifBody = `${applicantTeamName} applied to your ${typeLabel} request. Log in to accept or decline.`;
+      const matchUrl = `${process.env.PLATFORM_URL || ''}/scrims`;
+      await req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_challenge', $2, $3, $4)`,
+        [posterTeam.captain_id, notifTitle, notifBody, matchUrl]
+      );
+      const botClient = req.app.locals.discordBot?.client;
+      sendDiscordDMToUser(req.db, botClient, posterTeam.captain_id, { title: notifTitle, body: notifBody, url: matchUrl }, 'scrim_challenge');
+    }
+
     logger.info('scrim.application.submitted', ctx(req, {
       event: 'scrim.application.submitted',
       requestId,
@@ -544,30 +569,6 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
       );
       const newMatchId = matchInsert.rows[0].match_id;
 
-      // Trigger Discord channel creation if enabled (fire-and-forget)
-      if (app.create_discord_channels !== false) {
-        const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
-        if (scrimAutomation) {
-          const teamsRes = await req.db.query(
-            `SELECT t.team_id, t.team_name, t.uni_id, g.game_name
-             FROM team t JOIN game g ON g.game_id = t.game_id
-             WHERE t.team_id = ANY($1)`,
-            [[app.poster_team_id, app.team_id]]
-          );
-          const t1 = teamsRes.rows.find(t => t.team_id === app.poster_team_id);
-          const t2 = teamsRes.rows.find(t => t.team_id === app.team_id);
-          if (t1 && t2) {
-            scrimAutomation.createScrimChannels({
-              matchId: newMatchId,
-              team1Id: t1.team_id, team2Id: t2.team_id,
-              team1Name: t1.team_name, team2Name: t2.team_name,
-              team1UniId: t1.uni_id, team2UniId: t2.uni_id,
-              gameName: t1.game_name,
-            }).catch(() => {});
-          }
-        }
-      }
-
       // Mark this application accepted
       await req.db.query(
         "UPDATE scrim_application SET status = 'accepted' WHERE application_id = $1",
@@ -592,6 +593,38 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
         "UPDATE scrim_application SET status = 'declined' WHERE application_id = $1",
         [applicationId]
       );
+    }
+
+    // Notify the applicant team captain of the decision
+    const applicantTeamRes = await req.db.query(
+      `SELECT t.captain_id, t.team_name, pt.team_name AS poster_team_name
+       FROM team t
+       JOIN team pt ON pt.team_id = $2
+       WHERE t.team_id = $1`,
+      [app.team_id, app.poster_team_id]
+    );
+    const applicantInfo = applicantTeamRes.rows[0];
+    if (applicantInfo?.captain_id) {
+      const typeLabel = app.match_type === 'exhibition' ? 'exhibition match' : 'scrim';
+      const baseUrl = process.env.PLATFORM_URL || '';
+      const linkUrl = response === 'accepted' && newMatchId
+        ? `${baseUrl}/scrims/match/${newMatchId}`
+        : `${baseUrl}/scrims`;
+      let notifTitle, notifBody;
+      if (response === 'accepted') {
+        notifTitle = `Your ${typeLabel} application was accepted`;
+        notifBody = `${applicantInfo.poster_team_name} accepted your application. Your match is ready.`;
+      } else {
+        notifTitle = `Your ${typeLabel} application was declined`;
+        notifBody = `${applicantInfo.poster_team_name} declined your application.`;
+      }
+      await req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_challenge', $2, $3, $4)`,
+        [applicantInfo.captain_id, notifTitle, notifBody, linkUrl]
+      );
+      const botClient = req.app.locals.discordBot?.client;
+      sendDiscordDMToUser(req.db, botClient, applicantInfo.captain_id, { title: notifTitle, body: notifBody, url: linkUrl }, 'scrim_challenge');
     }
 
     logger.info('scrim.application.responded', ctx(req, {
@@ -738,28 +771,33 @@ router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondB
       [response, matchId]
     );
 
-    // Trigger Discord channel creation when accepted (fire-and-forget)
-    if (response === 'accepted' && match.create_discord_channels !== false) {
-      const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
-      if (scrimAutomation) {
-        const teamsRes = await req.db.query(
-          `SELECT t.team_id, t.team_name, t.uni_id, g.game_name
-           FROM team t JOIN game g ON g.game_id = t.game_id
-           WHERE t.team_id = ANY($1)`,
-          [[match.challenger_team_id, match.challenged_team_id]]
-        );
-        const t1 = teamsRes.rows.find(t => t.team_id === match.challenger_team_id);
-        const t2 = teamsRes.rows.find(t => t.team_id === match.challenged_team_id);
-        if (t1 && t2) {
-          scrimAutomation.createScrimChannels({
-            matchId: Number(matchId),
-            team1Id: t1.team_id, team2Id: t2.team_id,
-            team1Name: t1.team_name, team2Name: t2.team_name,
-            team1UniId: t1.uni_id, team2UniId: t2.uni_id,
-            gameName: t1.game_name,
-          }).catch(() => {});
-        }
+    // Notify challenger captain of the decision
+    const teamsRes = await req.db.query(
+      `SELECT t.team_id, t.team_name, t.captain_id, g.game_name
+       FROM team t JOIN game g ON g.game_id = t.game_id
+       WHERE t.team_id = ANY($1)`,
+      [[match.challenger_team_id, match.challenged_team_id]]
+    );
+    const challengerTeam = teamsRes.rows.find(t => t.team_id === match.challenger_team_id);
+    const challengedTeam = teamsRes.rows.find(t => t.team_id === match.challenged_team_id);
+    if (challengerTeam?.captain_id) {
+      const typeLabel = match.match_type === 'exhibition' ? 'Exhibition match' : 'Scrim';
+      const matchUrl = `${process.env.PLATFORM_URL || ''}/scrims/match/${matchId}`;
+      let notifTitle, notifBody;
+      if (response === 'accepted') {
+        notifTitle = `${challengedTeam?.team_name || 'Your opponent'} accepted the ${typeLabel.toLowerCase()} challenge`;
+        notifBody = `The match is ready. Visit the match dashboard to get started.`;
+      } else {
+        notifTitle = `${challengedTeam?.team_name || 'Your opponent'} declined the ${typeLabel.toLowerCase()} challenge`;
+        notifBody = `Your ${typeLabel.toLowerCase()} invite was declined.`;
       }
+      await req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_challenge', $2, $3, $4)`,
+        [challengerTeam.captain_id, notifTitle, notifBody, matchUrl]
+      );
+      const botClient = req.app.locals.discordBot?.client;
+      sendDiscordDMToUser(req.db, botClient, challengerTeam.captain_id, { title: notifTitle, body: notifBody, url: matchUrl }, 'scrim_challenge');
     }
 
     logger.info('scrim.invite.responded', ctx(req, {
@@ -958,10 +996,13 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
       [matchId]
     );
 
-    // Fire-and-forget result notification to both team captains
+    // Notify both team captains of the confirmed result (in-app + Discord DM + email)
     const { match_type, challenger_name, challenged_name, winner_team_id: winnerId,
             score, challenger_captain_id, challenged_captain_id,
             challenger_team_id, challenged_team_id } = match;
+
+    const matchUrl = `${process.env.PLATFORM_URL || ''}/scrims/match/${matchId}`;
+    const botClient = req.app.locals.discordBot?.client;
 
     [
       { captainId: challenger_captain_id, teamId: challenger_team_id, opponentName: challenged_name },
@@ -969,6 +1010,17 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
     ].forEach(({ captainId, teamId, opponentName }) => {
       if (!captainId) return;
       const isWin = winnerId == null ? null : Number(winnerId) === Number(teamId);
+      const outcomeLabel = isWin === null ? 'drawn' : isWin ? 'won' : 'lost';
+      const typeLabel = match_type === 'exhibition' ? 'Exhibition match' : 'Scrim';
+      const notifTitle = `${typeLabel} result confirmed — you ${outcomeLabel}`;
+      const notifBody = `Match vs ${opponentName}${score ? ` · ${score}` : ''} has been confirmed.`;
+
+      req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_result', $2, $3, $4)`,
+        [captainId, notifTitle, notifBody, matchUrl]
+      ).catch(() => {});
+      sendDiscordDMToUser(req.db, botClient, captainId, { title: notifTitle, body: notifBody, url: matchUrl }, 'scrim_result');
       sendEmailIfPreferred(req.db, captainId, 'scrim_result', () =>
         buildScrimResultEmail({
           matchType: match_type,
@@ -995,8 +1047,6 @@ router.put('/match/:id/confirm-result', validate(IdParams, 'params'), async (req
 });
 
 /**
-<<<<<<< Updated upstream
-=======
  * GET /api/scrims/match/:id
  * Authenticated member of either team — full match details with game history and computed score.
  */
@@ -1012,6 +1062,8 @@ router.get('/match/:id', validate(IdParams, 'params'), async (req, res) => {
       `SELECT sm.match_id, sm.match_type, sm.scheduled_at, sm.status, sm.notes,
               sm.challenger_team_id, sm.challenged_team_id,
               sm.best_of, sm.confirm_mode, sm.create_discord_channels,
+              sm.discord_category_id,
+              sm.start_requested_at, sm.start_request_expires_at, sm.start_requested_by,
               t1.team_name AS challenger_name, t1.logo_url AS challenger_logo, t1.captain_id AS challenger_captain_id,
               t2.team_name AS challenged_name, t2.logo_url AS challenged_logo, t2.captain_id AS challenged_captain_id,
               u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
@@ -1319,7 +1371,6 @@ router.put('/match/:id/game/:game_id/dispute', validate(MatchGameParams, 'params
 });
 
 /**
->>>>>>> Stashed changes
  * PUT /api/scrims/match/:id/dispute-result
  * Captain of the team that did NOT submit — dispute and clear the pending result.
  * Either team can then resubmit.
@@ -1370,6 +1421,220 @@ router.put('/match/:id/dispute-result', validate(IdParams, 'params'), async (req
   } catch (error) {
     logger.error('scrim.result.dispute_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to dispute result' });
+  }
+});
+
+/**
+ * POST /api/scrims/match/:id/request-start
+ * Either captain — sends a "ready to start" notification to the other team's captain.
+ * Stores a 5-minute expiry; the other captain must confirm before it lapses.
+ * The request can be re-sent after the previous one expires.
+ */
+router.post('/match/:id/request-start', validate(IdParams, 'params'), requireAuth, async (req, res) => {
+  const { id: matchId } = req.params;
+
+  try {
+    const mResult = await req.db.query(
+      `SELECT sm.match_id, sm.challenger_team_id, sm.challenged_team_id, sm.match_type,
+              sm.create_discord_channels,
+              sm.start_requested_at, sm.start_request_expires_at, sm.discord_category_id,
+              t1.team_name AS challenger_name, t1.captain_id AS challenger_captain_id,
+              t2.team_name AS challenged_name, t2.captain_id AS challenged_captain_id
+       FROM scrim_match sm
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       WHERE sm.match_id = $1 AND sm.status = 'accepted'`,
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found or not in accepted state' });
+    }
+
+    const match = mResult.rows[0];
+
+    // If discord channels are disabled, start is not applicable
+    if (!match.create_discord_channels) {
+      return res.status(400).json({ error: 'Discord channels are disabled for this match' });
+    }
+
+    // If channels already exist, no need to start again
+    if (match.discord_category_id) {
+      return res.status(409).json({ error: 'Discord channels have already been created for this match' });
+    }
+
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can request to start' });
+    }
+
+    // Block if a non-expired request already exists from either side
+    if (match.start_request_expires_at && new Date(match.start_request_expires_at) > new Date()) {
+      return res.status(409).json({ error: 'A start request is already pending. Wait for it to expire or the opponent to confirm.' });
+    }
+
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    await req.db.query(
+      `UPDATE scrim_match
+       SET start_requested_at = NOW(), start_request_expires_at = $1, start_requested_by = $2
+       WHERE match_id = $3`,
+      [expiresAt, req.session.userId, matchId]
+    );
+
+    // Notify the OTHER team's captain
+    const requesterIsChallengerCaptain = isChallengerCaptain;
+    const otherCaptainId = requesterIsChallengerCaptain ? match.challenged_captain_id : match.challenger_captain_id;
+    const requesterTeamName = requesterIsChallengerCaptain ? match.challenger_name : match.challenged_name;
+    const matchTypeLabel = match.match_type === 'exhibition' ? 'Exhibition match' : 'Scrim';
+    const matchUrl = `${process.env.PLATFORM_URL || ''}/scrims/match/${matchId}`;
+
+    if (otherCaptainId) {
+      const notifTitle = `${requesterTeamName} wants to start the ${matchTypeLabel.toLowerCase()}`;
+      const notifBody = `${requesterTeamName} is ready to start. Confirm within 5 minutes to create the Discord voice channels.`;
+
+      await req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_start_request', $2, $3, $4)`,
+        [otherCaptainId, notifTitle, notifBody, matchUrl]
+      );
+
+      const botClient = req.app.locals.discordBot?.client;
+      sendDiscordDMToUser(req.db, botClient, otherCaptainId, { title: notifTitle, body: notifBody, url: matchUrl }, 'scrim_start_request');
+    }
+
+    logger.info('scrim.start.requested', ctx(req, { event: 'scrim.start.requested', matchId, requestedBy: req.session.userId }));
+    res.json({ success: true, expires_at: expiresAt });
+  } catch (error) {
+    logger.error('scrim.start.request_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to request match start' });
+  }
+});
+
+/**
+ * POST /api/scrims/match/:id/confirm-start
+ * The OTHER captain (not the requester) — confirms the start request, triggering Discord channel creation.
+ */
+router.post('/match/:id/confirm-start', validate(IdParams, 'params'), requireAuth, async (req, res) => {
+  const { id: matchId } = req.params;
+
+  try {
+    const mResult = await req.db.query(
+      `SELECT sm.match_id, sm.challenger_team_id, sm.challenged_team_id, sm.match_type,
+              sm.create_discord_channels, sm.discord_category_id,
+              sm.start_requested_at, sm.start_request_expires_at, sm.start_requested_by,
+              t1.team_name AS challenger_name, t1.uni_id AS challenger_uni_id,
+              t2.team_name AS challenged_name, t2.uni_id AS challenged_uni_id,
+              g.game_name
+       FROM scrim_match sm
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       JOIN game g ON g.game_id = sm.game_id
+       WHERE sm.match_id = $1 AND sm.status = 'accepted'`,
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found or not in accepted state' });
+    }
+
+    const match = mResult.rows[0];
+
+    if (!match.start_requested_at) {
+      return res.status(400).json({ error: 'No start request is pending for this match' });
+    }
+
+    if (new Date(match.start_request_expires_at) <= new Date()) {
+      // Clear the expired request so the UI shows the correct state
+      await req.db.query(
+        `UPDATE scrim_match SET start_requested_at = NULL, start_request_expires_at = NULL, start_requested_by = NULL WHERE match_id = $1`,
+        [matchId]
+      );
+      return res.status(410).json({ error: 'Start request has expired. The host can send a new request.' });
+    }
+
+    if (match.discord_category_id) {
+      return res.status(409).json({ error: 'Discord channels have already been created' });
+    }
+
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can confirm start' });
+    }
+
+    // The confirmer must NOT be the requester
+    if (match.start_requested_by === req.session.userId) {
+      return res.status(403).json({ error: 'You cannot confirm your own start request' });
+    }
+
+    // Clear start request fields
+    await req.db.query(
+      `UPDATE scrim_match SET start_requested_at = NULL, start_request_expires_at = NULL, start_requested_by = NULL WHERE match_id = $1`,
+      [matchId]
+    );
+
+    // Create Discord channels (fire-and-forget)
+    const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
+    if (scrimAutomation) {
+      scrimAutomation.createScrimChannels({
+        matchId: Number(matchId),
+        team1Id: match.challenger_team_id, team2Id: match.challenged_team_id,
+        team1Name: match.challenger_name, team2Name: match.challenged_name,
+        team1UniId: match.challenger_uni_id, team2UniId: match.challenged_uni_id,
+        gameName: match.game_name,
+      }).catch(err => logger.warn('scrim.channels.create_failed', { matchId, error: err.message }));
+    }
+
+    logger.info('scrim.start.confirmed', ctx(req, { event: 'scrim.start.confirmed', matchId, confirmedBy: req.session.userId }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.start.confirm_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to confirm match start' });
+  }
+});
+
+/**
+ * POST /api/scrims/match/:id/cancel-start
+ * Either captain — cancels a pending start request (the requester withdraws, or opponent declines).
+ * The requester can send a new request afterwards.
+ */
+router.post('/match/:id/cancel-start', validate(IdParams, 'params'), requireAuth, async (req, res) => {
+  const { id: matchId } = req.params;
+
+  try {
+    const mResult = await req.db.query(
+      `SELECT match_id, challenger_team_id, challenged_team_id, start_requested_at, start_requested_by
+       FROM scrim_match WHERE match_id = $1 AND status = 'accepted'`,
+      [matchId]
+    );
+    if (mResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+
+    const match = mResult.rows[0];
+    if (!match.start_requested_at) {
+      return res.status(400).json({ error: 'No active start request to cancel' });
+    }
+
+    const isChallengerCaptain = await requireCaptain(req.db, req.session.userId, match.challenger_team_id);
+    const isChallengedCaptain = await requireCaptain(req.db, req.session.userId, match.challenged_team_id);
+
+    if (!isChallengerCaptain && !isChallengedCaptain) {
+      return res.status(403).json({ error: 'Only a captain of either team can cancel a start request' });
+    }
+
+    await req.db.query(
+      `UPDATE scrim_match SET start_requested_at = NULL, start_request_expires_at = NULL, start_requested_by = NULL WHERE match_id = $1`,
+      [matchId]
+    );
+
+    logger.info('scrim.start.cancelled', ctx(req, { event: 'scrim.start.cancelled', matchId, cancelledBy: req.session.userId }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('scrim.start.cancel_failed', ctx(req, { matchId, error: error.message }));
+    res.status(500).json({ error: 'Failed to cancel start request' });
   }
 });
 

@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
   getMatchDashboard, submitGameResult, confirmGame, disputeGame,
-  cancelMatch, MatchDashboardResponse, ScrimGame,
+  cancelMatch, requestMatchStart, confirmMatchStart, cancelMatchStart,
+  MatchDashboardResponse, ScrimGame,
 } from '../services/scrimsService';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -288,6 +289,153 @@ const GameHistory = ({
   );
 };
 
+// ─── Start Match Panel ────────────────────────────────────────────────────────
+
+interface StartMatchPanelProps {
+  matchId: number;
+  myUserId: number | null;
+  match: MatchDashboardResponse['match'];
+  isChallengerCaptain: boolean;
+  isChallengedCaptain: boolean;
+  onUpdate: () => void;
+}
+
+const StartMatchPanel = ({
+  matchId, myUserId, match, isChallengerCaptain, isChallengedCaptain, onUpdate,
+}: StartMatchPanelProps) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const expiresAt = match.start_request_expires_at ? new Date(match.start_request_expires_at) : null;
+  const hasActiveRequest = !!(match.start_requested_at && expiresAt && expiresAt > new Date());
+  const iAmRequester = match.start_requested_by === myUserId;
+  const isEitherCaptain = isChallengerCaptain || isChallengedCaptain;
+
+  // Countdown timer
+  useEffect(() => {
+    if (!hasActiveRequest || !expiresAt) {
+      setTimeLeft(null);
+      if (timerRef.current) clearInterval(timerRef.current);
+      return;
+    }
+    const tick = () => {
+      const secs = Math.max(0, Math.round((expiresAt.getTime() - Date.now()) / 1000));
+      setTimeLeft(secs);
+      if (secs === 0) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        onUpdate(); // refresh to clear stale request
+      }
+    };
+    tick();
+    timerRef.current = setInterval(tick, 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [match.start_request_expires_at, match.start_requested_at]); // eslint-disable-line
+
+  const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  const handleRequest = async () => {
+    setLoading(true); setError('');
+    try { await requestMatchStart(matchId); onUpdate(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setLoading(false); }
+  };
+
+  const handleConfirm = async () => {
+    setLoading(true); setError('');
+    try { await confirmMatchStart(matchId); onUpdate(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setLoading(false); }
+  };
+
+  const handleCancel = async () => {
+    setLoading(true); setError('');
+    try { await cancelMatchStart(matchId); onUpdate(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    finally { setLoading(false); }
+  };
+
+  // Channels already created — show confirmation
+  if (match.discord_category_id) {
+    return (
+      <div className="rounded-xl px-4 py-3 flex items-center gap-3"
+        style={{ backgroundColor: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)' }}>
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="#4ade80" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+        </svg>
+        <p className="text-sm font-medium" style={{ color: '#4ade80' }}>Discord voice channels are live</p>
+      </div>
+    );
+  }
+
+  // Active request pending
+  if (hasActiveRequest) {
+    return (
+      <div className="rounded-xl p-4 space-y-3"
+        style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {iAmRequester ? 'Waiting for opponent to confirm start' : 'Opponent wants to start — confirm?'}
+            </p>
+            {timeLeft !== null && (
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Expires in {formatTime(timeLeft)}
+              </p>
+            )}
+          </div>
+          {!iAmRequester && isEitherCaptain && (
+            <div className="flex gap-2 shrink-0">
+              <button onClick={handleCancel} disabled={loading}
+                className="px-3 py-1.5 rounded-lg text-xs border min-h-[36px] disabled:opacity-50"
+                style={{ color: 'var(--text-muted)', borderColor: 'var(--border)' }}>
+                Decline
+              </button>
+              <button onClick={handleConfirm} disabled={loading}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white min-h-[36px] disabled:opacity-50"
+                style={{ background: 'linear-gradient(135deg,#22c55e,#16a34a)' }}>
+                {loading ? '…' : 'Confirm Start'}
+              </button>
+            </div>
+          )}
+          {iAmRequester && (
+            <button onClick={handleCancel} disabled={loading}
+              className="px-3 py-1.5 rounded-lg text-xs border min-h-[36px] disabled:opacity-50 shrink-0"
+              style={{ color: 'var(--text-muted)', borderColor: 'var(--border)' }}>
+              {loading ? '…' : 'Cancel Request'}
+            </button>
+          )}
+        </div>
+        {error && <p className="text-xs text-red-400">{error}</p>}
+      </div>
+    );
+  }
+
+  // No active request — show Request Start button
+  if (!isEitherCaptain) return null;
+
+  return (
+    <div className="rounded-xl p-4 space-y-3"
+      style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+      <div className="flex items-start gap-3">
+        <div className="flex-1">
+          <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Ready to start?</p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            Request the Discord voice channels. The opponent must confirm within 5 minutes.
+          </p>
+        </div>
+        <button onClick={handleRequest} disabled={loading}
+          className="px-4 py-2 rounded-lg text-sm font-semibold text-white min-h-[44px] shrink-0 disabled:opacity-50"
+          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          {loading ? '…' : 'Request Start'}
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </div>
+  );
+};
+
 // ─── Settings Panel ───────────────────────────────────────────────────────────
 
 const SettingsPanel = ({ match }: { match: MatchDashboardResponse['match'] }) => {
@@ -320,7 +468,11 @@ const SettingsPanel = ({ match }: { match: MatchDashboardResponse['match'] }) =>
             <div className="rounded-lg p-3 text-center" style={{ backgroundColor: 'var(--bg-tertiary)' }}>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Discord</p>
               <p className="text-sm font-semibold mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                {match.create_discord_channels !== false ? 'Channels created' : 'Disabled'}
+                {!match.create_discord_channels
+                  ? 'Disabled'
+                  : match.discord_category_id
+                    ? 'Channels live'
+                    : 'Awaiting start'}
               </p>
             </div>
           </div>
@@ -484,6 +636,18 @@ const ScrimDashboardPage = () => {
               {match.score && ` · ${match.score}`}
             </p>
           </div>
+        )}
+
+        {/* Discord channel start-request panel (only for accepted matches with channels enabled) */}
+        {match.status === 'accepted' && match.create_discord_channels && (
+          <StartMatchPanel
+            matchId={match.match_id}
+            myUserId={myUserId}
+            match={match}
+            isChallengerCaptain={isCaptainOfChallenger}
+            isChallengedCaptain={isCaptainOfChallenged}
+            onUpdate={fetchMatch}
+          />
         )}
 
         {/* Action buttons — only visible to captains of either team */}
