@@ -256,10 +256,11 @@ const TrialsPage: React.FC = () => {
   const [discordConfig, setDiscordConfig] = useState<{ guildId: string | null; categoryId: string | null; stagingVoiceId: string | null } | null>(null);
   const [summonState, setSummonState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [showDiscordPicker, setShowDiscordPicker] = useState(false);
+  const [moveOrganisers, setMoveOrganisers] = useState(false);
 
   // Metrics state
   const [metricsConfig, setMetricsConfig] = useState<MetricDefinition[]>([]);
-  const [metricWeight, setMetricWeight] = useState<number>(0);
+  const [metricWeight, setMetricWeight] = useState<number>(50);
   const [metricScores, setMetricScores] = useState<MetricScores>({});
   const [newRatingsFlags, setNewRatingsFlags] = useState<Record<string, boolean>>({});
   const [metricsModal, setMetricsModal] = useState<{
@@ -276,6 +277,14 @@ const TrialsPage: React.FC = () => {
     matchIndex: number;
     filterTeam?: 'teamA' | 'teamB';
   } | null>(null);
+  // Track what was auto-locked when the rating panel opened, so we release only
+  // what we acquired — not a lock the user independently held via Adjust modal.
+  // { type: 'team', lobbyIndex, matchIndex, teamId } or { type: 'lobby', lobbyId }
+  const autoLockRef = useRef<
+    | { type: 'team'; lobbyIndex: number; matchIndex: number; teamId: 'teamA' | 'teamB' }
+    | { type: 'lobby'; lobbyId: number }
+    | null
+  >(null);
 
   // Default fallback data - Test data as fallback
   const defaultTrialsData = {
@@ -366,7 +375,26 @@ const TrialsPage: React.FC = () => {
 
   // WebSocket real-time collaboration
   const onLobbyUpdated = useCallback((lobbyIndex: number, lobby: Lobby) => {
-    setLobbies(prev => prev.map((l, i) => i === lobbyIndex ? lobby : l));
+    setLobbies(prev => prev.map((l, i) => {
+      if (i !== lobbyIndex) return l;
+      return {
+        ...lobby,
+        matches: lobby.matches.map((incomingMatch, mi) => {
+          const localMatch = l.matches[mi];
+          if (!localMatch) return incomingMatch;
+          const mergeSlots = (incomingSlots: any[], localSlots: any[]) =>
+            incomingSlots.map((slot, si) => ({
+              ...slot,
+              playedCharacter: slot.playedCharacter ?? localSlots[si]?.playedCharacter ?? null,
+            }));
+          return {
+            ...incomingMatch,
+            teamA: { ...incomingMatch.teamA, slots: mergeSlots(incomingMatch.teamA.slots, localMatch.teamA.slots) },
+            teamB: { ...incomingMatch.teamB, slots: mergeSlots(incomingMatch.teamB.slots, localMatch.teamB.slots) },
+          };
+        }),
+      };
+    }));
   }, []);
 
   const onMatchStatusChanged = useCallback((lobbyIndex: number, matchIndex: number, status: MatchStatus, winner?: 'teamA' | 'teamB') => {
@@ -522,10 +550,12 @@ const TrialsPage: React.FC = () => {
         if (data.lobbyState.metricWeight != null) setMetricWeight(data.lobbyState.metricWeight);
         if (data.lobbyState.metricScores) setMetricScores(data.lobbyState.metricScores);
         if (data.lobbyState.roundNotes) setRoundNotes(data.lobbyState.roundNotes);
+        if (data.lobbyState.moveOrganisers != null) setMoveOrganisers(!!data.lobbyState.moveOrganisers);
       }
 
-      // Initialize lobbies from saved state or create empty ones
-      if (data.lobbyState && data.lobbyState.lobbies) {
+      // Initialize lobbies from saved state or create empty ones.
+      // Must check .length > 0 — [] is truthy but means no assignments yet.
+      if (data.lobbyState && data.lobbyState.lobbies && data.lobbyState.lobbies.length > 0) {
         setLobbies(data.lobbyState.lobbies);
         const round = data.lobbyState.currentRound || 1;
         setCurrentRound(round);
@@ -614,6 +644,7 @@ const TrialsPage: React.FC = () => {
         ...(metricWeight > 0 ? { metricWeight } : {}),
         ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
         ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
+        moveOrganisers,
       });
       setHasUnsavedChanges(false);
     } catch {
@@ -1277,6 +1308,70 @@ const TrialsPage: React.FC = () => {
     });
   };
 
+  /** Release whatever auto-lock we acquired when the rating panel was opened. */
+  const releaseAutoLock = (): void => {
+    if (!autoLockRef.current || !isConnected) return;
+    const lock = autoLockRef.current;
+    if (lock.type === 'team') {
+      releaseTeam(lock.lobbyIndex, lock.matchIndex, lock.teamId);
+    } else {
+      releaseLobbyLock(lock.lobbyId);
+    }
+    autoLockRef.current = null;
+  };
+
+  /**
+   * Open the LiveRatingPanel and auto-acquire the appropriate lock:
+   *  - Per-team panel  → claim the team (claimTeam)
+   *  - Full lobby panel (lobbyMode "Manage Players") → lock the lobby (requestLobbyLock)
+   * The lock is released automatically when the panel closes, only if we acquired it.
+   */
+  const handleOpenLiveRatingPanel = async (
+    lobbyIndex: number,
+    matchIndex: number,
+    filterTeam?: 'teamA' | 'teamB',
+  ): Promise<void> => {
+    // Toggling the same panel closed
+    if (
+      liveRatingPanel?.lobbyIndex === lobbyIndex &&
+      liveRatingPanel?.matchIndex === matchIndex &&
+      liveRatingPanel?.filterTeam === filterTeam
+    ) {
+      handleCloseLiveRatingPanel();
+      return;
+    }
+
+    // Release any previous auto-lock before acquiring a new one
+    releaseAutoLock();
+
+    if (isConnected) {
+      if (filterTeam) {
+        // Per-team: claim that team so other operators see it's in use
+        const result = await claimTeam(lobbyIndex, matchIndex, filterTeam);
+        if (result.granted) {
+          autoLockRef.current = { type: 'team', lobbyIndex, matchIndex, teamId: filterTeam };
+        }
+        // Still open the panel even if claim wasn't granted — they can see who holds it
+      } else {
+        // Full lobby (lobbyMode): lock the lobby
+        const lobby = lobbies[lobbyIndex];
+        if (lobby) {
+          const result = await requestLobbyLock(lobby.id);
+          if (result.granted) {
+            autoLockRef.current = { type: 'lobby', lobbyId: lobby.id };
+          }
+        }
+      }
+    }
+
+    setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam });
+  };
+
+  const handleCloseLiveRatingPanel = (): void => {
+    releaseAutoLock();
+    setLiveRatingPanel(null);
+  };
+
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
     if (modalState.lobbyIndex === null || modalState.matchIndex === null) return;
 
@@ -1582,7 +1677,61 @@ const TrialsPage: React.FC = () => {
     };
 
     if (isAssigned) {
-      // Player is assigned - show option to move to unassigned
+      // Player is assigned - find their current slot so we can exclude it from "Move to..."
+      let currentSlotId: string | null = null;
+      for (const lobby of lobbies) {
+        for (const match of lobby.matches) {
+          for (const slot of [...match.teamA.slots, ...match.teamB.slots]) {
+            if (slot.player?.id === player.id) {
+              currentSlotId = slot.slotId;
+              break;
+            }
+          }
+          if (currentSlotId) break;
+        }
+        if (currentSlotId) break;
+      }
+
+      const availableSlots = getAvailableSlots().filter(slot => slot.slotId !== currentSlotId);
+
+      const moveToSubmenus = availableSlots.length > 0
+        ? (() => {
+            const slotsByLobby = availableSlots.reduce((acc, slot) => {
+              if (!acc[slot.lobbyName]) acc[slot.lobbyName] = [];
+              acc[slot.lobbyName].push(slot);
+              return acc;
+            }, {} as Record<string, typeof availableSlots>);
+
+            return [{
+              label: 'Move to...',
+              icon: (
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                </svg>
+              ),
+              children: Object.entries(slotsByLobby).map(([lobbyName, slots]) => ({
+                label: lobbyName,
+                icon: (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                  </svg>
+                ),
+                children: slots.map(slot => ({
+                  label: slot.currentPlayer
+                    ? `${slot.matchName} - ${slot.teamName} (${slot.role}) - ${slot.currentPlayer.name}`
+                    : `${slot.matchName} - ${slot.teamName} (${slot.role}) - Empty`,
+                  onClick: () => handleAssignToSlot(player, slot.lobbyIndex, slot.matchIndex, slot.slotId),
+                  icon: (
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                  )
+                }))
+              }))
+            }];
+          })()
+        : [];
+
       return [
         {
           label: 'Move to Unassigned',
@@ -1593,6 +1742,7 @@ const TrialsPage: React.FC = () => {
             </svg>
           )
         },
+        ...moveToSubmenus,
         notPresentAction,
       ];
     } else {
@@ -2075,6 +2225,38 @@ const TrialsPage: React.FC = () => {
                 </button>
               )}
             </div>
+            {discordConfig?.guildId && (
+              <button
+                onClick={() => {
+                  const next = !moveOrganisers;
+                  setMoveOrganisers(next);
+                  // Persist immediately so the socket handler picks it up
+                  if (trial_session_id && uni_id) {
+                    committeeService.saveLobbyState(parseInt(uni_id), parseInt(trial_session_id), {
+                      lobbies,
+                      currentRound,
+                      ...(editableFinalTeams ? { editableFinalTeams } : {}),
+                      ...(metricsConfig.length > 0 ? { metricsConfig } : {}),
+                      ...(metricWeight > 0 ? { metricWeight } : {}),
+                      ...(Object.keys(metricScores).length > 0 ? { metricScores } : {}),
+                      ...(Object.keys(roundNotes).length > 0 ? { roundNotes } : {}),
+                      moveOrganisers: next,
+                    }).catch(() => {});
+                  }
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                  moveOrganisers
+                    ? 'bg-amber-600/20 border-amber-500/40 text-amber-300'
+                    : 'bg-slate-600/20 border-slate-500/40 text-slate-400 hover:bg-slate-600/30'
+                }`}
+                title={moveOrganisers ? 'Organisers will be moved by the bot — click to disable' : 'Organisers are excluded from bot moves — click to enable'}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                Move Organisers: {moveOrganisers ? 'On' : 'Off'}
+              </button>
+            )}
             {discordConfig?.guildId && (
               <button
                 onClick={handleSummonAll}
@@ -2629,9 +2811,14 @@ const TrialsPage: React.FC = () => {
                             {lobbyLocks[lobby.id].displayName.charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <span className="text-xs text-amber-300 font-medium">
-                          {lobbyLocks[lobby.id].displayName} is editing
-                        </span>
+                        <div>
+                          <span className="text-xs text-amber-300 font-medium">
+                            {lobbyLocks[lobby.id].displayName} is editing
+                          </span>
+                          <p className="text-[10px] text-amber-400/70 leading-tight">
+                            Lobby locked — changes by others are blocked
+                          </p>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2678,16 +2865,13 @@ const TrialsPage: React.FC = () => {
                           )}
                           {lobbyMode && (match.status === 'in_progress' || match.status === 'completed') && !isViewingHistory && (
                             <button
-                              onClick={() => setLiveRatingPanel(
-                                liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
-                                  ? null
-                                  : { lobbyIndex, matchIndex }
-                              )}
+                              onClick={() => handleOpenLiveRatingPanel(lobbyIndex, matchIndex)}
                               className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white ${
                                 liveRatingPanel?.lobbyIndex === lobbyIndex && liveRatingPanel?.matchIndex === matchIndex && !liveRatingPanel?.filterTeam
                                   ? 'bg-purple-500 hover:bg-purple-400 ring-1 ring-purple-400/50'
                                   : 'bg-purple-600/80 hover:bg-purple-500/80'
                               }`}
+                              title="Opens the rating panel and auto-locks this lobby so other operators can see it's in use"
                             >
                               Manage Players
                             </button>
@@ -2760,7 +2944,7 @@ const TrialsPage: React.FC = () => {
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamA')}
                           onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamA ? () => {
-                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamA' });
+                            handleOpenLiveRatingPanel(lobbyIndex, matchIndex, 'teamA');
                           } : undefined}
                           onRateTeam={!isViewingHistory && match.winner && canRateTeamA ? () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamA' });
@@ -2805,7 +2989,7 @@ const TrialsPage: React.FC = () => {
                           hasMetrics={metricsConfig.length > 0}
                           hasTeamRatings={isTeamRated(viewingRound, lobbyIndex, matchIndex, 'teamB')}
                           onRateInProgress={!isViewingHistory && !lobbyMode && match.status === 'in_progress' && canRateTeamB ? () => {
-                            setLiveRatingPanel({ lobbyIndex, matchIndex, filterTeam: 'teamB' });
+                            handleOpenLiveRatingPanel(lobbyIndex, matchIndex, 'teamB');
                           } : undefined}
                           onRateTeam={!isViewingHistory && match.winner && canRateTeamB ? () => {
                             setMetricsModal({ isOpen: true, lobbyIndex, matchIndex, winningTeam: match.winner!, round: viewingRound, filterTeam: 'teamB' });
@@ -3184,7 +3368,7 @@ const TrialsPage: React.FC = () => {
         playerNotes={playerNotes}
         onScoreChange={handleLiveScoreChange}
         onSaveNote={handleSaveNote}
-        onClose={() => setLiveRatingPanel(null)}
+        onClose={handleCloseLiveRatingPanel}
         gameCharacters={gameCharacters}
         onSetPlayedCharacter={handleSetPlayedCharacter}
         filterTeam={liveRatingPanel.filterTeam}

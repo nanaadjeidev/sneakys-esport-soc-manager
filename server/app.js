@@ -310,6 +310,50 @@ function setupCron(pool) {
     } catch (err) {
       logger.error('[cron/reminders] Error processing reminders', { error: err.message });
     }
+
+    // --- Meeting reminders ---
+    try {
+      const meetingJoined = await pool.query(
+        `WITH due AS (
+           SELECT mr.reminder_id, mr.meeting_id, mr.uni_id, mr.offset_label,
+                  m.title AS meeting_title, m.scheduled_at
+           FROM meeting_reminder mr
+           JOIN meeting m ON m.meeting_id = mr.meeting_id
+           WHERE mr.sent = FALSE AND mr.remind_at <= NOW()
+           LIMIT 100
+         )
+         SELECT d.*, mi.user_id
+         FROM due d
+         JOIN meeting_invitee mi ON mi.meeting_id = d.meeting_id
+           AND mi.attendance != 'absent'`
+      );
+
+      if (meetingJoined.rows.length > 0) {
+        // Bulk insert notifications
+        await pool.query(
+          `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+           SELECT v.user_id, v.uni_id, 'meeting_reminder', v.title, v.body, '/committee'
+           FROM UNNEST($1::int[], $2::int[], $3::text[], $4::text[])
+             AS v(user_id, uni_id, title, body)`,
+          [
+            meetingJoined.rows.map(r => r.user_id),
+            meetingJoined.rows.map(r => r.uni_id),
+            meetingJoined.rows.map(r => `Reminder: ${r.meeting_title}`),
+            meetingJoined.rows.map(r => `${r.offset_label || 'Upcoming'}: ${r.meeting_title}`),
+          ]
+        );
+
+        // Bulk mark sent
+        const meetingReminderIds = [...new Set(meetingJoined.rows.map(r => r.reminder_id))];
+        await pool.query(
+          `UPDATE meeting_reminder SET sent = TRUE, sent_at = NOW()
+           WHERE reminder_id = ANY($1::int[])`,
+          [meetingReminderIds]
+        );
+      }
+    } catch (err) {
+      logger.error('[cron/meeting-reminders] Error processing meeting reminders', { error: err.message });
+    }
   });
 
   // Prune server_log rows older than 30 days — runs daily at 03:00
@@ -586,8 +630,9 @@ export async function createApp({
           created_at,
           is_premium,
           (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
-          0 as team_count
+          (SELECT COUNT(*) FROM team WHERE team.uni_id = University.uni_id AND team.is_active = TRUE) as team_count
         FROM University
+        WHERE is_hidden = FALSE
         ORDER BY is_premium DESC, uni_name ASC
       `);
 
@@ -694,6 +739,26 @@ export async function createApp({
       url: req.originalUrl,
       ip: getRealIp(req),
     });
+
+    // Notify all platform admins — fire-and-forget so this never blocks the response
+    pool.query('SELECT user_id FROM "User" WHERE is_platform_admin = TRUE AND is_deleted = FALSE')
+      .then(({ rows }) => {
+        if (!rows.length) return;
+        const values = rows.map((_, i) => `($${i * 5 + 1}, $${i * 5 + 2}, $${i * 5 + 3}, $${i * 5 + 4}, $${i * 5 + 5})`).join(', ');
+        const params = rows.flatMap(r => [
+          r.user_id,
+          'system_error',
+          'Server Error',
+          `${req.method} ${req.originalUrl} — ${err.message}`,
+          '/admin',
+        ]);
+        return pool.query(
+          `INSERT INTO notification (user_id, notification_type, title, body, link_url) VALUES ${values}`,
+          params
+        );
+      })
+      .catch(notifErr => logger.error('Failed to send 500 admin notifications', { error: notifErr.message }));
+
     res.status(500).json({
       error: 'Internal server error',
       message: err.message

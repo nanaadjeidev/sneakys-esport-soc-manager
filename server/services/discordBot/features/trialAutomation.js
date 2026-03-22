@@ -190,10 +190,28 @@ export function createTrialAutomationFeature() {
         return { assignments, signupInfoMap: signupToDiscord };
       };
 
-      const moveAssignedMembers = async ({ guild, config, assignments, teamVoiceChannels, managedVoiceIds }) => {
+      const getOrganiserDiscordIds = async (uniId) => {
+        try {
+          const result = await pool.query(
+            `SELECT u.discord_id
+             FROM UserCommitteeRole ucr
+             JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+             JOIN "User" u ON ucr.user_id = u.user_id
+             WHERE cr.uni_id = $1 AND ucr.is_active = TRUE AND u.discord_id IS NOT NULL`,
+            [uniId]
+          );
+          return new Set(result.rows.map(r => r.discord_id));
+        } catch {
+          return new Set();
+        }
+      };
+
+      const moveAssignedMembers = async ({ guild, config, assignments, teamVoiceChannels, managedVoiceIds, organiserDiscordIds }) => {
         for (const assignment of assignments) {
           const targetChannel = teamVoiceChannels.get(assignment.targetTeamKey);
           if (!targetChannel) continue;
+
+          if (organiserDiscordIds?.has(assignment.discordId)) continue;
 
           const member = await guild.members.fetch(assignment.discordId).catch(() => null);
           if (!member?.voice?.channelId) continue;
@@ -210,7 +228,7 @@ export function createTrialAutomationFeature() {
         }
       };
 
-      const matchStartNow = async ({ trialSessionId, uniId, lobbyIndex, match, lobby }) => {
+      const matchStartNow = async ({ trialSessionId, uniId, lobbyIndex, match, lobby, moveOrganisers }) => {
         if (!match) return;
 
         const trialResult = await pool.query(
@@ -247,7 +265,8 @@ export function createTrialAutomationFeature() {
         });
 
         const { assignments, signupInfoMap } = await collectMatchAssignments(lobbyIndex, match);
-        await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds });
+        const organiserDiscordIds = moveOrganisers ? new Set() : await getOrganiserDiscordIds(resolvedUniId);
+        await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds, organiserDiscordIds });
 
         // Move players not assigned to any match this round back to staging
         if (config.stagingVoiceId) {
@@ -294,7 +313,7 @@ export function createTrialAutomationFeature() {
                 const channel = guild.channels.cache.get(vcId);
                 if (!channel) continue;
                 for (const [, member] of channel.members) {
-                  if (!assignedDiscordIds.has(member.id)) {
+                  if (!assignedDiscordIds.has(member.id) && !organiserDiscordIds.has(member.id)) {
                     await member.voice.setChannel(config.stagingVoiceId, 'Not assigned this round').catch(() => {});
                   }
                 }
@@ -375,11 +394,11 @@ export function createTrialAutomationFeature() {
         }
       };
 
-      const requestMatchStart = ({ trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, onError }) => {
+      const requestMatchStart = ({ trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, moveOrganisers, onError }) => {
         if (!trialSessionId) return;
 
         const key = `${trialSessionId}:${lobbyIndex}:${matchIndex}`;
-        pendingByKey.set(key, { trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, onError });
+        pendingByKey.set(key, { trialSessionId, uniId, lobbyIndex, matchIndex, match, lobby, moveOrganisers, onError });
 
         if (syncTimerByKey.has(key)) {
           clearTimeout(syncTimerByKey.get(key));

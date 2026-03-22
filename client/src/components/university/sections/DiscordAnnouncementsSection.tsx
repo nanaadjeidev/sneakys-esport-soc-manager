@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { PageSection } from '../../../types/universityProfile';
 import { getUniversityAnnouncements } from '../../../services/publicService';
+import SectionHeading from './SectionHeading';
 
 interface DiscordMessage {
   id: string;
@@ -28,6 +29,8 @@ interface Props {
   section: PageSection;
   accentColor: string;
   uniSlug: string;
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
 function timeAgo(iso: string): string {
@@ -61,7 +64,7 @@ const DiscordIcon = () => (
   </svg>
 );
 
-const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) => {
+const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug, subtitleStyle, isPremium = false }: Props) => {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -144,7 +147,7 @@ const DiscordAnnouncementsSection = ({ section, accentColor, uniSlug }: Props) =
       {/* Header */}
       <div className="flex items-center gap-2 mb-4">
         <DiscordIcon />
-        <h2 className="text-xl font-bold text-white">{title}</h2>
+        <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="flex-1" />
       </div>
 
       {isLoading ? (

@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
       trialsRes,
       matchesRes,
     ] = await Promise.all([
-      db.query('SELECT COUNT(*) FROM "User"'),
+      db.query('SELECT COUNT(*) FROM "User" WHERE is_deleted = FALSE'),
       db.query('SELECT COUNT(*) FROM University'),
       db.query('SELECT COUNT(*) FROM Team'),
       db.query("SELECT COUNT(*) FROM TrialSession WHERE status = 'closed'"),

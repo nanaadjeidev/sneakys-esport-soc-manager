@@ -369,6 +369,7 @@ export function setupTrialSockets(io, pool, discordTrialBot = null) {
             matchIndex,
             match,
             lobby,
+            moveOrganisers: lobbyState?.moveOrganisers ?? false,
             onError(message) {
               trialsNsp.to(`trial:${trialSessionId}`).emit('discord-error', { message });
             },

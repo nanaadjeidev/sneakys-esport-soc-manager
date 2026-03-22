@@ -1,0 +1,3 @@
+-- 105: Add soft-delete columns to User table
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;

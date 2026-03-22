@@ -126,11 +126,21 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
     } else {
       // Create new user with Discord information
       isNewUser = true;
-      const username = discordUser.username || `user_${discordUser.id}`;
+      let username = discordUser.username || `user_${discordUser.id}`;
       const displayName = discordUser.global_name || discordUser.username || `User ${discordUser.id}`;
       const avatarUrl = discordUser.avatar
         ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png`
         : null;
+
+      // If the username is already taken (e.g. by a soft-deleted account), append
+      // a short Discord ID suffix to avoid a unique constraint violation.
+      const taken = await req.db.query(
+        'SELECT 1 FROM "User" WHERE username = $1',
+        [username]
+      );
+      if (taken.rows.length > 0) {
+        username = `${username}_${discordUser.id.slice(-6)}`;
+      }
 
       const insertResult = await req.db.query(
         `INSERT INTO "User" (username, display_name, discord_id, avatar_url, verified,

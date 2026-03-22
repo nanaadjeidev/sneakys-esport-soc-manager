@@ -70,13 +70,17 @@ export interface ScrimTeam {
 
 export interface PostScrimRequestPayload {
   team_id: number;
-  notes: string | null;
+  match_type: 'scrim' | 'exhibition';
+  message?: string | null;
+  scheduled_at?: string | null;
 }
 
 export interface PostScrimInvitePayload {
-  team_id: number;
-  invited_team_id: number;
-  notes: string | null;
+  my_team_id: number;
+  opponent_team_id: number;
+  match_type: 'scrim' | 'exhibition';
+  scheduled_at?: string | null;
+  notes?: string | null;
 }
 
 export interface RecordResultPayload {

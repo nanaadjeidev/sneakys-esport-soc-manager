@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom';
 import { PublicAchievement } from '../../../types/universityProfile';
+import SectionHeading from './SectionHeading';
 
 interface AchievementListSectionProps {
   achievements: PublicAchievement[];
   accentColor?: string;
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
 const competitionColor = (competition: string): string => {
@@ -22,7 +25,7 @@ const competitionBg = (competition: string): string => {
   return '#4f46e522';
 };
 
-const AchievementListSection = ({ achievements, accentColor = '#6366f1' }: AchievementListSectionProps) => {
+const AchievementListSection = ({ achievements, accentColor = '#6366f1', subtitleStyle, isPremium = false }: AchievementListSectionProps) => {
   if (achievements.length === 0) {
     return (
       <div className="text-center py-12 text-gray-400">
@@ -33,7 +36,7 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1' }: Achie
 
   return (
     <div className="py-10 px-4 max-w-7xl mx-auto">
-      <h2 className="text-3xl font-bold text-white mb-8">Achievements</h2>
+      <SectionHeading text="Achievements" accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {achievements.map((a) => (
           <div

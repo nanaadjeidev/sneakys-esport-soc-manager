@@ -3,9 +3,10 @@
  *
  * Tracks which Discord users are in which voice channels across guilds.
  * Exposes APIs for querying voice state and subscribing to changes.
+ * Also auto-marks meeting attendance when members join a meeting's voice channel.
  */
 
-export function createVoicePresenceFeature() {
+export function createVoicePresenceFeature(pool) {
   return {
     name: 'voicePresence',
     async init({ client }) {
@@ -79,6 +80,41 @@ export function createVoicePresenceFeature() {
         if (newChannel) {
           addUser(guildId, newChannel, userId);
           notifyListeners(guildId, newChannel, userId, true);
+
+          // Auto-mark meeting attendance when member joins an active meeting's voice channel
+          if (pool) {
+            (async () => {
+              try {
+                const meetingResult = await pool.query(
+                  `SELECT m.meeting_id
+                   FROM meeting m
+                   JOIN university u ON u.uni_id = m.uni_id
+                   WHERE (u.discord_guild_id = $1 OR u.committee_guild_id = $1)
+                     AND m.voice_channel_id = $2
+                     AND m.status = 'in_progress'
+                   LIMIT 1`,
+                  [guildId, newChannel]
+                );
+                if (!meetingResult.rows[0]) return;
+
+                const meetingId = meetingResult.rows[0].meeting_id;
+                const userRow = await pool.query(
+                  `SELECT user_id FROM "User" WHERE discord_id = $1`,
+                  [userId]
+                );
+                if (!userRow.rows[0]) return;
+
+                await pool.query(
+                  `UPDATE meeting_invitee
+                   SET attendance = 'present', updated_at = NOW()
+                   WHERE meeting_id = $1 AND user_id = $2 AND attendance = 'pending'`,
+                  [meetingId, userRow.rows[0].user_id]
+                );
+              } catch {
+                // Non-fatal — voice presence auto-attendance is best-effort
+              }
+            })();
+          }
         }
       });
 

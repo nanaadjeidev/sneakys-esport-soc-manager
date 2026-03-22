@@ -31,10 +31,168 @@ const LobbyStateBody = z.object({
   lobbies: z.array(z.any()),
   currentRound: z.coerce.number().int().positive().optional(),
   editableFinalTeams: z.array(z.any()).optional(),
-  metricScores: z.record(z.any()).optional(),
+  metricScores: z.record(z.string(), z.any()).optional(),
   metricsConfig: z.array(z.any()).optional(),
   metricWeight: z.coerce.number().int().optional(),
-  roundNotes: z.record(z.any()).optional(),
+  roundNotes: z.record(z.string(), z.any()).optional(),
+  moveOrganisers: z.boolean().optional(),
+});
+
+/**
+ * GET /:uni_id/trials/session/:trial_session_id/active
+ * Load all data the TrialsPage (live trial organiser) needs on mount.
+ *
+ * Merges:
+ *   - TrialSession metadata (game, settings, started_by, etc.)
+ *   - TrialLobbyState table (current lobby positions, round, metrics)
+ *   - TrialSession.lobby_state JSONB (legacy: rich match history, finalTeams, teamsSaved)
+ *   - Accepted signups transformed to Player format
+ *   - Game config (roles, team size)
+ *   - Game characters
+ */
+router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params'), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialRes = await req.db.query(
+      `SELECT ts.*, g.game_name, g.team_size, g.role_config, g.supports_characters,
+              u_starter.username AS started_by_name
+       FROM TrialSession ts
+       JOIN Game g ON ts.game_id = g.game_id
+       LEFT JOIN "User" u_starter ON ts.started_by = u_starter.user_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialRes.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Players and game config
+    const availablePlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+
+    // Game characters with role data, shaped for LiveRatingPanel
+    const charsRes = await req.db.query(
+      `SELECT gc.character_id AS id,
+              gc.character_name AS name,
+              gc.icon_url AS icon,
+              gc.icon_main_url AS icon_main,
+              gc.character_type AS type,
+              COALESCE(
+                ARRAY_AGG(gcr.role_name ORDER BY gcr.is_primary DESC) FILTER (WHERE gcr.role_name IS NOT NULL),
+                '{}'::TEXT[]
+              ) AS roles,
+              MAX(CASE WHEN gcr.is_primary THEN gcr.role_name END) AS "primaryRole"
+       FROM GameCharacter gc
+       LEFT JOIN GameCharacterRole gcr ON gc.character_id = gcr.character_id
+       WHERE gc.game_id = $1 AND gc.is_active = TRUE
+       GROUP BY gc.character_id, gc.character_name, gc.icon_url, gc.icon_main_url, gc.character_type
+       ORDER BY gc.display_order ASC NULLS LAST, gc.character_name ASC`,
+      [trial.game_id]
+    );
+
+    // Enrich characters with roles from the template's character_role_mappings.
+    // The canonical GameCharacterRole data may not reflect how the committee has
+    // categorised weapons/heroes for this specific trial (e.g. a weapon listed as
+    // both "Support" and "Slayer").  We merge those extra roles in so that the
+    // LiveRatingPanel shows metrics for ALL applicable classes.
+    if (trial.template_id) {
+      const crmRes = await req.db.query(
+        'SELECT character_role_mappings FROM TrialTemplate WHERE template_id = $1',
+        [trial.template_id]
+      );
+      const crm = crmRes.rows[0]?.character_role_mappings;
+      if (crm && typeof crm === 'object') {
+        // Build reverse map: charId (number) → Set of roles
+        const charRoleMap = new Map();
+        for (const [roleName, charIds] of Object.entries(crm)) {
+          if (!Array.isArray(charIds)) continue;
+          for (const cid of charIds) {
+            const key = Number(cid);
+            if (!charRoleMap.has(key)) charRoleMap.set(key, new Set());
+            charRoleMap.get(key).add(roleName);
+          }
+        }
+        // Merge into charsRes rows, deduplicating case-insensitively
+        for (const char of charsRes.rows) {
+          const extra = charRoleMap.get(char.id);
+          if (!extra) continue;
+          const existing = new Set((char.roles || []).map(r => r.toLowerCase()));
+          for (const r of extra) {
+            if (!existing.has(r.toLowerCase())) {
+              char.roles = [...(char.roles || []), r];
+            }
+          }
+        }
+      }
+    }
+
+    // Current lobby positions from TrialLobbyState table
+    const lsRes = await req.db.query(
+      'SELECT * FROM TrialLobbyState WHERE trial_session_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [trial_session_id]
+    );
+    const lsRow = lsRes.rows[0] || null;
+
+    // Rich match history + finalTeams + teamsSaved stored in TrialSession.lobby_state JSONB
+    const legacyState = trial.lobby_state || null;
+
+    let lobbyState = null;
+    if (lsRow) {
+      lobbyState = {
+        lobbies: lsRow.lobbies || [],
+        currentRound: lsRow.current_round || 1,
+        editableFinalTeams: lsRow.editable_final_teams || [],
+        metricScores: lsRow.metric_scores || {},
+        metricsConfig: lsRow.metrics_config || [],
+        metricWeight: lsRow.metric_weight ?? 50,
+        roundNotes: lsRow.round_notes || {},
+        matchHistory: legacyState?.matchHistory || [],
+        teamsSaved: legacyState?.teamsSaved || false,
+        moveOrganisers: legacyState?.moveOrganisers ?? false,
+      };
+    } else if (legacyState) {
+      lobbyState = legacyState;
+    }
+
+    const discordConfig = trial.discord_category_id ? {
+      categoryId: trial.discord_category_id,
+      stagingVoiceId: trial.discord_staging_voice_id || null,
+      announcementsChannelId: trial.discord_announcements_channel_id || null,
+    } : null;
+
+    logger.info('committee.trial.active_session_loaded', ctx(req, {
+      event: 'committee.trial.active_session_loaded',
+      uniId: uni_id,
+      trialId: trial_session_id,
+    }));
+
+    res.json({
+      trial: {
+        game: trial.game_name,
+        game_id: trial.game_id,
+        started_by: trial.started_by,
+        started_by_name: trial.started_by_name,
+        maxRounds: trial.max_rounds,
+        matchMode: trial.match_mode,
+        rankBias: trial.rank_bias ?? 0,
+        lobbyMode: trial.lobby_mode ?? false,
+      },
+      gameConfig,
+      lobbyCount: trial.lobby_count || 1,
+      availablePlayers,
+      discordConfig,
+      gameCharacters: charsRes.rows,
+      lobbyState,
+      finalTeams: legacyState?.finalTeams || null,
+    });
+  } catch (error) {
+    logger.error('committee.trial.active_session_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to load trial data' });
+  }
 });
 
 /**
@@ -103,7 +261,7 @@ router.get('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params'),
  */
 router.post('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params'), validate(LobbyStateBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
-  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes } = req.body;
+  const { lobbies, currentRound, editableFinalTeams, metricScores, metricsConfig, metricWeight, roundNotes, moveOrganisers } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -129,6 +287,14 @@ router.post('/:trial_session_id/lobby-state', validate(UniTrialParams, 'params')
       [trial_session_id, JSON.stringify(lobbies), currentRound || 1, JSON.stringify(editableFinalTeams || []),
        JSON.stringify(metricScores || {}), JSON.stringify(metricsConfig || []), metricWeight || 0, JSON.stringify(roundNotes || {})]
     );
+
+    // Persist moveOrganisers into TrialSession.lobby_state so the socket handler can read it at match-start
+    if (moveOrganisers !== undefined) {
+      await req.db.query(
+        `UPDATE TrialSession SET lobby_state = COALESCE(lobby_state, '{}')::jsonb || $1::jsonb WHERE trial_session_id = $2`,
+        [JSON.stringify({ moveOrganisers: !!moveOrganisers }), trial_session_id]
+      );
+    }
 
     res.json({ state: result.rows[0] });
   } catch (error) {
@@ -159,60 +325,277 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
     if (stateRes.rows.length === 0) return res.status(400).json({ error: 'No lobby state found' });
     const state = stateRes.rows[0];
 
-    const signupsRes = await req.db.query(
-      `SELECT s.signup_id, s.user_id, s.player_name, s.rank, s.rating, s.role_ratings,
-              u.username, u.display_name
-       FROM TrialSignup s LEFT JOIN "User" u ON s.user_id = u.user_id
-       WHERE s.trial_session_id = $1 AND s.status = 'accepted'`, [trial_session_id]
-    );
+    // Build lobbyState object for processRoundRatings — note the camelCase mapping
+    // from snake_case DB columns, and matchHistory from the TrialSession JSONB.
+    // Prefer TrialSession.lobby_state.lobbies because it is updated immediately by every
+    // WebSocket event (including match winner), whereas TrialLobbyState.lobbies is only
+    // written by the debounced HTTP save-state call (10 s lag) — so using TrialLobbyState
+    // would cause winners to be missing if the user advances the round quickly.
+    const legacyState = trial.lobby_state || {};
+    const lobbyStateObj = {
+      lobbies: legacyState.lobbies || state.lobbies || [],
+      currentRound: state.current_round || 1,
+      matchHistory: legacyState.matchHistory || [],
+    };
 
-    const matchHistoryRes = await req.db.query('SELECT * FROM trial_match_history WHERE trial_session_id = $1', [trial_session_id]);
-
-    const { updatedRatings, newHistoryEntries, currentRatings } = processRoundRatings({
-      trial,
-      state,
-      signups: signupsRes.rows,
-      matchHistory: matchHistoryRes.rows
-    });
-
-    if (updatedRatings.length > 0) {
-      await req.db.query(
-        `UPDATE TrialSignup AS ts
-         SET rating = v.new_rating, role_ratings = v.role_ratings
-         FROM UNNEST($1::int[], $2::numeric[], $3::jsonb[]) AS v(signup_id, new_rating, role_ratings)
-         WHERE ts.signup_id = v.signup_id`,
-        [
-          updatedRatings.map(r => r.playerId),
-          updatedRatings.map(r => r.newRating),
-          updatedRatings.map(r => JSON.stringify(r.roleRatings)),
-        ]
-      );
-    }
-
-    if (newHistoryEntries.length > 0) {
-      const client = await req.db.connect();
-      try {
-        await client.query('BEGIN');
-        for (const entry of newHistoryEntries) {
-          await client.query(
-            `INSERT INTO trial_match_history (trial_session_id, round_number, team_a_ids, team_b_ids, winner_team, lobby_index)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [trial_session_id, state.current_round, entry.teamA, entry.teamB, entry.winner, entry.lobbyIndex]
-          );
-        }
-        await client.query('COMMIT');
-      } catch (err) { await client.query('ROLLBACK'); throw err; }
-      finally { client.release(); }
-    }
+    const { fullHistory } = await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
 
     const nextRound = state.current_round + 1;
     await req.db.query('UPDATE TrialSession SET current_round = $1 WHERE trial_session_id = $2', [nextRound, trial_session_id]);
     await req.db.query('UPDATE TrialLobbyState SET current_round = $1, updated_at = NOW() WHERE trial_session_id = $2', [nextRound, trial_session_id]);
 
-    res.json({ success: true, currentRound: nextRound });
+    // Fetch updated players (ratings were just recalculated) and generate round N+1 recommendations
+    const updatedPlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+    const { lobbies: recommendedLobbies } = generateRecommendations({
+      players: updatedPlayers.filter(p => !p.notPresent),
+      matchHistory: fullHistory,
+      gameConfig,
+      lobbyCount: trial.lobby_count || 1,
+      currentRound: nextRound,
+      maxRounds: trial.max_rounds || null,
+    });
+
+    res.json({
+      success: true,
+      currentRound: nextRound,
+      recommendedLobbies,
+      updatedPlayers,
+      matchHistory: fullHistory,
+    });
   } catch (error) {
     logger.error('committee.trial.next_round_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to process next round' });
+  }
+});
+
+const SaveTeamsBody = z.object({
+  teams: z.array(z.object({
+    name: z.string().min(1).max(100),
+    rating: z.string().max(10).optional().nullable(),
+    isCasual: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+    players: z.array(z.object({
+      signupId: z.coerce.number().int().positive(),
+      isSub: z.boolean().optional(),
+      role: z.string().max(50).optional().nullable(),
+    })),
+  })),
+  mode: z.enum(['replace', 'add']).optional(),
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/save-teams
+ * Persist final team recommendations as official Team records.
+ *
+ * mode='replace': deactivate all existing active teams for this game first.
+ * mode='add'    : leave existing teams intact, just add new ones.
+ *
+ * Players are resolved from TrialSignup.user_id; guest signups (no user_id)
+ * are warned-and-skipped rather than failing the whole request.
+ */
+router.post('/:trial_session_id/save-teams', validate(UniTrialParams, 'params'), validate(SaveTeamsBody), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { teams, mode = 'replace' } = req.body;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialCheck = await req.db.query(
+      'SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      [trial_session_id, uni_id]
+    );
+    if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const { game_id } = trialCheck.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Resolve all signup IDs to user_ids in one query
+    const allSignupIds = teams.flatMap(t => t.players.map(p => p.signupId));
+    const signupRes = allSignupIds.length > 0
+      ? await req.db.query(
+          'SELECT signup_id, user_id, player_name FROM TrialSignup WHERE signup_id = ANY($1)',
+          [allSignupIds]
+        )
+      : { rows: [] };
+    const signupMap = new Map(signupRes.rows.map(r => [r.signup_id, r]));
+
+    const client = await req.db.connect();
+    const createdTeams = [];
+    const warnings = [];
+
+    try {
+      await client.query('BEGIN');
+
+      if (mode === 'replace') {
+        // Deactivate existing teams and close all active memberships (left_at required by check constraint)
+        const existingTeams = await client.query(
+          'SELECT team_id FROM team WHERE uni_id = $1 AND game_id = $2 AND is_active = TRUE',
+          [uni_id, game_id]
+        );
+        if (existingTeams.rows.length > 0) {
+          const teamIds = existingTeams.rows.map(r => r.team_id);
+          await client.query(
+            'UPDATE team SET is_active = FALSE WHERE team_id = ANY($1)',
+            [teamIds]
+          );
+          await client.query(
+            'UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP WHERE team_id = ANY($1) AND is_active = TRUE',
+            [teamIds]
+          );
+        }
+      }
+
+      for (const teamDef of teams) {
+        if (teamDef.enabled === false) continue;
+
+        // Create the team
+        const teamRes = await client.query(
+          `INSERT INTO team (uni_id, game_id, team_name, team_type, is_active, is_casual, team_rating, trial_session_id)
+           VALUES ($1, $2, $3, 'student', TRUE, $4, $5, $6) RETURNING team_id, team_name, is_casual, team_rating`,
+          [uni_id, game_id, teamDef.name.trim(), teamDef.isCasual || false, teamDef.rating || null, trial_session_id]
+        );
+        const team = teamRes.rows[0];
+        let playerCount = 0;
+
+        for (const playerDef of teamDef.players) {
+          const signup = signupMap.get(playerDef.signupId);
+          if (!signup || !signup.user_id) {
+            warnings.push(`${signup?.player_name || `Signup #${playerDef.signupId}`} skipped — no linked account`);
+            continue;
+          }
+
+          await client.query(
+            `INSERT INTO teamuser (user_id, team_id, joined_at, is_active, player_role)
+             VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)`,
+            [signup.user_id, team.team_id, playerDef.role || null]
+          );
+          playerCount++;
+        }
+
+        createdTeams.push({
+          team_id: team.team_id,
+          team_name: team.team_name,
+          team_rating: team.team_rating,
+          is_casual: team.is_casual,
+          player_count: playerCount,
+        });
+      }
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    logger.info('committee.trial.teams_saved', ctx(req, {
+      event: 'committee.trial.teams_saved',
+      uniId: uni_id,
+      trialId: trial_session_id,
+      teamsCreated: createdTeams.length,
+      mode,
+    }));
+
+    res.json({ success: true, createdTeams, warnings });
+  } catch (error) {
+    logger.error('committee.trial.save_teams_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to save teams' });
+  }
+});
+
+const FinishTrialBody = z.object({
+  metricScores: z.record(z.string(), z.any()).optional(),
+  metricWeight: z.coerce.number().int().min(0).max(100).optional(),
+});
+
+/**
+ * POST /:uni_id/trials/:trial_session_id/finish-trial
+ * Process final round ratings and generate final team recommendations.
+ * Does NOT close the session — use /close for that.
+ */
+router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'), validate(FinishTrialBody), async (req, res) => {
+  const { uni_id, trial_session_id } = req.params;
+  const { metricScores = {}, metricWeight = 50 } = req.body;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+
+  try {
+    const trialRes = await req.db.query(
+      `SELECT ts.*, g.game_name, g.team_size, g.role_config
+       FROM TrialSession ts JOIN Game g ON g.game_id = ts.game_id
+       WHERE ts.trial_session_id = $1 AND ts.uni_id = $2`,
+      [trial_session_id, uni_id]
+    );
+    if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
+    const trial = trialRes.rows[0];
+
+    const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
+    if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const stateRes = await req.db.query('SELECT * FROM TrialLobbyState WHERE trial_session_id = $1', [trial_session_id]);
+    const state = stateRes.rows[0] || null;
+
+    // Process final round ratings if there is an active lobby state
+    let fullHistory = (trial.lobby_state || {}).matchHistory || [];
+    if (state) {
+      const legacyState = trial.lobby_state || {};
+      // Prefer TrialSession.lobby_state.lobbies (real-time, updated on every socket event
+      // including match winner) over TrialLobbyState.lobbies (debounced HTTP save, can lag
+      // up to 10 s behind, causing winners to be missing when ratings are processed).
+      const lobbyStateObj = {
+        lobbies: legacyState.lobbies || state.lobbies || [],
+        currentRound: state.current_round || 1,
+        matchHistory: legacyState.matchHistory || [],
+      };
+      const result = await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
+      fullHistory = result.fullHistory;
+    }
+
+    // Fetch players with updated ratings
+    const updatedPlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    const gameConfig = buildGameConfig(trial);
+
+    // Get max rank order for rank bias normalisation
+    const rankRes = await req.db.query(
+      'SELECT MAX(rank_order) AS max_rank_order FROM GameRank WHERE game_id = $1',
+      [trial.game_id]
+    );
+    const maxRankOrder = rankRes.rows[0]?.max_rank_order || null;
+
+    // Normalise metricScores: keys are player IDs (strings from JSON), values may be objects or numbers
+    const normalisedMetricScores = {};
+    for (const [playerId, val] of Object.entries(metricScores)) {
+      normalisedMetricScores[parseInt(playerId)] = typeof val === 'object' && val !== null
+        ? (val.avg ?? val.score ?? 0)
+        : Number(val) || 0;
+    }
+
+    const { teams: finalTeams } = generateFinalTeams({
+      players: updatedPlayers.filter(p => !p.notPresent),
+      teamSize: gameConfig.teamSize,
+      roleSlots: gameConfig.roleSlots || null,
+      rankBias: trial.rank_bias ?? 0,
+      maxRankOrder,
+      metricScores: normalisedMetricScores,
+      metricWeight,
+    });
+
+    logger.info('committee.trial.finish_trial', ctx(req, {
+      event: 'committee.trial.finish_trial',
+      uniId: uni_id,
+      trialId: trial_session_id,
+    }));
+
+    res.json({
+      success: true,
+      updatedPlayers,
+      matchHistory: fullHistory,
+      finalTeams,
+    });
+  } catch (error) {
+    logger.error('committee.trial.finish_trial_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to finish trial' });
   }
 });
 

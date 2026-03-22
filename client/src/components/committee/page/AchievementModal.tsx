@@ -8,6 +8,7 @@ interface TeamOption {
   team_name: string;
   game_id: number | null;
   game_name: string | null;
+  created_at?: string | null;
 }
 
 interface Props {
@@ -147,9 +148,17 @@ const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => 
             onChange={e => handleTeamSelect(e.target.value)}
           >
             <option value="">None (enter team name below)</option>
-            {teams.map(t => (
-              <option key={t.team_id} value={t.team_id}>{t.team_name}{t.game_name ? ` (${t.game_name})` : ''}</option>
-            ))}
+            {teams.map(t => {
+              const date = t.created_at
+                ? new Date(t.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                : null;
+              const label = [t.game_name, date ? `created ${date}` : null].filter(Boolean).join(' · ');
+              return (
+                <option key={t.team_id} value={t.team_id}>
+                  {t.team_name}{label ? ` (${label})` : ''}
+                </option>
+              );
+            })}
           </select>
         </div>
 

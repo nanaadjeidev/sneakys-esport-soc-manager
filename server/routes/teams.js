@@ -81,7 +81,7 @@ router.get('/:team_id', async (req, res) => {
          tu.user_id, mu.username, mu.display_name, mu.avatar_url,
          tu.player_role, tu.is_active,
          (tu.user_id = t.captain_id) AS is_captain,
-         mu.is_premium
+         mu.is_premium, mu.is_deleted
        FROM teamuser tu
        JOIN "User" mu ON mu.user_id = tu.user_id
        JOIN team t ON t.team_id = tu.team_id
@@ -294,7 +294,7 @@ router.post('/:team_id/report', reportLimiter, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: 'You have already reported this team' });
+      return res.status(409).json({ error: "You've already reported this team — we're looking into it!" });
     }
     logger.error('teams.report.submit_failed', ctx(req, { event: 'teams.report.submit_failed', teamId: req.params.team_id, error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });

@@ -19,6 +19,8 @@ interface University {
   team_count?: number;
   open_enrollment?: boolean;
   is_premium?: boolean;
+  is_hidden?: boolean;
+  is_disabled?: boolean;
 }
 
 interface UniversityFormData {
@@ -252,6 +254,30 @@ const UniversitiesManager = () => {
     }
   };
 
+  const toggleUniHidden = async (university: University) => {
+    const hide = !university.is_hidden;
+    try {
+      await adminService.setUniversityHidden(university.uni_id, hide);
+      setUniversities(prev => prev.map(u =>
+        u.uni_id === university.uni_id ? { ...u, is_hidden: hide } : u
+      ));
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update university visibility', variant: 'danger' });
+    }
+  };
+
+  const toggleUniDisabled = async (university: University) => {
+    const disable = !university.is_disabled;
+    try {
+      await adminService.setUniversityDisabled(university.uni_id, disable);
+      setUniversities(prev => prev.map(u =>
+        u.uni_id === university.uni_id ? { ...u, is_disabled: disable } : u
+      ));
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update university disabled state', variant: 'danger' });
+    }
+  };
+
   return (
     <div>
       {/* Header */}
@@ -356,6 +382,8 @@ const UniversitiesManager = () => {
               onAssignRole={openAssignRoleModal}
               onCreateRole={openCreateRoleModal}
               onTogglePremium={toggleUniPremium}
+              onToggleHidden={toggleUniHidden}
+              onToggleDisabled={toggleUniDisabled}
             />
           ))}
         </div>
@@ -442,15 +470,25 @@ interface UniversityCardProps {
   onAssignRole: (university: University) => void;
   onCreateRole: (university: University) => void;
   onTogglePremium: (university: University) => void;
+  onToggleHidden: (university: University) => void;
+  onToggleDisabled: (university: University) => void;
 }
 
-const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole, onTogglePremium }: UniversityCardProps) => {
+const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole, onTogglePremium, onToggleHidden, onToggleDisabled }: UniversityCardProps) => {
+  const borderColor = university.is_disabled
+    ? 'rgba(239,68,68,0.35)'
+    : university.is_hidden
+    ? 'rgba(234,179,8,0.35)'
+    : university.is_premium
+    ? '#8b5cf644'
+    : `${homeTheme.accents.primary}22`;
+
   return (
     <div
       className="p-6 rounded-xl border transition-all duration-200 hover:shadow-lg"
       style={{
         backgroundColor: homeTheme.background.secondary,
-        borderColor: university.is_premium ? '#8b5cf644' : `${homeTheme.accents.primary}22`,
+        borderColor,
       }}
     >
       {/* Logo and Name */}
@@ -479,11 +517,23 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
             </h3>
             {university.is_premium && <PremiumBadge variant="uni" size={12} />}
           </div>
-          {university.open_enrollment && (
-            <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: '#22c55e22', color: '#22c55e' }}>
-              Open Enrollment
-            </span>
-          )}
+          <div className="flex flex-wrap gap-1 mt-1">
+            {university.open_enrollment && (
+              <span className="px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: '#22c55e22', color: '#22c55e' }}>
+                Open Enrollment
+              </span>
+            )}
+            {university.is_hidden && (
+              <span className="px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: '#eab308' }}>
+                Hidden
+              </span>
+            )}
+            {university.is_disabled && (
+              <span className="px-2 py-0.5 rounded text-xs font-medium" style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#ef4444' }}>
+                Disabled
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -577,6 +627,59 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
         >
           {university.is_premium ? 'Revoke Premium' : 'Grant Premium'}
         </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onToggleHidden(university)}
+            className="px-3 py-2 rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
+            style={{
+              backgroundColor: university.is_hidden ? 'rgba(234,179,8,0.2)' : 'rgba(234,179,8,0.08)',
+              color: '#eab308',
+              border: `1px solid ${university.is_hidden ? 'rgba(234,179,8,0.4)' : 'rgba(234,179,8,0.2)'}`,
+            }}
+          >
+            {university.is_hidden ? (
+              <>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                Unhide
+              </>
+            ) : (
+              <>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
+                Hide
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => onToggleDisabled(university)}
+            className="px-3 py-2 rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
+            style={{
+              backgroundColor: university.is_disabled ? 'rgba(239,68,68,0.2)' : 'rgba(239,68,68,0.08)',
+              color: '#ef4444',
+              border: `1px solid ${university.is_disabled ? 'rgba(239,68,68,0.4)' : 'rgba(239,68,68,0.2)'}`,
+            }}
+          >
+            {university.is_disabled ? (
+              <>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Enable
+              </>
+            ) : (
+              <>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                </svg>
+                Disable
+              </>
+            )}
+          </button>
+        </div>
         <div className="flex gap-2">
           <button
             onClick={() => onEdit(university)}

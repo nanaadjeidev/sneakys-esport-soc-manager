@@ -73,7 +73,7 @@ router.get('/roles', async (req, res) => {
 
     const result = await req.db.query(
       `SELECT
-        cr.role_id, cr.role_name, cr.role_description, cr.role_order, cr.discord_role_id, cr.created_at,
+        cr.role_id, cr.role_name, cr.role_description, cr.role_order, cr.discord_role_id, cr.created_at, cr.is_president,
         COALESCE(json_agg(json_build_object('permission_type', rp.permission_type, 'game_id', rp.game_id, 'game_name', g.game_name)) FILTER (WHERE rp.permission_id IS NOT NULL), '[]') as permissions,
         (SELECT COUNT(*) FROM usercommitteerole ucr WHERE ucr.role_id = cr.role_id AND ucr.is_active = TRUE) as member_count
       FROM committeerole cr

@@ -19,6 +19,17 @@ interface RoleConfig {
   description?: string;
 }
 
+interface MetricConfig {
+  id: string;
+  name: string;
+  description: string;
+  roles: string[];
+  weight: number;
+  type: 'number';
+  min_value: number;
+  max_value: number;
+}
+
 interface EditableTemplate {
   template_id: number;
   template_name: string;
@@ -26,6 +37,7 @@ interface EditableTemplate {
   game_id: number;
   custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string } };
   character_role_mappings?: CharacterRoleMappings;
+  settings?: { version?: number; metrics?: MetricConfig[]; [key: string]: unknown };
 }
 
 interface CreateTemplateModalProps {
@@ -43,6 +55,7 @@ interface TemplateFormData {
   game_id: number;
   custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string } };
   character_role_mappings?: CharacterRoleMappings;
+  settings?: { version: number; metrics: MetricConfig[] };
 }
 
 const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
@@ -57,6 +70,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   const [templateDescription, setTemplateDescription] = useState('');
   const [selectedGameId, setSelectedGameId] = useState<number>(initialGameId || 0);
   const [roles, setRoles] = useState<RoleConfig[]>([{ name: '', displayName: '', count: 1 }]);
+  const [metrics, setMetrics] = useState<MetricConfig[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [characterMappings, setCharacterMappings] = useState<CharacterRoleMappings>({});
@@ -89,6 +103,14 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', displayName: '', count: 1, description: '' }]);
 
         setCharacterMappings(editingTemplate.character_role_mappings || {});
+        setMetrics((editingTemplate.settings?.metrics || []).map(m => ({
+          ...m,
+          description: m.description || '',
+          roles: m.roles || [],
+          weight: m.weight ?? 1,
+          min_value: m.min_value ?? 1,
+          max_value: m.max_value ?? 10,
+        })));
         setError(null);
       } else {
         // Reset form for new template
@@ -96,6 +118,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         setTemplateDescription('');
         setSelectedGameId(initialGameId || 0);
         setRoles([{ name: '', displayName: '', count: 1, description: '' }]);
+        setMetrics([]);
         setError(null);
         setCharacterMappings({});
       }
@@ -116,6 +139,41 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     const newRoles = [...roles];
     newRoles[index] = { ...newRoles[index], [field]: value };
     setRoles(newRoles);
+  };
+
+  const handleAddMetric = () => {
+    setMetrics([...metrics, {
+      id: `metric_${Date.now()}`,
+      name: '',
+      description: '',
+      roles: [],
+      weight: 1,
+      type: 'number',
+      min_value: 1,
+      max_value: 10,
+    }]);
+  };
+
+  const handleRemoveMetric = (index: number) => {
+    setMetrics(metrics.filter((_, i) => i !== index));
+  };
+
+  const handleMetricChange = (index: number, field: keyof MetricConfig, value: unknown) => {
+    const updated = [...metrics];
+    updated[index] = { ...updated[index], [field]: value };
+    setMetrics(updated);
+  };
+
+  const handleMetricRoleToggle = (metricIndex: number, roleName: string) => {
+    const updated = [...metrics];
+    const current = updated[metricIndex].roles;
+    updated[metricIndex] = {
+      ...updated[metricIndex],
+      roles: current.includes(roleName)
+        ? current.filter(r => r !== roleName)
+        : [...current, roleName],
+    };
+    setMetrics(updated);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -152,6 +210,15 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
       return;
     }
 
+    // Validate metrics
+    const validMetrics = metrics.filter(m => m.name.trim());
+    for (const metric of validMetrics) {
+      if (metric.min_value >= metric.max_value) {
+        setError(`Metric "${metric.name}": min value must be less than max value`);
+        return;
+      }
+    }
+
     // Build role config
     const customRoleConfig: { [key: string]: { count: number; displayName?: string; description?: string } } = {};
     for (const role of validRoles) {
@@ -171,6 +238,14 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         game_id: selectedGameId,
         custom_role_config: customRoleConfig,
         character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
+        settings: {
+          version: 1,
+          metrics: validMetrics.map(m => ({
+            ...m,
+            name: m.name.trim(),
+            description: m.description.trim(),
+          })),
+        },
       });
       onClose();
     } catch (err: unknown) {
@@ -375,6 +450,124 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+
+            {/* Metrics Configuration */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <label className="text-sm font-medium text-gray-300">
+                    Scoring Metrics
+                  </label>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Criteria committee members score players on during the trial
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddMetric}
+                  className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+                >
+                  + Add Metric
+                </button>
+              </div>
+
+              {metrics.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-gray-600 p-4 text-center text-gray-500 text-sm">
+                  No metrics configured. Add metrics to score players during the trial.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {metrics.map((metric, index) => {
+                    const availableRoles = roles.filter(r => r.name.trim()).map(r => r.name.trim());
+                    return (
+                      <div key={metric.id} className="rounded-lg border border-gray-600 p-3 space-y-2">
+                        {/* Row 1: name, weight, min–max, remove */}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={metric.name}
+                            onChange={(e) => handleMetricChange(index, 'name', e.target.value)}
+                            className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm"
+                            placeholder="Metric name (e.g., Aim, Communication)"
+                          />
+                          <div className="flex items-center gap-1 text-gray-400 text-xs shrink-0">
+                            <span title="Weight (relative importance)">Wt</span>
+                            <input
+                              type="number"
+                              value={metric.weight}
+                              onChange={(e) => handleMetricChange(index, 'weight', Math.max(1, parseInt(e.target.value) || 1))}
+                              className="w-12 px-1.5 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center text-sm"
+                              min={1}
+                              max={10}
+                              title="Weight (relative importance of this metric vs others)"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1 text-gray-400 text-xs shrink-0">
+                            <input
+                              type="number"
+                              value={metric.min_value}
+                              onChange={(e) => handleMetricChange(index, 'min_value', Number(e.target.value))}
+                              className="w-14 px-2 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center text-sm"
+                              title="Minimum value"
+                            />
+                            <span>–</span>
+                            <input
+                              type="number"
+                              value={metric.max_value}
+                              onChange={(e) => handleMetricChange(index, 'max_value', Number(e.target.value))}
+                              className="w-14 px-2 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center text-sm"
+                              title="Maximum value"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMetric(index)}
+                            className="px-2 py-2 text-gray-400 hover:text-red-400 transition-colors"
+                            aria-label="Remove metric"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </div>
+
+                        {/* Row 2: description */}
+                        <input
+                          type="text"
+                          value={metric.description}
+                          onChange={(e) => handleMetricChange(index, 'description', e.target.value)}
+                          className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded text-sm text-gray-300 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                          placeholder="Description shown to committee during scoring (optional)"
+                        />
+
+                        {/* Row 3: role applicability */}
+                        {availableRoles.length > 0 && (
+                          <div>
+                            <p className="text-xs text-gray-500 mb-1">
+                              Applies to roles{' '}
+                              <span className="text-gray-600">(leave empty for all roles)</span>
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {availableRoles.map(roleName => (
+                                <label key={roleName} className="flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={metric.roles.includes(roleName)}
+                                    onChange={() => handleMetricRoleToggle(index, roleName)}
+                                    className="w-3.5 h-3.5 rounded border-gray-600 bg-gray-700 text-blue-600 focus:ring-blue-500"
+                                  />
+                                  <span className="text-xs text-gray-300">{roleName}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

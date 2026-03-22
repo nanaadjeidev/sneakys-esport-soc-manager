@@ -48,6 +48,7 @@ const App: React.FC = () => {
                 <Route path="/university/:slug/teams" element={<UniversityProfilePage />} />
                 <Route path="/university/:slug/members" element={<UniversityProfilePage />} />
                 <Route path="/university/:slug/members-only" element={<UniversityProfilePage />} />
+                <Route path="/university/:slug/committee" element={<UniversityProfilePage />} />
                 <Route path="/university-preview/:uni_id" element={<UniversityPreviewPage />} />
                 <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
                 <Route path="/university/:slug" element={<UniversityProfilePage />} />
