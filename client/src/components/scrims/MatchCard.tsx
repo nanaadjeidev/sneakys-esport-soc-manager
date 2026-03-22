@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamHoverCard } from '../shared/TeamHoverCard';
 import { respondToMatch, cancelMatch, confirmMatchResult, disputeMatchResult } from '../../services/scrimsService';
@@ -221,6 +222,25 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
         </div>
       )}
 
+      {/* Settings summary for pending invites (challenged captain sees these before accepting) */}
+      {match.status === 'pending' && isChallengedCaptain && (match.best_of || match.confirm_mode || match.create_discord_channels !== null) && (
+        <div className="rounded-lg px-3 py-2 space-y-1"
+          style={{ backgroundColor: 'rgba(99,102,241,0.07)', border: '1px solid rgba(99,102,241,0.2)' }}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#818cf8' }}>Match Settings</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Format: <span style={{ color: 'var(--text-primary)' }}>{match.best_of ? `Best of ${match.best_of} · First to ${Math.ceil(match.best_of / 2)}` : 'Open ended'}</span>
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Confirmation: <span style={{ color: 'var(--text-primary)' }}>{match.confirm_mode === 'per_game' ? 'After each game' : 'At the end'}</span>
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Discord VCs: <span style={{ color: 'var(--text-primary)' }}>{match.create_discord_channels !== false ? 'Yes' : 'No'}</span>
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && <p className="text-xs text-red-400">{error}</p>}
 
       {/* Action buttons */}
@@ -257,6 +277,15 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
             Record Result
           </button>
+        )}
+
+        {/* Dashboard link for active/completed matches */}
+        {['accepted', 'completed'].includes(match.status) && (
+          <Link to={`/scrims/match/${match.match_id}`}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium border"
+            style={{ color: '#a5b4fc', borderColor: 'rgba(99,102,241,0.3)' }}>
+            Open Dashboard
+          </Link>
         )}
       </div>
     </div>

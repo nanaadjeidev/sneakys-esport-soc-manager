@@ -40,6 +40,9 @@ const PostRequestSchema = z.object({
   match_type: z.enum(['scrim', 'exhibition']),
   message: z.string().optional().nullable(),
   scheduled_at: z.string().optional().nullable(),
+  best_of: z.coerce.number().int().positive().optional().nullable(),
+  confirm_mode: z.enum(['per_game', 'at_end']).optional().default('at_end'),
+  create_discord_channels: z.boolean().optional().default(true),
 });
 
 const ApplyBody = z.object({
@@ -57,6 +60,9 @@ const InviteBody = z.object({
   match_type: z.enum(['scrim', 'exhibition']),
   scheduled_at: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  best_of: z.coerce.number().int().positive().optional().nullable(),
+  confirm_mode: z.enum(['per_game', 'at_end']).optional().default('at_end'),
+  create_discord_channels: z.boolean().optional().default(true),
 });
 
 const ResultBody = z.object({
@@ -262,6 +268,7 @@ router.get('/my-matches', async (req, res) => {
     const matchesResult = await req.db.query(
       `SELECT sm.match_id, sm.match_type, sm.scheduled_at, sm.status, sm.notes,
               sm.challenger_team_id, sm.challenged_team_id, sm.request_id,
+              sm.best_of, sm.confirm_mode, sm.create_discord_channels,
               t1.team_name AS challenger_name, t2.team_name AS challenged_name,
               u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
               g.game_id, g.game_name, g.image_url AS game_image_url,
@@ -335,7 +342,11 @@ router.get('/my-matches', async (req, res) => {
  * Captain only — post an open board request.
  */
 router.post('/request', requireAuth, validate(PostRequestSchema), async (req, res) => {
-  const { team_id, match_type, message, scheduled_at } = req.body;
+  const { team_id, match_type, message, scheduled_at, best_of, confirm_mode, create_discord_channels } = req.body;
+
+  if (match_type === 'exhibition' && !best_of) {
+    return res.status(400).json({ error: 'Exhibition matches must have a Best of format set' });
+  }
 
   const isCaptain = await requireCaptain(req.db, req.session.userId, team_id);
   if (!isCaptain) {
@@ -353,10 +364,10 @@ router.post('/request', requireAuth, validate(PostRequestSchema), async (req, re
     const { uni_id, game_id } = teamResult.rows[0];
 
     const result = await req.db.query(
-      `INSERT INTO scrim_request (team_id, uni_id, game_id, match_type, message, scheduled_at, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO scrim_request (team_id, uni_id, game_id, match_type, message, scheduled_at, created_by, best_of, confirm_mode, create_discord_channels)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING request_id`,
-      [team_id, uni_id, game_id, match_type, message || null, scheduled_at || null, req.session.userId]
+      [team_id, uni_id, game_id, match_type, message || null, scheduled_at || null, req.session.userId, best_of || null, confirm_mode || 'at_end', create_discord_channels !== false]
     );
 
     const requestId = result.rows[0].request_id;
@@ -490,7 +501,8 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
   try {
     const appResult = await req.db.query(
       `SELECT sa.*, sr.team_id AS poster_team_id, sr.game_id, sr.match_type,
-              sr.scheduled_at AS request_scheduled_at
+              sr.scheduled_at AS request_scheduled_at,
+              sr.best_of, sr.confirm_mode, sr.create_discord_channels
        FROM scrim_application sa
        JOIN scrim_request sr ON sr.request_id = sa.request_id
        WHERE sa.application_id = $1 AND sa.status = 'pending'`,
@@ -509,21 +521,51 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
     }
 
     if (response === 'accepted') {
-      // Create the match
-      await req.db.query(
+      // Create the match, carrying settings from the board request
+      const matchInsert = await req.db.query(
         `INSERT INTO scrim_match
-           (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, status, request_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, 'accepted', $6, $7)`,
+           (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, status, request_id, created_by,
+            best_of, confirm_mode, create_discord_channels)
+         VALUES ($1, $2, $3, $4, $5, 'accepted', $6, $7, $8, $9, $10)
+         RETURNING match_id`,
         [
-          app.poster_team_id,   // poster is challenger
-          app.team_id,          // applicant is challenged
+          app.poster_team_id,
+          app.team_id,
           app.game_id,
           app.match_type,
           app.request_scheduled_at,
           app.request_id,
           req.session.userId,
+          app.best_of || null,
+          app.confirm_mode || 'at_end',
+          app.create_discord_channels !== false,
         ]
       );
+      const newMatchId = matchInsert.rows[0].match_id;
+
+      // Trigger Discord channel creation if enabled (fire-and-forget)
+      if (app.create_discord_channels !== false) {
+        const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
+        if (scrimAutomation) {
+          const teamsRes = await req.db.query(
+            `SELECT t.team_id, t.team_name, t.uni_id, g.game_name
+             FROM team t JOIN game g ON g.game_id = t.game_id
+             WHERE t.team_id = ANY($1)`,
+            [[app.poster_team_id, app.team_id]]
+          );
+          const t1 = teamsRes.rows.find(t => t.team_id === app.poster_team_id);
+          const t2 = teamsRes.rows.find(t => t.team_id === app.team_id);
+          if (t1 && t2) {
+            scrimAutomation.createScrimChannels({
+              matchId: newMatchId,
+              team1Id: t1.team_id, team2Id: t2.team_id,
+              team1Name: t1.team_name, team2Name: t2.team_name,
+              team1UniId: t1.uni_id, team2UniId: t2.uni_id,
+              gameName: t1.game_name,
+            }).catch(() => {});
+          }
+        }
+      }
 
       // Mark this application accepted
       await req.db.query(
@@ -575,10 +617,14 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const { my_team_id, opponent_team_id, match_type, scheduled_at, notes } = req.body;
+  const { my_team_id, opponent_team_id, match_type, scheduled_at, notes, best_of, confirm_mode, create_discord_channels } = req.body;
 
   if (Number(my_team_id) === Number(opponent_team_id)) {
     return res.status(400).json({ error: 'Cannot invite your own team' });
+  }
+
+  if (match_type === 'exhibition' && !best_of) {
+    return res.status(400).json({ error: 'Exhibition matches must have a Best of format set' });
   }
 
   const isCaptain = await requireCaptain(req.db, req.session.userId, my_team_id);
@@ -601,10 +647,12 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
 
     const matchResult = await req.db.query(
       `INSERT INTO scrim_match
-         (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, notes, status, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)
+         (challenger_team_id, challenged_team_id, game_id, match_type, scheduled_at, notes, status, created_by,
+          best_of, confirm_mode, create_discord_channels)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10)
        RETURNING match_id`,
-      [my_team_id, opponent_team_id, gameIds[0], match_type, scheduled_at || null, notes || null, req.session.userId]
+      [my_team_id, opponent_team_id, gameIds[0], match_type, scheduled_at || null, notes || null, req.session.userId,
+       best_of || null, confirm_mode || 'at_end', create_discord_channels !== false]
     );
 
     const matchId = matchResult.rows[0].match_id;
@@ -638,7 +686,7 @@ router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondB
     const mResult = await req.db.query(
       `SELECT match_id, challenger_team_id, challenged_team_id, game_id,
               match_type, scheduled_at, status, notes, request_id,
-              created_by, created_at
+              created_by, created_at, create_discord_channels
        FROM scrim_match WHERE match_id = $1 AND status = 'pending'`,
       [matchId]
     );
@@ -656,6 +704,30 @@ router.put('/match/:id/respond', validate(IdParams, 'params'), validate(RespondB
       'UPDATE scrim_match SET status = $1 WHERE match_id = $2',
       [response, matchId]
     );
+
+    // Trigger Discord channel creation when accepted (fire-and-forget)
+    if (response === 'accepted' && match.create_discord_channels !== false) {
+      const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
+      if (scrimAutomation) {
+        const teamsRes = await req.db.query(
+          `SELECT t.team_id, t.team_name, t.uni_id, g.game_name
+           FROM team t JOIN game g ON g.game_id = t.game_id
+           WHERE t.team_id = ANY($1)`,
+          [[match.challenger_team_id, match.challenged_team_id]]
+        );
+        const t1 = teamsRes.rows.find(t => t.team_id === match.challenger_team_id);
+        const t2 = teamsRes.rows.find(t => t.team_id === match.challenged_team_id);
+        if (t1 && t2) {
+          scrimAutomation.createScrimChannels({
+            matchId: Number(matchId),
+            team1Id: t1.team_id, team2Id: t2.team_id,
+            team1Name: t1.team_name, team2Name: t2.team_name,
+            team1UniId: t1.uni_id, team2UniId: t2.uni_id,
+            gameName: t1.game_name,
+          }).catch(() => {});
+        }
+      }
+    }
 
     logger.info('scrim.invite.responded', ctx(req, {
       event: 'scrim.invite.responded',

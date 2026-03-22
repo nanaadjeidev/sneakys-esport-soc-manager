@@ -3233,5 +3233,85 @@ router.put(
   }
 );
 
+// ─── Scrims Admin ─────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/scrims/matches
+ * List all scrim/exhibition matches with result info.
+ */
+router.get('/scrims/matches', requireAdmin, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.status, sm.scheduled_at, sm.created_at,
+              sm.best_of, sm.confirm_mode,
+              sm.challenger_team_id, sm.challenged_team_id,
+              t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+              u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+              g.game_name,
+              sr.winner_team_id, sr.score, sr.result_status
+       FROM scrim_match sm
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+       LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       LEFT JOIN scrim_result sr ON sr.match_id = sm.match_id
+       ORDER BY sm.created_at DESC
+       LIMIT 500`
+    );
+    res.json({ matches: result.rows });
+  } catch (err) {
+    logger.error('admin.scrims.matches_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to fetch matches' });
+  }
+});
+
+/**
+ * PUT /api/admin/scrims/matches/:matchId/override
+ * Override a match result — force-sets winner, score, and marks complete.
+ */
+router.put('/scrims/matches/:matchId/override', requireAdmin, async (req, res) => {
+  const { matchId } = req.params;
+  const { winner_team_id, score, notes } = req.body;
+
+  try {
+    const matchRes = await req.db.query(
+      `SELECT match_id, challenger_team_id, challenged_team_id FROM scrim_match WHERE match_id = $1`,
+      [matchId]
+    );
+    if (matchRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    const match = matchRes.rows[0];
+
+    if (winner_team_id !== null && winner_team_id !== undefined) {
+      const winnerId = Number(winner_team_id);
+      if (winnerId !== match.challenger_team_id && winnerId !== match.challenged_team_id) {
+        return res.status(400).json({ error: 'Winner must be one of the two teams' });
+      }
+    }
+
+    // Replace any existing result record then insert the override
+    await req.db.query(`DELETE FROM scrim_result WHERE match_id = $1`, [matchId]);
+    await req.db.query(
+      `INSERT INTO scrim_result (match_id, winner_team_id, score, notes, result_status, recorded_by)
+       VALUES ($1, $2, $3, $4, 'confirmed', $5)`,
+      [matchId, winner_team_id || null, score || null, notes || null, req.session.userId]
+    );
+
+    // Mark match completed
+    await req.db.query(
+      `UPDATE scrim_match SET status = 'completed' WHERE match_id = $1`,
+      [matchId]
+    );
+
+    await createAuditLog(req, 'scrim_result_overridden', { matchId, winnerId: winner_team_id, score, notes });
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('admin.scrims.override_failed', ctx(req, { matchId, error: err.message }));
+    res.status(500).json({ error: 'Failed to override match result' });
+  }
+});
+
 export default router;
 

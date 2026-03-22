@@ -16,6 +16,7 @@ import UniversityProfilePage from './pages/UniversityProfilePage';
 import UniversityPreviewPage from './pages/UniversityPreviewPage';
 import UserProfilePage from './pages/UserProfilePage';
 import ScrimsPage from './pages/ScrimsPage';
+import ScrimDashboardPage from './pages/ScrimDashboardPage';
 import TeamPage from './pages/TeamPage';
 import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
@@ -55,6 +56,7 @@ const App: React.FC = () => {
                 <Route path="/templates" element={<TemplateBoardPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />
                 <Route path="/scrims" element={<ScrimsPage />} />
+                <Route path="/scrims/match/:matchId" element={<ScrimDashboardPage />} />
                 <Route path="/team/:team_id" element={<TeamPage />} />
                 <Route path="/auth/verify-email" element={<VerifyEmail />} />
                 <Route path="/auth/success" element={<AuthSuccess />} />

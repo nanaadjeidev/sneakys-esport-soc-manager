@@ -34,6 +34,8 @@ interface Props {
 
 type Mode = 'board' | 'invite';
 
+const BEST_OF_OPTIONS = [1, 3, 5, 7] as const;
+
 export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode = 'board' }: Props) => {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [matchType, setMatchType] = useState<'scrim' | 'exhibition'>('scrim');
@@ -41,6 +43,9 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
   const [message, setMessage] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [notes, setNotes] = useState('');
+  const [bestOf, setBestOf] = useState<number | null>(null);
+  const [confirmMode, setConfirmMode] = useState<'per_game' | 'at_end'>('at_end');
+  const [createDiscord, setCreateDiscord] = useState(true);
 
   // Hierarchical invite picker state
   const [universities, setUniversities] = useState<University[]>([]);
@@ -88,6 +93,10 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
 
   const submit = async () => {
     if (!selectedTeam) return;
+    if (matchType === 'exhibition' && !bestOf) {
+      setError('Exhibition matches require a Best of format');
+      return;
+    }
     setSubmitting(true); setError('');
     try {
       if (mode === 'board') {
@@ -96,6 +105,9 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
           match_type: matchType,
           message: message || null,
           scheduled_at: scheduledAt || null,
+          best_of: bestOf ?? undefined,
+          confirm_mode: confirmMode,
+          create_discord_channels: createDiscord,
         });
       } else {
         if (!opponentTeamId) { setError('Select an opponent team'); setSubmitting(false); return; }
@@ -105,6 +117,9 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
           match_type: matchType,
           scheduled_at: scheduledAt || null,
           notes: notes || null,
+          best_of: bestOf ?? undefined,
+          confirm_mode: confirmMode,
+          create_discord_channels: createDiscord,
         });
       }
       onPosted();
@@ -192,6 +207,85 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
                   Exhibition results appear publicly on both teams' profiles once confirmed.
                 </p>
               )}
+            </div>
+          )}
+
+          {/* Best of */}
+          {captainTeams.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-2">
+                Best of
+                {matchType === 'exhibition' && <span className="ml-1 text-yellow-400/70">* required for exhibition</span>}
+              </label>
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" onClick={() => setBestOf(null)}
+                  className="px-3 py-1.5 rounded-lg border text-sm font-medium transition-all"
+                  style={{
+                    borderColor: bestOf === null ? '#6366f1' : 'rgba(255,255,255,0.1)',
+                    backgroundColor: bestOf === null ? 'rgba(99,102,241,0.15)' : 'transparent',
+                    color: bestOf === null ? '#a5b4fc' : 'rgba(255,255,255,0.5)',
+                  }}>
+                  None
+                </button>
+                {BEST_OF_OPTIONS.map(n => (
+                  <button key={n} type="button" onClick={() => setBestOf(n)}
+                    className="px-3 py-1.5 rounded-lg border text-sm font-medium transition-all"
+                    style={{
+                      borderColor: bestOf === n ? '#6366f1' : 'rgba(255,255,255,0.1)',
+                      backgroundColor: bestOf === n ? 'rgba(99,102,241,0.15)' : 'transparent',
+                      color: bestOf === n ? '#a5b4fc' : 'rgba(255,255,255,0.5)',
+                    }}>
+                    BO{n}
+                  </button>
+                ))}
+              </div>
+              {bestOf && (
+                <p className="text-[11px] mt-1.5 text-white/30">
+                  First to {Math.ceil(bestOf / 2)} win{Math.ceil(bestOf / 2) !== 1 ? 's' : ''}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Confirmation mode */}
+          {captainTeams.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-2">Score confirmation</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  { val: 'at_end' as const, label: 'At the end', desc: 'Confirm all scores after the series' },
+                  { val: 'per_game' as const, label: 'After each game', desc: 'Both captains confirm each game' },
+                ] as const).map(opt => (
+                  <button key={opt.val} type="button" onClick={() => setConfirmMode(opt.val)}
+                    className="py-2 px-3 rounded-lg border text-left transition-all"
+                    style={{
+                      borderColor: confirmMode === opt.val ? '#6366f1' : 'rgba(255,255,255,0.1)',
+                      backgroundColor: confirmMode === opt.val ? 'rgba(99,102,241,0.15)' : 'transparent',
+                    }}>
+                    <p className="text-sm font-medium" style={{ color: confirmMode === opt.val ? '#a5b4fc' : 'rgba(255,255,255,0.7)' }}>
+                      {opt.label}
+                    </p>
+                    <p className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Discord channels toggle */}
+          {captainTeams.length > 0 && (
+            <div className="flex items-center justify-between rounded-lg px-3 py-2.5"
+              style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div>
+                <p className="text-sm font-medium text-white/80">Create Discord voice channels</p>
+                <p className="text-[11px] text-white/30">Lobby + team VCs in the support server</p>
+              </div>
+              <button type="button" onClick={() => setCreateDiscord(v => !v)}
+                className="relative w-10 h-5 rounded-full transition-colors shrink-0"
+                style={{ backgroundColor: createDiscord ? '#6366f1' : 'rgba(255,255,255,0.2)' }}>
+                <span className="absolute top-0.5 transition-transform w-4 h-4 rounded-full bg-white shadow"
+                  style={{ left: createDiscord ? '1.25rem' : '0.125rem' }} />
+              </button>
             </div>
           )}
 

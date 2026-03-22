@@ -25,25 +25,66 @@ interface GameResultModalProps {
   challengerName: string;
   challengedName: string;
   gameNumber: number;
+  bestOf: number | null;
+  currentChallengerWins: number;
+  currentChallengedWins: number;
   onClose: () => void;
   onSubmitted: () => void;
 }
 
 const GameResultModal = ({
   matchId, challengerTeamId, challengedTeamId,
-  challengerName, challengedName, gameNumber, onClose, onSubmitted,
+  challengerName, challengedName, gameNumber,
+  bestOf, currentChallengerWins, currentChallengedWins,
+  onClose, onSubmitted,
 }: GameResultModalProps) => {
-  const [winnerId, setWinnerId] = useState<number | null | 'draw'>(null);
+  const [challengerScore, setChallengerScore] = useState('');
+  const [challengedScore, setChallengedScore] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const cScore = parseInt(challengerScore, 10);
+  const dScore = parseInt(challengedScore, 10);
+  const scoresValid = !isNaN(cScore) && !isNaN(dScore) && cScore >= 0 && dScore >= 0 && (cScore > 0 || dScore > 0);
+
+  const getWinnerId = (): number | null => {
+    if (!scoresValid) return null;
+    if (cScore > dScore) return challengerTeamId;
+    if (dScore > cScore) return challengedTeamId;
+    return null; // draw
+  };
+
+  const getValidationError = (): string => {
+    if (!scoresValid) return '';
+    if (bestOf) {
+      const winsNeeded = Math.ceil(bestOf / 2);
+      const maxWinner = Math.max(cScore, dScore);
+      const minLoser = Math.min(cScore, dScore);
+      const projectedChallengerWins = currentChallengerWins + (cScore > dScore ? 1 : 0);
+      const projectedChallengedWins = currentChallengedWins + (dScore > cScore ? 1 : 0);
+      if (maxWinner > winsNeeded) {
+        return `For a BO${bestOf}, the winning score cannot exceed ${winsNeeded}`;
+      }
+      if (maxWinner === minLoser && maxWinner > 0) {
+        return 'Draw is not valid in a best-of series';
+      }
+      if (projectedChallengerWins > winsNeeded || projectedChallengedWins > winsNeeded) {
+        return `Series already decided — a team would exceed the required ${winsNeeded} wins`;
+      }
+    }
+    return '';
+  };
+
+  const validationError = getValidationError();
+  const canSubmit = scoresValid && !validationError;
+
   const submit = async () => {
-    if (winnerId === null) { setError('Select a winner or draw'); return; }
+    if (!canSubmit) return;
     setSubmitting(true); setError('');
     try {
       await submitGameResult(matchId, {
-        winner_team_id: winnerId === 'draw' ? null : winnerId,
+        winner_team_id: getWinnerId(),
         notes: notes || null,
       });
       onSubmitted();
@@ -55,33 +96,53 @@ const GameResultModal = ({
     }
   };
 
-  const options: { id: number | 'draw'; label: string }[] = [
-    { id: challengerTeamId, label: `${challengerName} wins` },
-    { id: challengedTeamId, label: `${challengedName} wins` },
-    { id: 'draw', label: 'Draw' },
-  ];
+  const winnerId = scoresValid ? getWinnerId() : null;
+  const winnerLabel = winnerId === challengerTeamId ? `${challengerName} wins` : winnerId === challengedTeamId ? `${challengedName} wins` : scoresValid ? 'Draw' : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
       <div className="bg-gray-900 border border-white/10 rounded-2xl w-full max-w-sm shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <h2 className="text-base font-bold text-white">Game {gameNumber} Result</h2>
+          <div>
+            <h2 className="text-base font-bold text-white">Game {gameNumber} Result</h2>
+            {bestOf && <p className="text-xs text-white/40">Best of {bestOf} · First to {Math.ceil(bestOf / 2)}</p>}
+          </div>
           <button onClick={onClose} className="text-white/40 hover:text-white text-2xl leading-none">×</button>
         </div>
         <div className="p-5 space-y-4">
-          <div className="space-y-2">
-            {options.map(opt => (
-              <button key={String(opt.id)} type="button" onClick={() => setWinnerId(opt.id)}
-                className="w-full py-2.5 px-4 rounded-lg border text-sm font-medium transition-all text-left"
-                style={{
-                  borderColor: winnerId === opt.id ? '#6366f1' : 'rgba(255,255,255,0.12)',
-                  backgroundColor: winnerId === opt.id ? 'rgba(99,102,241,0.15)' : 'transparent',
-                  color: winnerId === opt.id ? '#a5b4fc' : 'rgba(255,255,255,0.6)',
-                }}>
-                {opt.label}
-              </button>
-            ))}
+          {/* Score inputs */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-1 truncate">{challengerName}</label>
+              <input
+                type="number" min="0" value={challengerScore}
+                onChange={e => setChallengerScore(e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-3 rounded-lg text-xl font-bold text-center bg-white/10 border border-white/20 text-white focus:outline-none focus:border-indigo-400"
+                style={{ fontSize: '1.5rem' }}
+              />
+            </div>
+            <span className="text-white/30 font-light text-lg">–</span>
+            <div>
+              <label className="block text-xs font-medium text-white/50 mb-1 truncate text-right">{challengedName}</label>
+              <input
+                type="number" min="0" value={challengedScore}
+                onChange={e => setChallengedScore(e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-3 rounded-lg text-xl font-bold text-center bg-white/10 border border-white/20 text-white focus:outline-none focus:border-indigo-400"
+                style={{ fontSize: '1.5rem' }}
+              />
+            </div>
           </div>
+
+          {/* Live winner label */}
+          {winnerLabel && !validationError && (
+            <p className="text-center text-sm font-semibold" style={{ color: '#4ade80' }}>{winnerLabel}</p>
+          )}
+          {validationError && (
+            <p className="text-center text-xs text-red-400">{validationError}</p>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-white/50 mb-1">
               Notes <span className="text-white/25">(optional)</span>
@@ -97,7 +158,7 @@ const GameResultModal = ({
           <button onClick={onClose} className="flex-1 py-2 rounded-lg border border-white/15 text-white/60 text-sm hover:bg-white/5">
             Cancel
           </button>
-          <button onClick={submit} disabled={submitting || winnerId === null}
+          <button onClick={submit} disabled={submitting || !canSubmit}
             className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
             {submitting ? 'Submitting…' : 'Submit'}
@@ -509,6 +570,9 @@ const ScrimDashboardPage = () => {
           challengerName={match.challenger_name}
           challengedName={match.challenged_name}
           gameNumber={games.length + 1}
+          bestOf={match.best_of}
+          currentChallengerWins={score.challenger_wins}
+          currentChallengedWins={score.challenged_wins}
           onClose={() => setShowGameModal(false)}
           onSubmitted={fetchMatch}
         />
