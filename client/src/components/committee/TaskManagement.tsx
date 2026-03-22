@@ -66,7 +66,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
       const data = await committeeService.getTasks(uniId, { status: filterStatus, assigned_to: filterAssignee });
       setTasks(data.tasks as unknown as Task[]);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     } finally {
       setIsLoading(false);
     }
@@ -77,7 +77,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
       const data = await committeeService.getMembers(uniId);
       setCommitteeMembers(data.members as unknown as CommitteeMember[]);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     }
   };
 
@@ -86,7 +86,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
       const data = await committeeService.getRoles(uniId);
       setRoles(data.roles as unknown as Role[]);
     } catch {
-      // Error is non-critical — list stays empty
+      // Error is non-critical - list stays empty
     }
   };
 

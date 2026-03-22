@@ -240,7 +240,7 @@ router.get('/', async (req, res) => {
 });
 
 // ============================================================================
-// Import route — must be registered BEFORE /:id to prevent Express treating
+// Import route - must be registered BEFORE /:id to prevent Express treating
 // the literal string "import" as a template ID.
 // ============================================================================
 
@@ -409,7 +409,7 @@ router.get('/:id', async (req, res) => {
 /**
  * GET /api/templates/:id/export
  * Download a template as a JSON file.
- * No auth required — templates are public.
+ * No auth required - templates are public.
  */
 router.get('/:id/export', async (req, res) => {
   const { id } = req.params;
@@ -457,7 +457,7 @@ router.get('/:id/export', async (req, res) => {
       settings: row.settings || { version: 1 },
     };
 
-    // Sanitise filename — strip characters that are unsafe in Content-Disposition
+    // Sanitise filename - strip characters that are unsafe in Content-Disposition
     const safeName = row.template_name.replace(/[^\w\s\-().]/g, '').trim() || 'template';
     const filename = `${safeName}.trial-template.json`;
 

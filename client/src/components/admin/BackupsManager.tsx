@@ -36,7 +36,7 @@ const STATUS_STYLES = {
 };
 
 function formatBytes(bytes: number | null) {
-  if (bytes === null) return '—';
+  if (bytes === null) return '-';
   if (bytes === 0) return '0 B';
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB'];

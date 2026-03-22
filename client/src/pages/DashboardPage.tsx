@@ -48,8 +48,11 @@ interface Scrim {
 
 interface Notification {
   notification_id: number;
+  notification_type: string;
   title: string;
   body: string | null;
+  link_url: string | null;
+  is_read: boolean;
   created_at: string;
 }
 
@@ -73,6 +76,10 @@ interface DashboardData {
 }
 
 // ─── Utility ─────────────────────────────────────────────────────────────────
+
+function toPath(url: string): string {
+  try { return new URL(url).pathname; } catch { return url; }
+}
 
 function relativeTime(dateStr: string): string {
   const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
@@ -281,7 +288,7 @@ const DashboardPage: React.FC = () => {
         }
       }
     } catch {
-      // Non-fatal — keep UI consistent
+      // Non-fatal - keep UI consistent
     } finally {
       setRsvpLoadingMap(m => ({ ...m, [eventId]: false }));
     }
@@ -540,7 +547,18 @@ const DashboardPage: React.FC = () => {
                       style={{ backgroundColor: homeTheme.accents.primary }}
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                      {n.link_url ? (
+                        <Link
+                          to={toPath(n.link_url!)}
+                          onClick={() => markNotifRead(n.notification_id)}
+                          className="text-sm font-medium hover:underline"
+                          style={{ color: homeTheme.text.primary }}
+                        >
+                          {n.title}
+                        </Link>
+                      ) : (
+                        <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                      )}
                       <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>{n.body}</p>
                       <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
                     </div>

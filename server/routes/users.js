@@ -179,7 +179,7 @@ router.get('/:username', validate(UsernameParams, 'params'), async (req, res) =>
       [user.user_id]
     );
 
-    // Current committee roles (public — just role names)
+    // Current committee roles (public - just role names)
     const committeeResult = await req.db.query(
       `SELECT cr.role_id, cr.role_name, cr.role_order
        FROM usercommitteerole ucr

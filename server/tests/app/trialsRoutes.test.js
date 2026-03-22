@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { createTestApp } from '../helpers/app.js';
+import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../../utils/email.js';
 
 vi.mock('../../utils/email.js', () => ({
   sendEmailIfPreferred: vi.fn(),
@@ -29,6 +30,32 @@ vi.mock('express-rate-limit', () => {
 let ctx, userId, uniId, gameId, trialSessionId;
 const urlSlug = 'university-of-portsmouth';
 const gameName = 'valorant';
+let userCounter = 0;
+const createdUserIds = [];
+
+async function createUser(prefix, overrides = {}) {
+  userCounter += 1;
+  const username = overrides.username || `${prefix}_${userCounter}`;
+  const universityEmail = Object.prototype.hasOwnProperty.call(overrides, 'universityEmail')
+    ? overrides.universityEmail
+    : `${username}@myport.ac.uk`;
+  const personalEmail = Object.prototype.hasOwnProperty.call(overrides, 'personalEmail')
+    ? overrides.personalEmail
+    : null;
+  const displayName = overrides.displayName || `${prefix} ${userCounter}`;
+  const targetUniId = overrides.uniId || uniId;
+
+  const res = await ctx.pool.query(
+    `INSERT INTO "User" (username, university_email, personal_email, display_name, uni_id)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING user_id`,
+    [username, universityEmail, personalEmail, displayName, targetUniId]
+  );
+
+  const createdUserId = res.rows[0].user_id;
+  createdUserIds.push(createdUserId);
+  return createdUserId;
+}
 
 beforeAll(async () => {
   ctx = await createTestApp();
@@ -54,6 +81,12 @@ afterAll(async () => {
   if (trialSessionId) {
     await ctx.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [trialSessionId]);
     await ctx.pool.query('DELETE FROM TrialSession WHERE trial_session_id = $1', [trialSessionId]);
+  }
+  if (createdUserIds.length > 0) {
+    await ctx.pool.query('DELETE FROM TrialSignup WHERE user_id = ANY($1)', [createdUserIds]);
+    await ctx.pool.query('DELETE FROM TrialSession WHERE created_by = ANY($1)', [createdUserIds]);
+    await ctx.pool.query('DELETE FROM TrialTemplate WHERE created_by = ANY($1)', [createdUserIds]);
+    await ctx.pool.query('DELETE FROM "User" WHERE user_id = ANY($1)', [createdUserIds]);
   }
   await ctx.pool.end();
 });
@@ -114,6 +147,42 @@ describe('GET /api/trials/public/:url_slug/:game_name', () => {
     expect(res.body.trial.trial_session_id).toBe(trialSessionId);
     await authed.pool.end();
   });
+
+  it('returns 400 when the active trial signup deadline has passed', async () => {
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 1);
+    await ctx.pool.query('UPDATE TrialSession SET signup_deadline = $1 WHERE trial_session_id = $2', [pastDate, trialSessionId]);
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/trials/public/${urlSlug}/${gameName}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Trial signup closed');
+
+    await ctx.pool.query('UPDATE TrialSession SET signup_deadline = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
+
+  it('returns 400 when the active trial is full', async () => {
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = 1 WHERE trial_session_id = $1', [trialSessionId]);
+
+    const fillerUserId = await createUser('full_trial_get');
+    await ctx.pool.query(
+      `INSERT INTO TrialSignup (trial_session_id, player_name, player_email, user_id, preferred_contact, discord_username, custom_responses, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [trialSessionId, 'Full Trial User', 'full_trial_get@myport.ac.uk', fillerUserId, 'discord', 'full_trial_get', '{}', 'pending']
+    );
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/trials/public/${urlSlug}/${gameName}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Trial is full');
+
+    await ctx.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [trialSessionId]);
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
 });
 
 describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
@@ -142,6 +211,30 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     await authed.pool.end();
   });
 
+  it('returns 404 when the session user does not exist', async () => {
+    const authed = await createTestApp({ testSessionUserId: 999999 });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .send({});
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('User not found');
+    await authed.pool.end();
+  });
+
+  it('returns 403 when the user has no email address', async () => {
+    const noEmailUserId = await createUser('no_email', { universityEmail: null, personalEmail: null });
+    const authed = await createTestApp({ testSessionUserId: noEmailUserId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('Email required');
+    expect(res.body.code).toBe('email_required');
+    await authed.pool.end();
+  });
+
   it('signs up for a trial successfully', async () => {
     const authed = await createTestApp({ testSessionUserId: userId });
     const res = await request(authed.app)
@@ -162,8 +255,13 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     await authed.pool.end();
   });
 
-  it('rate limits trial signups to 5 per window', async () => {
-    const authed = await createTestApp({ testSessionUserId: userId });
+  it('rate limits trial signups to 15 per window per authenticated user', async () => {
+    const rateUser = await ctx.pool.query(
+      'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
+      ['rate_limit_user', 'ratelimit@myport.ac.uk', 'Rate Limit User', uniId]
+    );
+    const rateUserId = rateUser.rows[0].user_id;
+    const authed = await createTestApp({ testSessionUserId: rateUserId });
     
     // Clean up any existing trial for this game/uni first to avoid constraint violation
     await authed.pool.query('DELETE FROM TrialSignup WHERE trial_session_id IN (SELECT trial_session_id FROM TrialSession WHERE uni_id = $1 AND game_id = $2)', [uniId, gameId]);
@@ -174,32 +272,23 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
       `INSERT INTO TrialSession (uni_id, game_id, title, status, created_by)
        VALUES ($1, $2, 'Rate Limit Trial', 'open', $3)
        RETURNING trial_session_id`,
-      [uniId, gameId, userId]
+      [uniId, gameId, rateUserId]
     );
     const newTrialId = trial.rows[0].trial_session_id;
 
-    for (let i = 0; i < 5; i++) {
-      const iterAuth = await createTestApp({ testSessionUserId: userId });
-      // Change user to avoid 409
-      await iterAuth.pool.query('INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4)', [`rl_user_${i}`, `rl_${i}@myport.ac.uk`, `RL User ${i}`, uniId]);
-      const iterUser = await iterAuth.pool.query('SELECT user_id FROM "User" WHERE username = $1', [`rl_user_${i}`]);
-      const iterApp = await createTestApp({ testSessionUserId: iterUser.rows[0].user_id });
-      
-      const res = await request(iterApp.app)
+    for (let i = 0; i < 15; i++) {
+      const res = await request(authed.app)
         .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
-        .set('x-forwarded-for', '1.2.3.4')
+        .set('x-forwarded-for', `1.2.3.${i + 1}`)
         .send({ custom_responses: {} });
         
-      // For this test we don't care if it returns 201 or 409 as long as it's not 429
+      // The first request may create the signup; later ones may hit duplicate protection.
       expect(res.status).not.toBe(429);
-      await iterAuth.pool.end();
-      await iterApp.pool.end();
     }
 
-    const iterAuth = await createTestApp({ testSessionUserId: userId });
-    const res = await request(iterAuth.app)
+    const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
-      .set('x-forwarded-for', '1.2.3.4')
+      .set('x-forwarded-for', '9.9.9.9')
       .send({ custom_responses: {} });
 
     expect(res.status).toBe(429);
@@ -207,7 +296,7 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     
     await authed.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [newTrialId]);
     await authed.pool.query('DELETE FROM TrialSession WHERE trial_session_id = $1', [newTrialId]);
-    await authed.pool.query('DELETE FROM "User" WHERE username LIKE $1', ['rl_user_%']);
+    await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [rateUserId]);
 
     // Restore the shared trial session so subsequent tests can use trialSessionId
     const restored = await authed.pool.query(
@@ -218,16 +307,11 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     );
     trialSessionId = restored.rows[0].trial_session_id;
 
-    await iterAuth.pool.end();
     await authed.pool.end();
   });
 
   it('signs up with custom_responses data', async () => {
-    const customUser = await ctx.pool.query(
-      'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
-      ['custom_user', 'custom@myport.ac.uk', 'Custom User', uniId]
-    );
-    const customUserId = customUser.rows[0].user_id;
+    const customUserId = await createUser('custom_user', { username: 'custom_user', displayName: 'Custom User' });
     const authed = await createTestApp({ testSessionUserId: customUserId });
     
     const res = await request(authed.app)
@@ -242,9 +326,116 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    
-    await authed.pool.query('DELETE FROM TrialSignup WHERE user_id = $1', [customUserId]);
-    await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [customUserId]);
+    await authed.pool.end();
+  });
+
+  it('stores rank_id and custom responses and triggers the confirmation email flow', async () => {
+    vi.mocked(sendEmailIfPreferred).mockClear();
+    vi.mocked(buildTrialSignupConfirmationEmail).mockClear();
+
+    const rankedUserId = await createUser('ranked_signup');
+    const authed = await createTestApp({ testSessionUserId: rankedUserId });
+    const rankRes = await ctx.pool.query('SELECT rank_id FROM GameRank WHERE game_id = $1 ORDER BY rank_order ASC LIMIT 1', [gameId]);
+    const rankId = rankRes.rows[0].rank_id;
+
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.11')
+      .send({
+        rank_id: rankId,
+        custom_responses: {
+          availability: 'Evenings',
+        }
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('pending');
+
+    const signup = await ctx.pool.query(
+      'SELECT rank_id, custom_responses FROM TrialSignup WHERE user_id = $1 ORDER BY signup_id DESC LIMIT 1',
+      [rankedUserId]
+    );
+    expect(signup.rows[0].rank_id).toBe(rankId);
+    expect(signup.rows[0].custom_responses).toEqual({ availability: 'Evenings' });
+    expect(sendEmailIfPreferred).toHaveBeenCalledTimes(1);
+    const emailFactory = vi.mocked(sendEmailIfPreferred).mock.calls[0][3];
+    expect(typeof emailFactory).toBe('function');
+    const emailPayload = emailFactory();
+    expect(buildTrialSignupConfirmationEmail).toHaveBeenCalledTimes(1);
+    expect(emailPayload).toEqual({ subject: 'test', html: '<p>test</p>' });
+
+    await authed.pool.end();
+  });
+
+  it('auto-accepts a signup when auto_accept is enabled', async () => {
+    await ctx.pool.query('UPDATE TrialSession SET auto_accept = TRUE WHERE trial_session_id = $1', [trialSessionId]);
+    const autoAcceptUserId = await createUser('auto_accept');
+    const authed = await createTestApp({ testSessionUserId: autoAcceptUserId });
+
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.12')
+      .send({ custom_responses: {} });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('accepted');
+    expect(res.body.on_waitlist).toBe(false);
+
+    await ctx.pool.query('UPDATE TrialSession SET auto_accept = FALSE WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
+
+  it('returns 400 when a non-premium university trial is full', async () => {
+    await ctx.pool.query('UPDATE University SET is_premium = FALSE WHERE uni_id = $1', [uniId]);
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = 1 WHERE trial_session_id = $1', [trialSessionId]);
+
+    const fillerUserId = await createUser('free_full_filler');
+    await ctx.pool.query(
+      `INSERT INTO TrialSignup (trial_session_id, player_name, player_email, user_id, preferred_contact, discord_username, custom_responses, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [trialSessionId, 'Free Full Filler', 'free_full_filler@myport.ac.uk', fillerUserId, 'discord', 'free_full_filler', '{}', 'pending']
+    );
+
+    const fullUserId = await createUser('free_full_attempt');
+    const authed = await createTestApp({ testSessionUserId: fullUserId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.13')
+      .send({ custom_responses: {} });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Trial is full');
+
+    await ctx.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [trialSessionId]);
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.end();
+  });
+
+  it('adds a signup to the waitlist when a premium university trial is full', async () => {
+    await ctx.pool.query('UPDATE University SET is_premium = TRUE WHERE uni_id = $1', [uniId]);
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = 1 WHERE trial_session_id = $1', [trialSessionId]);
+
+    const fillerUserId = await createUser('premium_waitlist_filler');
+    await ctx.pool.query(
+      `INSERT INTO TrialSignup (trial_session_id, player_name, player_email, user_id, preferred_contact, discord_username, custom_responses, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [trialSessionId, 'Premium Full Filler', 'premium_waitlist_filler@myport.ac.uk', fillerUserId, 'discord', 'premium_waitlist_filler', '{}', 'pending']
+    );
+
+    const waitlistUserId = await createUser('premium_waitlist');
+    const authed = await createTestApp({ testSessionUserId: waitlistUserId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.14')
+      .send({ custom_responses: {} });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('waitlist');
+    expect(res.body.on_waitlist).toBe(true);
+
+    await ctx.pool.query('DELETE FROM TrialSignup WHERE trial_session_id = $1', [trialSessionId]);
+    await ctx.pool.query('UPDATE TrialSession SET max_signups = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await ctx.pool.query('UPDATE University SET is_premium = FALSE WHERE uni_id = $1', [uniId]);
     await authed.pool.end();
   });
 
@@ -252,7 +443,12 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     // Close the current trial
     await ctx.pool.query("UPDATE TrialSession SET status = 'closed' WHERE trial_session_id = $1", [trialSessionId]);
 
-    const authed = await createTestApp({ testSessionUserId: userId });
+    const closedUser = await ctx.pool.query(
+      'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
+      ['closed_trial_user', 'closed@myport.ac.uk', 'Closed Trial User', uniId]
+    );
+    const closedUserId = closedUser.rows[0].user_id;
+    const authed = await createTestApp({ testSessionUserId: closedUserId });
     const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
       .set('x-forwarded-for', '10.0.0.2')
@@ -263,6 +459,7 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
 
     // Restore the trial
     await ctx.pool.query("UPDATE TrialSession SET status = 'open' WHERE trial_session_id = $1", [trialSessionId]);
+    await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [closedUserId]);
     await authed.pool.end();
   });
 
@@ -272,7 +469,12 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
 
     await ctx.pool.query('UPDATE TrialSession SET signup_deadline = $1 WHERE trial_session_id = $2', [pastDate, trialSessionId]);
 
-    const authed = await createTestApp({ testSessionUserId: userId });
+    const deadlineUser = await ctx.pool.query(
+      'INSERT INTO "User" (username, university_email, display_name, uni_id) VALUES ($1, $2, $3, $4) RETURNING user_id',
+      ['deadline_user', 'deadline@myport.ac.uk', 'Deadline User', uniId]
+    );
+    const deadlineUserId = deadlineUser.rows[0].user_id;
+    const authed = await createTestApp({ testSessionUserId: deadlineUserId });
     const res = await request(authed.app)
       .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
       .set('x-forwarded-for', '10.0.0.3')
@@ -282,6 +484,7 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
     expect(res.body.error).toBe('Signup deadline passed');
 
     await ctx.pool.query('UPDATE TrialSession SET signup_deadline = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [deadlineUserId]);
     await authed.pool.end();
   });
 
@@ -317,6 +520,84 @@ describe('POST /api/trials/public/:url_slug/:game_name/signup', () => {
       await authed.pool.end();
     }
   });
+
+  it('rejects malformed main_characters payloads', async () => {
+    const invalidUserId = await createUser('invalid_chars_shape');
+    const authed = await createTestApp({ testSessionUserId: invalidUserId });
+
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.5')
+      .send({
+        custom_responses: {
+          main_characters: { foo: 'bar' }
+        }
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Invalid character selection');
+    await authed.pool.end();
+  });
+
+  it('rejects empty main_characters selections', async () => {
+    const emptyCharsUserId = await createUser('empty_chars');
+    const authed = await createTestApp({ testSessionUserId: emptyCharsUserId });
+
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.6')
+      .send({
+        custom_responses: {
+          main_characters: []
+        }
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/select at least one character/i);
+    await authed.pool.end();
+  });
+
+  it('rejects character selections from the wrong game', async () => {
+    const wrongGameChar = await ctx.pool.query(
+      'SELECT character_id FROM GameCharacter WHERE game_id != $1 AND is_active = TRUE LIMIT 1',
+      [gameId]
+    );
+    const wrongCharId = wrongGameChar.rows[0]?.character_id;
+    expect(wrongCharId).toBeDefined();
+
+    const wrongGameUserId = await createUser('wrong_game_chars');
+    const authed = await createTestApp({ testSessionUserId: wrongGameUserId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.7')
+      .send({
+        custom_responses: {
+          main_characters: [wrongCharId]
+        }
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Invalid character selection');
+    expect(res.body.message).toMatch(/belong to/i);
+    await authed.pool.end();
+  });
+
+  it('rejects unknown or inactive characters', async () => {
+    const invalidCharUserId = await createUser('invalid_char_id');
+    const authed = await createTestApp({ testSessionUserId: invalidCharUserId });
+    const res = await request(authed.app)
+      .post(`/api/trials/public/${urlSlug}/${gameName}/signup`)
+      .set('x-forwarded-for', '10.0.0.8')
+      .send({
+        custom_responses: {
+          main_characters: [99999999]
+        }
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/invalid or inactive/i);
+    await authed.pool.end();
+  });
 });
 
 describe('GET /api/trials/public/:url_slug/:game_name - character_role_mappings', () => {
@@ -333,6 +614,32 @@ describe('GET /api/trials/public/:url_slug/:game_name - character_role_mappings'
     await ctx.pool.query('UPDATE TrialSession SET character_role_mappings = NULL WHERE trial_session_id = $1', [trialSessionId]);
     await authed.pool.end();
   });
+
+  it('falls back to template character_role_mappings when the session has none', async () => {
+    const templateUserId = await createUser('template_owner');
+    const templateMappings = { Controller: ['Brimstone', 'Omen'] };
+    const template = await ctx.pool.query(
+      `INSERT INTO TrialTemplate (template_name, game_id, created_by, character_role_mappings)
+       VALUES ($1, $2, $3, $4)
+       RETURNING template_id`,
+      ['Trials Template Mapping', gameId, templateUserId, JSON.stringify(templateMappings)]
+    );
+
+    await ctx.pool.query(
+      'UPDATE TrialSession SET template_id = $1, character_role_mappings = NULL WHERE trial_session_id = $2',
+      [template.rows[0].template_id, trialSessionId]
+    );
+
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app).get(`/api/trials/public/${urlSlug}/${gameName}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.trial.character_role_mappings).toEqual(templateMappings);
+
+    await ctx.pool.query('UPDATE TrialSession SET template_id = NULL WHERE trial_session_id = $1', [trialSessionId]);
+    await ctx.pool.query('DELETE FROM TrialTemplate WHERE template_id = $1', [template.rows[0].template_id]);
+    await authed.pool.end();
+  });
 });
 
 describe('GET /api/trials/games/:game_id/characters - invalid ID', () => {
@@ -340,5 +647,13 @@ describe('GET /api/trials/games/:game_id/characters - invalid ID', () => {
     const res = await request(ctx.app).get('/api/trials/games/not-a-number/characters');
     expect(res.status).toBe(500);
     expect(res.body.error).toBe('Failed to fetch characters');
+  });
+});
+
+describe('GET /api/trials/games/:game_id/ranks - invalid ID', () => {
+  it('returns 500 for non-numeric game_id', async () => {
+    const res = await request(ctx.app).get('/api/trials/games/not-a-number/ranks');
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('Failed to fetch ranks');
   });
 });

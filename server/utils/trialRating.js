@@ -368,7 +368,7 @@ function assignAndBalance(lobbyPlayers, slotTemplate, _allRoles, _recentOpponent
   }
   candidates.sort((a, b) => b.infoScore - a.infoScore);
 
-  // Count available slots per role (for one team — we need 2x, one per team)
+  // Count available slots per role (for one team - we need 2x, one per team)
   const slotsNeeded = {};
   for (const role of slotTemplate) {
     slotsNeeded[role] = (slotsNeeded[role] || 0) + 2; // 2 teams
@@ -418,7 +418,7 @@ function assignAndBalance(lobbyPlayers, slotTemplate, _allRoles, _recentOpponent
     const canGoB = teamB.length < slotTemplate.length && bFilled < maxPerTeam;
 
     if (canGoA && canGoB) {
-      // Both teams can take this role — place on the weaker team
+      // Both teams can take this role - place on the weaker team
       if (teamASum <= teamBSum) {
         teamA.push({ ...entry, _placed: false });
         teamASum += entry.mu;
@@ -437,7 +437,7 @@ function assignAndBalance(lobbyPlayers, slotTemplate, _allRoles, _recentOpponent
       teamBSum += entry.mu;
       teamBRoleFilled[role] = bFilled + 1;
     }
-    // else: shouldn't happen — global assignment guarantees ≤2 per role
+    // else: shouldn't happen - global assignment guarantees ≤2 per role
   }
 
   // ── Iterative swap balancing ──

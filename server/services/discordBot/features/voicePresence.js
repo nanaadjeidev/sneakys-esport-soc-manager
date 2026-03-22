@@ -111,7 +111,7 @@ export function createVoicePresenceFeature(pool) {
                   [meetingId, userRow.rows[0].user_id]
                 );
               } catch {
-                // Non-fatal — voice presence auto-attendance is best-effort
+                // Non-fatal - voice presence auto-attendance is best-effort
               }
             })();
           }

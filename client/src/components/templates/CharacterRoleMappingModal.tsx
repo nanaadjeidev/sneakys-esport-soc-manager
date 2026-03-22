@@ -73,7 +73,7 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
       const data = await getGameCharacters(gameId);
       setCharacters((data?.characters ?? []) as Character[]);
     } catch {
-      // Non-critical — character list will be empty
+      // Non-critical - character list will be empty
     } finally {
       setIsLoading(false);
     }

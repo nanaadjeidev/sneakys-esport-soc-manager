@@ -150,7 +150,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               </div>
             </div>
 
-            {/* Email Domain — hidden when open enrollment is on */}
+            {/* Email Domain - hidden when open enrollment is on */}
             {!formData.open_enrollment && (
             <div>
               <label

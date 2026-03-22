@@ -66,14 +66,14 @@ describe('getPlayerComfortForRole', () => {
     expect(getPlayerComfortForRole(player, 'UnknownRole')).toBe(5);
   });
 
-  // line 22: case-insensitive key found but the aliasMap also has no match — ensures
+  // line 22: case-insensitive key found but the aliasMap also has no match - ensures
   // the case-insensitive branch is exercised when roleComfort has a cased key
   it('returns value via case-insensitive roleComfort key', () => {
     const player = makePlayer({ roleComfort: { DAMAGE: 9 } });
     expect(getPlayerComfortForRole(player, 'damage')).toBe(9);
   });
 
-  // line 40: aliasMap loop — primary role key exists in roleComfort
+  // line 40: aliasMap loop - primary role key exists in roleComfort
   it('finds comfort via aliasMap primary key match', () => {
     // Player has 'DPS' in roleComfort; we ask for 'Damage Dealer' (an alias of DPS)
     const player = makePlayer({ roleComfort: { DPS: 7 } });
@@ -111,10 +111,10 @@ describe('canAssignPlayerToSlot', () => {
     expect(canAssignPlayerToSlot(player, makeSlot('support'))).toBe(true);
   });
 
-  // line 91: the second alias loop — slot role has aliases and player role matches one
-  // e.g. slot is 'damage', player has 'dps' — covered via first loop.
+  // line 91: the second alias loop - slot role has aliases and player role matches one
+  // e.g. slot is 'damage', player has 'dps' - covered via first loop.
   // This hits the second loop: slot role 'tank' has alias 'frontline'; player has 'main tank'
-  // which is an alias of tank — triggers the slotAlias loop
+  // which is an alias of tank - triggers the slotAlias loop
   it('accepts player whose role matches a slot alias in the second alias loop', () => {
     const player = makePlayer({ roles: ['main tank'] });
     expect(canAssignPlayerToSlot(player, makeSlot('tank'))).toBe(true);

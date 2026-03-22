@@ -433,7 +433,7 @@ describe('PUT /api/scrims/match/:id/confirm-result', () => {
   });
 
   it('returns 409 when result already confirmed', async () => {
-    // Try submitting again — match is now 'completed' so match/result will 404
+    // Try submitting again - match is now 'completed' so match/result will 404
     // and confirm will 404 since no pending result
     const authed = await createTestApp({ testSessionUserId: player1Id });
     const res = await request(authed.app)

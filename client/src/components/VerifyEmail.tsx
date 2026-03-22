@@ -7,9 +7,12 @@ import {
   sendVerificationCode as authSendVerificationCode,
   verifyCode as authVerifyCode,
   joinOpenUniversity,
+  getUniversitiesList,
+  submitAlumniApplication,
   UniversityNotFoundError,
   RateLimitError,
   type OpenUniversity,
+  type UniversityListItem,
 } from '../services/authService';
 
 const VerifyEmail: React.FC = () => {
@@ -34,11 +37,41 @@ const VerifyEmail: React.FC = () => {
   const [testerEmail, setTesterEmail] = useState<string>('');
   const [testerError, setTesterError] = useState<string>('');
 
+  // Alumni application mode
+  const [showAlumniFlow, setShowAlumniFlow] = useState<boolean>(false);
+  const [allUniversities, setAllUniversities] = useState<UniversityListItem[]>([]);
+  const [alumniUniId, setAlumniUniId] = useState<number | null>(null);
+  const [alumniMessage, setAlumniMessage] = useState<string>('');
+  const [alumniError, setAlumniError] = useState<string>('');
+  const [alumniSuccess, setAlumniSuccess] = useState<string>('');
+  const [alumniLoading, setAlumniLoading] = useState<boolean>(false);
+
   useEffect(() => {
     getOpenUniversities()
       .then(data => setOpenUniversities((data?.universities) || []))
       .catch(() => {});
+    getUniversitiesList()
+      .then(data => setAllUniversities(data?.universities || []))
+      .catch(() => {});
   }, []);
+
+  const handleAlumniApply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAlumniError('');
+    if (!alumniUniId) {
+      setAlumniError('Please select your university');
+      return;
+    }
+    setAlumniLoading(true);
+    try {
+      const result = await submitAlumniApplication(alumniUniId, alumniMessage || undefined);
+      setAlumniSuccess(`Your alumni application to ${result.university} has been submitted. The committee will review it shortly.`);
+    } catch (err) {
+      setAlumniError(err instanceof Error ? err.message : 'Failed to submit application');
+    } finally {
+      setAlumniLoading(false);
+    }
+  };
 
   const handleSendCode = async (e: React.FormEvent | null, isResend = false) => {
     if (e) e.preventDefault();
@@ -351,12 +384,147 @@ const VerifyEmail: React.FC = () => {
               onClick={() => navigate('/')}
               className="text-xs text-gray-500 hover:text-gray-300 transition-colors underline underline-offset-2"
             >
-              Skip for now — I'll verify my university later in Settings
+              Skip for now. I'll verify my university later in Settings.
             </button>
           )}
         </div>
 
-        {/* Tester / open enrollment section — only shown when there are open-enrollment universities */}
+        {/* Alumni Application Section */}
+        {step === 1 && !showAlumniFlow && (
+          <div className="mt-5">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex-1 h-px bg-white/20" />
+              <span className="text-xs text-gray-400 uppercase tracking-wider">or</span>
+              <div className="flex-1 h-px bg-white/20" />
+            </div>
+            <div
+              className="rounded-xl p-5 border cursor-pointer transition-all hover:border-amber-400/60 hover:bg-amber-500/10"
+              style={{ backgroundColor: 'rgba(217, 119, 6, 0.08)', border: '1px solid rgba(217, 119, 6, 0.35)' }}
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowAlumniFlow(true)}
+              onKeyDown={e => e.key === 'Enter' && setShowAlumniFlow(true)}
+            >
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <svg className="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M12 14l9-5-9-5-9 5 9 5z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="text-amber-300 font-semibold text-sm">Are you an alumnus / alumna?</p>
+                  <p className="text-amber-200/70 text-xs mt-1">
+                    Apply to join your university's esports society as alumni. The committee will review your application.
+                  </p>
+                  <p className="text-amber-400 text-xs font-medium mt-2 flex items-center gap-1">
+                    Apply to join as alumni
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Alumni Application Form */}
+        {step === 1 && showAlumniFlow && (
+          <div className="mt-5">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex-1 h-px bg-white/20" />
+              <span className="text-xs text-amber-400 uppercase tracking-wider font-medium">Alumni Application</span>
+              <div className="flex-1 h-px bg-white/20" />
+            </div>
+
+            {alumniSuccess ? (
+              <div className="rounded-xl p-5 bg-green-500/10 border border-green-500/30 text-center space-y-3">
+                <svg className="w-10 h-10 mx-auto text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p className="text-green-300 text-sm">{alumniSuccess}</p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                  style={{ background: 'linear-gradient(135deg, #059669, #047857)' }}
+                >
+                  Continue to Home
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAlumniApply} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-200 mb-2">
+                    Select Your University <span className="text-red-400">*</span>
+                  </label>
+                  <select
+                    value={alumniUniId ?? ''}
+                    onChange={e => setAlumniUniId(e.target.value ? Number(e.target.value) : null)}
+                    required
+                    className="w-full px-4 py-2.5 rounded-lg bg-white/20 border border-white/30 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    style={{ fontSize: 16 }}
+                    disabled={alumniLoading}
+                  >
+                    <option value="" className="bg-gray-900 text-white">Choose a university...</option>
+                    {allUniversities.map(u => (
+                      <option key={u.uni_id} value={u.uni_id} className="bg-gray-900 text-white">
+                        {u.uni_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-200 mb-2">
+                    Message <span className="text-gray-400">(Optional)</span>
+                  </label>
+                  <textarea
+                    value={alumniMessage}
+                    onChange={e => setAlumniMessage(e.target.value)}
+                    maxLength={500}
+                    rows={3}
+                    placeholder="Tell the committee about yourself: graduation year, games you played, your society involvement..."
+                    className="w-full px-4 py-2.5 rounded-lg bg-white/20 border border-white/30 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none text-sm"
+                    style={{ fontSize: 16 }}
+                    disabled={alumniLoading}
+                  />
+                </div>
+
+                {alumniError && (
+                  <div className="bg-red-500/20 border border-red-500/50 rounded-lg p-3">
+                    <p className="text-red-200 text-sm">{alumniError}</p>
+                  </div>
+                )}
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { setShowAlumniFlow(false); setAlumniError(''); }}
+                    disabled={alumniLoading}
+                    className="flex-1 py-2.5 rounded-lg text-sm font-medium text-white border border-white/30 hover:bg-white/10 transition-colors disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={alumniLoading || !alumniUniId}
+                    className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    style={{ background: 'linear-gradient(135deg, #d97706, #b45309)' }}
+                  >
+                    {alumniLoading ? 'Submitting...' : 'Submit Application'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
+        {/* Tester / open enrollment section - only shown when there are open-enrollment universities */}
         {openUniversities.length > 0 && step === 1 && (
           <div className="mt-6">
             <div className="flex items-center gap-3 mb-4">

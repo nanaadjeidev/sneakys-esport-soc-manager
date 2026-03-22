@@ -263,7 +263,7 @@ async function run() {
         );
       }
 
-      console.log(`Created (open/signup): ${game.game_name} (ID: ${trialId}) — ${cfg.players} signups seeded`);
+      console.log(`Created (open/signup): ${game.game_name} (ID: ${trialId}) - ${cfg.players} signups seeded`);
     }
 
     await client.query('COMMIT');

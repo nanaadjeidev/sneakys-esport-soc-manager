@@ -1,7 +1,7 @@
 /**
  * Committee Management Routes
  *
- * Thin index — mounts domain sub-routers with university scoping:
+ * Thin index - mounts domain sub-routers with university scoping:
  */
 
 import express from 'express';

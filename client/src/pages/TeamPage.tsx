@@ -787,7 +787,7 @@ const TeamPage = () => {
             </Section>
           )}
 
-          {/* Scrim history — members only */}
+          {/* Scrim history - members only */}
           {isMember && (
             <Section title="Scrim History (Members Only)">
               {scrims.length === 0 ? (

@@ -12,7 +12,7 @@ beforeAll(async () => {
   userId = user.rows[0].user_id;
   uniId = user.rows[0].uni_id;
 
-  // President role (is_president = TRUE — set by migration 081)
+  // President role (is_president = TRUE - set by migration 081)
   const presidentRole = await ctx.pool.query(
     'SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE', [uniId]
   );

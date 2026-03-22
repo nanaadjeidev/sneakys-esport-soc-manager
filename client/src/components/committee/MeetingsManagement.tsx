@@ -76,12 +76,12 @@ interface DiscordChannel { id: string; name: string; parentId?: string | null }
 interface DiscordChannelGroup { label: string; channels: DiscordChannel[] }
 interface CommitteeMember { user_id: number; username: string; display_name: string }
 
-// Themed checkbox — replaces native <input type="checkbox"> throughout the modal
+// Themed checkbox - replaces native <input type="checkbox"> throughout the modal
 function ThemedCheckbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
   return (
     <button
       type="button"
-      onClick={onChange}
+      onClick={(e) => { e.stopPropagation(); onChange(); }}
       className="shrink-0 relative flex items-center justify-center rounded"
       style={{
         width: 18,
@@ -297,7 +297,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
                 className="w-full px-3 py-2 rounded-lg border outline-none"
                 style={inputStyle}
               >
-                <option value="">— None —</option>
+                <option value="">- None -</option>
                 {voiceGroups.map(g => (
                   <optgroup key={g.label} label={g.label}>
                     {g.channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
@@ -321,7 +321,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
                 className="w-full px-3 py-2 rounded-lg border outline-none"
                 style={inputStyle}
               >
-                <option value="">— None —</option>
+                <option value="">- None -</option>
                 {textGroups.map(g => (
                   <optgroup key={g.label} label={g.label}>
                     {g.channels.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
@@ -391,7 +391,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
           {/* Manual attendees */}
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
-              Manual Attendees <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>(guests — not tracked)</span>
+              Manual Attendees <span className="text-xs font-normal" style={{ color: homeTheme.text.muted }}>(guests - not tracked)</span>
             </label>
             <div className="flex gap-2 mb-2">
               <input
@@ -1019,7 +1019,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                 {(detailMeeting.manual_attendees ?? []).length > 0 && (
                   <div>
                     <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
-                      Manual Attendees <span style={{ color: homeTheme.text.muted }}>(guests — not tracked)</span>
+                      Manual Attendees <span style={{ color: homeTheme.text.muted }}>(guests - not tracked)</span>
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {detailMeeting.manual_attendees.map((name, i) => (
@@ -1045,7 +1045,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                           />
                           <span>{r.offset_label ?? 'Reminder'}</span>
                           <span style={{ color: homeTheme.text.muted }}>
-                            — {new Date(r.remind_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                            - {new Date(r.remind_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
                           </span>
                           {r.sent && <span style={{ color: '#4ade80' }}>sent</span>}
                         </div>

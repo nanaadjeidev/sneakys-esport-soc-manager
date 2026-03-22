@@ -58,14 +58,14 @@ export const UserHoverCard = ({ username, children }: Props) => {
     setIsLoading(true);
     try {
       const raw = await userService.getUserProfile(username);
-      if (!raw) return; // 404 — profile not found, leave card empty
+      if (!raw) return; // 404 - profile not found, leave card empty
       const d: UserData = {
         profile: raw.profile,
         teams: (raw.teams || []).filter((t: any) => t.is_active).slice(0, 4),
       };
       cache.set(username, d);
       setData(d);
-    } catch { /* hover card: silent failure — non-critical UI */ }
+    } catch { /* hover card: silent failure - non-critical UI */ }
     finally { setIsLoading(false); }
   }, [username]);
 

@@ -81,7 +81,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
   const [activePlayer, setActivePlayer] = useState<Player | null>(null);
   const [mobileTab, setMobileTab] = useState<'teamA' | 'teamB' | 'unassigned'>('teamA');
 
-  // Only reset working state when the modal opens fresh — NOT on every prop change,
+  // Only reset working state when the modal opens fresh - NOT on every prop change,
   // which would wipe out local edits (e.g. auto-assign) when socket events update lobbies
   const prevIsOpen = useRef(false);
   useEffect(() => {
@@ -103,7 +103,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
         return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
       }
     }
-    // No match data yet — use pretrial seeding (1-10) mapped to 0-100 scale
+    // No match data yet - use pretrial seeding (1-10) mapped to 0-100 scale
     if (player.trialRating != null) return player.trialRating * 10;
     return 50;
   };

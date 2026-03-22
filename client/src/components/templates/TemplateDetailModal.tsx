@@ -92,7 +92,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
       const data = await getGameCharacters(template.game_id);
       setCharacters((data?.characters ?? []) as Character[]);
     } catch {
-      // Non-critical — character names will fall back to IDs
+      // Non-critical - character names will fall back to IDs
     } finally {
       setLoadingCharacters(false);
     }
@@ -143,7 +143,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
       onUpdate?.();
       setShowMappingModal(false);
     } catch {
-      // Error handled silently — user sees no change
+      // Error handled silently - user sees no change
     }
   };
 
@@ -161,7 +161,7 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
     } catch {
-      // Non-critical — silently fail; user still has other actions available
+      // Non-critical - silently fail; user still has other actions available
     } finally {
       setIsDownloading(false);
     }

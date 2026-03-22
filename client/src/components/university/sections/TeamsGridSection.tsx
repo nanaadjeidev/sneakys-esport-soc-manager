@@ -239,7 +239,7 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
     <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} />
 
-      {/* Active teams — or empty state when all are inactive */}
+      {/* Active teams - or empty state when all are inactive */}
       {activeTeams.length === 0 && inactiveTeams.length > 0 && (
         <p className="text-gray-400 text-sm mb-4">No active teams at the moment.</p>
       )}
@@ -254,7 +254,7 @@ const TeamsGridSection = ({ teams, accentColor = '#6366f1', cardColor = '#1e293b
         />
       ))}
 
-      {/* Inactive teams — collapsed by default */}
+      {/* Inactive teams - collapsed by default */}
       {inactiveTeams.length > 0 && (
         <div className="mt-6">
           {showInactive && (

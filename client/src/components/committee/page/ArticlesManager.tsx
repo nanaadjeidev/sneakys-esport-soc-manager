@@ -67,7 +67,7 @@ const ArticlesManager = ({ uniId }: Props) => {
         x.article_id === a.article_id ? { ...x, is_published: !a.is_published } : x
       ));
     } catch {
-      // Toggle failed silently — user can retry
+      // Toggle failed silently - user can retry
     }
   };
 

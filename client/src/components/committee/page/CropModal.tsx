@@ -156,7 +156,7 @@ const CropModal = ({
             className="block"
             style={{ maxWidth: '80vw', maxHeight: '65vh', display: 'block' }}
           />
-          {/* Dimming overlay — 4 strips around crop box */}
+          {/* Dimming overlay - 4 strips around crop box */}
           {(['top', 'bottom', 'left', 'right'] as const).map(side => {
             const cl = `${crop.x * 100}%`;
             const ct = `${crop.y * 100}%`;

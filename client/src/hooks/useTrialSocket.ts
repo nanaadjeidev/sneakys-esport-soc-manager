@@ -136,7 +136,7 @@ export function useTrialSocket({
         id: `sys_round_${currentRound}_${Date.now()}`,
         type: 'system',
         displayName: 'system',
-        text: `Round ${currentRound} started — moving players`,
+        text: `Round ${currentRound} started: moving players`,
         timestamp: new Date().toISOString(),
         icon: 'round',
       }]);
@@ -145,7 +145,7 @@ export function useTrialSocket({
 
     socket.on('presence-update', (users: ConnectedUser[]) => {
       if (!hasInitialPresenceRef.current) {
-        // First snapshot — don't announce as joins, just set baseline
+        // First snapshot - don't announce as joins, just set baseline
         hasInitialPresenceRef.current = true;
         prevConnectedUsersRef.current = users;
         setConnectedUsers(users);
@@ -214,7 +214,7 @@ export function useTrialSocket({
         id: `sys_finish_${Date.now()}`,
         type: 'system',
         displayName: 'system',
-        text: 'Trial complete — team recommendations generated',
+        text: 'Trial complete: team recommendations generated',
         timestamp: new Date().toISOString(),
         icon: 'finish',
       }]);

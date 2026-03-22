@@ -31,6 +31,9 @@ interface ScrimRequest {
   created_by_username: string;
   created_by_name: string;
   application_count?: number;
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
 }
 
 interface Match {
@@ -48,6 +51,9 @@ interface Match {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
   winner_team_id: number | null;
   score: string | null;
   result_notes: string | null;
@@ -194,7 +200,7 @@ const ScrimsPage = () => {
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={() => navigate(-1)}
+            <button onClick={() => navigate('/')}
               className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
               style={{ color: 'var(--text-muted)' }}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -367,7 +373,7 @@ const ScrimsPage = () => {
                               match={m}
                               captainTeams={captainTeams}
                               onUpdate={refresh}
-                              onRecordResult={setResultMatch}
+                              onRecordResult={(m) => setResultMatch(m)}
                             />
                           ))}
                         </div>

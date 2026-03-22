@@ -240,7 +240,7 @@ const TrialsPage: React.FC = () => {
   const [unassignedFromTeams, setUnassignedFromTeams] = useState<Player[]>([]);
   const [activeDragPlayer, setActiveDragPlayer] = useState<Player | null>(null);
 
-  // Require 8px of movement before a drag starts — allows plain clicks to fire
+  // Require 8px of movement before a drag starts - allows plain clicks to fire
   const finalTeamSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
   );
@@ -278,7 +278,7 @@ const TrialsPage: React.FC = () => {
     filterTeam?: 'teamA' | 'teamB';
   } | null>(null);
   // Track what was auto-locked when the rating panel opened, so we release only
-  // what we acquired — not a lock the user independently held via Adjust modal.
+  // what we acquired - not a lock the user independently held via Adjust modal.
   // { type: 'team', lobbyIndex, matchIndex, teamId } or { type: 'lobby', lobbyId }
   const autoLockRef = useRef<
     | { type: 'team'; lobbyIndex: number; matchIndex: number; teamId: 'teamA' | 'teamB' }
@@ -498,7 +498,7 @@ const TrialsPage: React.FC = () => {
 
   // Broadcast rate modal open/close to other operators.
   // Fires for both MetricsRatingModal (non-readOnly) and LiveRatingPanel.
-  // readOnly view is observing only — don't count as "rating".
+  // readOnly view is observing only - don't count as "rating".
   useEffect(() => {
     if (!isConnected) return;
     const isActivelyRating = (metricsModal && !metricsModal.readOnly) || !!liveRatingPanel;
@@ -554,7 +554,7 @@ const TrialsPage: React.FC = () => {
       }
 
       // Initialize lobbies from saved state or create empty ones.
-      // Must check .length > 0 — [] is truthy but means no assignments yet.
+      // Must check .length > 0 - [] is truthy but means no assignments yet.
       if (data.lobbyState && data.lobbyState.lobbies && data.lobbyState.lobbies.length > 0) {
         setLobbies(data.lobbyState.lobbies);
         const round = data.lobbyState.currentRound || 1;
@@ -648,7 +648,7 @@ const TrialsPage: React.FC = () => {
       });
       setHasUnsavedChanges(false);
     } catch {
-      // Non-critical save failure — state preserved locally
+      // Non-critical save failure - state preserved locally
     }
   };
 
@@ -1012,7 +1012,7 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleReportWin = (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): void => {
-    // Always complete immediately — rating is done separately via per-team Rate buttons
+    // Always complete immediately - rating is done separately via per-team Rate buttons
     completeMatch(lobbyIndex, matchIndex, winningTeam);
   };
 
@@ -1050,7 +1050,7 @@ const TrialsPage: React.FC = () => {
         setUnassignedFromTeams([]);
       }
     } catch {
-      // Non-critical — teams remain as-is
+      // Non-critical - teams remain as-is
     }
   };
 
@@ -1076,7 +1076,7 @@ const TrialsPage: React.FC = () => {
     if (match.status !== 'completed') {
       completeMatch(lobbyIndex, matchIndex, winningTeam);
     } else if (isShowingFinalTeams) {
-      // Re-rating from history with final teams shown — regenerate teams
+      // Re-rating from history with final teams shown - regenerate teams
       handleRegenerateTeams(updatedScores);
     }
   };
@@ -1351,7 +1351,7 @@ const TrialsPage: React.FC = () => {
         if (result.granted) {
           autoLockRef.current = { type: 'team', lobbyIndex, matchIndex, teamId: filterTeam };
         }
-        // Still open the panel even if claim wasn't granted — they can see who holds it
+        // Still open the panel even if claim wasn't granted - they can see who holds it
       } else {
         // Full lobby (lobbyMode): lock the lobby
         const lobby = lobbies[lobbyIndex];
@@ -1865,7 +1865,7 @@ const TrialsPage: React.FC = () => {
       setEditableFinalTeams(buildEditableTeams((data as any).finalTeams));
       setUnassignedFromTeams([]);
       setIsShowingFinalTeams(true);
-      addSystemMessage('Trial complete — team recommendations generated', 'finish');
+      addSystemMessage('Trial complete: team recommendations generated', 'finish');
       if (isConnected) {
         emitTrialFinished({
           finalTeams: (data as any).finalTeams,
@@ -1937,7 +1937,7 @@ const TrialsPage: React.FC = () => {
       }
     }
 
-    // Fallback: demo mode (no trial_session_id) — simple increment + reset
+    // Fallback: demo mode (no trial_session_id) - simple increment + reset
     if (!trial_session_id || !uni_id) {
       const newRound = currentRound + 1;
       setCurrentRound(newRound);
@@ -2017,7 +2017,7 @@ const TrialsPage: React.FC = () => {
       setCurrentRound(newRound);
       setViewingRound(newRound);
       setLobbies(data.recommendedLobbies);
-      addSystemMessage(`Round ${newRound} started — moving players`, 'round');
+      addSystemMessage(`Round ${newRound} started: moving players`, 'round');
       if (isConnected) emitRoundUpdate(newRound, data.recommendedLobbies);
       setShowRecommendedBanner(true);
     } catch (err: any) {
@@ -2249,7 +2249,7 @@ const TrialsPage: React.FC = () => {
                     ? 'bg-amber-600/20 border-amber-500/40 text-amber-300'
                     : 'bg-slate-600/20 border-slate-500/40 text-slate-400 hover:bg-slate-600/30'
                 }`}
-                title={moveOrganisers ? 'Organisers will be moved by the bot — click to disable' : 'Organisers are excluded from bot moves — click to enable'}
+                title={moveOrganisers ? 'Organisers will be moved by the bot. Click to disable.' : 'Organisers are excluded from bot moves. Click to enable.'}
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -2369,7 +2369,7 @@ const TrialsPage: React.FC = () => {
                     </button>
                   </>
                 ) : finalTeams !== null ? (
-                  /* Teams already generated — show Regenerate + End Trial */
+                  /* Teams already generated - show Regenerate + End Trial */
                   <>
                     <button
                       onClick={handleRegenerateFromButton}
@@ -2495,7 +2495,7 @@ const TrialsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Final Teams View — Editable (hidden when viewing history) */}
+      {/* Final Teams View - Editable (hidden when viewing history) */}
       {isShowingFinalTeams && !isViewingHistory && editableFinalTeams && (
         <div className="max-w-7xl mx-auto mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -2650,7 +2650,7 @@ const TrialsPage: React.FC = () => {
                                       : 'text-red-400'
                                     : theme.textMuted
                                 }`}>
-                                  {player.trialRating != null ? player.trialRating.toFixed(1) : '—'}
+                                  {player.trialRating != null ? player.trialRating.toFixed(1) : '-'}
                                 </span>
                               </div>
                             </DraggableFinalPlayer>
@@ -2685,7 +2685,7 @@ const TrialsPage: React.FC = () => {
                           </svg>
                           <span className={`text-sm ${theme.textPrimary}`}>{player.name}</span>
                           <span className={`text-xs ml-auto ${theme.textMuted}`}>
-                            {player.trialRating != null ? player.trialRating.toFixed(1) : '—'}
+                            {player.trialRating != null ? player.trialRating.toFixed(1) : '-'}
                           </span>
                         </div>
                       </DraggableFinalPlayer>
@@ -2704,7 +2704,7 @@ const TrialsPage: React.FC = () => {
                 <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${theme.surface} border ${theme.border} shadow-xl`}>
                   <span className={`font-medium text-sm ${theme.textPrimary}`}>{activeDragPlayer.name}</span>
                   <span className={`text-xs ${theme.textMuted}`}>
-                    {activeDragPlayer.trialRating != null ? activeDragPlayer.trialRating.toFixed(1) : '—'}
+                    {activeDragPlayer.trialRating != null ? activeDragPlayer.trialRating.toFixed(1) : '-'}
                   </span>
                 </div>
               )}
@@ -2816,7 +2816,7 @@ const TrialsPage: React.FC = () => {
                             {lobbyLocks[lobby.id].displayName} is editing
                           </span>
                           <p className="text-[10px] text-amber-400/70 leading-tight">
-                            Lobby locked — changes by others are blocked
+                            Lobby locked. Changes by others are blocked.
                           </p>
                         </div>
                       </div>
@@ -3347,7 +3347,7 @@ const TrialsPage: React.FC = () => {
       />
     )}
 
-    {/* Trial Chat — floating collapsible panel */}
+    {/* Trial Chat - floating collapsible panel */}
     <TrialChatPanel
       messages={chatMessages}
       currentUserId={user?.user_id}

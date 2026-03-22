@@ -9,6 +9,7 @@ interface Match {
   challenged_name: string;
   game_name: string;
   match_type: 'scrim' | 'exhibition';
+  best_of: number | null;
 }
 
 interface Props {
@@ -18,22 +19,58 @@ interface Props {
 }
 
 export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
-  const [winner, setWinner] = useState<'challenger' | 'challenged' | 'draw'>('challenger');
-  const [score, setScore] = useState('');
+  const [challengerScore, setChallengerScore] = useState<string>('');
+  const [challengedScore, setChallengedScore] = useState<string>('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const winsNeeded = match.best_of ? Math.ceil(match.best_of / 2) : null;
+
+  const cScore = challengerScore === '' ? null : parseInt(challengerScore, 10);
+  const dScore = challengedScore === '' ? null : parseInt(challengedScore, 10);
+  const bothFilled = cScore !== null && dScore !== null && !isNaN(cScore) && !isNaN(dScore);
+
+  // Derived result shown in real time
+  let derivedWinnerId: number | null = null;
+  let derivedLabel: string | null = null;
+  if (bothFilled) {
+    if (cScore > dScore) {
+      derivedWinnerId = match.challenger_team_id;
+      derivedLabel = `${match.challenger_name} wins`;
+    } else if (dScore > cScore) {
+      derivedWinnerId = match.challenged_team_id;
+      derivedLabel = `${match.challenged_name} wins`;
+    } else {
+      derivedWinnerId = null;
+      derivedLabel = 'Draw';
+    }
+  }
+
+  const validate = (): string | null => {
+    if (!bothFilled) return 'Enter a score for both teams';
+    if (cScore! < 0 || dScore! < 0) return 'Scores cannot be negative';
+    if (winsNeeded !== null) {
+      const maxScore = Math.max(cScore!, dScore!);
+      if (maxScore !== winsNeeded) {
+        return `With Best of ${match.best_of}, one team must reach exactly ${winsNeeded} wins`;
+      }
+      if (cScore === dScore) {
+        return `A draw is not possible in Best of ${match.best_of}`;
+      }
+    }
+    return null;
+  };
+
   const submit = async () => {
+    const validationError = validate();
+    if (validationError) { setError(validationError); return; }
     setSubmitting(true); setError('');
-    const winner_team_id =
-      winner === 'challenger' ? match.challenger_team_id
-      : winner === 'challenged' ? match.challenged_team_id
-      : null;
     try {
       await recordMatchResult(match.match_id, {
-        winner_team_id,
-        is_draw: winner === 'draw',
+        winner_team_id: derivedWinnerId,
+        score: `${cScore}-${dScore}`,
+        notes: notes.trim() || null,
       });
       onRecorded();
       onClose();
@@ -44,13 +81,7 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
     }
   };
 
-  const inputCls = 'w-full px-3 py-2 rounded-lg text-sm focus:outline-none focus:border-indigo-400 border bg-white/10 border-white/20 text-white placeholder-white/30';
-
-  const options = [
-    { value: 'challenger', label: match.challenger_name },
-    { value: 'challenged', label: match.challenged_name },
-    { value: 'draw',       label: 'Draw' },
-  ] as const;
+  const inputCls = 'w-full px-3 py-2 rounded-lg text-sm focus:outline-none focus:border-indigo-400 border bg-white/10 border-white/20 text-white placeholder-white/30 text-center text-xl font-bold';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
@@ -62,9 +93,59 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
 
         <div className="p-5 space-y-4">
           <p className="text-sm font-medium text-center" style={{ color: 'var(--text-secondary)' }}>
-            {match.challenger_name} vs {match.challenged_name}
-            <span className="block text-xs text-white/30 mt-0.5">{match.game_name}</span>
+            {match.game_name}
+            {match.best_of && (
+              <span className="ml-2 text-xs px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: 'rgba(99,102,241,0.15)', color: '#a5b4fc' }}>
+                Best of {match.best_of} · First to {winsNeeded}
+              </span>
+            )}
           </p>
+
+          {/* Score inputs */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 flex flex-col gap-1">
+              <label className="text-xs font-medium text-center truncate" style={{ color: 'var(--text-muted)' }}>
+                {match.challenger_name}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={match.best_of ?? 999}
+                className={inputCls}
+                value={challengerScore}
+                onChange={e => { setChallengerScore(e.target.value); setError(''); }}
+                placeholder="0"
+              />
+            </div>
+            <span className="text-white/30 font-bold text-lg shrink-0 pt-5">–</span>
+            <div className="flex-1 flex flex-col gap-1">
+              <label className="text-xs font-medium text-center truncate" style={{ color: 'var(--text-muted)' }}>
+                {match.challenged_name}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={match.best_of ?? 999}
+                className={inputCls}
+                value={challengedScore}
+                onChange={e => { setChallengedScore(e.target.value); setError(''); }}
+                placeholder="0"
+              />
+            </div>
+          </div>
+
+          {/* Live derived result */}
+          {bothFilled && !error && (
+            <div className="rounded-lg px-3 py-2 text-center text-sm font-semibold"
+              style={{
+                backgroundColor: derivedLabel === 'Draw' ? 'rgba(100,116,139,0.12)' : 'rgba(34,197,94,0.10)',
+                color: derivedLabel === 'Draw' ? '#94a3b8' : '#4ade80',
+                border: `1px solid ${derivedLabel === 'Draw' ? 'rgba(100,116,139,0.2)' : 'rgba(34,197,94,0.2)'}`,
+              }}>
+              {derivedLabel}
+            </div>
+          )}
 
           {/* Info banner */}
           <div className="rounded-lg px-3 py-2 text-xs"
@@ -75,36 +156,16 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-white/50 mb-2">Who won?</label>
-            <div className="flex flex-col gap-2">
-              {options.map(opt => (
-                <button key={opt.value} type="button" onClick={() => setWinner(opt.value)}
-                  className="py-2.5 px-3 rounded-lg border text-sm text-left font-medium transition-all"
-                  style={{
-                    borderColor: winner === opt.value ? '#6366f1' : 'rgba(255,255,255,0.1)',
-                    backgroundColor: winner === opt.value ? 'rgba(99,102,241,0.15)' : 'transparent',
-                    color: winner === opt.value ? '#a5b4fc' : 'rgba(255,255,255,0.5)',
-                  }}>
-                  {winner === opt.value ? '✓ ' : ''}{opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-white/50 mb-1">
-              Score <span className="text-white/25">(optional)</span>
-            </label>
-            <input className={inputCls} value={score} onChange={e => setScore(e.target.value)}
-              placeholder='e.g. 2-1 or 16-12' maxLength={50} />
-          </div>
-
-          <div>
             <label className="block text-xs font-medium text-white/50 mb-1">
               Notes <span className="text-white/25">(optional)</span>
             </label>
-            <textarea className={`${inputCls} resize-none`} rows={2} value={notes}
-              onChange={e => setNotes(e.target.value)} placeholder='Good match, GGs…' />
+            <textarea
+              className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none focus:border-indigo-400 border bg-white/10 border-white/20 text-white placeholder-white/30 resize-none"
+              rows={2}
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              placeholder="Good match, GGs…"
+            />
           </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
@@ -114,7 +175,7 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
           <button onClick={onClose} className="flex-1 py-2 rounded-lg border border-white/15 text-white/60 text-sm hover:bg-white/5">
             Cancel
           </button>
-          <button onClick={submit} disabled={submitting}
+          <button onClick={submit} disabled={submitting || !bothFilled}
             className="flex-1 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
             {submitting ? 'Submitting…' : 'Submit Result'}

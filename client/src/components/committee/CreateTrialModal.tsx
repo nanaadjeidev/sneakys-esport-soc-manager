@@ -257,7 +257,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       setSelectedGameConfig(config);
       setRoleEntries(roleConfigToEntries(config.roleConfig));
     } catch {
-      // Non-critical — role config defaults will be used
+      // Non-critical - role config defaults will be used
     }
   };
 
@@ -280,7 +280,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
           if (perm.game_id) {
             managedGameIds.add(perm.game_id);
           } else {
-            // Global manage_teams (no game restriction) — treat same as admin
+            // Global manage_teams (no game restriction) - treat same as admin
             managedGameIds.add(-1);
           }
         }
@@ -585,7 +585,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       setCopySuccess(true);
       setTimeout(() => setCopySuccess(false), 2000);
     } catch {
-      // Non-critical — clipboard API may be blocked in some contexts
+      // Non-critical - clipboard API may be blocked in some contexts
     }
   };
 
@@ -1009,7 +1009,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               borderColor: `${homeTheme.accents.primary}22`,
                               color: homeTheme.text.secondary,
                             }}
-                            placeholder="Role description shown to applicants (optional) — e.g. 'Entry fraggers who open up sites'"
+                            placeholder="Role description shown to applicants (optional) - e.g. 'Entry fraggers who open up sites'"
                           />
                           )}
                         </div>
@@ -1196,7 +1196,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               </p>
             </div>
 
-            {/* Discord Scheduled Event — only shown when a Discord server is linked */}
+            {/* Discord Scheduled Event - only shown when a Discord server is linked */}
             {discordGuildLinked && (
               <div>
                 <label

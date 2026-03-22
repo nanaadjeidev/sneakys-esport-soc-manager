@@ -43,7 +43,7 @@ describe('teams routes', () => {
     const res = await request(authed.app)
       .put(`/api/teams/${teamId}/description`)
       .send({ description: 'A great team' });
-    // userId is not captain of this team — expect 403
+    // userId is not captain of this team - expect 403
     expect([403, 404]).toContain(res.status);
     await authed.pool.end();
   });

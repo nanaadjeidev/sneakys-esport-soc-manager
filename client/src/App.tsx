@@ -16,6 +16,7 @@ import UniversityProfilePage from './pages/UniversityProfilePage';
 import UniversityPreviewPage from './pages/UniversityPreviewPage';
 import UserProfilePage from './pages/UserProfilePage';
 import ScrimsPage from './pages/ScrimsPage';
+import ScrimDashboardPage from './pages/ScrimDashboardPage';
 import TeamPage from './pages/TeamPage';
 import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
@@ -26,6 +27,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import ReverificationBanner from './components/ReverificationBanner';
 
 /**
  * Main App component.
@@ -38,6 +40,7 @@ const App: React.FC = () => {
         <AuthProvider>
           <DialogProvider>
             <Router>
+              <ReverificationBanner />
               <Routes>
                 <Route path="/" element={<Homepage />} />
                 <Route path="/universities" element={<UniversitiesPage />} />
@@ -55,6 +58,7 @@ const App: React.FC = () => {
                 <Route path="/templates" element={<TemplateBoardPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />
                 <Route path="/scrims" element={<ScrimsPage />} />
+                <Route path="/scrims/match/:matchId" element={<ScrimDashboardPage />} />
                 <Route path="/team/:team_id" element={<TeamPage />} />
                 <Route path="/auth/verify-email" element={<VerifyEmail />} />
                 <Route path="/auth/success" element={<AuthSuccess />} />
@@ -107,7 +111,7 @@ const App: React.FC = () => {
                 {/* Explicit error routes (e.g. navigated to from auth context or API handlers) */}
                 <Route path="/error/:code" element={<ErrorPage />} />
 
-                {/* 404 catch-all — must be last */}
+                {/* 404 catch-all - must be last */}
                 <Route path="*" element={<ErrorPage code={404} />} />
               </Routes>
             </Router>

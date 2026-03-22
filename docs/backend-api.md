@@ -195,7 +195,7 @@ Trial signups (committee-managed):
 
 - `POST /api/trials/public/:url_slug/:game_name/signup`
   - Requires authentication.
-  - Rate limited to 5 signups per hour per IP.
+  - Rate limited to 15 signup attempts per hour per authenticated user.
   - Body: `{ custom_responses, rank_id }`.
 
 ## Templates API (`/api/templates`)

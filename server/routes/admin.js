@@ -888,7 +888,7 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       );
     }
 
-    // Update user's university — clear email/verified so they need to re-verify
+    // Update user's university - clear email/verified so they need to re-verify
     await req.db.query(
       `UPDATE "User"
        SET uni_id = $2,
@@ -1178,7 +1178,7 @@ router.put('/universities/:uni_id/hide', validate(UniIdParams, 'params'), valida
 
 /**
  * PUT /api/admin/universities/:uni_id/disable
- * Toggle university disabled state — blocks committee portal, member dashboard, and public page
+ * Toggle university disabled state - blocks committee portal, member dashboard, and public page
  * body: { disable: boolean }
  */
 router.put('/universities/:uni_id/disable', validate(UniIdParams, 'params'), validate(z.object({ disable: z.boolean() })), async (req, res) => {
@@ -2552,7 +2552,7 @@ router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams,
     if (isClosing) {
       const rep = result.rows[0];
       sendEmailIfPreferred(req.db, rep.reported_by, 'report_received', () =>
-        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status })
+        buildReportReceivedEmail({ reportType: rep.report_type, status: rep.status, resolutionNote: rep.resolution_note || null })
       );
     }
 
@@ -2579,8 +2579,8 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
   } = req.query;
 
   const safeLimit = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
-  const safePage  = Math.max(parseInt(page) || 1, 1);
-  const offset    = (safePage - 1) * safeLimit;
+  const safePage = Math.max(parseInt(page) || 1, 1);
+  const offset = (safePage - 1) * safeLimit;
 
   try {
     const conditions = [];
@@ -2940,7 +2940,7 @@ router.post('/backups/trigger', requirePlatformAdmin, validate(TriggerBackupBody
 
     res.status(202).json({ backup: row.rows[0] });
 
-    // Background execution — fire and forget
+    // Background execution - fire and forget
     runBackup(req.db, 'manual', req.adminUser.userId, row.rows[0].id)
       .catch((err) => {
         logger.error('[admin/backups] Manual backup failed', { error: err.message, backup_id: row.rows[0].id });
@@ -2995,7 +2995,7 @@ router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'pa
       return res.status(404).json({ error: 'Backup not found' });
     }
     const { file_path, filename } = result.rows[0];
-    
+
     // Delete file from disk (ignore if already gone)
     try {
       await unlink(file_path);
@@ -3004,15 +3004,15 @@ router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'pa
         logger.warn('[admin/backups] Could not delete backup file', { error: unlinkErr.message, file_path });
       }
     }
-    
+
     await req.db.query('DELETE FROM backup_file WHERE id = $1', [req.params.id]);
-    
+
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
       actionType: 'delete_backup',
       actionDetails: { backup_id: Number(req.params.id), filename },
     });
-    
+
     return res.json({ success: true });
   } catch (err) {
     logger.error('[admin/backups] delete error', { error: err.message });
@@ -3043,12 +3043,12 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
     // CPU load averages
     const [load_1, load_5, load_15] = os.loadavg();
 
-    // Disk — statfs on the server directory (same partition as backups)
+    // Disk - statfs on the server directory (same partition as backups)
     const diskStats = await statfs(path.resolve(__dirname, '..'));
     const disk_total = diskStats.blocks * diskStats.bsize;
     const disk_free = diskStats.bfree * diskStats.bsize;
 
-    // Backup folder size — readdir + stat loop (no du CLI)
+    // Backup folder size - readdir + stat loop (no du CLI)
     let backup_size = 0;
     let backup_count = 0;
     try {
@@ -3059,17 +3059,17 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
         if (s.isFile()) { backup_size += s.size; backup_count++; }
       }
     } catch {
-      // BACKUPS_DIR may not exist yet — silently handle
+      // BACKUPS_DIR may not exist yet - silently handle
     }
 
-    // Docker detection — /.dockerenv file check only (no subprocess)
+    // Docker detection - /.dockerenv file check only (no subprocess)
     let docker = null;
     try {
       const { access } = await import('node:fs/promises');
       await access('/.dockerenv');
       docker = { available: true, detection_method: 'dockerenv_file' };
     } catch {
-      // Not in Docker — omit section
+      // Not in Docker - omit section
     }
 
     logger.info('admin.server-stats.read', ctx(req, {}));
@@ -3108,11 +3108,11 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
 // ─── Support Server ──────────────────────────────────────────────────────────
 
 const SupportServerBody = z.object({
-  support_server_id:              z.string().min(1).optional(),
-  support_server_invite:          z.string().url().or(z.string().length(0)).optional().nullable(),
-  support_server_name:            z.string().max(100).optional().nullable(),
+  support_server_id: z.string().min(1).optional(),
+  support_server_invite: z.string().url().or(z.string().length(0)).optional().nullable(),
+  support_server_name: z.string().max(100).optional().nullable(),
   support_server_committee_role_id: z.string().optional().nullable(),
-  support_server_admin_role_id:   z.string().optional().nullable(),
+  support_server_admin_role_id: z.string().optional().nullable(),
 });
 
 const UniSupportRoleBody = z.object({
@@ -3137,10 +3137,12 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
          )`
       ),
       req.db.query(
-        `SELECT uni_id, uni_name, url_slug, support_server_role_id
-         FROM university
-         WHERE is_hidden = FALSE OR is_hidden IS NULL
-         ORDER BY uni_name ASC`
+        `SELECT u.uni_id, u.uni_name, u.url_slug, u.support_server_role_id,
+                upc.accent_color
+         FROM university u
+         LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id
+         WHERE u.is_hidden = FALSE OR u.is_hidden IS NULL
+         ORDER BY u.uni_name ASC`
       ),
     ]);
 
@@ -3148,11 +3150,11 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
     for (const row of configRes.rows) config[row.key] = row.value;
 
     res.json({
-      support_server_id:                config['support_server_id'] || null,
-      support_server_invite:            config['support_server_invite'] || null,
-      support_server_name:              config['support_server_name'] || null,
+      support_server_id: config['support_server_id'] || null,
+      support_server_invite: config['support_server_invite'] || null,
+      support_server_name: config['support_server_name'] || null,
       support_server_committee_role_id: config['support_server_committee_role_id'] || null,
-      support_server_admin_role_id:     config['support_server_admin_role_id'] || null,
+      support_server_admin_role_id: config['support_server_admin_role_id'] || null,
       universities: unisRes.rows,
     });
   } catch (err) {
@@ -3195,7 +3197,7 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
       const bot = req.app.get('discordBot');
       bot?.getFeature?.('supportServerSync')?.invalidateConfig?.();
     } catch {
-      // Bot may not be running — non-fatal
+      // Bot may not be running - non-fatal
     }
 
     await createAuditLog(req, 'support_server_config_updated', { fields: Object.keys(req.body) });
@@ -3232,6 +3234,421 @@ router.put(
     }
   }
 );
+
+/**
+ * POST /api/admin/support-server/university/:uni_id/create-role
+ * Auto-create a Discord role in the support server for a university,
+ * using their page builder accent colour if available.
+ */
+router.post(
+  '/support-server/university/:uni_id/create-role',
+  requirePlatformAdmin,
+  validate(UniIdParams, 'params'),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    try {
+      const uniRes = await req.db.query(
+        `SELECT u.uni_name, upc.accent_color
+         FROM university u
+         LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id
+         WHERE u.uni_id = $1`,
+        [uni_id]
+      );
+      if (!uniRes.rows.length) return res.status(404).json({ error: 'University not found' });
+      const { uni_name, accent_color } = uniRes.rows[0];
+
+      const bot = req.app.locals.discordBot;
+      const sync = bot?.getFeature?.('supportServerSync');
+      if (!sync) return res.status(503).json({ error: 'Discord bot is not available' });
+
+      const roleId = await sync.createUniversityRole(parseInt(uni_id), uni_name, accent_color);
+      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role — check bot permissions and support server config' });
+
+      await createAuditLog(req, 'university_support_role_created', { uni_id, role_id: roleId });
+      logger.info('admin.support-server.role-created', ctx(req, { uni_id, role_id: roleId }));
+      res.json({ role_id: roleId });
+    } catch (err) {
+      logger.error('admin.support-server.create-role_failed', ctx(req, { error: err.message }));
+      res.status(500).json({ error: 'Failed to create university Discord role' });
+    }
+  }
+);
+
+// ─── Scrims Admin ─────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/scrims/matches
+ * List all scrim/exhibition matches with result info.
+ */
+router.get('/scrims/matches', requirePlatformAdmin, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.status, sm.scheduled_at, sm.created_at,
+              sm.best_of, sm.confirm_mode,
+              sm.challenger_team_id, sm.challenged_team_id,
+              t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+              u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+              g.game_name,
+              sr.winner_team_id, sr.score, sr.result_status
+       FROM scrim_match sm
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+       LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       LEFT JOIN scrim_result sr ON sr.match_id = sm.match_id
+       ORDER BY sm.created_at DESC
+       LIMIT 500`
+    );
+    res.json({ matches: result.rows });
+  } catch (err) {
+    logger.error('admin.scrims.matches_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to fetch matches' });
+  }
+});
+
+/**
+ * PUT /api/admin/scrims/matches/:matchId/override
+ * Override a match result - force-sets winner, score, and marks complete.
+ */
+router.put('/scrims/matches/:matchId/override', requirePlatformAdmin, async (req, res) => {
+  const { matchId } = req.params;
+  const { winner_team_id, score, notes } = req.body;
+
+  try {
+    ``
+    const matchRes = await req.db.query(
+      `SELECT match_id, challenger_team_id, challenged_team_id FROM scrim_match WHERE match_id = $1`,
+      [matchId]
+    );
+    if (matchRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    const match = matchRes.rows[0];
+
+    if (winner_team_id !== null && winner_team_id !== undefined) {
+      const winnerId = Number(winner_team_id);
+      if (winnerId !== match.challenger_team_id && winnerId !== match.challenged_team_id) {
+        return res.status(400).json({ error: 'Winner must be one of the two teams' });
+      }
+    }
+
+    // Replace any existing result record then insert the override
+    await req.db.query(`DELETE FROM scrim_result WHERE match_id = $1`, [matchId]);
+    await req.db.query(
+      `INSERT INTO scrim_result (match_id, winner_team_id, score, notes, result_status, recorded_by)
+       VALUES ($1, $2, $3, $4, 'confirmed', $5)`,
+      [matchId, winner_team_id || null, score || null, notes || null, req.session.userId]
+    );
+
+    // Mark match completed
+    await req.db.query(
+      `UPDATE scrim_match SET status = 'completed' WHERE match_id = $1`,
+      [matchId]
+    );
+
+    await createAuditLog(req, 'scrim_result_overridden', { matchId, winnerId: winner_team_id, score, notes });
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('admin.scrims.override_failed', ctx(req, { matchId, error: err.message }));
+    res.status(500).json({ error: 'Failed to override match result' });
+  }
+});
+
+/**
+ * GET /api/admin/scrims/disputes
+ */
+router.get('/scrims/disputes', requirePlatformAdmin, async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT sd.dispute_id, sd.match_id, sd.reason, sd.status,
+              sd.resolved_at, sd.resolution_note, sd.created_at,
+              u.username AS disputed_by_username, u.display_name AS disputed_by_name,
+              ru.display_name AS resolved_by_name,
+              t1.team_name AS challenger_name, t2.team_name AS challenged_name,
+              g.game_name
+       FROM scrim_dispute sd
+       JOIN "User" u ON u.user_id = sd.disputed_by
+       LEFT JOIN "User" ru ON ru.user_id = sd.resolved_by
+       JOIN scrim_match sm ON sm.match_id = sd.match_id
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       JOIN game g ON g.game_id = sm.game_id
+       ORDER BY sd.created_at DESC`
+    );
+    res.json({ disputes: result.rows });
+  } catch (err) {
+    logger.error('admin.scrims.disputes_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to fetch disputes' });
+  }
+});
+
+/**
+ * PUT /api/admin/scrims/disputes/:disputeId/resolve
+ */
+router.put('/scrims/disputes/:disputeId/resolve', requirePlatformAdmin, async (req, res) => {
+  const { disputeId } = req.params;
+  const { resolution_note } = req.body;
+  try {
+    const result = await req.db.query(
+      `UPDATE scrim_dispute
+       SET status = 'resolved', resolved_by = $1, resolved_at = NOW(), resolution_note = $2
+       WHERE dispute_id = $3 AND status = 'open'
+       RETURNING dispute_id`,
+      [req.session.userId, resolution_note || null, disputeId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Dispute not found or already resolved' });
+    }
+    logger.info('admin.scrim.dispute.resolved', ctx(req, { disputeId, resolvedBy: req.session.userId }));
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('admin.scrims.dispute_resolve_failed', ctx(req, { disputeId, error: err.message }));
+    res.status(500).json({ error: 'Failed to resolve dispute' });
+  }
+});
+
+// ─── Student Reverification ───────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/universities/:uni_id/reverification
+ * Get current reverification campaign status for a university.
+ */
+router.get('/universities/:uni_id/reverification', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE needs_reverification = TRUE) AS pending_count,
+         COUNT(*) FILTER (WHERE needs_reverification = FALSE AND is_alumni = FALSE) AS verified_count,
+         COUNT(*) FILTER (WHERE is_alumni = TRUE) AS alumni_count,
+         COUNT(*) AS total_count
+       FROM "User"
+       WHERE uni_id = $1 OR secondary_uni_id = $1`,
+      [uni_id]
+    );
+
+    res.json({ stats: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.reverification.stats_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch reverification stats' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/start
+ * Start a reverification campaign - flags all non-alumni students.
+ */
+router.post('/universities/:uni_id/reverification/start', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const uniCheck = await req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]);
+    if (uniCheck.rows.length === 0) return res.status(404).json({ error: 'University not found' });
+
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = TRUE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND is_alumni = FALSE
+         AND needs_reverification = FALSE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_started',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        uni_name: uniCheck.rows[0].uni_name,
+        flagged_count: updateResult.rowCount,
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.started', ctx(req, {
+      event: 'admin.reverification.started',
+      uniId: uni_id,
+      flaggedCount: updateResult.rowCount,
+    }));
+
+    res.json({ success: true, flagged_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.start_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to start reverification campaign' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/convert
+ * Convert all users who still need reverification to alumni.
+ */
+router.post('/universities/:uni_id/reverification/convert', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const uniCheck = await req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]);
+    if (uniCheck.rows.length === 0) return res.status(404).json({ error: 'University not found' });
+
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET is_alumni = TRUE, needs_reverification = FALSE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND needs_reverification = TRUE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_converted',
+      targetUniId: parseInt(uni_id),
+      actionDetails: {
+        uni_name: uniCheck.rows[0].uni_name,
+        converted_count: updateResult.rowCount,
+      },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.converted', ctx(req, {
+      event: 'admin.reverification.converted',
+      uniId: uni_id,
+      convertedCount: updateResult.rowCount,
+    }));
+
+    res.json({ success: true, converted_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.convert_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to convert users to alumni' });
+  }
+});
+
+/**
+ * POST /api/admin/universities/:uni_id/reverification/clear
+ * Cancel the current reverification campaign (clears all pending flags).
+ */
+router.post('/universities/:uni_id/reverification/clear', validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = FALSE
+       WHERE (uni_id = $1 OR secondary_uni_id = $1)
+         AND needs_reverification = TRUE
+       RETURNING user_id`,
+      [uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_cleared',
+      targetUniId: parseInt(uni_id),
+      actionDetails: { cleared_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true, cleared_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.clear_failed', ctx(req, { uniId: uni_id, error: error?.message }));
+    res.status(500).json({ error: 'Failed to clear reverification campaign' });
+  }
+});
+
+// ─── Platform-wide Reverification (all universities) ──────────────────────────
+
+router.get('/reverification/all', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE needs_reverification = TRUE) AS pending_count,
+         COUNT(*) FILTER (WHERE needs_reverification = FALSE AND is_alumni = FALSE) AS verified_count,
+         COUNT(*) FILTER (WHERE is_alumni = TRUE) AS alumni_count,
+         COUNT(*) AS total_count
+       FROM "User"
+       WHERE uni_id IS NOT NULL`
+    );
+    res.json({ stats: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.reverification.all_stats_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch platform-wide reverification stats' });
+  }
+});
+
+router.post('/reverification/all/start', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = TRUE
+       WHERE uni_id IS NOT NULL
+         AND is_alumni = FALSE
+         AND needs_reverification = FALSE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_started',
+      actionDetails: { scope: 'platform_wide', flagged_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.all_started', ctx(req, { event: 'admin.reverification.all_started', flaggedCount: updateResult.rowCount }));
+    res.json({ success: true, flagged_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_start_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to start platform-wide reverification campaign' });
+  }
+});
+
+router.post('/reverification/all/convert', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET is_alumni = TRUE, needs_reverification = FALSE
+       WHERE needs_reverification = TRUE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_converted',
+      actionDetails: { scope: 'platform_wide', converted_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.all_converted', ctx(req, { event: 'admin.reverification.all_converted', convertedCount: updateResult.rowCount }));
+    res.json({ success: true, converted_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_convert_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to convert platform-wide users to alumni' });
+  }
+});
+
+router.post('/reverification/all/clear', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = FALSE
+       WHERE needs_reverification = TRUE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_cleared',
+      actionDetails: { scope: 'platform_wide', cleared_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true, cleared_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_clear_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to clear platform-wide reverification campaign' });
+  }
+});
 
 export default router;
 

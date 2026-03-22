@@ -40,7 +40,7 @@ const Navbar: React.FC = () => {
         const data = await getMyPermissions(activeUniId);
         setIsCommitteeMember((data.permissions?.length ?? 0) > 0);
       } catch {
-        // Non-critical — committee status defaults to false
+        // Non-critical - committee status defaults to false
       }
     };
 
@@ -102,6 +102,11 @@ const Navbar: React.FC = () => {
       setUnreadCount(0);
       setRecentNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
     } catch { /* non-critical */ }
+  };
+
+  // Strip origin from link_url so React Router gets a path, not a full URL
+  const toPath = (url: string) => {
+    try { return new URL(url).pathname; } catch { return url; }
   };
 
   const relativeTime = (iso: string) => {
@@ -351,7 +356,7 @@ const Navbar: React.FC = () => {
                           onClick={() => {
                             if (!n.is_read) markOneRead(n.notification_id);
                             setShowNotifDropdown(false);
-                            if (n.link_url) navigate(n.link_url);
+                            if (n.link_url) navigate(toPath(n.link_url));
                           }}
                           className="w-full px-4 py-3 text-left transition-colors"
                           style={{ backgroundColor: n.is_read ? 'transparent' : `${homeTheme.accents.primary}11` }}
@@ -617,6 +622,33 @@ const Navbar: React.FC = () => {
                     Dashboard
                   </button>
                 )}
+                {/* Mobile notification bell row */}
+                <button
+                  onClick={() => {
+                    setShowMobileMenu(false);
+                    fetchRecentNotifs();
+                    navigate('/dashboard');
+                  }}
+                  className="flex items-center justify-between px-4 py-3 rounded-lg transition-colors"
+                  style={{ color: homeTheme.text.primary }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                >
+                  <span className="flex items-center gap-2">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    Notifications
+                  </span>
+                  {unreadCount > 0 && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-xs font-bold text-white"
+                      style={{ backgroundColor: '#ef4444' }}
+                    >
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
                 <button
                   onClick={() => { navigate(`/user/${user?.username}`); setShowMobileMenu(false); }}
                   className="px-4 py-3 rounded-lg text-left transition-colors"

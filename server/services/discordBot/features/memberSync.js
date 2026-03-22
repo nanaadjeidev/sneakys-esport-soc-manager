@@ -71,7 +71,7 @@ export function createMemberSyncFeature() {
           return;
         }
 
-        // Verified role — only reached if user is registered and email-verified
+        // Verified role - only reached if user is registered and email-verified
         await safeAddRole(member, uni.discord_verified_role_id);
 
         // Committee roles

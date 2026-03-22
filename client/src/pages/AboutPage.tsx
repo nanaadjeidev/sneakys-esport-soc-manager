@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 import { getPlatformStats, PlatformStats } from '../services/publicService';
 
-// Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
+// Count-up hook - animates from 0 to target over ~1.2s with ease-out cubic
 const useCountUp = (target: number | null) => {
   const [count, setCount] = useState(0);
   useEffect(() => {
@@ -86,7 +86,7 @@ const CountUpStatCell = ({ target, label }: { target: number | null; label: stri
   return (
     <div className="text-center">
       <div className="text-2xl sm:text-3xl font-bold mb-1" style={{ color: homeTheme.accents.primary }}>
-        {count == null ? '—' : count.toLocaleString()}
+        {count == null ? '-' : count.toLocaleString()}
       </div>
       <div className="text-xs sm:text-sm" style={{ color: homeTheme.text.secondary }}>{label}</div>
     </div>

@@ -439,7 +439,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                           className="text-gray-300"
                         />
                       ) : (
-                        <span style={{ color: homeTheme.text.muted }}>—</span>
+                        <span style={{ color: homeTheme.text.muted }}>-</span>
                       )}
                     </td>
                     <td className="px-4 py-3" style={{ color: homeTheme.text.secondary }}>{formatDateDisplay(ev.event_date)}</td>
@@ -449,7 +449,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                       </span>
                     </td>
                     <td className="px-4 py-3" style={{ color: homeTheme.text.secondary }}>
-                      {ev.is_trial ? '—' : (
+                      {ev.is_trial ? '-' : (
                         <span className="text-xs">
                           {ev.rsvp_going_count ?? 0} going · {ev.rsvp_tentative_count ?? 0} interested
                         </span>
@@ -670,7 +670,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                   </div>
                 )}
 
-                {/* Banner Image — only available when editing an existing event */}
+                {/* Banner Image - only available when editing an existing event */}
                 {editingEvent && (
                   <div>
                     <label className="block text-xs font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Event Banner Image</label>
@@ -713,7 +713,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                             <svg className="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
-                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Click to upload banner (jpg, png, webp — max 5MB)</span>
+                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Click to upload banner (jpg, png, webp - max 5MB)</span>
                           </>
                         )}
                       </label>

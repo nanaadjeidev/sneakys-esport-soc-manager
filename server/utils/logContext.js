@@ -2,8 +2,8 @@
  * Helpers for building consistent structured log objects.
  *
  * Every log entry that concerns a request should include at minimum:
- *   - userId  — authenticated user performing the action (if any)
- *   - ip      — real client IP for security/abuse tracing
+ *   - userId  - authenticated user performing the action (if any)
+ *   - ip      - real client IP for security/abuse tracing
  *
  * Use the event-name string as the first arg to logger calls:
  *   logger.info('auth.login', ctx(req, { isNewUser: true }))

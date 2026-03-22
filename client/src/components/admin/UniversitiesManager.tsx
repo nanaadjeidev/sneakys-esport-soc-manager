@@ -250,7 +250,7 @@ const UniversitiesManager = () => {
         u.uni_id === university.uni_id ? { ...u, is_premium: grant } : u
       ));
     } catch {
-      // silent — premium toggle failure is non-critical
+      // silent - premium toggle failure is non-critical
     }
   };
 
@@ -821,7 +821,7 @@ const UniversityForm = ({
         </div>
       </div>
 
-      {/* Email Domain — hidden when open enrollment is on */}
+      {/* Email Domain - hidden when open enrollment is on */}
       {!formData.open_enrollment && (
       <div>
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>

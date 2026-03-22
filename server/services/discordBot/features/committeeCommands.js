@@ -1,34 +1,34 @@
 /**
  * Committee Discord slash commands
  *
- * /uni info          — University summary
- * /uni teams         — List teams
- * /uni members       — List committee members
- * /uni events        — Upcoming events
- * /uni achievements  — Recent achievements
- * /uni news          — Recent published articles
- * /uni stats         — Extended statistics
- * /team info <name>  — Team roster and results
- * /team list [game]  — List teams, optionally filtered by game
- * /team add <@user> <team>     — Add member to team (manage_teams)
- * /team captain <@user> <team> — Set team captain (manage_teams)
- * /profile <@user>   — Platform profile for a Discord user (global)
- * /me profile        — Your own profile (global)
- * /me teams          — Your teams (global)
- * /me tasks          — Your assigned tasks (global)
- * /trials list       — Active trial signups
- * /trials info <game>— Trial details + signup count
- * /welfare list      — List welfare tickets (manage_welfare)
- * /welfare view <id> — View a welfare ticket (manage_welfare)
- * /welfare assign <id> <@user> — Assign welfare ticket (manage_welfare)
- * /welfare close <id>— Close a welfare ticket (manage_welfare)
- * /members search <q>— Search platform members by name
- * /members recent    — Most recently joined members
- * /scrims board      — Open scrim / exhibition requests
- * /task list         — List tasks (manage_tasks)
- * /task done <id>    — Mark task done (manage_tasks)
- * /task assign <id> <@user> — Assign task (manage_tasks)
- * /task create <title>       — Create a task (manage_tasks)
+ * /uni info          - University summary
+ * /uni teams         - List teams
+ * /uni members       - List committee members
+ * /uni events        - Upcoming events
+ * /uni achievements  - Recent achievements
+ * /uni news          - Recent published articles
+ * /uni stats         - Extended statistics
+ * /team info <name>  - Team roster and results
+ * /team list [game]  - List teams, optionally filtered by game
+ * /team add <@user> <team>     - Add member to team (manage_teams)
+ * /team captain <@user> <team> - Set team captain (manage_teams)
+ * /profile <@user>   - Platform profile for a Discord user (global)
+ * /me profile        - Your own profile (global)
+ * /me teams          - Your teams (global)
+ * /me tasks          - Your assigned tasks (global)
+ * /trials list       - Active trial signups
+ * /trials info <game>- Trial details + signup count
+ * /welfare list      - List welfare tickets (manage_welfare)
+ * /welfare view <id> - View a welfare ticket (manage_welfare)
+ * /welfare assign <id> <@user> - Assign welfare ticket (manage_welfare)
+ * /welfare close <id>- Close a welfare ticket (manage_welfare)
+ * /members search <q>- Search platform members by name
+ * /members recent    - Most recently joined members
+ * /scrims board      - Open scrim / exhibition requests
+ * /task list         - List tasks (manage_tasks)
+ * /task done <id>    - Mark task done (manage_tasks)
+ * /task assign <id> <@user> - Assign task (manage_tasks)
+ * /task create <title>       - Create a task (manage_tasks)
  */
 
 export function createCommitteeCommandsFeature() {
@@ -39,7 +39,7 @@ export function createCommitteeCommandsFeature() {
       const clientId = env.DISCORD_CLIENT_ID;
 
       if (!clientId) {
-        console.warn('[committeeCommands] DISCORD_CLIENT_ID not set — slash commands disabled');
+        console.warn('[committeeCommands] DISCORD_CLIENT_ID not set - slash commands disabled');
         return {};
       }
 
@@ -279,7 +279,7 @@ export function createCommitteeCommandsFeature() {
 
       // --------------- context menu commands ---------------
 
-      // "View Profile" — available everywhere including user-install context (DMs, private channels)
+      // "View Profile" - available everywhere including user-install context (DMs, private channels)
       const viewProfileCtx = {
         ...new ContextMenuCommandBuilder()
           .setName('View Profile')
@@ -315,7 +315,7 @@ export function createCommitteeCommandsFeature() {
         contexts: [InteractionContextType.Guild],
       };
 
-      // "Show Teams" — available everywhere like View Profile
+      // "Show Teams" - available everywhere like View Profile
       const showTeamsCtx = {
         ...new ContextMenuCommandBuilder()
           .setName('Show Teams')
@@ -493,7 +493,7 @@ export function createCommitteeCommandsFeature() {
         if (descParts.length) embed.setDescription(descParts.join(' · ').replace(' · \n', '\n'));
 
         // University
-        const uniText = u.uni_name + (u.society_name ? ` — ${u.society_name}` : '');
+        const uniText = u.uni_name + (u.society_name ? ` - ${u.society_name}` : '');
         embed.addFields({ name: 'University', value: uniText, inline: true });
 
         // Course
@@ -522,7 +522,7 @@ export function createCommitteeCommandsFeature() {
         if (teamsRes.rows.length) {
           const teamLines = teamsRes.rows.map(t => {
             const cap = t.is_captain ? ' **(C)**' : '';
-            const role = t.player_role ? ` — ${t.player_role}` : '';
+            const role = t.player_role ? ` - ${t.player_role}` : '';
             return `**${t.team_name}**${cap} · ${t.game_name}${role}`;
           });
           embed.addFields({
@@ -669,7 +669,7 @@ export function createCommitteeCommandsFeature() {
               if (!teamsRes.rows.length) return interaction.editReply('You are not currently on any teams.');
               const lines = teamsRes.rows.map(t => {
                 const cap = t.is_captain ? ' **(C)**' : '';
-                const role = t.player_role ? ` — ${t.player_role}` : '';
+                const role = t.player_role ? ` - ${t.player_role}` : '';
                 return `**${t.team_name}**${cap} · ${t.game_name} · ${t.uni_name}${role}`;
               });
               return interaction.editReply(`**Your Teams (${teamsRes.rows.length})**\n\n${lines.join('\n')}`);
@@ -736,7 +736,7 @@ export function createCommitteeCommandsFeature() {
                 pool.query(`SELECT COUNT(*) FROM team WHERE uni_id = $1 AND is_active = TRUE`, [uni.uni_id]),
               ]);
               const lines = [
-                `**${uni.uni_name}**${uni.society_name ? ` — ${uni.society_name}` : ''}`,
+                `**${uni.uni_name}**${uni.society_name ? ` - ${uni.society_name}` : ''}`,
                 `Members: ${memberRes.rows[0].count}`,
                 `Teams: ${teamRes.rows[0].count}`,
                 uni.is_premium ? 'Premium university' : '',
@@ -757,7 +757,7 @@ export function createCommitteeCommandsFeature() {
                 [uni.uni_id]
               );
               if (!res.rows.length) return interaction.editReply('No teams found.');
-              const lines = res.rows.map(t => `**${t.team_name}** (${t.game_name}) — ${t.member_count} member(s)`);
+              const lines = res.rows.map(t => `**${t.team_name}** (${t.game_name}) - ${t.member_count} member(s)`);
               return interaction.editReply(`**Teams**\n\n${lines.join('\n')}`);
             }
 
@@ -772,7 +772,7 @@ export function createCommitteeCommandsFeature() {
                 [uni.uni_id]
               );
               if (!res.rows.length) return interaction.editReply('No committee members found.');
-              const lines = res.rows.map(m => `**${m.display_name || m.username}** — ${m.role_name}`);
+              const lines = res.rows.map(m => `**${m.display_name || m.username}** - ${m.role_name}`);
               return interaction.editReply(`**Committee Members**\n\n${lines.join('\n')}`);
             }
 
@@ -814,7 +814,7 @@ export function createCommitteeCommandsFeature() {
                 const game = a.game_name ? ` (${a.game_name})` : '';
                 const team = a.team_name ? ` · ${a.team_name}` : '';
                 const season = a.season ? ` · ${a.season}` : '';
-                return `**${a.placement}** — ${a.competition}${game}${team}${season}`;
+                return `**${a.placement}** - ${a.competition}${game}${team}${season}`;
               });
               return interaction.editReply(`**Achievements**\n\n${lines.join('\n')}`);
             }
@@ -859,7 +859,7 @@ export function createCommitteeCommandsFeature() {
                 ),
               ]);
               const lines = [
-                `**${uni.uni_name}**${uni.society_name ? ` — ${uni.society_name}` : ''}${uni.is_premium ? ' (Premium)' : ''}`,
+                `**${uni.uni_name}**${uni.society_name ? ` - ${uni.society_name}` : ''}${uni.is_premium ? ' (Premium)' : ''}`,
                 '',
                 `Members: **${memberRes.rows[0].count}**`,
                 `Active Teams: **${teamRes.rows[0].count}**`,
@@ -917,10 +917,10 @@ export function createCommitteeCommandsFeature() {
               const r = resultsRes.rows[0];
               const captainName = team.captain_name || team.captain_username || 'Not set';
               const rosterLines = rosterRes.rows.map(m =>
-                `${m.user_id === team.captain_id ? '(C) ' : ''}${m.display_name || m.username}${m.player_role ? ` — ${m.player_role}` : ''}`
+                `${m.user_id === team.captain_id ? '(C) ' : ''}${m.display_name || m.username}${m.player_role ? ` - ${m.player_role}` : ''}`
               );
               const lines = [
-                `**${team.team_name}** — ${team.game_name}`,
+                `**${team.team_name}** - ${team.game_name}`,
                 `Captain: ${captainName}`,
                 `Record: ${r.wins || 0}W / ${r.losses || 0}L / ${r.draws || 0}D`,
                 '',
@@ -952,9 +952,9 @@ export function createCommitteeCommandsFeature() {
               }
               const lines = res.rows.map(t => {
                 const cap = t.captain_name || t.captain_username ? ` · Captain: ${t.captain_name || t.captain_username}` : '';
-                return `**${t.team_name}** (${t.game_name}) — ${t.member_count} member(s)${cap}`;
+                return `**${t.team_name}** (${t.game_name}) - ${t.member_count} member(s)${cap}`;
               });
-              const header = gameFilter ? `Teams — ${gameFilter}` : 'All Teams';
+              const header = gameFilter ? `Teams - ${gameFilter}` : 'All Teams';
               return interaction.editReply(`**${header} (${res.rows.length})**\n\n${lines.join('\n')}`);
             }
 
@@ -1075,7 +1075,7 @@ export function createCommitteeCommandsFeature() {
                 const assigned = assignee ? ` · ${assignee}` : ' · Unassigned';
                 return `${PRIO[t.priority] || ''} **#${t.task_id} ${t.title}**${due}${assigned}`;
               });
-              return interaction.editReply(`**Tasks — ${statusFilter.replace('_', ' ')} (${res.rows.length})**\n\n${lines.join('\n')}`);
+              return interaction.editReply(`**Tasks - ${statusFilter.replace('_', ' ')} (${res.rows.length})**\n\n${lines.join('\n')}`);
             }
 
             if (sub === 'done') {
@@ -1171,9 +1171,9 @@ export function createCommitteeCommandsFeature() {
               const lines = res.rows.map(t => {
                 const who = t.is_anonymous ? 'Anonymous' : (t.subject_name || t.subject_username || 'Unknown');
                 const asgn = t.assignee_name || t.assignee_username ? ` · Assigned: ${t.assignee_name || t.assignee_username}` : '';
-                return `${URG[t.urgency] || ''} **${t.ticket_ref}** — ${t.subject}\n${t.category} · Re: ${who}${asgn}`;
+                return `${URG[t.urgency] || ''} **${t.ticket_ref}** - ${t.subject}\n${t.category} · Re: ${who}${asgn}`;
               });
-              return interaction.editReply(`**Welfare Tickets — ${statusFilter} (${res.rows.length})**\n\n${lines.join('\n\n')}`);
+              return interaction.editReply(`**Welfare Tickets - ${statusFilter} (${res.rows.length})**\n\n${lines.join('\n\n')}`);
             }
 
             if (sub === 'view') {
@@ -1200,7 +1200,7 @@ export function createCommitteeCommandsFeature() {
               const assignee = t.assignee_name || t.assignee_username || 'Unassigned';
               const descSnippet = t.description.length > 300 ? t.description.slice(0, 300) + '…' : t.description;
               const lines = [
-                `**${t.ticket_ref}** — ${t.subject}`,
+                `**${t.ticket_ref}** - ${t.subject}`,
                 `Status: **${t.status}** · Urgency: **${t.urgency}** · Category: **${t.category}**`,
                 `Regarding: **${subject}** · Reported by: **${reporter}**`,
                 `Assigned to: **${assignee}**`,
@@ -1248,7 +1248,7 @@ export function createCommitteeCommandsFeature() {
                 [callerId, uni.uni_id, ref]
               );
               if (!res.rows.length) return interaction.editReply(`Ticket **${ref}** not found or already closed.`);
-              return interaction.editReply(`Resolved ticket **${res.rows[0].ticket_ref}** — "${res.rows[0].subject}".`);
+              return interaction.editReply(`Resolved ticket **${res.rows[0].ticket_ref}** - "${res.rows[0].subject}".`);
             }
           }
 
@@ -1268,7 +1268,7 @@ export function createCommitteeCommandsFeature() {
               );
               if (!res.rows.length) return interaction.editReply('No open trial sessions at the moment.');
               const lines = res.rows.map(t =>
-                `**${t.game_name}** — ${t.signup_count} signup(s) · Started ${new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                `**${t.game_name}** - ${t.signup_count} signup(s) · Started ${new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
               );
               return interaction.editReply(`**Open Trials (${res.rows.length})**\n\n${lines.join('\n')}`);
             }
@@ -1403,7 +1403,7 @@ export function createCommitteeCommandsFeature() {
         if (cmd === 'View Profile') {
           await interaction.deferReply({ ephemeral: true });
           try {
-            // No guild filter — works in DMs / user-install context
+            // No guild filter - works in DMs / user-install context
             const embed = await buildProfileEmbed(targetUser, null);
             if (!embed) {
               return interaction.editReply(`${targetUser.username} doesn't have a linked platform account.`);
@@ -1466,7 +1466,7 @@ export function createCommitteeCommandsFeature() {
             }
             const lines = teamsRes.rows.map(t => {
               const cap  = t.is_captain ? ' **(C)**' : '';
-              const role = t.player_role ? ` — ${t.player_role}` : '';
+              const role = t.player_role ? ` - ${t.player_role}` : '';
               const rec  = (parseInt(t.wins) + parseInt(t.losses) + parseInt(t.draws)) > 0
                 ? ` · ${t.wins}W/${t.losses}L/${t.draws}D` : '';
               return `**${t.team_name}**${cap} · ${t.game_name} · ${t.uni_name}${role}${rec}`;
@@ -1478,7 +1478,7 @@ export function createCommitteeCommandsFeature() {
           }
         }
 
-        // ---- Add to Team / Set as Captain — guild context required ----
+        // ---- Add to Team / Set as Captain - guild context required ----
         if (!interaction.guildId) {
           return interaction.reply({ content: 'This command only works inside a server.', ephemeral: true });
         }

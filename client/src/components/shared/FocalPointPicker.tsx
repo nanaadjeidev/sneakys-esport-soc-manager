@@ -90,7 +90,7 @@ const FocalPointPicker = ({
         ))}
       </div>
 
-      {/* Viewfinder — click/drag to set focal point */}
+      {/* Viewfinder - click/drag to set focal point */}
       <div style={{ width: SIZES[size], transition: 'width 0.15s ease' }}>
         <div
           ref={containerRef}

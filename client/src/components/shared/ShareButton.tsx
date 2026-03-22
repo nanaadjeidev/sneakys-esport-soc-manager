@@ -19,7 +19,7 @@ const ShareButton = ({ url, title, className = '', style, variant = 'icon' }: Sh
         await navigator.share({ title, url: fullUrl });
         return;
       } catch {
-        // User cancelled or share failed — fall through to clipboard
+        // User cancelled or share failed - fall through to clipboard
       }
     }
 
