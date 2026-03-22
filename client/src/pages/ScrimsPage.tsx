@@ -200,7 +200,7 @@ const ScrimsPage = () => {
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={() => navigate(-1)}
+            <button onClick={() => navigate('/')}
               className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
               style={{ color: 'var(--text-muted)' }}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

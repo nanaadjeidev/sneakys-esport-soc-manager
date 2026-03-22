@@ -72,6 +72,11 @@ const ResultBody = z.object({
   notes: z.string().optional().nullable(),
 });
 
+const DisputeBody = z.object({
+  reason: z.string().max(500).optional().nullable(),
+  notify_admins: z.boolean().optional().default(false),
+});
+
 const GameResultBody = z.object({
   winner_team_id: z.coerce.number().int().positive().optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
@@ -1376,12 +1381,13 @@ router.put('/match/:id/game/:game_id/dispute', validate(MatchGameParams, 'params
  * Captain of the team that did NOT submit — dispute and clear the pending result.
  * Either team can then resubmit.
  */
-router.put('/match/:id/dispute-result', validate(IdParams, 'params'), async (req, res) => {
+router.put('/match/:id/dispute-result', validate(IdParams, 'params'), validate(DisputeBody), async (req, res) => {
   if (!req.session.userId) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
   const { id: matchId } = req.params;
+  const { reason, notify_admins } = req.body;
 
   try {
     const mResult = await req.db.query(
@@ -1408,8 +1414,51 @@ router.put('/match/:id/dispute-result', validate(IdParams, 'params'), async (req
       return res.status(403).json({ error: 'Only a captain of either team can dispute' });
     }
 
+    // Fetch team names for notifications
+    const teamNames = await req.db.query(
+      `SELECT t1.team_name AS challenger_name, t2.team_name AS challenged_name
+       FROM team t1, team t2
+       WHERE t1.team_id = $1 AND t2.team_id = $2`,
+      [match.challenger_team_id, match.challenged_team_id]
+    );
+    const { challenger_name, challenged_name } = teamNames.rows[0] || {};
+    const baseUrl = process.env.PLATFORM_URL || '';
+    const matchUrl = `${baseUrl}/scrims/match/${matchId}`;
+
     // Delete the result so either side can resubmit
     await req.db.query('DELETE FROM scrim_result WHERE match_id = $1', [matchId]);
+
+    // Notify the captain who submitted the result
+    const disputerName = isChallengerCaptain ? challenger_name : challenged_name;
+    const submitterNotifTitle = `Result disputed: ${challenger_name || 'Team A'} vs ${challenged_name || 'Team B'}`;
+    const submitterNotifBody = reason
+      ? `${disputerName} disputed your result submission. Reason: ${reason}`
+      : `${disputerName} disputed your result submission. Either team can now resubmit.`;
+    await req.db.query(
+      `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+       VALUES ($1, 'scrim_challenge', $2, $3, $4)`,
+      [match.result_recorded_by, submitterNotifTitle, submitterNotifBody, matchUrl]
+    );
+    const botClient = req.app.locals.discordBot?.client;
+    sendDiscordDMToUser(req.db, botClient, match.result_recorded_by, { title: submitterNotifTitle, body: submitterNotifBody, url: matchUrl }, 'scrim_challenge');
+
+    // Optionally notify platform admins
+    if (notify_admins) {
+      const adminResult = await req.db.query(`SELECT user_id FROM "User" WHERE is_platform_admin = TRUE`);
+      if (adminResult.rows.length > 0) {
+        const adminNotifTitle = `Result dispute: ${challenger_name || 'Team A'} vs ${challenged_name || 'Team B'}`;
+        const adminNotifBody = reason
+          ? `Match #${matchId} result disputed. Reason: ${reason}`
+          : `Match #${matchId} result disputed. No reason given.`;
+        await Promise.all(adminResult.rows.map(admin =>
+          req.db.query(
+            `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+             VALUES ($1, 'system', $2, $3, $4)`,
+            [admin.user_id, adminNotifTitle, adminNotifBody, matchUrl]
+          )
+        ));
+      }
+    }
 
     logger.warn('scrim.result.disputed', ctx(req, {
       event: 'scrim.result.disputed',
@@ -1417,8 +1466,15 @@ router.put('/match/:id/dispute-result', validate(IdParams, 'params'), async (req
       challengerTeamId: match.challenger_team_id,
       challengedTeamId: match.challenged_team_id,
       originalSubmittedBy: match.result_recorded_by,
+      reason: reason || null,
+      notifyAdmins: notify_admins,
     }));
-    res.json({ success: true, message: 'Result disputed. Either team can now resubmit.' });
+
+    const configResult = await req.db.query(
+      `SELECT value FROM platform_config WHERE key = 'support_server_invite' LIMIT 1`
+    );
+    const supportUrl = configResult.rows[0]?.value || null;
+    res.json({ success: true, message: 'Result disputed. Either team can now resubmit.', support_url: supportUrl });
   } catch (error) {
     logger.error('scrim.result.dispute_failed', ctx(req, { matchId, error: error.message }));
     res.status(500).json({ error: 'Failed to dispute result' });

@@ -255,14 +255,14 @@ export async function confirmMatchResult(matchId: number): Promise<{ success: bo
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function disputeMatchResult(matchId: number, reason: string): Promise<{ success: boolean }> {
+export async function disputeMatchResult(matchId: number, reason: string, notifyAdmins: boolean): Promise<{ success: boolean; support_url?: string }> {
   const res = await fetch(`/api/scrims/match/${matchId}/dispute-result`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify({ reason: reason || null, notify_admins: notifyAdmins }),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; support_url?: string }>(res);
 }
 
 export async function getMatchDashboard(matchId: number): Promise<MatchDashboardResponse> {
