@@ -85,7 +85,8 @@ router.get('/teams', async (req, res) => {
     }
     teamsQuery += ' ORDER BY g.game_name, t.team_name';
     const result = await req.db.query(teamsQuery, params);
-    res.json({ teams: result.rows, canManageAll: hasAdminPerm || hasAllGamesPermission });
+    const specificGameIds = gameIds.filter(id => id !== null);
+    res.json({ teams: result.rows, canManageAll: hasAdminPerm || hasAllGamesPermission, managed_game_ids: specificGameIds });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch teams' });
   }
