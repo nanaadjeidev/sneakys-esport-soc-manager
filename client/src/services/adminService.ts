@@ -668,3 +668,23 @@ export async function clearReverificationCampaign(uniId: number): Promise<{ succ
   });
   return parseResponse<{ success: boolean; cleared_count: number }>(res);
 }
+
+export async function getAllReverificationStats(): Promise<{ stats: ReverificationStats }> {
+  const res = await fetch('/api/admin/reverification/all', { credentials: 'include' });
+  return parseResponse<{ stats: ReverificationStats }>(res);
+}
+
+export async function startAllReverificationCampaign(): Promise<{ success: boolean; flagged_count: number }> {
+  const res = await fetch('/api/admin/reverification/all/start', { method: 'POST', credentials: 'include' });
+  return parseResponse<{ success: boolean; flagged_count: number }>(res);
+}
+
+export async function convertAllUnverifiedToAlumni(): Promise<{ success: boolean; converted_count: number }> {
+  const res = await fetch('/api/admin/reverification/all/convert', { method: 'POST', credentials: 'include' });
+  return parseResponse<{ success: boolean; converted_count: number }>(res);
+}
+
+export async function clearAllReverificationCampaign(): Promise<{ success: boolean; cleared_count: number }> {
+  const res = await fetch('/api/admin/reverification/all/clear', { method: 'POST', credentials: 'include' });
+  return parseResponse<{ success: boolean; cleared_count: number }>(res);
+}

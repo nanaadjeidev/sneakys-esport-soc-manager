@@ -18,7 +18,7 @@ interface ReverificationStats {
 
 const ReverificationManager: React.FC = () => {
   const [universities, setUniversities] = useState<University[]>([]);
-  const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
+  const [selectedUniId, setSelectedUniId] = useState<number | 'all' | null>(null);
   const [stats, setStats] = useState<ReverificationStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [uniLoading, setUniLoading] = useState(true);
@@ -46,7 +46,10 @@ const ReverificationManager: React.FC = () => {
   useEffect(() => {
     if (!selectedUniId) { setStats(null); return; }
     setStatsLoading(true);
-    adminService.getReverificationStats(selectedUniId)
+    const fetch = selectedUniId === 'all'
+      ? adminService.getAllReverificationStats()
+      : adminService.getReverificationStats(selectedUniId);
+    fetch
       .then(data => setStats(data.stats))
       .catch(() => setStats(null))
       .finally(() => setStatsLoading(false));
@@ -56,7 +59,9 @@ const ReverificationManager: React.FC = () => {
     if (!selectedUniId) return;
     setStatsLoading(true);
     try {
-      const data = await adminService.getReverificationStats(selectedUniId);
+      const data = selectedUniId === 'all'
+        ? await adminService.getAllReverificationStats()
+        : await adminService.getReverificationStats(selectedUniId);
       setStats(data.stats);
     } catch {
       // non-critical
@@ -80,7 +85,8 @@ const ReverificationManager: React.FC = () => {
     }
   };
 
-  const selectedUni = universities.find(u => u.uni_id === selectedUniId);
+  const selectedUni = selectedUniId === 'all' ? null : universities.find(u => u.uni_id === selectedUniId);
+  const scopeLabel = selectedUniId === 'all' ? 'All Universities' : (selectedUni?.uni_name ?? '');
 
   return (
     <div className="space-y-6">
@@ -111,7 +117,8 @@ const ReverificationManager: React.FC = () => {
             className="w-full px-4 py-2.5 rounded-lg border text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
             style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, fontSize: 16 }}
           >
-            <option value="" style={{ background: '#1a1a2e' }}>Choose a university...</option>
+            <option value="" style={{ background: '#1a1a2e' }}>Choose a scope...</option>
+            <option value="all" style={{ background: '#1a1a2e' }}>All Universities (Platform-wide)</option>
             {universities.map(u => (
               <option key={u.uni_id} value={u.uni_id} style={{ background: '#1a1a2e' }}>
                 {u.uni_name}
@@ -130,7 +137,7 @@ const ReverificationManager: React.FC = () => {
         >
           <div className="px-6 py-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
             <h2 className="font-semibold" style={{ color: homeTheme.text.primary }}>
-              {selectedUni?.uni_name} - Member Stats
+              {scopeLabel} - Member Stats
             </h2>
           </div>
 
@@ -255,7 +262,9 @@ const ReverificationManager: React.FC = () => {
       {showStartConfirm && (
         <ConfirmModal
           title="Start Reverification Campaign"
-          body={`This will flag all non-alumni students at ${selectedUni?.uni_name} as needing reverification. They will see a banner prompting them to re-verify their student email.`}
+          body={selectedUniId === 'all'
+            ? `This will flag ALL non-alumni students across every university on the platform as needing reverification. They will see a banner prompting them to re-verify their student email. This is a platform-wide action.`
+            : `This will flag all non-alumni students at ${scopeLabel} as needing reverification. They will see a banner prompting them to re-verify their student email.`}
           confirmLabel="Start Campaign"
           confirmStyle="primary"
           loading={actionLoading}
@@ -263,7 +272,9 @@ const ReverificationManager: React.FC = () => {
           onConfirm={async () => {
             setShowStartConfirm(false);
             await doAction(
-              () => adminService.startReverificationCampaign(selectedUniId!),
+              () => selectedUniId === 'all'
+                ? adminService.startAllReverificationCampaign()
+                : adminService.startReverificationCampaign(selectedUniId as number),
               `Reverification campaign started. Students have been flagged.`
             );
           }}
@@ -273,7 +284,9 @@ const ReverificationManager: React.FC = () => {
       {showConvertConfirm && (
         <ConfirmModal
           title="Convert Unverified Users to Alumni"
-          body={`This will permanently mark ${stats?.pending_count ?? 0} user(s) who have not reverified as alumni at ${selectedUni?.uni_name}. This action cannot be undone by the committee.`}
+          body={selectedUniId === 'all'
+            ? `This will permanently mark all ${stats?.pending_count ?? 0} user(s) across every university who have not reverified as alumni. This is irreversible by committee members.`
+            : `This will permanently mark ${stats?.pending_count ?? 0} user(s) who have not reverified as alumni at ${scopeLabel}. This action cannot be undone by the committee.`}
           confirmLabel="Convert to Alumni"
           confirmStyle="warning"
           loading={actionLoading}
@@ -281,7 +294,9 @@ const ReverificationManager: React.FC = () => {
           onConfirm={async () => {
             setShowConvertConfirm(false);
             await doAction(
-              () => adminService.convertUnverifiedToAlumni(selectedUniId!),
+              () => selectedUniId === 'all'
+                ? adminService.convertAllUnverifiedToAlumni()
+                : adminService.convertUnverifiedToAlumni(selectedUniId as number),
               `Users converted to alumni successfully.`
             );
           }}
@@ -291,7 +306,9 @@ const ReverificationManager: React.FC = () => {
       {showClearConfirm && (
         <ConfirmModal
           title="Cancel Campaign"
-          body={`This will clear all pending reverification flags at ${selectedUni?.uni_name} without converting anyone. The campaign will be cancelled.`}
+          body={selectedUniId === 'all'
+            ? `This will clear all pending reverification flags across every university without converting anyone. The platform-wide campaign will be cancelled.`
+            : `This will clear all pending reverification flags at ${scopeLabel} without converting anyone. The campaign will be cancelled.`}
           confirmLabel="Cancel Campaign"
           confirmStyle="neutral"
           loading={actionLoading}
@@ -299,7 +316,9 @@ const ReverificationManager: React.FC = () => {
           onConfirm={async () => {
             setShowClearConfirm(false);
             await doAction(
-              () => adminService.clearReverificationCampaign(selectedUniId!),
+              () => selectedUniId === 'all'
+                ? adminService.clearAllReverificationCampaign()
+                : adminService.clearReverificationCampaign(selectedUniId as number),
               `Campaign cancelled. All flags cleared.`
             );
           }}

@@ -257,7 +257,7 @@ export function createSupportServerSyncFeature() {
       console.log('[supportServerSync] Listening for support server member events');
 
       // ── Create a Discord role in the support server for a new university ───
-      const createUniversityRole = async (uniId, uniName) => {
+      const createUniversityRole = async (uniId, uniName, colour) => {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
         if (!supportServerId) return null;
@@ -266,10 +266,14 @@ export function createSupportServerSyncFeature() {
         if (!guild) return null;
 
         try {
-          const role = await guild.roles.create({
+          const roleOptions = {
             name: uniName,
             reason: `Auto-created for university: ${uniName}`,
-          });
+          };
+          if (colour && /^#[0-9a-fA-F]{6}$/.test(colour)) {
+            roleOptions.color = parseInt(colour.replace('#', ''), 16);
+          }
+          const role = await guild.roles.create(roleOptions);
           await pool.query(
             `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
             [role.id, uniId]

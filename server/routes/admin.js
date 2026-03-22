@@ -3137,10 +3137,12 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
          )`
       ),
       req.db.query(
-        `SELECT uni_id, uni_name, url_slug, support_server_role_id
-         FROM university
-         WHERE is_hidden = FALSE OR is_hidden IS NULL
-         ORDER BY uni_name ASC`
+        `SELECT u.uni_id, u.uni_name, u.url_slug, u.support_server_role_id,
+                upc.accent_color
+         FROM university u
+         LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id
+         WHERE u.is_hidden = FALSE OR u.is_hidden IS NULL
+         ORDER BY u.uni_name ASC`
       ),
     ]);
 
@@ -3229,6 +3231,45 @@ router.put(
     } catch (err) {
       logger.error('admin.support-server.uni-role-update_failed', ctx(req, { error: err.message }));
       res.status(500).json({ error: 'Failed to update university support server role' });
+    }
+  }
+);
+
+/**
+ * POST /api/admin/support-server/university/:uni_id/create-role
+ * Auto-create a Discord role in the support server for a university,
+ * using their page builder accent colour if available.
+ */
+router.post(
+  '/support-server/university/:uni_id/create-role',
+  requirePlatformAdmin,
+  validate(UniIdParams, 'params'),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    try {
+      const uniRes = await req.db.query(
+        `SELECT u.uni_name, upc.accent_color
+         FROM university u
+         LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id
+         WHERE u.uni_id = $1`,
+        [uni_id]
+      );
+      if (!uniRes.rows.length) return res.status(404).json({ error: 'University not found' });
+      const { uni_name, accent_color } = uniRes.rows[0];
+
+      const bot = req.app.locals.discordBot;
+      const sync = bot?.getFeature?.('supportServerSync');
+      if (!sync) return res.status(503).json({ error: 'Discord bot is not available' });
+
+      const roleId = await sync.createUniversityRole(parseInt(uni_id), uni_name, accent_color);
+      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role — check bot permissions and support server config' });
+
+      await createAuditLog(req, 'university_support_role_created', { uni_id, role_id: roleId });
+      logger.info('admin.support-server.role-created', ctx(req, { uni_id, role_id: roleId }));
+      res.json({ role_id: roleId });
+    } catch (err) {
+      logger.error('admin.support-server.create-role_failed', ctx(req, { error: err.message }));
+      res.status(500).json({ error: 'Failed to create university Discord role' });
     }
   }
 );
@@ -3513,6 +3554,99 @@ router.post('/universities/:uni_id/reverification/clear', validate(UniIdParams, 
   } catch (error) {
     logger.error('admin.reverification.clear_failed', ctx(req, { uniId: uni_id, error: error?.message }));
     res.status(500).json({ error: 'Failed to clear reverification campaign' });
+  }
+});
+
+// ─── Platform-wide Reverification (all universities) ──────────────────────────
+
+router.get('/reverification/all', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE needs_reverification = TRUE) AS pending_count,
+         COUNT(*) FILTER (WHERE needs_reverification = FALSE AND is_alumni = FALSE) AS verified_count,
+         COUNT(*) FILTER (WHERE is_alumni = TRUE) AS alumni_count,
+         COUNT(*) AS total_count
+       FROM "User"
+       WHERE uni_id IS NOT NULL`
+    );
+    res.json({ stats: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.reverification.all_stats_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch platform-wide reverification stats' });
+  }
+});
+
+router.post('/reverification/all/start', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = TRUE
+       WHERE uni_id IS NOT NULL
+         AND is_alumni = FALSE
+         AND needs_reverification = FALSE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_started',
+      actionDetails: { scope: 'platform_wide', flagged_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.all_started', ctx(req, { event: 'admin.reverification.all_started', flaggedCount: updateResult.rowCount }));
+    res.json({ success: true, flagged_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_start_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to start platform-wide reverification campaign' });
+  }
+});
+
+router.post('/reverification/all/convert', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET is_alumni = TRUE, needs_reverification = FALSE
+       WHERE needs_reverification = TRUE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_converted',
+      actionDetails: { scope: 'platform_wide', converted_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.reverification.all_converted', ctx(req, { event: 'admin.reverification.all_converted', convertedCount: updateResult.rowCount }));
+    res.json({ success: true, converted_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_convert_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to convert platform-wide users to alumni' });
+  }
+});
+
+router.post('/reverification/all/clear', async (req, res) => {
+  try {
+    const updateResult = await req.db.query(
+      `UPDATE "User"
+       SET needs_reverification = FALSE
+       WHERE needs_reverification = TRUE
+       RETURNING user_id`
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'reverification_campaign_cleared',
+      actionDetails: { scope: 'platform_wide', cleared_count: updateResult.rowCount },
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ success: true, cleared_count: updateResult.rowCount });
+  } catch (error) {
+    logger.error('admin.reverification.all_clear_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to clear platform-wide reverification campaign' });
   }
 });
 
