@@ -67,7 +67,7 @@ export const ScrimRequestCard = ({ request, captainTeams, appliedRequestIds, onA
     if (!applyTeamId) { setError('Select which team to apply with'); return; }
     setApplying(true); setError('');
     try {
-      await applyToScrimBoard(request.request_id, applyMessage || null);
+      await applyToScrimBoard(request.request_id, applyTeamId as number, applyMessage || null);
       setShowApplyForm(false);
       onApplied();
     } catch (e) {

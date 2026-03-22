@@ -451,7 +451,7 @@ const SortableTile = ({
       case 'discord_widget': {
         const widgetUrl = (section.config?.widget_url as string) || '';
 
-        // Accept either a raw URL or a full <iframe> embed — extract src either way
+        // Accept either a raw URL or a full <iframe> embed - extract src either way
         const handleWidgetInput = (raw: string) => {
           const trimmed = raw.trim();
           if (trimmed.startsWith('<')) {
@@ -572,7 +572,7 @@ const SortableTile = ({
           {SECTION_LABELS[section.section_type]}
         </span>
 
-        {/* Width toggle — hidden for hero (always full) */}
+        {/* Width toggle - hidden for hero (always full) */}
         {!isHero && (
           <div className="flex gap-1">
             <button
@@ -621,7 +621,7 @@ const SortableTile = ({
           </div>
         )}
 
-        {/* Sidebar side toggle — only shown when col_span is sidebar */}
+        {/* Sidebar side toggle - only shown when col_span is sidebar */}
         {effectiveColSpan === 'sidebar' && (
           <div className="flex gap-1">
             <button
@@ -672,7 +672,7 @@ const SortableTile = ({
           {section.is_visible ? 'Visible' : 'Hidden'}
         </button>
 
-        {/* Config toggle — hidden for sections with no configurable options */}
+        {/* Config toggle - hidden for sections with no configurable options */}
         {!(['achievement_list', 'events_feed'] as SectionType[]).includes(section.section_type) && (
           <button onClick={onToggleExpand} className={btnBase}
             style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
@@ -838,7 +838,7 @@ const PageBuilder = ({ uniId }: Props) => {
   };
 
   // Combined save: page config + all sections in parallel.
-  // This is the primary save action — users shouldn't need to remember which
+  // This is the primary save action - users shouldn't need to remember which
   // button saves which part.
   const handleSaveAll = async () => {
     setSaving(true);
@@ -945,7 +945,7 @@ const PageBuilder = ({ uniId }: Props) => {
             onChange={v => setConfig(c => ({ ...c, accent_color: v }))}
           />
 
-          {/* Title style — premium only */}
+          {/* Title style - premium only */}
           {uniIsPremium ? (
             <div className="sm:col-span-2">
               <label className="text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.secondary }}>
@@ -989,7 +989,7 @@ const PageBuilder = ({ uniId }: Props) => {
                   <path fillRule="evenodd" d="M10 1l2.928 5.932 6.543.952-4.735 4.615 1.117 6.512L10 15.934l-5.853 3.077 1.117-6.512L.529 7.884l6.543-.952L10 1z" clipRule="evenodd" />
                 </svg>
                 <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-                  Hero title styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature — upgrade to unlock gradient, glow, and metallic title effects.
+                  Hero title styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature - upgrade to unlock gradient, glow, and metallic title effects.
                 </span>
               </div>
             </div>
@@ -1001,7 +1001,7 @@ const PageBuilder = ({ uniId }: Props) => {
               value={config.hero_subtitle || ''} onChange={e => setConfig(c => ({ ...c, hero_subtitle: e.target.value }))} />
           </div>
 
-          {/* Section heading style — premium only */}
+          {/* Section heading style - premium only */}
           {uniIsPremium ? (
             <div className="sm:col-span-2">
               <label className="text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.secondary }}>
@@ -1099,7 +1099,7 @@ const PageBuilder = ({ uniId }: Props) => {
                   <path fillRule="evenodd" d="M10 1l2.928 5.932 6.543.952-4.735 4.615 1.117 6.512L10 15.934l-5.853 3.077 1.117-6.512L.529 7.884l6.543-.952L10 1z" clipRule="evenodd" />
                 </svg>
                 <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-                  Section heading styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature — upgrade to unlock underline, overline, pill, and ruled heading designs.
+                  Section heading styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature - upgrade to unlock underline, overline, pill, and ruled heading designs.
                 </span>
               </div>
             </div>
@@ -1278,6 +1278,27 @@ const PageBuilder = ({ uniId }: Props) => {
             <div
               className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
               style={{ left: (config.show_public_member_list ?? true) ? '18px' : '2px' }}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-start justify-between gap-4 rounded-lg px-4 py-3 mt-2"
+          style={{ backgroundColor: `${homeTheme.background.primary}88`, border: `1px solid ${homeTheme.accents.primary}22` }}>
+          <div>
+            <p className="text-sm font-medium" style={{ color: homeTheme.text.secondary }}>Hide members-only section from alumni</p>
+            <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+              When enabled, alumni will not see the Members Only tab. They must reverify with their student email to regain access.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfig(c => ({ ...c, hide_members_only_from_alumni: !(c.hide_members_only_from_alumni ?? false) }))}
+            className="w-9 h-5 rounded-full transition-colors relative shrink-0 mt-0.5"
+            style={{ backgroundColor: (config.hide_members_only_from_alumni ?? false) ? homeTheme.accents.primary : 'rgba(255,255,255,0.15)' }}
+          >
+            <div
+              className="absolute top-0.5 transition-all w-4 h-4 rounded-full bg-white shadow"
+              style={{ left: (config.hide_members_only_from_alumni ?? false) ? '18px' : '2px' }}
             />
           </button>
         </div>

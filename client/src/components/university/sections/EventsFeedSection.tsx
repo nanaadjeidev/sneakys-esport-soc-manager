@@ -128,7 +128,7 @@ const EventsFeedSection = ({
               className="rounded-xl border overflow-hidden flex flex-col sm:flex-row sm:items-stretch"
               style={{ backgroundColor: '#1e293b', borderColor: `${accentColor}22` }}
             >
-              {/* Banner image — left strip on desktop, top strip on mobile */}
+              {/* Banner image - left strip on desktop, top strip on mobile */}
               {event.banner_image_url && (
                 <div
                   className="w-full sm:w-40 sm:shrink-0 h-36 sm:h-auto bg-cover bg-center"

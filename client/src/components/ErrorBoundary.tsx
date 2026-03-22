@@ -34,7 +34,7 @@ class ErrorBoundary extends React.Component<Props, State> {
         componentStack: (errorInfo.componentStack ?? '').slice(0, 2000),
       }),
     }).catch(() => {
-      // Silent catch — don't let error reporting crash the boundary
+      // Silent catch - don't let error reporting crash the boundary
     });
   }
 

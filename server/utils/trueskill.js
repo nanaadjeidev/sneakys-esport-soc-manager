@@ -7,7 +7,7 @@
  *
  * Rating scale: 1-100 (display), mu internally ranges ~0-100.
  *
- * All functions are pure — no side effects, no external dependencies.
+ * All functions are pure - no side effects, no external dependencies.
  */
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -18,10 +18,10 @@ export const MU_DEFAULT = 50.0;
 /** Default standard deviation. Chosen so mu ± 3*sigma spans roughly [0, 100]. */
 export const SIGMA_DEFAULT = 50.0 / 3; // ≈ 16.667
 
-/** Performance variance — single-game randomness (half of sigma_default). */
+/** Performance variance - single-game randomness (half of sigma_default). */
 export const BETA = 50.0 / 6; // ≈ 8.333
 
-/** Dynamics factor — small additive uncertainty per game to prevent sigma collapse. */
+/** Dynamics factor - small additive uncertainty per game to prevent sigma collapse. */
 export const TAU = SIGMA_DEFAULT / 20; // ≈ 0.833
 
 /** Minimum allowed sigma (prevents degenerate zero-variance distributions). */
@@ -69,7 +69,7 @@ export function cdf(x) {
 }
 
 /**
- * V function — truncated Gaussian mean correction for a win/loss outcome.
+ * V function - truncated Gaussian mean correction for a win/loss outcome.
  *
  *   V(t) = pdf(t) / cdf(t)
  *
@@ -85,7 +85,7 @@ export function vFunc(t) {
 }
 
 /**
- * W function — truncated Gaussian variance correction for a win/loss outcome.
+ * W function - truncated Gaussian variance correction for a win/loss outcome.
  *
  *   W(t) = V(t) * (V(t) + t)
  *
@@ -157,7 +157,7 @@ export function updateMatch({ winners, losers }) {
 }
 
 /**
- * Compute TrueSkill match quality — probability that the match is balanced.
+ * Compute TrueSkill match quality - probability that the match is balanced.
  * Higher values mean more informative matches.
  *
  * @param {Array<{mu: number, sigma: number}>} teamA

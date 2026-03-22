@@ -18,14 +18,14 @@ const AuthSuccess: React.FC = () => {
       await refreshUser();
 
       try {
-        // Use authService.getAuthUser — returns uni_id and verified which /api/users/me does not
+        // Use authService.getAuthUser - returns uni_id and verified which /api/users/me does not
         const data = await getAuthUser();
         if (data && !cancelled) {
           // Data might be { user: AuthUser } or AuthUser directly depending on API version
           // But getAuthUser returns AuthUserResponse | null where AuthUserResponse = { user: AuthUser }
           const user = ('user' in data) ? data.user : data;
 
-          // New user with no university — send them to verify their email
+          // New user with no university - send them to verify their email
           // They can skip from there if they don't want to verify now
           if (!user.uni_id && !user.is_verified) {
             if (!cancelled) {
@@ -55,7 +55,7 @@ const AuthSuccess: React.FC = () => {
           } catch { /* ignore */ }
         }
       } catch {
-        // ignore — proceed with redirect
+        // ignore - proceed with redirect
       }
 
       if (!cancelled) {

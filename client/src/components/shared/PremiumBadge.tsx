@@ -1,4 +1,4 @@
-// PremiumBadge — shown next to premium users and universities
+// PremiumBadge - shown next to premium users and universities
 
 interface PremiumBadgeProps {
   variant?: 'user' | 'uni';

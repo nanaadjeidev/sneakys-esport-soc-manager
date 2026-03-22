@@ -116,7 +116,7 @@ export const MultiSelectCharacters: React.FC<MultiSelectCharactersProps> = ({
       }
     /* v8 ignore start */
     } else {
-      return; // Max selections reached — disabled checkbox prevents user from reaching this in jsdom
+      return; // Max selections reached - disabled checkbox prevents user from reaching this in jsdom
     }
     /* v8 ignore end */
 

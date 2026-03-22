@@ -6,6 +6,7 @@ interface University {
   uni_name: string;
   url_slug: string;
   support_server_role_id: string | null;
+  accent_color: string | null;
 }
 
 interface SupportServerConfig {
@@ -55,6 +56,7 @@ export default function SupportServerManager() {
   const [uniRoles, setUniRoles] = useState<Record<number, string>>({});
   const [savingUniId, setSavingUniId] = useState<number | null>(null);
   const [uniSaveError, setUniSaveError] = useState<string | null>(null);
+  const [creatingRoleForUni, setCreatingRoleForUni] = useState<number | null>(null);
 
   useEffect(() => {
     fetch('/api/admin/support-server', { credentials: 'include' })
@@ -100,9 +102,36 @@ export default function SupportServerManager() {
         setTimeout(() => setSaved(false), 2500);
       }
     } catch {
-      setSaveError('Network error — please try again');
+      setSaveError('Network error. Please try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateRole = async (uniId: number) => {
+    setCreatingRoleForUni(uniId);
+    setUniSaveError(null);
+    try {
+      const res = await fetch(`/api/admin/support-server/university/${uniId}/create-role`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUniSaveError(data.error || 'Failed to create role');
+      } else {
+        setUniRoles(r => ({ ...r, [uniId]: data.role_id }));
+        setConfig(prev => prev ? {
+          ...prev,
+          universities: prev.universities.map(u =>
+            u.uni_id === uniId ? { ...u, support_server_role_id: data.role_id } : u
+          ),
+        } : prev);
+      }
+    } catch {
+      setUniSaveError('Network error. Please try again.');
+    } finally {
+      setCreatingRoleForUni(null);
     }
   };
 
@@ -121,7 +150,7 @@ export default function SupportServerManager() {
         setUniSaveError(data.error || 'Failed to save');
       }
     } catch {
-      setUniSaveError('Network error — please try again');
+      setUniSaveError('Network error. Please try again.');
     } finally {
       setSavingUniId(null);
     }
@@ -312,8 +341,8 @@ export default function SupportServerManager() {
           University Roles
         </h2>
         <p className="text-xs mb-4" style={{ color: homeTheme.text.muted }}>
-          Set the Discord role ID each university's members receive in the support server.
-          Create these roles manually in the server, then paste their IDs here.
+          Set the Discord role each university's members receive in the support server.
+          Use <strong style={{ color: homeTheme.text.primary }}>Create Role</strong> to auto-create a role using the university's page accent colour, or paste a role ID manually.
         </p>
 
         {uniSaveError && (
@@ -322,32 +351,63 @@ export default function SupportServerManager() {
 
         <div className="space-y-3">
           {(config?.universities || []).map(uni => (
-            <div key={uni.uni_id} className="flex items-center gap-3 flex-wrap">
+            <div key={uni.uni_id} className="flex items-start gap-3 flex-wrap sm:flex-nowrap">
+              {/* Colour swatch */}
+              <div
+                className="w-8 h-8 rounded-lg shrink-0 mt-0.5 border"
+                style={{
+                  backgroundColor: uni.accent_color || '#6366f1',
+                  borderColor: `${uni.accent_color || '#6366f1'}55`,
+                }}
+                title={uni.accent_color ? `Page accent colour: ${uni.accent_color}` : 'No page accent colour set — using default'}
+              />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
                   {uni.uni_name}
                 </p>
-                <p className="text-xs" style={{ color: homeTheme.text.muted }}>/{uni.url_slug}</p>
+                <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  /{uni.url_slug}
+                  {uni.accent_color && (
+                    <span className="ml-2 font-mono">{uni.accent_color}</span>
+                  )}
+                </p>
               </div>
-              <input
-                type="text"
-                style={{ ...inputStyle, width: '220px', flexShrink: 0 }}
-                value={uniRoles[uni.uni_id] ?? ''}
-                onChange={e => setUniRoles(r => ({ ...r, [uni.uni_id]: e.target.value }))}
-                placeholder="Role ID"
-              />
-              <button
-                onClick={() => handleSaveUniRole(uni.uni_id)}
-                disabled={savingUniId === uni.uni_id}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium shrink-0"
-                style={{
-                  backgroundColor: `${homeTheme.accents.primary}22`,
-                  color: homeTheme.accents.primary,
-                  opacity: savingUniId === uni.uni_id ? 0.6 : 1,
-                }}
-              >
-                {savingUniId === uni.uni_id ? 'Saving...' : 'Save'}
-              </button>
+              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
+                <input
+                  type="text"
+                  style={{ ...inputStyle, width: '180px', flexShrink: 0 }}
+                  value={uniRoles[uni.uni_id] ?? ''}
+                  onChange={e => setUniRoles(r => ({ ...r, [uni.uni_id]: e.target.value }))}
+                  placeholder="Role ID"
+                />
+                <button
+                  onClick={() => handleSaveUniRole(uni.uni_id)}
+                  disabled={savingUniId === uni.uni_id}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium shrink-0"
+                  style={{
+                    backgroundColor: `${homeTheme.accents.primary}22`,
+                    color: homeTheme.accents.primary,
+                    opacity: savingUniId === uni.uni_id ? 0.6 : 1,
+                  }}
+                >
+                  {savingUniId === uni.uni_id ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  onClick={() => handleCreateRole(uni.uni_id)}
+                  disabled={creatingRoleForUni === uni.uni_id}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium shrink-0"
+                  style={{
+                    backgroundColor: uni.accent_color ? `${uni.accent_color}22` : '#5865f222',
+                    color: uni.accent_color || '#5865f2',
+                    opacity: creatingRoleForUni === uni.uni_id ? 0.6 : 1,
+                  }}
+                  title={uni.accent_color
+                    ? `Auto-create a Discord role named "${uni.uni_name}" with colour ${uni.accent_color}`
+                    : `Auto-create a Discord role named "${uni.uni_name}" (no accent colour set)`}
+                >
+                  {creatingRoleForUni === uni.uni_id ? 'Creating...' : 'Create Role'}
+                </button>
+              </div>
             </div>
           ))}
           {config?.universities?.length === 0 && (

@@ -63,7 +63,7 @@ export async function sendDiscordDMToUser(pool, botClient, userId, payload, noti
     if (!discordUser) return;
     await discordUser.send({ content });
   } catch (err) {
-    // DM failed — create an in-app notification explaining why
+    // DM failed - create an in-app notification explaining why
     const isDmsDisabled = err.code === 50007;
     const reason = isDmsDisabled
       ? 'You may have DMs from server members disabled in your Discord privacy settings.'

@@ -34,15 +34,15 @@ export class ServerError extends Error {
 }
 
 export async function parseResponse<T>(res: Response): Promise<T> {
-  if (res.status === 404) return null as T;
   if (res.ok) return res.json() as Promise<T>;
   const statusMessages: Record<number, string> = {
     400: 'Invalid request',
     401: 'You must be logged in',
     403: 'You do not have permission to do this',
+    404: 'Not found',
     409: 'Conflict with existing data',
     422: 'Validation failed',
-    429: 'Too many requests — please wait before trying again',
+    429: 'Too many requests - please wait before trying again',
     500: 'An unexpected server error occurred',
     502: 'Service temporarily unavailable',
     503: 'Service temporarily unavailable',
@@ -51,6 +51,7 @@ export async function parseResponse<T>(res: Response): Promise<T> {
   const message = (body && typeof body.error === 'string' && body.error)
     || statusMessages[res.status]
     || `Unexpected error (${res.status})`;
+  if (res.status === 404) return null as T;
   if (res.status === 401 || res.status === 403) throw new AuthError(message);
   if (res.status === 400 || res.status === 422) throw new ValidationError(message);
   if (res.status === 410) throw new GoneError(message);

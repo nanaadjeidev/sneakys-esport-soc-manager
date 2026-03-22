@@ -45,7 +45,7 @@ const MeetingNotesEditor = ({ meeting, onSave, onClose }: Props) => {
             {meeting.title}
           </h2>
           <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-            {new Date(meeting.scheduled_at).toLocaleDateString('en-GB', { dateStyle: 'long' })} — Meeting Notes
+            {new Date(meeting.scheduled_at).toLocaleDateString('en-GB', { dateStyle: 'long' })} - Meeting Notes
           </p>
         </div>
         {error && (

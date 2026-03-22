@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamHoverCard } from '../shared/TeamHoverCard';
 import { respondToMatch, cancelMatch, confirmMatchResult, disputeMatchResult } from '../../services/scrimsService';
@@ -23,6 +24,9 @@ interface Match {
   result_notes: string | null;
   result_status: string | null;        // 'pending' | 'confirmed' | null
   result_recorded_by: number | null;   // user_id who submitted result
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
 }
 
 interface CaptainTeam {
@@ -54,6 +58,10 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [disputeInfo, setDisputeInfo] = useState<{ supportUrl: string | null } | null>(null);
+  const [showDisputeForm, setShowDisputeForm] = useState(false);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeNotifyAdmins, setDisputeNotifyAdmins] = useState(false);
 
   const statusStyle = STATUS_STYLE[match.status] || STATUS_STYLE.accepted;
   const typeStyle = MATCH_TYPE_STYLE[match.match_type];
@@ -96,10 +104,12 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
     finally { setLoading(false); }
   };
 
-  const disputeResult = async () => {
+  const submitDispute = async () => {
     setLoading(true); setError('');
     try {
-      await disputeMatchResult(match.match_id, '');
+      const result = await disputeMatchResult(match.match_id, disputeReason, disputeNotifyAdmins);
+      setShowDisputeForm(false);
+      setDisputeInfo({ supportUrl: result.support_url ?? null });
       onUpdate();
     } catch (e) { setError(e instanceof Error ? e.message : 'Error'); }
     finally { setLoading(false); }
@@ -165,7 +175,7 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Scheduled: {formattedDate}</p>
       )}
 
-      {/* Pending result — waiting for other team to confirm */}
+      {/* Pending result - waiting for other team to confirm */}
       {showPendingResult && (
         <div className="rounded-lg px-3 py-2.5 space-y-2"
           style={{ backgroundColor: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
@@ -183,9 +193,9 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
               You submitted this result. Waiting for the other team to confirm.
             </p>
           )}
-          {canConfirmResult && (
+          {canConfirmResult && !showDisputeForm && (
             <div className="flex gap-2 pt-1">
-              <button onClick={disputeResult} disabled={loading}
+              <button onClick={() => setShowDisputeForm(true)} disabled={loading}
                 className="flex-1 py-1.5 rounded-lg text-xs font-medium border disabled:opacity-50"
                 style={{ color: '#f87171', borderColor: 'rgba(239,68,68,0.3)' }}>
                 Dispute
@@ -195,6 +205,40 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
                 style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
                 {loading ? 'Confirming…' : 'Confirm Result'}
               </button>
+            </div>
+          )}
+          {canConfirmResult && showDisputeForm && (
+            <div className="space-y-2 pt-1">
+              <textarea
+                className="w-full px-2.5 py-1.5 rounded-lg text-xs border bg-white/5 border-white/15 text-white placeholder-white/30 focus:outline-none focus:border-red-400/50 resize-none"
+                rows={2}
+                value={disputeReason}
+                onChange={e => setDisputeReason(e.target.value)}
+                placeholder="Optional: explain why you're disputing this result…"
+                maxLength={500}
+              />
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={disputeNotifyAdmins}
+                  onChange={e => setDisputeNotifyAdmins(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-red-400"
+                />
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Also notify platform admins</span>
+              </label>
+              <div className="flex gap-2">
+                <button onClick={() => { setShowDisputeForm(false); setDisputeReason(''); setDisputeNotifyAdmins(false); }}
+                  disabled={loading}
+                  className="flex-1 py-1.5 rounded-lg text-xs border disabled:opacity-50"
+                  style={{ color: 'var(--text-muted)', borderColor: 'var(--border)' }}>
+                  Cancel
+                </button>
+                <button onClick={submitDispute} disabled={loading}
+                  className="flex-1 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                  style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }}>
+                  {loading ? 'Disputing…' : 'Submit Dispute'}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -218,7 +262,49 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
         </div>
       )}
 
+      {/* Settings summary for pending invites (challenged captain sees these before accepting) */}
+      {match.status === 'pending' && isChallengedCaptain && (match.best_of || match.confirm_mode || match.create_discord_channels !== null) && (
+        <div className="rounded-lg px-3 py-2 space-y-1"
+          style={{ backgroundColor: 'rgba(99,102,241,0.07)', border: '1px solid rgba(99,102,241,0.2)' }}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#818cf8' }}>Match Settings</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Format: <span style={{ color: 'var(--text-primary)' }}>{match.best_of ? `Best of ${match.best_of} · First to ${Math.ceil(match.best_of / 2)}` : 'Open ended'}</span>
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Confirmation: <span style={{ color: 'var(--text-primary)' }}>{match.confirm_mode === 'per_game' ? 'After each game' : 'At the end'}</span>
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Discord VCs: <span style={{ color: 'var(--text-primary)' }}>{match.create_discord_channels !== false ? 'Yes' : 'No'}</span>
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && <p className="text-xs text-red-400">{error}</p>}
+
+      {/* Dispute info panel */}
+      {disputeInfo && (
+        <div className="rounded-lg px-3 py-2.5 space-y-1.5"
+          style={{ backgroundColor: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#fbbf24' }}>
+            Result Disputed
+          </p>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Your dispute has been logged and admins have been notified. If you cannot resolve this with the other team, please raise a support ticket on our Discord server.
+          </p>
+          {disputeInfo.supportUrl && (
+            <a href={disputeInfo.supportUrl} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold"
+              style={{ color: '#fbbf24' }}>
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.032.054a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
+              </svg>
+              Open Support Discord
+            </a>
+          )}
+        </div>
+      )}
 
       {/* Action buttons */}
       <div className="flex gap-2 flex-wrap">
@@ -247,13 +333,22 @@ export const MatchCard = ({ match, captainTeams, onUpdate, onRecordResult }: Pro
           </button>
         )}
 
-        {/* Record result — only when accepted and no pending result */}
+        {/* Record result - only when accepted and no pending result */}
         {match.status === 'accepted' && isEitherCaptain && !match.result_status && (
           <button onClick={() => onRecordResult(match)}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
             Record Result
           </button>
+        )}
+
+        {/* Dashboard link for active/completed matches */}
+        {['accepted', 'completed'].includes(match.status) && (
+          <Link to={`/scrims/match/${match.match_id}`}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium border"
+            style={{ color: '#a5b4fc', borderColor: 'rgba(99,102,241,0.3)' }}>
+            Open Dashboard
+          </Link>
         )}
       </div>
     </div>

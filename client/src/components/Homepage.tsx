@@ -297,7 +297,7 @@ const Homepage: React.FC = () => {
   );
 };
 
-// Count-up hook — animates from 0 to target over ~1.2s with ease-out cubic
+// Count-up hook - animates from 0 to target over ~1.2s with ease-out cubic
 const useCountUp = (target: number | null) => {
   const [count, setCount] = useState<number>(0);
   useEffect(() => {
@@ -331,7 +331,7 @@ const StatCard: React.FC<StatCardProps> = ({ target, label }) => {
         className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1 sm:mb-2"
         style={{ color: homeTheme.accents.primary }}
       >
-        {count == null ? '—' : count.toLocaleString()}
+        {count == null ? '-' : count.toLocaleString()}
       </div>
       <div className="text-xs sm:text-sm font-medium" style={{ color: homeTheme.text.secondary }}>
         {label}

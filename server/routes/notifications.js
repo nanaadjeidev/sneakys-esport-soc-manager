@@ -67,7 +67,7 @@ router.get('/count', requireAuth, async (req, res) => {
 
 /**
  * POST /api/notifications/mark-read
- * Body: { notification_ids: number[] } — if empty array or omitted, marks all as read
+ * Body: { notification_ids: number[] } - if empty array or omitted, marks all as read
  */
 router.post('/mark-read', requireAuth, async (req, res) => {
   const ids = Array.isArray(req.body?.notification_ids) ? req.body.notification_ids : [];

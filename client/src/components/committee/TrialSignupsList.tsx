@@ -189,7 +189,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           cmp = new Date(b.signed_up_at).getTime() - new Date(a.signed_up_at).getTime();
           break;
       }
-      // Stable tiebreaker — prevent order from shifting on re-render
+      // Stable tiebreaker - prevent order from shifting on re-render
       return cmp !== 0 ? cmp : a.signup_id - b.signup_id;
     });
 
@@ -286,7 +286,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       const data = await committeeService.getTrialObservers(uniId, trialSessionId);
       setObserverTokens(data.tokens || []);
     } catch {
-      // Non-critical — observer panel may be hidden
+      // Non-critical - observer panel may be hidden
     }
   };
 
@@ -320,7 +320,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         setGameRanks(data.ranks || []);
       }
     } catch {
-      // Non-critical — rank selector degrades gracefully
+      // Non-critical - rank selector degrades gracefully
     }
   };
 
@@ -924,7 +924,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     );
                   }
 
-                  // Handle rank_selector — show icon + display name from joined rank data
+                  // Handle rank_selector - show icon + display name from joined rank data
                   if (field.type === 'rank_selector') {
                     if (!signup.rank_display_name && !signup.rank_name) return null;
                     return (
@@ -1174,7 +1174,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </select>
               </div>
 
-              {/* Role selector — rendered if trial has role_selector custom fields */}
+              {/* Role selector - rendered if trial has role_selector custom fields */}
               {trial?.custom_fields?.some(f => f.type === 'role_selector') && trial.custom_role_config && (
                 trial.custom_fields.filter(f => f.type === 'role_selector').map(field => {
                   const selected: string[] = (addPlayerForm.customResponses[field.field_id] as string[]) || [];
@@ -1207,7 +1207,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 })
               )}
 
-              {/* Character/weapon selector — rendered if trial has multiselect_characters custom fields */}
+              {/* Character/weapon selector - rendered if trial has multiselect_characters custom fields */}
               {trial?.custom_fields?.some(f => f.type === 'multiselect_characters') && trial.game_id && (
                 trial.custom_fields.filter(f => f.type === 'multiselect_characters').map(field => (
                   <div key={field.field_id}>

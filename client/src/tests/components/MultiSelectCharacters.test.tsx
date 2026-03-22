@@ -50,7 +50,7 @@ describe('MultiSelectCharacters', () => {
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{} as any} onChange={() => {}} />);
     });
-    // Should render without crashing — no chips shown since selectedIds defaults to []
+    // Should render without crashing - no chips shown since selectedIds defaults to []
     expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 
@@ -207,7 +207,7 @@ describe('MultiSelectCharacters', () => {
     await openDropdown();
     // Wait for Omen (not selected) to confirm dropdown is open
     await waitFor(() => screen.getByText('Omen'));
-    // Sage (id=2) is selected but NOT main — deselect it via checkbox
+    // Sage (id=2) is selected but NOT main - deselect it via checkbox
     const checkboxes = screen.getAllByRole('checkbox');
     // checkboxes[0]=Jett(main,checked), checkboxes[1]=Sage(checked,non-main)
     fireEvent.click(checkboxes[1]);
@@ -270,7 +270,7 @@ describe('MultiSelectCharacters', () => {
       );
     });
     await waitFor(() => screen.getByText('Jett'));
-    // Main chip has title "Main character" — clicking it should do nothing
+    // Main chip has title "Main character" - clicking it should do nothing
     fireEvent.click(screen.getByTitle('Main character'));
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -336,7 +336,7 @@ describe('MultiSelectCharacters', () => {
     expect(screen.getByText('Click a character to mark it as your main')).toBeInTheDocument();
   });
 
-  it('handles fetch failure gracefully — shows empty list', async () => {
+  it('handles fetch failure gracefully - shows empty list', async () => {
     mockGetGameCharacters.mockRejectedValueOnce(new Error('Network error'));
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
@@ -415,7 +415,7 @@ describe('MultiSelectCharacters', () => {
     });
     await waitFor(() => {});
     await user.click(screen.getByRole('textbox'));
-    // Sage (id:2) and Omen (id:3) are not in the mapping — they go to "Other"
+    // Sage (id:2) and Omen (id:3) are not in the mapping - they go to "Other"
     await waitFor(() => expect(screen.getByText('Other')).toBeInTheDocument());
   });
 
@@ -481,12 +481,12 @@ describe('MultiSelectCharacters', () => {
     await waitFor(() => {});
     await openDropdown();
     await waitFor(() => screen.getByText('Jett'));
-    // Get the first label (Jett — unselected) and fire mouseLeave on it
+    // Get the first label (Jett - unselected) and fire mouseLeave on it
     const labels = document.querySelectorAll('label');
     if (labels.length > 0) {
       await act(async () => { fireEvent.mouseLeave(labels[0]); });
     }
-    // No assertion needed — just verifying the handler doesn't throw
+    // No assertion needed - just verifying the handler doesn't throw
     expect(screen.getByText('Jett')).toBeInTheDocument();
   });
 });

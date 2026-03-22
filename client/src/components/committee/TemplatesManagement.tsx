@@ -156,7 +156,7 @@ const TemplatesManagement: React.FC = () => {
     }));
     const hasFlex = rawEntries.some(r => r.name.toLowerCase() === 'flex');
     const entries = hasFlex ? rawEntries : [
-      { id: 'role_flex', name: 'Flex', count: 0, strictness: 0, description: 'Any role or character — used for preference-only sign-ups.' },
+      { id: 'role_flex', name: 'Flex', count: 0, strictness: 0, description: 'Any role or character - used for preference-only sign-ups.' },
       ...rawEntries,
     ];
     setEditRoleEntries(entries);
@@ -176,7 +176,7 @@ const TemplatesManagement: React.FC = () => {
       template_description: editingTemplate.template_description,
     };
 
-    // Build role config — all template owners can update roles on their own templates
+    // Build role config - all template owners can update roles on their own templates
     const roleConfig: Record<string, { count: number; strictness: number; description?: string }> = {};
     editRoleEntries.forEach(entry => {
       if (entry.name.trim()) {
@@ -315,7 +315,7 @@ const TemplatesManagement: React.FC = () => {
   };
 
   /**
-   * Handle "Use Template from File" — reads a .trial-template.json file,
+   * Handle "Use Template from File" - reads a .trial-template.json file,
    * validates the essential fields, then opens the edit/create modal pre-populated
    * with the template data (without importing it to the library).
    */
@@ -925,9 +925,9 @@ const TemplatesManagement: React.FC = () => {
                           borderColor: `${homeTheme.accents.primary}22`,
                           color: homeTheme.text.secondary,
                         }}
-                        placeholder={isFlex ? 'Any role or character — preference-only sign-ups' : 'Role description (shown to players on sign-up)'}
+                        placeholder={isFlex ? 'Any role or character - preference-only sign-ups' : 'Role description (shown to players on sign-up)'}
                       />
-                      {/* Strictness slider — hidden for Flex */}
+                      {/* Strictness slider - hidden for Flex */}
                       {!isFlex && (
                         <div className="flex items-center gap-3">
                           <span className="text-xs w-16 flex-shrink-0" style={{ color: homeTheme.text.muted }}>

@@ -119,7 +119,7 @@ async function sendViaResend(email, code, universityName) {
   logger.info('email.verification.sent', { event: 'email.verification.sent', provider: 'resend', to: email, messageId: data?.id });
 }
 
-// ─── Transactional notification helper ───────────────────────────────────────
+// Transactional notification helper
 
 function notificationEmailHtml(title, bodyHtml) {
   return `<!DOCTYPE html>
@@ -135,6 +135,7 @@ function notificationEmailHtml(title, bodyHtml) {
   .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #666; }
   .footer a { color: #667eea; text-decoration: none; }
   p { margin: 12px 0; }
+  .info-row { margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -207,111 +208,156 @@ export function sendEmailIfPreferred(db, userId, notificationKey, buildFn) {
   })();
 }
 
-// ─── Email builder functions ───────────────────────────────────────────────
+// Email builder functions
 
-export function buildTrialSignupConfirmationEmail({ gameName, uniName, trialDate }) {
-  const title = `Trial Signup Confirmed — ${gameName}`;
-  const subject = `[${PLATFORM_NAME}] Trial signup confirmed — ${gameName}`;
+export function buildTrialSignupConfirmationEmail({ gameName, uniName, trialDate, signupDeadline, signupStatus }) {
+  const isWaitlist = signupStatus === 'waitlist';
+  const statusLabel = isWaitlist ? 'Waitlisted' : 'Confirmed';
+  const title = `Trial Signup ${statusLabel}: ${gameName}`;
+  const subject = `[${PLATFORM_NAME}] Trial signup ${isWaitlist ? 'waitlisted' : 'confirmed'}: ${gameName}`;
   const html = notificationEmailHtml(title, `
-    <p>Your trial signup for <strong>${gameName}</strong> at <strong>${uniName}</strong> has been confirmed.</p>
-    ${trialDate ? `<p>Trial date: <strong>${trialDate}</strong></p>` : ''}
-    <p>Good luck! The committee will be in touch with further details.</p>
+    <p>Your trial signup for <strong>${gameName}</strong> at <strong>${uniName}</strong> has been received.</p>
+    <p class="info-row">Status: <strong>${isWaitlist ? 'Waitlisted' : 'Confirmed'}</strong>${isWaitlist ? ' - you will be notified if a spot opens up' : ''}</p>
+    ${trialDate ? `<p class="info-row">Trial date: <strong>${trialDate}</strong></p>` : ''}
+    ${signupDeadline ? `<p class="info-row">Signup deadline: <strong>${signupDeadline}</strong></p>` : ''}
+    <p>${isWaitlist ? 'Keep an eye on your notifications - the committee will contact you if your place is confirmed.' : 'Good luck! The committee will be in touch with further details closer to the date.'}</p>
+    <p><a href="${PLATFORM_URL}/dashboard" style="color:#667eea">View your dashboard</a> to manage your trial signups.</p>
   `);
   return { subject, html };
 }
 
-export function buildWelfareAssignedEmail({ ticketRef, assigneeName }) {
+export function buildWelfareAssignedEmail({ ticketRef, assigneeName, submitterName, category }) {
   const title = `Welfare Ticket ${ticketRef} Assigned to You`;
   const subject = `[${PLATFORM_NAME}] Welfare ticket ${ticketRef} assigned to you`;
   const html = notificationEmailHtml(title, `
     <p>Hi ${assigneeName},</p>
     <p>Welfare ticket <strong>${ticketRef}</strong> has been assigned to you on the committee portal.</p>
+    ${submitterName ? `<p class="info-row">Submitted by: <strong>${submitterName}</strong></p>` : ''}
+    ${category ? `<p class="info-row">Category: <strong>${category}</strong></p>` : ''}
     <p>Please <a href="${PLATFORM_URL}/committee" style="color:#667eea">log in to the committee portal</a> to review and action this ticket promptly.</p>
   `);
   return { subject, html };
 }
 
-export function buildCommitteeRoleEmail({ recipientName, roleName, uniName }) {
+export function buildCommitteeRoleEmail({ recipientName, roleName, uniName, assignedByName }) {
   const title = `You Have Been Added to the Committee`;
   const subject = `[${PLATFORM_NAME}] You have been given the ${roleName} role at ${uniName}`;
   const html = notificationEmailHtml(title, `
     <p>Hi ${recipientName},</p>
     <p>You have been assigned the <strong>${roleName}</strong> role on the committee for <strong>${uniName}</strong>.</p>
+    ${assignedByName ? `<p class="info-row">Assigned by: <strong>${assignedByName}</strong></p>` : ''}
     <p><a href="${PLATFORM_URL}/committee" style="color:#667eea">Log in to the committee portal</a> to get started.</p>
     <p>If you believe this was assigned in error, please contact your university's society president.</p>
   `);
   return { subject, html };
 }
 
-export function buildScrimResultEmail({ matchType, opponentName, scoreSummary, isWin }) {
-  const resultLabel = isWin === null ? 'Draw' : isWin ? 'Win' : 'Loss';
-  const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Result: ${resultLabel}`;
-  const subject = `[${PLATFORM_NAME}] ${matchType === 'exhibition' ? 'Exhibition match' : 'Scrim'} result — ${resultLabel} vs ${opponentName}`;
+export function buildScrimChallengeEmail({ matchType, challengerName, challengedTeamName, gameName, scheduledAt }) {
+  const typeLabel = matchType === 'exhibition' ? 'exhibition match' : 'scrim';
+  const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Challenge from ${challengerName}`;
+  const subject = `[${PLATFORM_NAME}] ${challengerName} has challenged your team to a ${typeLabel}`;
+  const dateStr = scheduledAt
+    ? new Date(scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : null;
   const html = notificationEmailHtml(title, `
-    <p>Your ${matchType === 'exhibition' ? 'exhibition match' : 'scrim'} result against <strong>${opponentName}</strong> has been confirmed.</p>
-    <p>Result: <strong>${resultLabel}</strong>${scoreSummary ? ` (${scoreSummary})` : ''}.</p>
+    <p><strong>${challengerName}</strong> has sent${challengedTeamName ? ` <strong>${challengedTeamName}</strong>` : ' your team'} a ${typeLabel} challenge${gameName ? ` in <strong>${gameName}</strong>` : ''}.</p>
+    ${dateStr ? `<p class="info-row">Proposed date and time: <strong>${dateStr}</strong></p>` : ''}
+    <p>Your response is needed before the match can be scheduled.</p>
+    <p><a href="${PLATFORM_URL}/scrims" style="color:#667eea">Log in to accept or decline</a></p>
   `);
   return { subject, html };
 }
 
-export function buildReportReceivedEmail({ reportType, status }) {
-  const title = `Your Report Has Been ${status.charAt(0).toUpperCase() + status.slice(1)}`;
+export function buildScrimResultEmail({ matchType, opponentName, gameName, scoreSummary, isWin, matchUrl }) {
+  const resultLabel = isWin === null ? 'Draw' : isWin ? 'Win' : 'Loss';
+  const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Result: ${resultLabel}`;
+  const subject = `[${PLATFORM_NAME}] ${matchType === 'exhibition' ? 'Exhibition match' : 'Scrim'} result: ${resultLabel} vs ${opponentName}`;
+  const html = notificationEmailHtml(title, `
+    <p>Your ${matchType === 'exhibition' ? 'exhibition match' : 'scrim'} result against <strong>${opponentName}</strong> has been confirmed.</p>
+    ${gameName ? `<p class="info-row">Game: <strong>${gameName}</strong></p>` : ''}
+    <p class="info-row">Result: <strong>${resultLabel}</strong>${scoreSummary ? ` (${scoreSummary})` : ''}</p>
+    ${matchUrl ? `<p><a href="${matchUrl}" style="color:#667eea">View full match details</a></p>` : `<p><a href="${PLATFORM_URL}/scrims" style="color:#667eea">View on the scrims board</a></p>`}
+  `);
+  return { subject, html };
+}
+
+export function buildReportReceivedEmail({ reportType, status, resolutionNote }) {
+  const statusCapital = status.charAt(0).toUpperCase() + status.slice(1);
+  const title = `Your Report Has Been ${statusCapital}`;
   const subject = `[${PLATFORM_NAME}] Your report has been ${status}`;
   const html = notificationEmailHtml(title, `
-    <p>An admin has reviewed the ${reportType} report you submitted and marked it as <strong>${status}</strong>.</p>
+    <p>An admin has reviewed the ${reportType} report you submitted and marked it as <strong>${statusCapital}</strong>.</p>
+    ${resolutionNote ? `
+    <p>Admin note:</p>
+    <blockquote style="border-left:3px solid #667eea;margin:12px 0;padding:8px 16px;background:#f0f0f8;color:#333">${resolutionNote}</blockquote>
+    ` : ''}
     <p>Thank you for helping keep the platform safe.</p>
   `);
   return { subject, html };
 }
 
-export function buildTeamInviteEmail({ teamName, gameName }) {
+export function buildTeamInviteEmail({ teamName, gameName, inviterName, uniName }) {
   const title = `You Have Been Invited to Join ${teamName}`;
-  const subject = `[${PLATFORM_NAME}] Team invitation — ${teamName} (${gameName})`;
+  const subject = `[${PLATFORM_NAME}] Team invitation: ${teamName} (${gameName})`;
   const html = notificationEmailHtml(title, `
-    <p>You have been invited to join <strong>${teamName}</strong> (${gameName}).</p>
-    <p><a href="${PLATFORM_URL}" style="color:#667eea">Log in to the platform</a> to accept or decline this invitation.</p>
+    <p>You have been invited to join <strong>${teamName}</strong>${gameName ? ` (${gameName})` : ''}${uniName ? ` at <strong>${uniName}</strong>` : ''}.</p>
+    ${inviterName ? `<p class="info-row">Invited by: <strong>${inviterName}</strong></p>` : ''}
+    <p><a href="${PLATFORM_URL}/dashboard" style="color:#667eea">Log in to accept or decline this invitation</a></p>
   `);
   return { subject, html };
 }
 
-export function buildEventRsvpEmail({ eventTitle, rsvpStatus, eventDate, location }) {
-  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+export function buildEventRsvpEmail({ eventTitle, rsvpStatus, eventDate, location, uniName, uniSlug }) {
+  const dateStr = eventDate
+    ? new Date(eventDate).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
+  const timeStr = eventDate
+    ? new Date(eventDate).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    : null;
   const statusLabel = rsvpStatus === 'going' ? 'Going' : 'Tentative';
-  const title = `RSVP Confirmed — ${eventTitle}`;
-  const subject = `[${PLATFORM_NAME}] RSVP confirmed — ${eventTitle}`;
+  const title = `RSVP Confirmed: ${eventTitle}`;
+  const subject = `[${PLATFORM_NAME}] RSVP confirmed: ${eventTitle}`;
+  const eventUrl = uniSlug ? `${PLATFORM_URL}/university/${uniSlug}/events` : `${PLATFORM_URL}/dashboard`;
   const html = notificationEmailHtml(title, `
-    <p>Your RSVP for <strong>${eventTitle}</strong> has been saved as <strong>${statusLabel}</strong>.</p>
-    ${dateStr ? `<p>Date: <strong>${dateStr}</strong></p>` : ''}
-    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
-    <p>To update or remove your RSVP, visit the event page on ${PLATFORM_NAME}.</p>
+    <p>Your RSVP for <strong>${eventTitle}</strong>${uniName ? ` at <strong>${uniName}</strong>` : ''} has been saved as <strong>${statusLabel}</strong>.</p>
+    ${dateStr ? `<p class="info-row">Date: <strong>${dateStr}</strong>${timeStr ? ` at ${timeStr}` : ''}</p>` : ''}
+    ${location ? `<p class="info-row">Location: <strong>${location}</strong></p>` : ''}
+    <p><a href="${eventUrl}" style="color:#667eea">View the event page</a> to update or remove your RSVP.</p>
   `);
   return { subject, html };
 }
 
-export function buildEventReminderEmail({ eventTitle, eventDate, location, offsetLabel }) {
-  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+export function buildEventReminderEmail({ eventTitle, eventDate, location, offsetLabel, uniSlug }) {
+  const dateStr = eventDate
+    ? new Date(eventDate).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : null;
   const title = `${offsetLabel || 'Upcoming'}: ${eventTitle}`;
   const subject = `[${PLATFORM_NAME}] Reminder: ${eventTitle}`;
+  const eventUrl = uniSlug ? `${PLATFORM_URL}/university/${uniSlug}/events` : `${PLATFORM_URL}/dashboard`;
   const html = notificationEmailHtml(title, `
-    <p>This is a reminder that <strong>${eventTitle}</strong> is coming up.</p>
-    ${dateStr ? `<p>Date &amp; time: <strong>${dateStr}</strong></p>` : ''}
-    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
-    <p><a href="${PLATFORM_URL}/dashboard" style="color:#667eea">View on your dashboard</a></p>
+    <p>This is a reminder that <strong>${eventTitle}</strong> is coming up${offsetLabel ? ` (${offsetLabel.toLowerCase()})` : ''}.</p>
+    ${dateStr ? `<p class="info-row">Date and time: <strong>${dateStr}</strong></p>` : ''}
+    ${location ? `<p class="info-row">Location: <strong>${location}</strong></p>` : ''}
+    <p><a href="${eventUrl}" style="color:#667eea">View event details</a></p>
   `);
   return { subject, html };
 }
 
-export function buildEventBlastEmail({ eventTitle, coordinatorMessage, eventDate, location }) {
-  const dateStr = eventDate ? new Date(eventDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+export function buildEventBlastEmail({ eventTitle, coordinatorMessage, eventDate, location, uniSlug }) {
+  const dateStr = eventDate
+    ? new Date(eventDate).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
   const title = `Update: ${eventTitle}`;
   const subject = `[${PLATFORM_NAME}] Update for ${eventTitle}`;
+  const eventUrl = uniSlug ? `${PLATFORM_URL}/university/${uniSlug}/events` : `${PLATFORM_URL}/dashboard`;
   const html = notificationEmailHtml(title, `
     <p>An update has been sent to attendees of <strong>${eventTitle}</strong>:</p>
     <blockquote style="border-left:3px solid #667eea;margin:12px 0;padding:8px 16px;background:#f0f0f8;color:#333">
       ${coordinatorMessage}
     </blockquote>
-    ${dateStr ? `<p>Date: <strong>${dateStr}</strong></p>` : ''}
-    ${location ? `<p>Location: <strong>${location}</strong></p>` : ''}
+    ${dateStr ? `<p class="info-row">Date: <strong>${dateStr}</strong></p>` : ''}
+    ${location ? `<p class="info-row">Location: <strong>${location}</strong></p>` : ''}
+    <p><a href="${eventUrl}" style="color:#667eea">View event details</a></p>
   `);
   return { subject, html };
 }
@@ -352,11 +398,10 @@ export function buildBackupFailureEmail({ username, errorMessage, backupId }) {
   const html = notificationEmailHtml(title, `
     <p>Hi ${username},</p>
     <p>The scheduled automated database backup has failed.</p>
-    ${backupId ? `<p>Backup ID: <strong>${backupId}</strong></p>` : ''}
-    <p>Error: <strong>${errorMessage || 'Unknown error'}</strong></p>
+    ${backupId ? `<p class="info-row">Backup ID: <strong>${backupId}</strong></p>` : ''}
+    <p class="info-row">Error: <strong>${errorMessage || 'Unknown error'}</strong></p>
     <p>Please check the server logs and consider running a manual backup from the
     <a href="${PLATFORM_URL}/admin/backups" style="color:#667eea">admin backup panel</a>.</p>
   `);
   return { subject, html };
 }
-

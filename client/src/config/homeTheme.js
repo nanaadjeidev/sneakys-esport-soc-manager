@@ -2,7 +2,7 @@
 // Customize these colors to change the look of the homepage
 
 export const homeTheme = {
-  // Background colors — references CSS vars so dark/light toggle works everywhere
+  // Background colors - references CSS vars so dark/light toggle works everywhere
   background: {
     primary:   'var(--bg-primary)',
     secondary: 'var(--bg-secondary)',
@@ -57,7 +57,7 @@ export const homeTheme = {
     },
   },
 
-  // Text colors — references CSS vars so dark/light toggle works everywhere
+  // Text colors - references CSS vars so dark/light toggle works everywhere
   text: {
     primary:   'var(--text-primary)',
     secondary: 'var(--text-secondary)',

@@ -133,7 +133,7 @@ const CommitteeManager = () => {
         }
       }
     } catch {
-      // non-critical — roles section simply shows empty
+      // non-critical - roles section simply shows empty
     }
   };
 

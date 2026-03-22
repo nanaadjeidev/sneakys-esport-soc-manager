@@ -19,8 +19,10 @@ const NOTIF_GROUPS = [
   {
     label: 'Matches & Scrims',
     items: [
-      { key: 'match_results', label: 'Match results' },
-      { key: 'scrim_result',  label: 'Scrim / exhibition results' },
+      { key: 'scrim_challenge',    label: 'Scrim / exhibition challenges' },
+      { key: 'scrim_start_request', label: 'Match start requests' },
+      { key: 'match_results',      label: 'Match results' },
+      { key: 'scrim_result',       label: 'Scrim / exhibition results' },
     ],
   },
   {
@@ -226,7 +228,7 @@ const SettingsPage = () => {
   const [pushLoading, setPushLoading] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
 
-  // Unified notification preferences — one object per channel
+  // Unified notification preferences - one object per channel
   const [emailPrefs,   setEmailPrefs]   = useState<Record<string, boolean>>(DEFAULT_PREFS);
   const [pushPrefs,    setPushPrefs]     = useState<Record<string, boolean>>(DEFAULT_PREFS);
   const [discordPrefs, setDiscordPrefs] = useState<Record<string, boolean>>(DEFAULT_PREFS);
@@ -235,6 +237,15 @@ const SettingsPage = () => {
   const [emailSaveState,   setEmailSaveState]   = useState<SaveState>({ saving: false, saved: false });
   const [pushSaveState,    setPushSaveState]     = useState<SaveState>({ saving: false, saved: false });
   const [discordSaveState, setDiscordSaveState] = useState<SaveState>({ saving: false, saved: false });
+
+  // Collapsible notification groups (collapsed = in this set)
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (label: string) =>
+    setCollapsedGroups(prev => {
+      const next = new Set(prev);
+      next.has(label) ? next.delete(label) : next.add(label);
+      return next;
+    });
 
   // Delete account
   const [deleteStage, setDeleteStage] = useState<'idle' | 'confirm'>('idle');
@@ -517,7 +528,7 @@ const SettingsPage = () => {
   );
 
   const hasEmail = !!settings?.personal_email;
-  const hasDiscord = true; // always true — users sign in via Discord
+  const hasDiscord = true; // always true - users sign in via Discord
 
   // ── Computed channel availability ──────────────────────────────────────────
 
@@ -619,7 +630,7 @@ const SettingsPage = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                 </svg>
               }>
-                <strong>Email</strong> notifications are disabled — add a personal email in Account settings above.
+                <strong>Email</strong> notifications are disabled - add a personal email in Account settings above.
               </InfoBanner>
             )}
             {pushSupported && !pushEnabled && (
@@ -679,9 +690,9 @@ const SettingsPage = () => {
 
           {/* Notification table */}
           <div className="mt-2 rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-            {/* Column headers */}
+            {/* Column headers - desktop only */}
             <div
-              className="grid items-center px-4 py-3"
+              className="hidden sm:grid items-center px-4 py-3"
               style={{
                 gridTemplateColumns: '1fr 80px 80px 100px',
                 backgroundColor: 'rgba(255,255,255,0.04)',
@@ -708,11 +719,15 @@ const SettingsPage = () => {
             </div>
 
             {/* Rows by group */}
-            {NOTIF_GROUPS.map((group, gi) => (
+            {NOTIF_GROUPS.map((group, gi) => {
+              const isCollapsed = collapsedGroups.has(group.label);
+              return (
               <div key={group.label}>
-                {/* Group label */}
-                <div
-                  className="px-4 py-2"
+                {/* Group label - acts as a collapse toggle */}
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.label)}
+                  className="w-full flex items-center justify-between px-4 py-2 text-left"
                   style={{
                     backgroundColor: 'rgba(255,255,255,0.02)',
                     borderTop: gi > 0 ? '1px solid rgba(255,255,255,0.06)' : undefined,
@@ -721,44 +736,61 @@ const SettingsPage = () => {
                   <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: homeTheme.text.muted }}>
                     {group.label}
                   </span>
-                </div>
-                {group.items.map(({ key, label }) => (
+                  <svg
+                    className={`w-3 h-3 transition-transform ${isCollapsed ? '' : 'rotate-180'}`}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                    style={{ color: homeTheme.text.muted }}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {!isCollapsed && group.items.map(({ key, label }) => (
                   <div
                     key={key}
-                    className="grid items-center px-4 py-3"
-                    style={{
-                      gridTemplateColumns: '1fr 80px 80px 100px',
-                      borderTop: '1px solid rgba(255,255,255,0.04)',
-                    }}
+                    className="px-4 py-3"
+                    style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
                   >
-                    <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!emailPrefs[key]}
-                        onChange={v => toggleEmail(key, v)}
-                        disabled={!hasEmail}
-                        aria-label={`Email notifications for ${label}`}
-                      />
+                    {/* Mobile layout - label above, toggles in a row */}
+                    <div className="sm:hidden">
+                      <span className="text-sm block mb-2.5" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                      <div className="flex gap-5 flex-wrap">
+                        {([
+                          { ch: 'email' as const,   checked: !!emailPrefs[key],   onChange: (v: boolean) => toggleEmail(key, v),   disabled: !hasEmail },
+                          { ch: 'push' as const,    checked: !!pushPrefs[key],    onChange: (v: boolean) => togglePush(key, v),    disabled: !pushEnabled },
+                          { ch: 'discord' as const, checked: !!discordPrefs[key], onChange: (v: boolean) => toggleDiscord(key, v), disabled: false },
+                        ]).map(({ ch, checked, onChange, disabled }) => (
+                          <div key={ch} className="flex items-center gap-2">
+                            <span className="text-xs" style={{ color: channelMeta[ch].available ? homeTheme.text.muted : 'rgba(255,255,255,0.2)' }}>
+                              {channelMeta[ch].label}
+                            </span>
+                            <Toggle
+                              checked={checked}
+                              onChange={onChange}
+                              disabled={disabled}
+                              aria-label={`${channelMeta[ch].label} notifications for ${label}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!pushPrefs[key]}
-                        onChange={v => togglePush(key, v)}
-                        disabled={!pushEnabled}
-                        aria-label={`Push notifications for ${label}`}
-                      />
-                    </div>
-                    <div className="flex justify-center">
-                      <Toggle
-                        checked={!!discordPrefs[key]}
-                        onChange={v => toggleDiscord(key, v)}
-                        aria-label={`Discord DM notifications for ${label}`}
-                      />
+                    {/* Desktop layout - 4-column grid */}
+                    <div className="hidden sm:grid items-center" style={{ gridTemplateColumns: '1fr 80px 80px 100px' }}>
+                      <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!emailPrefs[key]} onChange={v => toggleEmail(key, v)} disabled={!hasEmail} aria-label={`Email notifications for ${label}`} />
+                      </div>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!pushPrefs[key]} onChange={v => togglePush(key, v)} disabled={!pushEnabled} aria-label={`Push notifications for ${label}`} />
+                      </div>
+                      <div className="flex justify-center">
+                        <Toggle checked={!!discordPrefs[key]} onChange={v => toggleDiscord(key, v)} aria-label={`Discord DM notifications for ${label}`} />
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
-            ))}
+            );
+            })}
           </div>
 
           {/* Discord DM info */}
@@ -924,7 +956,7 @@ const SettingsPage = () => {
                 <div>
                   <p className="text-xs font-medium text-white/50 mb-1">Join as a Tester</p>
                   <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing. Enter any email address — no university email required.
+                    <strong style={{ color: homeTheme.text.secondary }}>{openUniversities[0].uni_name}</strong> is open for testing. Enter any email address - no university email required.
                   </p>
                 </div>
                 <div className="flex gap-2">

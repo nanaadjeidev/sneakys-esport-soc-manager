@@ -60,7 +60,7 @@ const EditPermissionsModal = ({ isOpen, onClose, uniId, role, onSuccess }: EditP
       const data = await adminService.getAdminGames();
       setGames(data.games);
     } catch {
-      // non-critical — game selector shows empty
+      // non-critical - game selector shows empty
     } finally {
       setIsLoading(false);
     }

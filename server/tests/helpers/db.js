@@ -65,7 +65,7 @@ export async function initTestDb() {
         await client.query(sql);
       } catch (err) {
         if (SCHEMA_ALREADY_EXISTS_CODES.has(err.code)) {
-          // Object already present from schema.sql — safe to skip
+          // Object already present from schema.sql - safe to skip
           continue;
         }
         throw err;

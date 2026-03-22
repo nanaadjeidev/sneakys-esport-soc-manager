@@ -86,7 +86,7 @@ export class UniversityNotFoundError extends Error {
 export class RateLimitError extends Error {
   retryAfter: number;
   constructor(retryAfter: number) {
-    super(`Too many requests — please wait ${retryAfter}s before trying again`);
+    super(`Too many requests - please wait ${retryAfter}s before trying again`);
     this.name = 'RateLimitError';
     this.retryAfter = retryAfter;
   }
@@ -143,4 +143,31 @@ export async function getDiscordGuilds(): Promise<DiscordGuildsResponse> {
 
 export function initiateDiscordLogin(): void {
   window.location.href = '/api/auth/discord';
+}
+
+// ─── Alumni Application ───────────────────────────────────────────────────────
+
+export interface UniversityListItem {
+  uni_id: number;
+  uni_name: string;
+  email_domain: string;
+  logo_url: string | null;
+}
+
+export async function getUniversitiesList(): Promise<{ universities: UniversityListItem[] }> {
+  const res = await fetch('/api/auth/universities-list', { credentials: 'include' });
+  return parseResponse<{ universities: UniversityListItem[] }>(res);
+}
+
+export async function submitAlumniApplication(
+  uni_id: number,
+  message?: string
+): Promise<{ success: boolean; university: string }> {
+  const res = await fetch('/api/auth/alumni-apply', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uni_id, message: message || null }),
+  });
+  return parseResponse<{ success: boolean; university: string }>(res);
 }

@@ -26,7 +26,7 @@ export function createTrialAutomationFeature() {
   return {
     name: 'trialAutomation',
     async init({ client, pool, discord, env }) {
-      const { ChannelType, EmbedBuilder } = discord;
+      const { ChannelType, EmbedBuilder, PermissionFlagsBits } = discord;
 
       const guildMap = parseJsonMap(env.DISCORD_TRIAL_GUILD_MAP);
       const categoryMap = parseJsonMap(env.DISCORD_TRIAL_CATEGORY_MAP);
@@ -206,6 +206,37 @@ export function createTrialAutomationFeature() {
         }
       };
 
+      // Set permission overwrites on a team voice channel so only the assigned
+      // players and organisers can see and join it. @everyone is denied.
+      const setTeamChannelPermissions = async (guild, channel, allowedDiscordIds, organiserDiscordIds) => {
+        if (!channel) return;
+        try {
+          const overwrites = [
+            {
+              id: guild.roles.everyone.id,
+              deny: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect],
+            },
+          ];
+          for (const discordId of allowedDiscordIds) {
+            overwrites.push({
+              id: discordId,
+              allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak],
+            });
+          }
+          for (const discordId of organiserDiscordIds) {
+            if (!allowedDiscordIds.has(discordId)) {
+              overwrites.push({
+                id: discordId,
+                allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.MoveMembers],
+              });
+            }
+          }
+          await channel.permissionOverwrites.set(overwrites, 'Trial match started');
+        } catch (err) {
+          console.warn(`[DiscordTrialBot] Failed to set permissions for channel ${channel?.name}:`, err.message);
+        }
+      };
+
       const moveAssignedMembers = async ({ guild, config, assignments, teamVoiceChannels, managedVoiceIds, organiserDiscordIds }) => {
         for (const assignment of assignments) {
           const targetChannel = teamVoiceChannels.get(assignment.targetTeamKey);
@@ -266,6 +297,18 @@ export function createTrialAutomationFeature() {
 
         const { assignments, signupInfoMap } = await collectMatchAssignments(lobbyIndex, match);
         const organiserDiscordIds = moveOrganisers ? new Set() : await getOrganiserDiscordIds(resolvedUniId);
+
+        // Lock down each team channel so only that team + organisers can join
+        const lobbyNum = lobbyIndex + 1;
+        const teamAIds = new Set();
+        const teamBIds = new Set();
+        for (const a of assignments) {
+          if (a.targetTeamKey === `${lobbyNum}:teamA`) teamAIds.add(a.discordId);
+          else if (a.targetTeamKey === `${lobbyNum}:teamB`) teamBIds.add(a.discordId);
+        }
+        await setTeamChannelPermissions(guild, teamVoiceChannels.get(`${lobbyNum}:teamA`), teamAIds, organiserDiscordIds);
+        await setTeamChannelPermissions(guild, teamVoiceChannels.get(`${lobbyNum}:teamB`), teamBIds, organiserDiscordIds);
+
         await moveAssignedMembers({ guild, config, assignments, teamVoiceChannels, managedVoiceIds, organiserDiscordIds });
 
         // Move players not assigned to any match this round back to staging
@@ -369,7 +412,7 @@ export function createTrialAutomationFeature() {
               ].filter(Boolean);
 
               const embed = new EmbedBuilder()
-                .setTitle(`${matchName} — ${lobbyName}`)
+                .setTitle(`${matchName} - ${lobbyName}`)
                 .setColor(0x7C3AED)
                 .setTimestamp();
 

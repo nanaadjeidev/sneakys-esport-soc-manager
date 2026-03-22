@@ -130,7 +130,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {/* Claim — closed lock with label */}
+          {/* Claim - closed lock with label */}
           {matchStatus === 'in_progress' && onClaimTeam && !claimedBy && (
             <button
               onClick={(e) => { e.stopPropagation(); onClaimTeam(); }}
@@ -143,7 +143,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Lock
             </button>
           )}
-          {/* Release — open lock with label */}
+          {/* Release - open lock with label */}
           {matchStatus === 'in_progress' && onReleaseTeam && isClaimedByMe && (
             <button
               onClick={(e) => { e.stopPropagation(); onReleaseTeam(); }}
@@ -156,7 +156,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Unlock
             </button>
           )}
-          {/* Rate (in progress) — labelled button */}
+          {/* Rate (in progress) - labelled button */}
           {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
             <button
               onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
@@ -169,7 +169,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               Rate
             </button>
           )}
-          {/* Rate / Re-rate (completed) — labelled button.
+          {/* Rate / Re-rate (completed) - labelled button.
               Hidden if another operator holds the team claim (they're likely rating it).
               The auto-lock in TrialsPage.handleOpenLiveRatingPanel ensures claims are
               released when the panel closes, keeping this gate accurate. */}
@@ -185,7 +185,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               {hasTeamRatings ? 'Re-rate' : 'Rate'}
             </button>
           )}
-          {/* View Ratings — icon button with new-ratings dot */}
+          {/* View Ratings - icon button with new-ratings dot */}
           {hasMetrics && hasTeamRatings && onViewTeamRatings && (
             <button
               onClick={(e) => { e.stopPropagation(); onViewTeamRatings(); }}
@@ -201,7 +201,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
               )}
             </button>
           )}
-          {/* Report Win — primary labeled button */}
+          {/* Report Win - primary labeled button */}
           {matchStatus === 'in_progress' && (
             <button
               onClick={(e) => { e.stopPropagation(); onReportWin(team.id as 'teamA' | 'teamB'); }}

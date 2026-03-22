@@ -1,6 +1,6 @@
 /**
- * GameBadge — inline game icon + name chip.
- * GameSelect — custom dropdown that shows game icons.
+ * GameBadge - inline game icon + name chip.
+ * GameSelect - custom dropdown that shows game icons.
  */
 
 import { useState, useRef, useEffect } from 'react';

@@ -166,7 +166,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       const data = await committeeService.getWelfareTicketActivity(uniId, ticketId);
       setActivity((data.activity || []) as WelfareActivity[]);
     } catch {
-      // silently fail — activity is supplementary
+      // silently fail - activity is supplementary
     } finally {
       setActivityLoading(false);
     }
@@ -203,7 +203,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setDetailError('');
     try {
       await committeeService.updateWelfareTicket(uniId, ticketId, patch);
-      // Keep panel open — optimistically reflect changes and refresh activity
+      // Keep panel open - optimistically reflect changes and refresh activity
       if (patch.status) {
         setSelected(prev => prev ? { ...prev, status: patch.status as WelfareTicket['status'] } : prev);
       }
@@ -278,7 +278,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
           {total} ticket{total !== 1 ? 's' : ''}
         </span>
         <div className="flex-1" />
-        {/* Discord import — premium only */}
+        {/* Discord import - premium only */}
         {uniIsPremium && welfareForumChannelId ? (
           <button
             onClick={handleDiscordImport}
@@ -311,7 +311,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
           style={{ backgroundColor: importResult.imported > 0 ? 'rgba(34,197,94,0.1)' : 'rgba(234,179,8,0.1)', color: importResult.imported > 0 ? '#4ade80' : '#facc15' }}>
           <div>
             {importResult.totalFound !== undefined && importResult.totalFound > 0
-              ? `Found ${importResult.totalFound} post${importResult.totalFound !== 1 ? 's' : ''} — imported ${importResult.imported}, ${importResult.skipped} already existed.`
+              ? `Found ${importResult.totalFound} post${importResult.totalFound !== 1 ? 's' : ''} - imported ${importResult.imported}, ${importResult.skipped} already existed.`
               : `Imported ${importResult.imported} ticket${importResult.imported !== 1 ? 's' : ''}, ${importResult.skipped} already existed.`
             }
           </div>
@@ -638,7 +638,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                           </div>
                         );
                       }
-                      // status_change or assigned — single line event
+                      // status_change or assigned - single line event
                       let label = '';
                       if (a.type === 'status_change') {
                         label = STATUS_ACTION_LABELS[a.content || ''] || `changed status to ${a.content}`;

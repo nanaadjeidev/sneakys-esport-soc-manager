@@ -8,7 +8,7 @@ const AuthError: React.FC = () => {
   const { login } = useAuth();
   const [searchParams] = useSearchParams();
   const rawMessage = searchParams.get('message') || 'Something went wrong during authentication.';
-  // Sanitise — only allow alphanumeric + basic punctuation
+  // Sanitise - only allow alphanumeric + basic punctuation
   const message = rawMessage.replace(/[<>"']/g, '').slice(0, 200);
 
   return (

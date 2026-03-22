@@ -68,7 +68,7 @@ const UpdateDescriptionBody = z.object({
 
 /**
  * GET /api/committee/:uni_id/all-members
- * All university members (not just committee) — for team roster management.
+ * All university members (not just committee) - for team roster management.
  */
 router.get('/all-members', validate(UniIdParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
@@ -246,12 +246,16 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
     (() => {
       (async () => {
         try {
-          const uniResult = await req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]);
+          const [uniResult, recipientResult, assignerResult] = await Promise.all([
+            req.db.query('SELECT uni_name FROM University WHERE uni_id = $1', [uni_id]),
+            req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [user_id]),
+            req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [req.session.userId]),
+          ]);
           const uniName = uniResult.rows[0]?.uni_name || 'your university';
-          const recipientResult = await req.db.query('SELECT display_name, username FROM "User" WHERE user_id = $1', [user_id]);
           const recipientName = recipientResult.rows[0]?.display_name || recipientResult.rows[0]?.username || 'there';
+          const assignedByName = assignerResult.rows[0]?.display_name || assignerResult.rows[0]?.username || null;
           sendEmailIfPreferred(req.db, parseInt(user_id), 'committee_position', () =>
-            buildCommitteeRoleEmail({ recipientName, roleName, uniName })
+            buildCommitteeRoleEmail({ recipientName, roleName, uniName, assignedByName })
           );
           await req.db.query(
             `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
@@ -911,4 +915,368 @@ router.get('/my-roles', async (req, res) => {
   }
 });
 
+// ─── Members Portal ───────────────────────────────────────────────────────────
+// The following routes require the manage_members permission.
+
+const PortalMemberParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  user_id: z.coerce.number().int().positive(),
+});
+
+const ApplicationParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  application_id: z.coerce.number().int().positive(),
+});
+
+const ReviewApplicationBody = z.object({
+  action: z.enum(['approved', 'rejected']),
+  review_notes: z.string().max(500).optional().nullable(),
+});
+
+const PortalMembersQuery = z.object({
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  search: z.string().max(100).optional(),
+  filter: z.enum(['all', 'student', 'alumni']).optional().default('all'),
+});
+
+/**
+ * GET /api/committee/:uni_id/portal-members
+ * All university members for the Members Portal (manage_members required).
+ */
+router.get('/portal-members',
+  validate(UniIdParams, 'params'),
+  validate(PortalMembersQuery, 'query'),
+  requirePermission('manage_members'),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    const { page, limit, search, filter } = req.query;
+    const offset = (page - 1) * limit;
+
+    try {
+      const conditions = [`(u.uni_id = $1 OR u.secondary_uni_id = $1)`];
+      const params = [uni_id];
+
+      if (search) {
+        params.push(`%${search}%`);
+        conditions.push(`(u.username ILIKE $${params.length} OR u.display_name ILIKE $${params.length})`);
+      }
+
+      if (filter === 'student') {
+        conditions.push('u.is_alumni = FALSE');
+      } else if (filter === 'alumni') {
+        conditions.push('u.is_alumni = TRUE');
+      }
+
+      const whereClause = conditions.join(' AND ');
+
+      const countResult = await req.db.query(
+        `SELECT COUNT(*) FROM "User" u WHERE ${whereClause}`,
+        params
+      );
+
+      params.push(limit, offset);
+      const result = await req.db.query(
+        `SELECT
+           u.user_id,
+           u.username,
+           u.display_name,
+           u.avatar_url,
+           u.university_email,
+           u.is_alumni,
+           u.needs_reverification,
+           u.verified,
+           u.created_at,
+           u.uni_id = $1 AS is_primary
+         FROM "User" u
+         WHERE ${whereClause}
+         ORDER BY u.display_name ASC
+         LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params
+      );
+
+      res.json({
+        members: result.rows,
+        total: parseInt(countResult.rows[0].count),
+        page,
+        limit,
+      });
+    } catch (error) {
+      logger.error('committee.portal_members.fetch_failed', ctx(req, { event: 'committee.portal_members.fetch_failed', uniId: uni_id, error: error.message }));
+      res.status(500).json({ error: 'Failed to fetch members' });
+    }
+  }
+);
+
+/**
+ * DELETE /api/committee/:uni_id/portal-members/:user_id
+ * Remove a user from this university (clears their uni_id or secondary_uni_id).
+ */
+router.delete('/portal-members/:user_id',
+  validate(PortalMemberParams, 'params'),
+  requirePermission('manage_members'),
+  async (req, res) => {
+    const { uni_id, user_id } = req.params;
+    const targetId = parseInt(user_id);
+    const actorId = req.session.userId;
+
+    if (targetId === actorId) {
+      return res.status(400).json({ error: 'You cannot remove yourself' });
+    }
+
+    try {
+      const userResult = await req.db.query(
+        'SELECT user_id, username, display_name, uni_id, secondary_uni_id FROM "User" WHERE user_id = $1',
+        [targetId]
+      );
+      if (userResult.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      const target = userResult.rows[0];
+      const uniIdInt = parseInt(uni_id);
+
+      if (target.uni_id !== uniIdInt && target.secondary_uni_id !== uniIdInt) {
+        return res.status(400).json({ error: 'User is not a member of this university' });
+      }
+
+      if (target.uni_id === uniIdInt) {
+        await req.db.query(
+          `UPDATE "User" SET uni_id = NULL, university_email = NULL, verified = FALSE WHERE user_id = $1`,
+          [targetId]
+        );
+      } else {
+        await req.db.query(
+          `UPDATE "User" SET secondary_uni_id = NULL WHERE user_id = $1`,
+          [targetId]
+        );
+      }
+
+      // Remove any active committee roles they hold at this university
+      await req.db.query(
+        `UPDATE usercommitteerole ucr
+         SET is_active = FALSE, ended_at = NOW()
+         FROM committeerole cr
+         WHERE ucr.role_id = cr.role_id
+           AND cr.uni_id = $1
+           AND ucr.user_id = $2
+           AND ucr.is_active = TRUE`,
+        [uniIdInt, targetId]
+      );
+
+      await logCommitteeAction(
+        req.db, uniIdInt, actorId,
+        ACTION_TYPES.REMOVE_MEMBER,
+        TARGET_TYPES.USER,
+        targetId,
+        { username: target.username, display_name: target.display_name }
+      );
+
+      logger.info('committee.portal_members.removed', ctx(req, {
+        event: 'committee.portal_members.removed',
+        uniId: uni_id,
+        targetUserId: targetId,
+        targetUsername: target.username,
+      }));
+
+      res.json({ success: true });
+    } catch (error) {
+      logger.error('committee.portal_members.remove_failed', ctx(req, { event: 'committee.portal_members.remove_failed', uniId: uni_id, error: error.message }));
+      res.status(500).json({ error: 'Failed to remove member' });
+    }
+  }
+);
+
+/**
+ * PATCH /api/committee/:uni_id/portal-members/:user_id/alumni
+ * Mark a university member as alumni.
+ */
+router.patch('/portal-members/:user_id/alumni',
+  validate(PortalMemberParams, 'params'),
+  requirePermission('manage_members'),
+  async (req, res) => {
+    const { uni_id, user_id } = req.params;
+    const targetId = parseInt(user_id);
+    const actorId = req.session.userId;
+
+    try {
+      const userResult = await req.db.query(
+        'SELECT user_id, username, display_name, uni_id, secondary_uni_id, is_alumni FROM "User" WHERE user_id = $1',
+        [targetId]
+      );
+      if (userResult.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      const target = userResult.rows[0];
+      const uniIdInt = parseInt(uni_id);
+
+      if (target.uni_id !== uniIdInt && target.secondary_uni_id !== uniIdInt) {
+        return res.status(400).json({ error: 'User is not a member of this university' });
+      }
+
+      if (target.is_alumni) {
+        return res.status(400).json({ error: 'User is already marked as alumni' });
+      }
+
+      await req.db.query(
+        `UPDATE "User" SET is_alumni = TRUE WHERE user_id = $1`,
+        [targetId]
+      );
+
+      await logCommitteeAction(
+        req.db, uniIdInt, actorId,
+        'mark_as_alumni',
+        TARGET_TYPES.USER,
+        targetId,
+        { username: target.username, display_name: target.display_name }
+      );
+
+      logger.info('committee.portal_members.marked_alumni', ctx(req, {
+        event: 'committee.portal_members.marked_alumni',
+        uniId: uni_id,
+        targetUserId: targetId,
+      }));
+
+      res.json({ success: true });
+    } catch (error) {
+      logger.error('committee.portal_members.alumni_failed', ctx(req, { event: 'committee.portal_members.alumni_failed', uniId: uni_id, error: error.message }));
+      res.status(500).json({ error: 'Failed to mark user as alumni' });
+    }
+  }
+);
+
+/**
+ * GET /api/committee/:uni_id/alumni-applications
+ * List alumni applications for this university (pending by default).
+ */
+router.get('/alumni-applications',
+  validate(UniIdParams, 'params'),
+  requirePermission('manage_members'),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    const status = req.query.status || 'pending';
+
+    try {
+      const result = await req.db.query(
+        `SELECT
+           aa.application_id,
+           aa.status,
+           aa.message,
+           aa.applied_at,
+           aa.reviewed_at,
+           aa.review_notes,
+           u.user_id,
+           u.username,
+           u.display_name,
+           u.avatar_url,
+           u.discord_id,
+           rv.username AS reviewed_by_username,
+           rv.display_name AS reviewed_by_display_name
+         FROM alumni_applications aa
+         JOIN "User" u ON aa.user_id = u.user_id
+         LEFT JOIN "User" rv ON aa.reviewed_by = rv.user_id
+         WHERE aa.uni_id = $1 AND aa.status = $2
+         ORDER BY aa.applied_at DESC`,
+        [uni_id, status]
+      );
+
+      res.json({ applications: result.rows });
+    } catch (error) {
+      logger.error('committee.alumni_applications.fetch_failed', ctx(req, { event: 'committee.alumni_applications.fetch_failed', uniId: uni_id, error: error.message }));
+      res.status(500).json({ error: 'Failed to fetch alumni applications' });
+    }
+  }
+);
+
+/**
+ * PATCH /api/committee/:uni_id/alumni-applications/:application_id
+ * Approve or reject an alumni application.
+ */
+router.patch('/alumni-applications/:application_id',
+  validate(ApplicationParams, 'params'),
+  validate(ReviewApplicationBody),
+  requirePermission('manage_members'),
+  async (req, res) => {
+    const { uni_id, application_id } = req.params;
+    const { action, review_notes } = req.body;
+    const actorId = req.session.userId;
+
+    try {
+      // Fetch and lock the application
+      const appResult = await req.db.query(
+        `SELECT aa.*, u.username, u.display_name
+         FROM alumni_applications aa
+         JOIN "User" u ON aa.user_id = u.user_id
+         WHERE aa.application_id = $1 AND aa.uni_id = $2 AND aa.status = 'pending'`,
+        [application_id, uni_id]
+      );
+
+      if (appResult.rows.length === 0) {
+        return res.status(404).json({ error: 'Application not found or already reviewed' });
+      }
+
+      const app = appResult.rows[0];
+
+      // Update application status
+      await req.db.query(
+        `UPDATE alumni_applications
+         SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_notes = $3
+         WHERE application_id = $4`,
+        [action, actorId, review_notes || null, application_id]
+      );
+
+      if (action === 'approved') {
+        // Set the user as alumni and assign them to this university if they have none
+        const userResult = await req.db.query(
+          'SELECT uni_id, secondary_uni_id FROM "User" WHERE user_id = $1',
+          [app.user_id]
+        );
+        const targetUser = userResult.rows[0];
+        const uniIdInt = parseInt(uni_id);
+
+        if (!targetUser.uni_id) {
+          // User has no university - assign as primary with alumni flag
+          await req.db.query(
+            `UPDATE "User" SET uni_id = $1, is_alumni = TRUE, verified = TRUE WHERE user_id = $2`,
+            [uniIdInt, app.user_id]
+          );
+        } else if (!targetUser.secondary_uni_id) {
+          await req.db.query(
+            `UPDATE "User" SET secondary_uni_id = $1, is_alumni = TRUE WHERE user_id = $2`,
+            [uniIdInt, app.user_id]
+          );
+        } else {
+          // Both slots filled - just mark alumni
+          await req.db.query(
+            `UPDATE "User" SET is_alumni = TRUE WHERE user_id = $1`,
+            [app.user_id]
+          );
+        }
+      }
+
+      await logCommitteeAction(
+        req.db, parseInt(uni_id), actorId,
+        action === 'approved' ? 'approve_alumni_application' : 'reject_alumni_application',
+        TARGET_TYPES.USER,
+        app.user_id,
+        { username: app.username, application_id: parseInt(application_id) }
+      );
+
+      logger.info('committee.alumni_applications.reviewed', ctx(req, {
+        event: 'committee.alumni_applications.reviewed',
+        uniId: uni_id,
+        applicationId: application_id,
+        action,
+      }));
+
+      res.json({ success: true, action });
+    } catch (error) {
+      logger.error('committee.alumni_applications.review_failed', ctx(req, { event: 'committee.alumni_applications.review_failed', uniId: uni_id, error: error.message }));
+      res.status(500).json({ error: 'Failed to review application' });
+    }
+  }
+);
+
 export default router;
+

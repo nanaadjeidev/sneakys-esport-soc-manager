@@ -153,7 +153,7 @@ const PLATFORM_KEYS = Object.keys(PLATFORMS);
 
 const BrandIcon = ({ path, hex, size = 16 }: { path?: string; hex: string; size?: number }) => {
   if (!path) {
-    // Nintendo "N" / Splatoon ink blob — custom mini icons
+    // Nintendo "N" / Splatoon ink blob - custom mini icons
     return null;
   }
   return (
@@ -462,7 +462,7 @@ const PremiumImageUploads = ({ profile, onSaved, allGames }: { profile: UserProf
       {/* Accent Colour */}
       <div>
         <label className="block text-xs font-medium text-white/50 mb-1">Accent Colour</label>
-        <p className="text-xs text-white/30 mb-2">Applied throughout your profile — links, badges, and highlights.</p>
+        <p className="text-xs text-white/30 mb-2">Applied throughout your profile - links, badges, and highlights.</p>
         <div className="flex items-center gap-3">
           <input type="color" value={accentColor} onChange={e => setAccentColor(e.target.value)}
             className="w-10 h-10 rounded border border-white/20 cursor-pointer p-0.5 bg-transparent shrink-0" />
@@ -572,7 +572,7 @@ const EditModal = ({ profile, gameProfiles, onClose, onSaved }: EditModalProps) 
   }, []);
 
   const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
-  // select needs solid background — browsers render option elements with system colours
+  // select needs solid background - browsers render option elements with system colours
   const selectCls = 'w-full px-3 py-2 rounded-lg border border-white/20 text-white focus:outline-none focus:border-indigo-400 text-sm';
 
   const saveProfile = async () => {
@@ -1213,7 +1213,7 @@ const UserProfilePage = () => {
                 )}
               </div>
 
-              {/* Coloured separator at banner bottom — visually divides banner from page content */}
+              {/* Coloured separator at banner bottom - visually divides banner from page content */}
               <div className="absolute bottom-0 left-0 right-0" style={{ height: 3, backgroundColor: effectiveAccent, zIndex: 2 }} />
 
               {/* Back button */}
@@ -1224,7 +1224,7 @@ const UserProfilePage = () => {
                 </button>
               </div>
 
-              {/* Avatar + Edit — anchored to bottom of banner, poking below */}
+              {/* Avatar + Edit - anchored to bottom of banner, poking below */}
               <div className="absolute left-0 right-0 z-10" style={{ bottom: -OVERLAP }}>
                 <div className="max-w-6xl mx-auto px-4 sm:px-8 flex items-end justify-between">
                   <Avatar src={profile.avatar_url} name={profile.display_name} size={AVATAR_SIZE} />
@@ -1544,7 +1544,7 @@ const UserProfilePage = () => {
                           ))}
                         </div>
                       )}
-                      {/* Character reminder tip — only show when the game actually has characters configured */}
+                      {/* Character reminder tip - only show when the game actually has characters configured */}
                       {isOwn && g.main_character_ids.length === 0 && gameCharAvailable[g.game_id] === true && (
                         <p className="text-[11px] pt-1 border-t" style={{ borderColor: 'var(--border)', color: 'rgba(165,180,252,0.6)' }}>
                           Tip: Add your main characters so teammates know your playstyle!{' '}

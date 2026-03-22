@@ -68,11 +68,17 @@ export interface ScrimTeam {
   uni_id: number;
 }
 
+export type BestOf = 1 | 3 | 5 | 7 | 9 | 11;
+export type ConfirmMode = 'per_game' | 'at_end';
+
 export interface PostScrimRequestPayload {
   team_id: number;
   match_type: 'scrim' | 'exhibition';
   message?: string | null;
   scheduled_at?: string | null;
+  best_of?: BestOf | null;
+  confirm_mode?: ConfirmMode;
+  create_discord_channels?: boolean;
 }
 
 export interface PostScrimInvitePayload {
@@ -81,11 +87,68 @@ export interface PostScrimInvitePayload {
   match_type: 'scrim' | 'exhibition';
   scheduled_at?: string | null;
   notes?: string | null;
+  best_of?: BestOf | null;
+  confirm_mode?: ConfirmMode;
+  create_discord_channels?: boolean;
 }
 
 export interface RecordResultPayload {
   winner_team_id: number | null;
-  is_draw: boolean;
+  score?: string | null;
+  notes?: string | null;
+}
+
+export interface MatchDetail {
+  match_id: number;
+  match_type: 'scrim' | 'exhibition';
+  scheduled_at: string | null;
+  status: string;
+  notes: string | null;
+  challenger_team_id: number;
+  challenged_team_id: number;
+  challenger_name: string;
+  challenger_logo: string | null;
+  challenger_captain_id: number;
+  challenged_name: string;
+  challenged_logo: string | null;
+  challenged_captain_id: number;
+  challenger_uni: string | null;
+  challenged_uni: string | null;
+  game_id: number;
+  game_name: string;
+  game_image_url: string | null;
+  best_of: BestOf | null;
+  confirm_mode: ConfirmMode;
+  create_discord_channels: boolean;
+  discord_category_id: string | null;
+  start_requested_at: string | null;
+  start_request_expires_at: string | null;
+  start_requested_by: number | null;
+  winner_team_id: number | null;
+  score: string | null;
+  result_notes: string | null;
+  result_status: string | null;
+  result_recorded_by: number | null;
+}
+
+export interface ScrimGame {
+  game_id: number;
+  game_number: number;
+  winner_team_id: number | null;
+  status: 'pending' | 'confirmed' | 'disputed';
+  submitted_at: string;
+  confirmed_at: string | null;
+  notes: string | null;
+  submitted_by: number;
+  confirmed_by: number | null;
+}
+
+export interface MatchDashboardResponse {
+  match: MatchDetail;
+  games: ScrimGame[];
+  score: { challenger_wins: number; challenged_wins: number };
+  wins_needed: number | null;
+  match_complete: boolean;
 }
 
 export async function getScrimBoard(params: URLSearchParams): Promise<ScrimBoardResponse> {
@@ -98,12 +161,12 @@ export async function getMyMatches(): Promise<MyMatchesResponse> {
   return parseResponse<MyMatchesResponse>(res);
 }
 
-export async function applyToScrimBoard(requestId: number, message: string | null): Promise<{ success: boolean }> {
+export async function applyToScrimBoard(requestId: number, teamId: number, message: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/scrims/board/${requestId}/apply`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ my_team_id: teamId, message }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -151,7 +214,7 @@ export async function respondToApplication(applicationId: number, action: 'accep
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ response: action === 'accept' ? 'accepted' : 'declined' }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -171,14 +234,14 @@ export async function respondToMatch(matchId: number, action: 'accept' | 'declin
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ response: action === 'accept' ? 'accepted' : 'declined' }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
 
 export async function cancelMatch(matchId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/scrims/match/${matchId}/cancel`, {
-    method: 'POST',
+    method: 'PUT',
     credentials: 'include',
   });
   return parseResponse<{ success: boolean }>(res);
@@ -186,18 +249,94 @@ export async function cancelMatch(matchId: number): Promise<{ success: boolean }
 
 export async function confirmMatchResult(matchId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/scrims/match/${matchId}/confirm-result`, {
+    method: 'PUT',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function disputeMatchResult(matchId: number, reason: string, notifyAdmins: boolean): Promise<{ success: boolean; support_url?: string }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/dispute-result`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: reason || null, notify_admins: notifyAdmins }),
+  });
+  return parseResponse<{ success: boolean; support_url?: string }>(res);
+}
+
+export async function getMatchDashboard(matchId: number): Promise<MatchDashboardResponse> {
+  const res = await fetch(`/api/scrims/match/${matchId}`, { credentials: 'include' });
+  return parseResponse<MatchDashboardResponse>(res);
+}
+
+export async function submitGameResult(
+  matchId: number,
+  payload: { winner_team_id: number | null; notes: string | null },
+): Promise<{ game_id: number }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/game`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ game_id: number }>(res);
+}
+
+export async function confirmGame(matchId: number, gameId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/game/${gameId}/confirm`, {
+    method: 'PUT',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function disputeGame(matchId: number, gameId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/game/${gameId}/dispute`, {
+    method: 'PUT',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function adminGetMatches(): Promise<{ matches: unknown[] }> {
+  const res = await fetch('/api/admin/scrims/matches', { credentials: 'include' });
+  return parseResponse<{ matches: unknown[] }>(res);
+}
+
+export async function requestMatchStart(matchId: number): Promise<{ success: boolean; expires_at: string }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/request-start`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean; expires_at: string }>(res);
+}
+
+export async function confirmMatchStart(matchId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/confirm-start`, {
     method: 'POST',
     credentials: 'include',
   });
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function disputeMatchResult(matchId: number, reason: string): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/scrims/match/${matchId}/dispute-result`, {
+export async function cancelMatchStart(matchId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/scrims/match/${matchId}/cancel-start`, {
     method: 'POST',
     credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function adminOverrideMatch(
+  matchId: number,
+  payload: { winner_team_id: number | null; score: string | null; notes: string | null },
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/scrims/matches/${matchId}/override`, {
+    method: 'PUT',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify(payload),
   });
   return parseResponse<{ success: boolean }>(res);
 }
