@@ -13,8 +13,8 @@ import rateLimit from 'express-rate-limit';
 
 const router = express.Router();
 
-// Key by authenticated user ID (more accurate than IP - avoids false positives behind
-// university VPNs/NAT), falling back to real client IP extracted from CF/X-Forwarded-For.
+// Key by authenticated user ID to avoid false positives for users behind the same NAT/VPN,
+// falling back to real client IP when no session is present.
 const getRealIp = (req) => {
   if (req.headers['cf-connecting-ip']) return req.headers['cf-connecting-ip'];
   const forwarded = req.headers['x-forwarded-for'];
@@ -31,7 +31,6 @@ const trialSignupLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => {
-    // Authenticated users keyed by userId; unauthenticated by real IP
     return req.session?.userId ? `user:${req.session.userId}` : getRealIp(req);
   },
   message: {
@@ -167,7 +166,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
       FROM TrialSession ts
       LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id
       WHERE ts.uni_id = $1 AND ts.game_id = $2 AND ts.status = 'open'
-      ORDER BY ts.created_at DESC
+      ORDER BY ts.created_at DESC, ts.trial_session_id DESC
       LIMIT 1`,
       [university.uni_id, game.game_id]
     );
@@ -180,6 +179,10 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
     }
 
     const trial = trialResult.rows[0];
+    const characterRoleMappings =
+      trial.character_role_mappings && typeof trial.character_role_mappings === 'string'
+        ? JSON.parse(trial.character_role_mappings)
+        : trial.character_role_mappings;
 
     // Check if deadline has passed
     if (trial.signup_deadline && new Date(trial.signup_deadline) < new Date()) {
@@ -216,7 +219,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
         spots_remaining: trial.max_signups ? trial.max_signups - parseInt(trial.current_signups) : null,
         custom_fields: trial.custom_fields || [],
         custom_role_config: trial.custom_role_config || {},
-        character_role_mappings: trial.character_role_mappings || null
+        character_role_mappings: characterRoleMappings || null
       }
     });
   } catch (error) {
@@ -311,7 +314,7 @@ router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (re
         (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = TrialSession.trial_session_id) as current_signups
       FROM TrialSession
       WHERE uni_id = $1 AND game_id = $2 AND status = 'open'
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, trial_session_id DESC
       LIMIT 1`,
       [uni_id, game_id]
     );
