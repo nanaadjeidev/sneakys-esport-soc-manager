@@ -633,7 +633,9 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                           )}
                           <button
                             onClick={() => handleRemovePlayer(player.user_id)}
-                            className="text-xs px-2 py-1 rounded transition-colors"
+                            disabled={player.user_id === team.captain_id}
+                            title={player.user_id === team.captain_id ? 'Assign a new captain before removing' : undefined}
+                            className="text-xs px-2 py-1 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             style={{
                               backgroundColor: 'rgba(239, 68, 68, 0.1)',
                               color: '#ef4444',

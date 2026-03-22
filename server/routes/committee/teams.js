@@ -157,6 +157,10 @@ router.post('/teams/:team_id/players', validate(UniTeamParams, 'params'), valida
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
     await req.db.query(`INSERT INTO teamuser (user_id, team_id, joined_at, is_active, player_role) VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)`, [user_id, team_id, player_role || null]);
+    const teamRow = await req.db.query('SELECT captain_id FROM team WHERE team_id = $1', [team_id]);
+    if (!teamRow.rows[0].captain_id) {
+      await req.db.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [user_id, team_id]);
+    }
     res.status(201).json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
@@ -174,6 +178,10 @@ router.delete('/teams/:team_id/players/:user_id', validate(UniTeamUserParams, 'p
     if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+    const captainCheck = await req.db.query('SELECT captain_id FROM team WHERE team_id = $1', [team_id]);
+    if (captainCheck.rows[0].captain_id === parseInt(user_id)) {
+      return res.status(400).json({ error: 'Cannot remove the captain. Assign a new captain first.' });
+    }
     await req.db.query(`UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND team_id = $2 AND is_active = TRUE`, [user_id, team_id]);
     res.json({ success: true });
   } catch (error) {

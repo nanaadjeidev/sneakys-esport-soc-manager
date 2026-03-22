@@ -229,7 +229,7 @@ export async function respondToMatch(matchId: number, action: 'accept' | 'declin
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ response: action === 'accept' ? 'accepted' : 'declined' }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
