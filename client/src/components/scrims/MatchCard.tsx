@@ -23,6 +23,9 @@ interface Match {
   result_notes: string | null;
   result_status: string | null;        // 'pending' | 'confirmed' | null
   result_recorded_by: number | null;   // user_id who submitted result
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
 }
 
 interface CaptainTeam {

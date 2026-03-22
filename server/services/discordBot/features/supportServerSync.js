@@ -227,10 +227,65 @@ export function createSupportServerSyncFeature() {
 
       console.log('[supportServerSync] Listening for support server member events');
 
+      // ── Create a Discord role in the support server for a new university ───
+      const createUniversityRole = async (uniId, uniName) => {
+        const cfg = await getConfig();
+        const supportServerId = cfg['support_server_id'];
+        if (!supportServerId) return null;
+
+        const guild = client.guilds.cache.get(supportServerId);
+        if (!guild) return null;
+
+        try {
+          const role = await guild.roles.create({
+            name: uniName,
+            reason: `Auto-created for university: ${uniName}`,
+          });
+          await pool.query(
+            `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
+            [role.id, uniId]
+          );
+          console.log(`[supportServerSync] Created support server role ${role.id} for uni ${uniId}`);
+          return role.id;
+        } catch (err) {
+          console.warn(`[supportServerSync] Failed to create role for uni ${uniId}:`, err.message);
+          return null;
+        }
+      };
+
+      // ── Delete the Discord role when a university is removed ────────────────
+      const deleteUniversityRole = async (uniId) => {
+        const cfg = await getConfig();
+        const supportServerId = cfg['support_server_id'];
+        if (!supportServerId) return;
+
+        try {
+          const uniRes = await pool.query(
+            `SELECT support_server_role_id FROM university WHERE uni_id = $1`,
+            [uniId]
+          );
+          const roleId = uniRes.rows[0]?.support_server_role_id;
+          if (!roleId) return;
+
+          const guild = client.guilds.cache.get(supportServerId);
+          if (!guild) return;
+
+          const role = guild.roles.cache.get(roleId);
+          if (role) {
+            await role.delete(`University deleted: uni_id=${uniId}`);
+            console.log(`[supportServerSync] Deleted support server role ${roleId} for uni ${uniId}`);
+          }
+        } catch (err) {
+          console.warn(`[supportServerSync] Failed to delete role for uni ${uniId}:`, err.message);
+        }
+      };
+
       return {
         syncUserInSupportServer,
         syncUserByPlatformId,
         invalidateConfig,
+        createUniversityRole,
+        deleteUniversityRole,
       };
     },
   };

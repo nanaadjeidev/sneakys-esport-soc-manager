@@ -81,7 +81,7 @@ function ThemedCheckbox({ checked, onChange }: { checked: boolean; onChange: () 
   return (
     <button
       type="button"
-      onClick={onChange}
+      onClick={(e) => { e.stopPropagation(); onChange(); }}
       className="shrink-0 relative flex items-center justify-center rounded"
       style={{
         width: 18,

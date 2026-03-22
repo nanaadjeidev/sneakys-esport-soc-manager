@@ -31,6 +31,9 @@ interface ScrimRequest {
   created_by_username: string;
   created_by_name: string;
   application_count?: number;
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
 }
 
 interface Match {
@@ -48,6 +51,9 @@ interface Match {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  best_of: number | null;
+  confirm_mode: 'per_game' | 'at_end' | null;
+  create_discord_channels: boolean | null;
   winner_team_id: number | null;
   score: string | null;
   result_notes: string | null;
@@ -367,7 +373,7 @@ const ScrimsPage = () => {
                               match={m}
                               captainTeams={captainTeams}
                               onUpdate={refresh}
-                              onRecordResult={setResultMatch}
+                              onRecordResult={(m) => setResultMatch(m)}
                             />
                           ))}
                         </div>

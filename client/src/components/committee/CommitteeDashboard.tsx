@@ -325,7 +325,7 @@ const CommitteeDashboard = () => {
       <div className="pl-0 md:pl-64">
         {/* Header */}
         <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
-          <div className="px-4 sm:px-8 py-4 sm:py-6 pt-14 md:pt-4">
+          <div className="px-4 sm:px-8 py-4 sm:py-6 pt-14 md:pt-4 max-w-7xl mx-auto">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl sm:text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
@@ -519,7 +519,7 @@ const CommitteeDashboard = () => {
 
         {/* Discord support server banner */}
         {supportServerInvite && !inSupportServer && !discordBannerDismissed && (
-          <div className="px-4 sm:px-8 pt-4">
+          <div className="px-4 sm:px-8 pt-4 max-w-7xl mx-auto">
             <div
               className="flex items-center gap-4 p-4 rounded-xl"
               style={{ backgroundColor: '#5865f211', border: '1px solid #5865f244' }}
@@ -569,7 +569,7 @@ const CommitteeDashboard = () => {
         )}
 
         {/* Content */}
-        <div className="px-4 sm:px-8 py-4 sm:py-8">
+        <div className="px-4 sm:px-8 py-4 sm:py-8 max-w-7xl mx-auto">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
