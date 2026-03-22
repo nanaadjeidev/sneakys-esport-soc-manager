@@ -418,4 +418,74 @@ router.post('/page/upload-image', (req, res) => {
   });
 });
 
+// ─── Contact Info ────────────────────────────────────────────────────────────
+
+const ContactInfoSchema = z.object({
+  email: z.string().max(255).optional().nullable(),
+  discord_invite: z.string().max(500).optional().nullable(),
+  discord_username: z.string().max(100).optional().nullable(),
+  website: z.string().max(500).optional().nullable(),
+  other: z.string().max(500).optional().nullable(),
+});
+
+/**
+ * GET /api/committee/:uni_id/page/contact
+ * Returns the contact_info for the university (president/admin only).
+ */
+router.get('/page/contact', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const memberCheck = await req.db.query(
+      `SELECT 1 FROM usercommitteerole ucr
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [req.session.userId, uni_id]
+    );
+    if (!memberCheck.rowCount) return res.status(403).json({ error: 'Insufficient permissions' });
+    const r = await req.db.query(
+      'SELECT contact_info FROM universitypageconfig WHERE uni_id = $1',
+      [uni_id]
+    );
+    res.json({ contact_info: r.rows[0]?.contact_info || {} });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch contact info' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/page/contact
+ * Updates contact_info — requires manage_teams permission (same as page config).
+ */
+router.put('/page/contact', validate(ContactInfoSchema), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    const { email, discord_invite, discord_username, website, other } = req.body;
+    const contactInfo = {
+      email: email?.trim() || null,
+      discord_invite: discord_invite?.trim() || null,
+      discord_username: discord_username?.trim() || null,
+      website: website?.trim() || null,
+      other: other?.trim() || null,
+    };
+    // Strip null values
+    Object.keys(contactInfo).forEach(k => { if (!contactInfo[k]) delete contactInfo[k]; });
+
+    await req.db.query(
+      `INSERT INTO universitypageconfig (uni_id, contact_info)
+       VALUES ($1, $2)
+       ON CONFLICT (uni_id) DO UPDATE SET contact_info = EXCLUDED.contact_info`,
+      [uni_id, JSON.stringify(contactInfo)]
+    );
+    await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), { updated: 'contact_info' });
+    res.json({ contact_info: contactInfo });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update contact info' });
+  }
+});
+
 export default router;

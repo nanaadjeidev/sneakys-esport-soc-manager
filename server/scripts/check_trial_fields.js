@@ -2,7 +2,7 @@
 import pg from 'pg';
 import dotenv from 'dotenv';
 
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../../.env' });
 
 const { Client } = pg;
 const DATABASE_URL = process.env.DATABASE_URL;

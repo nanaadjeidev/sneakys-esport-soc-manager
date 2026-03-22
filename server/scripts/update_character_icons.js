@@ -5,7 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../../.env' });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,7 +30,7 @@ async function updateIcons() {
     console.log('✓ Added icon_main_url column\n');
 
     // Load Splatoon 3 weapons data
-    const splatoonDataPath = path.join(__dirname, '../data/splatoon3_weapons.json');
+    const splatoonDataPath = path.join(__dirname, '../../data/splatoon3_weapons.json');
     const splatoonData = JSON.parse(fs.readFileSync(splatoonDataPath, 'utf8'));
 
     console.log(`Updating ${splatoonData.weapons.length} Splatoon 3 weapons with main icons...\n`);

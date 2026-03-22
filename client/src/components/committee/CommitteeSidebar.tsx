@@ -11,11 +11,12 @@ interface CommitteeSidebarProps {
   canManageEvents?: boolean;
   canManageMeetings?: boolean;
   canManageMembers?: boolean;
+  mailUnreadCount?: number;
   isOpen?: boolean;
   onClose?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, mailUnreadCount = 0, isOpen = false, onClose }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -81,6 +82,15 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+        </svg>
+      ),
+    },
+    {
+      id: 'mail',
+      label: 'Society Mail',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
         </svg>
       ),
     },
@@ -249,7 +259,15 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
               }}
             >
               {tab.icon}
-              <span className="font-medium">{tab.label}</span>
+              <span className="font-medium flex-1">{tab.label}</span>
+              {tab.id === 'mail' && mailUnreadCount > 0 && (
+                <span
+                  className="text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0"
+                  style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+                >
+                  {mailUnreadCount}
+                </span>
+              )}
             </button>
           );
         })}

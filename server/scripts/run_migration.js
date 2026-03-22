@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
 // Load environment variables
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../../.env' });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,7 +43,7 @@ async function runMigration() {
       console.log('GameCharacter table does not exist, running migration...');
 
       // Read and run migration
-      const migrationPath = path.join(__dirname, '../database/migrations/018_add_game_characters.sql');
+      const migrationPath = path.join(__dirname, '../../database/migrations/018_add_game_characters.sql');
       const migrationSQL = fs.readFileSync(migrationPath, 'utf8');
 
       await client.query(migrationSQL);

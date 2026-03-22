@@ -491,7 +491,7 @@ export async function createApp({
       pruneSessionInterval: 60 * 60,
     }),
     secret: process.env.SESSION_SECRET,
-    resave: false,
+    resave: true,
     saveUninitialized: false,
     rolling: true,
     cookie: {

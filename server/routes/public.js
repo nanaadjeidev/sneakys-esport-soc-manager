@@ -67,7 +67,7 @@ router.get('/:slug', async (req, res) => {
         `SELECT uni_id, hero_title, hero_subtitle, hero_image_url, about_text,
                 accent_color, bg_color, card_color, text_color, discord_widget_url,
                 left_sidebar_width, right_sidebar_width, social_links, teams_visibility,
-                title_style, subtitle_style, updated_at
+                title_style, subtitle_style, contact_info, updated_at
          FROM universitypageconfig WHERE uni_id = $1`,
         [uni.uni_id]
       ),
