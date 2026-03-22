@@ -34,12 +34,12 @@ export class ServerError extends Error {
 }
 
 export async function parseResponse<T>(res: Response): Promise<T> {
-  if (res.status === 404) return null as T;
   if (res.ok) return res.json() as Promise<T>;
   const statusMessages: Record<number, string> = {
     400: 'Invalid request',
     401: 'You must be logged in',
     403: 'You do not have permission to do this',
+    404: 'Not found',
     409: 'Conflict with existing data',
     422: 'Validation failed',
     429: 'Too many requests — please wait before trying again',
