@@ -38,53 +38,20 @@ const GameResultModal = ({
   bestOf, currentChallengerWins, currentChallengedWins,
   onClose, onSubmitted,
 }: GameResultModalProps) => {
-  const [challengerScore, setChallengerScore] = useState('');
-  const [challengedScore, setChallengedScore] = useState('');
+  // undefined = nothing selected yet, null = draw, number = team id
+  const [winnerId, setWinnerId] = useState<number | null | undefined>(undefined);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const cScore = parseInt(challengerScore, 10);
-  const dScore = parseInt(challengedScore, 10);
-  const scoresValid = !isNaN(cScore) && !isNaN(dScore) && cScore >= 0 && dScore >= 0 && (cScore > 0 || dScore > 0);
-
-  const getWinnerId = (): number | null => {
-    if (!scoresValid) return null;
-    if (cScore > dScore) return challengerTeamId;
-    if (dScore > cScore) return challengedTeamId;
-    return null; // draw
-  };
-
-  const getValidationError = (): string => {
-    if (!scoresValid) return '';
-    if (bestOf) {
-      const winsNeeded = Math.ceil(bestOf / 2);
-      const maxWinner = Math.max(cScore, dScore);
-      const minLoser = Math.min(cScore, dScore);
-      const projectedChallengerWins = currentChallengerWins + (cScore > dScore ? 1 : 0);
-      const projectedChallengedWins = currentChallengedWins + (dScore > cScore ? 1 : 0);
-      if (maxWinner > winsNeeded) {
-        return `For a BO${bestOf}, the winning score cannot exceed ${winsNeeded}`;
-      }
-      if (maxWinner === minLoser && maxWinner > 0) {
-        return 'Draw is not valid in a best-of series';
-      }
-      if (projectedChallengerWins > winsNeeded || projectedChallengedWins > winsNeeded) {
-        return `Series already decided — a team would exceed the required ${winsNeeded} wins`;
-      }
-    }
-    return '';
-  };
-
-  const validationError = getValidationError();
-  const canSubmit = scoresValid && !validationError;
+  const winsNeeded = bestOf ? Math.ceil(bestOf / 2) : null;
 
   const submit = async () => {
-    if (!canSubmit) return;
+    if (winnerId === undefined) return;
     setSubmitting(true); setError('');
     try {
       await submitGameResult(matchId, {
-        winner_team_id: getWinnerId(),
+        winner_team_id: winnerId,
         notes: notes || null,
       });
       onSubmitted();
@@ -96,8 +63,23 @@ const GameResultModal = ({
     }
   };
 
-  const winnerId = scoresValid ? getWinnerId() : null;
-  const winnerLabel = winnerId === challengerTeamId ? `${challengerName} wins` : winnerId === challengedTeamId ? `${challengedName} wins` : scoresValid ? 'Draw' : null;
+  const teamBtn = (teamId: number, name: string) => {
+    const selected = winnerId === teamId;
+    return (
+      <button
+        key={teamId} type="button"
+        onClick={() => setWinnerId(teamId)}
+        className="py-5 px-3 rounded-xl border text-sm font-semibold transition-all min-h-[64px]"
+        style={{
+          borderColor: selected ? '#6366f1' : 'rgba(255,255,255,0.1)',
+          backgroundColor: selected ? 'rgba(99,102,241,0.2)' : 'transparent',
+          color: selected ? '#a5b4fc' : 'rgba(255,255,255,0.55)',
+        }}>
+        {name}
+        {selected && <span className="block text-[10px] mt-1 opacity-70">won game {gameNumber}</span>}
+      </button>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
@@ -105,44 +87,31 @@ const GameResultModal = ({
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <h2 className="text-base font-bold text-white">Game {gameNumber} Result</h2>
-            {bestOf && <p className="text-xs text-white/40">Best of {bestOf} · First to {Math.ceil(bestOf / 2)}</p>}
+            {bestOf && winsNeeded && (
+              <p className="text-xs text-white/40">
+                {currentChallengerWins}–{currentChallengedWins} · First to {winsNeeded} wins
+              </p>
+            )}
           </div>
           <button onClick={onClose} className="text-white/40 hover:text-white text-2xl leading-none">×</button>
         </div>
         <div className="p-5 space-y-4">
-          {/* Score inputs */}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <div>
-              <label className="block text-xs font-medium text-white/50 mb-1 truncate">{challengerName}</label>
-              <input
-                type="number" min="0" value={challengerScore}
-                onChange={e => setChallengerScore(e.target.value)}
-                placeholder="0"
-                className="w-full px-3 py-3 rounded-lg text-xl font-bold text-center bg-white/10 border border-white/20 text-white focus:outline-none focus:border-indigo-400"
-                style={{ fontSize: '1.5rem' }}
-              />
-            </div>
-            <span className="text-white/30 font-light text-lg">–</span>
-            <div>
-              <label className="block text-xs font-medium text-white/50 mb-1 truncate text-right">{challengedName}</label>
-              <input
-                type="number" min="0" value={challengedScore}
-                onChange={e => setChallengedScore(e.target.value)}
-                placeholder="0"
-                className="w-full px-3 py-3 rounded-lg text-xl font-bold text-center bg-white/10 border border-white/20 text-white focus:outline-none focus:border-indigo-400"
-                style={{ fontSize: '1.5rem' }}
-              />
-            </div>
+          <p className="text-xs text-center" style={{ color: 'rgba(255,255,255,0.35)' }}>Who won game {gameNumber}?</p>
+          <div className="grid grid-cols-2 gap-3">
+            {teamBtn(challengerTeamId, challengerName)}
+            {teamBtn(challengedTeamId, challengedName)}
           </div>
-
-          {/* Live winner label */}
-          {winnerLabel && !validationError && (
-            <p className="text-center text-sm font-semibold" style={{ color: '#4ade80' }}>{winnerLabel}</p>
+          {!bestOf && (
+            <button type="button"
+              onClick={() => setWinnerId(null)}
+              className="w-full py-2 rounded-xl border text-xs transition-all"
+              style={{
+                borderColor: winnerId === null ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.07)',
+                color: winnerId === null ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.25)',
+              }}>
+              Draw
+            </button>
           )}
-          {validationError && (
-            <p className="text-center text-xs text-red-400">{validationError}</p>
-          )}
-
           <div>
             <label className="block text-xs font-medium text-white/50 mb-1">
               Notes <span className="text-white/25">(optional)</span>
@@ -150,18 +119,19 @@ const GameResultModal = ({
             <textarea
               className="w-full px-3 py-2 rounded-lg text-sm bg-white/10 border border-white/20 text-white placeholder-white/30 resize-none focus:outline-none focus:border-indigo-400"
               rows={2} value={notes} onChange={e => setNotes(e.target.value)}
-              placeholder="e.g. Game 2 was close..." />
+              style={{ fontSize: 16 }}
+              placeholder="e.g. Very close, went to overtime…" />
           </div>
           {error && <p className="text-sm text-red-400">{error}</p>}
         </div>
         <div className="px-5 pb-5 flex gap-3">
-          <button onClick={onClose} className="flex-1 py-2 rounded-lg border border-white/15 text-white/60 text-sm hover:bg-white/5">
+          <button onClick={onClose} className="flex-1 py-2.5 rounded-lg border border-white/15 text-white/60 text-sm hover:bg-white/5">
             Cancel
           </button>
-          <button onClick={submit} disabled={submitting || !canSubmit}
-            className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+          <button onClick={submit} disabled={submitting || winnerId === undefined}
+            className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-            {submitting ? 'Submitting…' : 'Submit'}
+            {submitting ? 'Submitting…' : 'Submit Result'}
           </button>
         </div>
       </div>
