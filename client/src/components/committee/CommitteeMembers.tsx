@@ -18,6 +18,7 @@ interface Member {
   assigned_at: string;
   days_in_role: number;
   is_president: boolean;
+  custom_description?: string | null;
 }
 
 interface CommitteeMembersProps {
@@ -33,6 +34,9 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [removingMember, setRemovingMember] = useState<{ userId: number; roleId: number } | null>(null);
+  const [editingDescription, setEditingDescription] = useState<{ userId: number; roleId: number } | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [savingDescription, setSavingDescription] = useState(false);
 
   useEffect(() => {
     fetchMembers();
@@ -46,6 +50,23 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       // Error is non-critical — list stays empty
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleSaveDescription = async (userId: number, roleId: number) => {
+    setSavingDescription(true);
+    try {
+      await committeeService.updateMemberDescription(uniId, userId, roleId, descriptionDraft.trim() || null);
+      setMembers(prev => prev.map(m =>
+        m.user_id === userId && m.role_id === roleId
+          ? { ...m, custom_description: descriptionDraft.trim() || null }
+          : m
+      ));
+      setEditingDescription(null);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to save phrase', variant: 'danger' });
+    } finally {
+      setSavingDescription(false);
     }
   };
 
@@ -154,7 +175,9 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
 
             {/* Members List */}
             <div className="space-y-3">
-              {roleData.members.map((member) => (
+              {roleData.members.map((member) => {
+                const canEditDescription = member.user_id === user?.user_id;
+                return (
                 <div
                   key={`${member.user_id}-${member.role_id}`}
                   className="p-4 rounded-lg border transition-all duration-200 hover:shadow-md"
@@ -206,6 +229,71 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                       <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
                         {member.days_in_role} {member.days_in_role === 1 ? 'day' : 'days'} in role
                       </p>
+                      {/* Personal phrase */}
+                      {editingDescription?.userId === member.user_id && editingDescription?.roleId === member.role_id ? (
+                        <div className="mt-2 flex gap-2 flex-wrap">
+                          <input
+                            type="text"
+                            value={descriptionDraft}
+                            onChange={e => setDescriptionDraft(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') handleSaveDescription(member.user_id, member.role_id);
+                              if (e.key === 'Escape') setEditingDescription(null);
+                            }}
+                            maxLength={50}
+                            placeholder='Your personal phrase or motto...'
+                            className="flex-1 min-w-0 px-2 py-1 rounded-lg text-xs border"
+                            style={{
+                              backgroundColor: homeTheme.background.primary,
+                              borderColor: `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                              fontSize: '14px',
+                            }}
+                            autoFocus
+                          />
+                          <button
+                            onClick={() => handleSaveDescription(member.user_id, member.role_id)}
+                            disabled={savingDescription}
+                            className="px-2 py-1 rounded-lg text-xs font-medium text-white disabled:opacity-50"
+                            style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+                          >
+                            {savingDescription ? '...' : 'Save'}
+                          </button>
+                          <button
+                            onClick={() => setEditingDescription(null)}
+                            className="px-2 py-1 rounded-lg text-xs"
+                            style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.secondary }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          {member.custom_description ? (
+                            <p className="text-xs italic" style={{ color: homeTheme.text.muted }}>
+                              "{member.custom_description}"
+                            </p>
+                          ) : (
+                            canEditDescription && (
+                              <p className="text-xs" style={{ color: `${homeTheme.text.muted}88` }}>
+                                No phrase set
+                              </p>
+                            )
+                          )}
+                          {canEditDescription && (
+                            <button
+                              onClick={() => {
+                                setEditingDescription({ userId: member.user_id, roleId: member.role_id });
+                                setDescriptionDraft(member.custom_description ?? '');
+                              }}
+                              className="text-xs underline shrink-0"
+                              style={{ color: `${homeTheme.accents.primary}88` }}
+                            >
+                              {member.custom_description ? 'Edit phrase' : 'Add phrase'}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Actions - hidden on mobile, shown on larger screens */}
@@ -247,7 +335,8 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                     </button>
                   )}
                 </div>
-              ))}
+              );
+              })}
             </div>
           </div>
         ))}

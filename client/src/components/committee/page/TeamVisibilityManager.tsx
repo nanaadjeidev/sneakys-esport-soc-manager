@@ -5,6 +5,15 @@ import {
   updatePageConfig,
 } from '../../../services/committeePageService';
 import { getCommitteeTeams, getTeamPlayers } from '../../../services/committeeService';
+import type { PageConfig, PageConfigPayload } from '../../../types/universityProfile';
+
+interface CommitteeTeam {
+  team_id: number;
+  team_name: string;
+  game_name: string;
+  logo_url: string | null;
+  is_visible?: boolean;
+}
 
 interface Props { uniId: number; }
 
@@ -30,8 +39,8 @@ const EyeIcon = ({ open }: { open: boolean }) => open ? (
 );
 
 const TeamVisibilityManager = ({ uniId }: Props) => {
-  const [teams, setTeams] = useState<any[]>([]);
-  const [config, setConfig] = useState<any>(null);
+  const [teams, setTeams] = useState<CommitteeTeam[]>([]);
+  const [config, setConfig] = useState<PageConfig | null>(null);
   const [teamVis, setTeamVis] = useState<Record<number, TeamVis>>({});
   const [hiddenMembers, setHiddenMembers] = useState<Record<number, number[]>>({}); // team_id → hidden user_ids
   const [expandedTeams, setExpandedTeams] = useState<Record<number, boolean>>({});
@@ -48,7 +57,7 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
     ]).then(([teamsData, configData]) => {
       const teamList = teamsData.teams || [];
       setTeams(teamList);
-      const cfg = (configData as any).config;
+      const cfg = configData.config;
       setConfig(cfg);
       const tv = cfg?.teams_visibility || {};
       const hiddenIds: number[] = Array.isArray(tv.hidden_team_ids) ? tv.hidden_team_ids : [];
@@ -60,7 +69,7 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
         });
       }
       const visMap: Record<number, TeamVis> = {};
-      teamList.forEach((t: any) => {
+      teamList.forEach((t: CommitteeTeam) => {
         if (hiddenIds.includes(t.team_id)) visMap[t.team_id] = 'hidden';
         else if (anonIds.includes(t.team_id)) visMap[t.team_id] = 'anonymous';
         else visMap[t.team_id] = 'visible';
@@ -109,7 +118,7 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
         ...(config || {}),
         social_links: config?.social_links || {},
         teams_visibility: { hidden_team_ids, anonymous_team_ids, hidden_member_ids },
-      } as any);
+      } as PageConfigPayload);
     } finally {
       setSaving(false);
       setSaved(true);
@@ -137,7 +146,7 @@ const TeamVisibilityManager = ({ uniId }: Props) => {
         <p className="text-center py-12 text-sm" style={{ color: homeTheme.text.muted }}>No teams to manage.</p>
       ) : (
         <div className="space-y-3">
-          {teams.map((team: any) => {
+          {teams.map((team: CommitteeTeam) => {
             const vis = teamVis[team.team_id] || 'visible';
             const isExpanded = expandedTeams[team.team_id];
             const teamMembers = members[team.team_id] || [];

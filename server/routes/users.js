@@ -142,7 +142,7 @@ router.get('/:username', validate(UsernameParams, 'params'), async (req, res) =>
        LEFT JOIN University suni ON u.secondary_uni_id = suni.uni_id
        LEFT JOIN University auni ON u.active_uni_id = auni.uni_id
        LEFT JOIN Game sg ON sg.game_id = u.spotlight_game_id
-       WHERE lower(u.username) = lower($1)`,
+       WHERE lower(u.username) = lower($1) AND u.is_deleted = FALSE`,
       [username]
     );
 
@@ -727,6 +727,70 @@ router.put('/me/spotlight', validate(SpotlightBody), async (req, res) => {
   } catch (error) {
     logger.error('user.spotlight.update_failed', ctx(req, { event: 'user.spotlight.update_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to update spotlight' });
+  }
+});
+
+/**
+ * DELETE /api/users/me
+ * Soft-delete the authenticated user's account.
+ * Scrubs all PII but retains the row (username preserved) so team history stays intact.
+ */
+router.delete('/me', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const userId = req.session.userId;
+  try {
+    // Scrub PII and mark deleted
+    await req.db.query(
+      `UPDATE "User" SET
+         is_deleted          = TRUE,
+         deleted_at          = NOW(),
+         university_email    = NULL,
+         personal_email      = NULL,
+         discord_id          = NULL,
+         discord_access_token      = NULL,
+         discord_refresh_token     = NULL,
+         discord_token_expires_at  = NULL,
+         bio                 = NULL,
+         social_links        = NULL,
+         real_name           = NULL,
+         avatar_url          = NULL,
+         banner_image_url    = NULL,
+         profile_bg_url      = NULL,
+         banner_color        = NULL,
+         accent_color        = NULL,
+         spotlight_game_id   = NULL,
+         spotlight_headline  = NULL,
+         preferred_playstyle = NULL,
+         pronouns            = NULL,
+         course              = NULL,
+         graduation_year     = NULL,
+         hide_from_member_list = TRUE
+       WHERE user_id = $1`,
+      [userId]
+    );
+
+    // Deactivate all team memberships
+    await req.db.query(
+      `UPDATE teamuser SET is_active = FALSE, left_at = NOW() WHERE user_id = $1 AND is_active = TRUE`,
+      [userId]
+    );
+
+    // Deactivate all committee roles
+    await req.db.query(
+      `UPDATE usercommitteerole SET is_active = FALSE WHERE user_id = $1 AND is_active = TRUE`,
+      [userId]
+    );
+
+    logger.info('user.account.deleted', ctx(req, { event: 'user.account.deleted', userId }));
+
+    // Destroy session
+    req.session.destroy(() => {
+      res.clearCookie('connect.sid');
+      res.json({ success: true });
+    });
+  } catch (error) {
+    logger.error('user.account.delete_failed', ctx(req, { event: 'user.account.delete_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to delete account' });
   }
 });
 

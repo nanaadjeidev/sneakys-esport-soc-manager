@@ -25,7 +25,8 @@ interface Signup {
   in_game_name: string;
   current_rank: string;
   roles: string;
-  rating: number | null;
+  /** Committee-assigned 1–10 seeding. Never reflects live TrueSkill data. */
+  seeding: number | null;
   pre_trial_rank: number | null;
   mains: PlayerMain[];
   signed_up_at: string;
@@ -159,17 +160,17 @@ const PlayerCard: React.FC<{
         </div>
       )}
 
-      {/* Rating */}
+      {/* Seeding */}
       <div className="text-center flex-shrink-0">
-        {signup.rating != null ? (
+        {signup.seeding != null ? (
           <span
             className="text-lg font-bold px-3 py-1 rounded"
             style={{
-              color: getRatingColor(Number(signup.rating)),
-              backgroundColor: `${getRatingColor(Number(signup.rating))}22`,
+              color: getRatingColor(Number(signup.seeding)),
+              backgroundColor: `${getRatingColor(Number(signup.seeding))}22`,
             }}
           >
-            {Number(signup.rating).toFixed(1)}
+            {Number(signup.seeding).toFixed(1)}
           </span>
         ) : (
           <span className="text-sm" style={{ color: homeTheme.text.muted }}>
@@ -197,7 +198,9 @@ const PreTrialPage: React.FC = () => {
   const [rankBias, setRankBias] = useState<number>(0);
   const [lobbyMode, setLobbyMode] = useState<boolean>(false);
   const [metricWeight, setMetricWeight] = useState<number>(0);
-  const [hasMetrics, setHasMetrics] = useState<boolean>(false);
+  const [metricsConfig, setMetricsConfig] = useState<{ id: string; name: string; roles: string[]; weight: number }[]>([]);
+  const [newMetricName, setNewMetricName] = useState<string>('');
+  const [availableRoles, setAvailableRoles] = useState<string[]>([]);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -211,6 +214,7 @@ const PreTrialPage: React.FC = () => {
     usedCategoryIds?: string[];
   } | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
+  const [useDiscord, setUseDiscord] = useState(true);
   const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createStagingState, setCreateStagingState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createAnnouncementsState, setCreateAnnouncementsState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -239,9 +243,19 @@ const PreTrialPage: React.FC = () => {
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
 
+      // Load available roles from trial's role config
+      if (Array.isArray(data.roleNames) && data.roleNames.length > 0) {
+        setAvailableRoles(data.roleNames);
+      }
+
       // Load metric info from template settings
       if (data.templateSettings?.metrics?.length > 0) {
-        setHasMetrics(true);
+        setMetricsConfig(data.templateSettings.metrics.map((m: any) => ({
+          id: m.id || m.field_id || `metric_${Math.random().toString(36).slice(2, 8)}`,
+          name: m.name || m.label || '',
+          roles: m.roles || [],
+          weight: m.weight ?? 1,
+        })));
         setMetricWeight(data.templateSettings.metric_weight ?? 0);
       }
 
@@ -264,12 +278,12 @@ const PreTrialPage: React.FC = () => {
         }
       }
 
-      // Sort by rating descending (unrated players last)
+      // Sort by seeding descending (unrated players last)
       const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
-        if (a.rating == null && b.rating == null) return 0;
-        if (a.rating == null) return 1;
-        if (b.rating == null) return -1;
-        return Number(b.rating) - Number(a.rating);
+        if (a.seeding == null && b.seeding == null) return 0;
+        if (a.seeding == null) return 1;
+        if (b.seeding == null) return -1;
+        return Number(b.seeding) - Number(a.seeding);
       });
       setSignups(sorted);
 
@@ -299,6 +313,18 @@ const PreTrialPage: React.FC = () => {
     ? Math.floor(totalTimeMins / (matchDuration + SETUP_BUFFER_MINS))
     : null;
 
+  const handleMetricRoleToggle = (metricId: string, roleName: string) => {
+    setMetricsConfig(prev => prev.map(m => {
+      if (m.id !== metricId) return m;
+      return {
+        ...m,
+        roles: m.roles.includes(roleName)
+          ? m.roles.filter(r => r !== roleName)
+          : [...m.roles, roleName],
+      };
+    }));
+  };
+
   const handleStartTrials = async () => {
     const warningMessage = discordCategoryId
       ? 'Are you sure you want to start trials? This will lock signups and open the trials organiser.\n\nAll existing channels in the selected Discord category will be deleted to make room for trial channels.'
@@ -313,9 +339,10 @@ const PreTrialPage: React.FC = () => {
         match_mode: selectedMode || null,
         rank_bias: rankBias,
         metric_weight: metricWeight,
-        discord_category_id: discordCategoryId || null,
-        discord_staging_voice_id: discordStagingVoiceId || null,
-        discord_announcements_channel_id: discordAnnouncementsId || null,
+        metrics_config: metricsConfig,
+        discord_category_id: (useDiscord && discordCategoryId) || null,
+        discord_staging_voice_id: (useDiscord && discordStagingVoiceId) || null,
+        discord_announcements_channel_id: (useDiscord && discordAnnouncementsId) || null,
         lobby_mode: lobbyMode,
       });
       navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
@@ -401,7 +428,7 @@ const PreTrialPage: React.FC = () => {
     );
   }
 
-  const ratedCount = signups.filter(s => s.rating != null).length;
+  const ratedCount = signups.filter(s => s.seeding != null).length;
   const playersNeeded = lobbyCount * teamSize * 2;
   const tooManyLobbies = signups.length < playersNeeded;
 
@@ -656,39 +683,144 @@ const PreTrialPage: React.FC = () => {
               </p>
             </div>
 
-            {/* Metric weight — only shown when template has metrics defined */}
-            {hasMetrics && (
-              <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
-                <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
-                  Metric influence on final teams
-                </label>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={metricWeight}
-                    onChange={(e) => setMetricWeight(parseInt(e.target.value))}
-                    className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
-                    style={{
-                      background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)`,
-                    }}
-                  />
-                  <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
-                  <span
-                    className="text-sm font-bold min-w-[3ch] text-right"
-                    style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
-                  >
-                    {metricWeight}%
-                  </span>
+            {/* Metrics editor — always visible */}
+            <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
+              <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                Trial metrics
+              </label>
+              <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+                Define metrics for rating players during matches (e.g. Communication, Game Sense). Leave empty to use TrueSkill only.
+              </p>
+              {metricsConfig.length > 0 && (
+                <div className="space-y-2 mb-3">
+                  {metricsConfig.map(m => (
+                    <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
+                      {/* Name + weight + remove row */}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={m.name}
+                          onChange={e => setMetricsConfig(prev => prev.map(x =>
+                            x.id === m.id ? { ...x, name: e.target.value } : x
+                          ))}
+                          placeholder="Metric name"
+                          className="flex-1 px-2.5 py-1 rounded text-xs outline-none"
+                          style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+                        />
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-xs" style={{ color: homeTheme.text.muted }}>Weight:</span>
+                          <div className="flex gap-0.5">
+                            {[1, 2, 3, 4, 5].map(w => (
+                              <button
+                                key={w}
+                                type="button"
+                                onClick={() => setMetricsConfig(prev => prev.map(x =>
+                                  x.id === m.id ? { ...x, weight: w } : x
+                                ))}
+                                className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                style={{
+                                  backgroundColor: (m.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                  color: (m.weight || 1) >= w ? 'white' : homeTheme.text.muted,
+                                }}
+                              >
+                                {w}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => setMetricsConfig(prev => prev.filter(x => x.id !== m.id))}
+                          className="shrink-0 text-xs font-medium"
+                          style={{ color: '#ef4444' }}
+                          aria-label={`Remove metric ${m.name}`}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      {/* Role toggles */}
+                      {availableRoles.length > 0 && (
+                        <div className="mt-1.5">
+                          <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
+                            Applies to{m.roles.length === 0 ? ' all roles' : ''}:
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {availableRoles.map(roleName => {
+                              const isSelected = m.roles.includes(roleName);
+                              return (
+                                <button
+                                  key={roleName}
+                                  type="button"
+                                  onClick={() => handleMetricRoleToggle(m.id, roleName)}
+                                  className="px-2 py-0.5 rounded text-xs transition-colors"
+                                  style={{
+                                    backgroundColor: isSelected ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
+                                    color: isSelected ? 'white' : homeTheme.text.muted,
+                                  }}
+                                >
+                                  {roleName}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                  Controls how much committee metric ratings affect final team recommendations vs TrueSkill match performance.
-                </p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Add metric (e.g. Communication)"
+                  value={newMetricName}
+                  onChange={e => setNewMetricName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && newMetricName.trim()) {
+                      setMetricsConfig(prev => [...prev, { id: `metric_${Date.now()}`, name: newMetricName.trim(), roles: [], weight: 1 }]);
+                      setNewMetricName('');
+                    }
+                  }}
+                  className="flex-1 px-3 py-1.5 rounded-lg text-sm outline-none"
+                  style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}25` }}
+                />
+                <button
+                  onClick={() => {
+                    if (newMetricName.trim()) {
+                      setMetricsConfig(prev => [...prev, { id: `metric_${Date.now()}`, name: newMetricName.trim(), roles: [], weight: 1 }]);
+                      setNewMetricName('');
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium"
+                  style={{ background: `${homeTheme.accents.primary}20`, color: homeTheme.accents.primary }}
+                >
+                  Add
+                </button>
               </div>
-            )}
+              {metricsConfig.length > 0 && (
+                <div className="mt-4">
+                  <label className="block text-xs font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                    Metric influence on final teams
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure trial</span>
+                    <input
+                      type="range" min={0} max={100} step={5}
+                      value={metricWeight}
+                      onChange={(e) => setMetricWeight(parseInt(e.target.value))}
+                      className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                      style={{ background: `linear-gradient(to right, ${homeTheme.accents.primary} ${metricWeight}%, ${homeTheme.background.primary} ${metricWeight}%)` }}
+                    />
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>Pure metrics</span>
+                    <span className="text-sm font-bold min-w-[3ch] text-right" style={{ color: metricWeight > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}>
+                      {metricWeight}%
+                    </span>
+                  </div>
+                  <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                    Controls how much committee metric ratings affect final team recommendations vs TrueSkill.
+                  </p>
+                </div>
+              )}
+            </div>
 
             {/* Multi-day recommendation for longer trials */}
             {totalTimeMins != null && totalTimeMins > 180 && (
@@ -805,28 +937,42 @@ const PreTrialPage: React.FC = () => {
               borderColor: `${homeTheme.accents.primary}22`,
             }}
           >
-            <button
-              onClick={() => setDiscordExpanded(!discordExpanded)}
-              className="w-full flex items-center gap-3 p-5 text-left"
-            >
-              <svg
-                className={`w-4 h-4 transition-transform ${discordExpanded ? 'rotate-90' : ''}`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                style={{ color: homeTheme.text.muted }}
+            <div className="w-full flex items-center gap-3 p-5">
+              <button
+                onClick={() => setDiscordExpanded(!discordExpanded)}
+                className="flex items-center gap-3 flex-1 text-left"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
-                <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
-              </svg>
-              <span className="text-sm font-semibold uppercase tracking-wide" style={{ color: homeTheme.text.muted }}>
-                Discord Integration
-              </span>
-            </button>
+                <svg
+                  className={`w-4 h-4 transition-transform ${discordExpanded ? 'rotate-90' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  style={{ color: homeTheme.text.muted }}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" style={{ color: useDiscord ? '#5865F2' : '#64748b' }}>
+                  <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
+                </svg>
+                <span className="text-sm font-semibold uppercase tracking-wide" style={{ color: homeTheme.text.muted }}>
+                  Discord Integration
+                </span>
+              </button>
+              {discordGuildId && (
+                <button
+                  type="button"
+                  onClick={() => setUseDiscord(v => !v)}
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors shrink-0"
+                  style={useDiscord
+                    ? { borderColor: '#5865F233', backgroundColor: '#5865F215', color: '#818cf8' }
+                    : { borderColor: `${homeTheme.accents.primary}22`, backgroundColor: 'transparent', color: homeTheme.text.muted }}
+                >
+                  {useDiscord ? 'Enabled' : 'Disabled'}
+                </button>
+              )}
+            </div>
 
-            {discordExpanded && (
+            {discordExpanded && useDiscord && (
               <div className="px-5 pb-5 space-y-4">
                 {!discordGuildId ? (
                   <p className="text-sm" style={{ color: homeTheme.text.muted }}>

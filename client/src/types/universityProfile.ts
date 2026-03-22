@@ -21,6 +21,22 @@ export interface PublicCommitteeMember {
   username: string | null;
   display_name: string;
   avatar_url: string | null;
+  custom_description?: string | null;
+}
+
+export interface CommitteeYear {
+  year_id: number;
+  year_label: string;
+  is_current?: boolean;
+  started_at?: string;
+  ended_at?: string | null;
+  members?: PublicCommitteeMember[];
+}
+
+export interface PublicCommitteeResponse {
+  current_year: CommitteeYear | null;
+  committee: PublicCommitteeMember[];
+  past_years: CommitteeYear[];
 }
 
 export interface SocialLinks {
@@ -56,6 +72,8 @@ export interface PageConfig {
   social_links: SocialLinks;
   teams_visibility: TeamsVisibility;
   show_public_member_list?: boolean | null;
+  title_style?: string | null;
+  subtitle_style?: string | null;
   updated_at: string;
 }
 
@@ -98,6 +116,7 @@ export interface PublicTeam {
   game_name: string;
   game_image_url: string | null;
   logo_url: string | null;
+  is_active: boolean;
   team_type: 'student' | 'alumni';
   team_rating: string | null;
   captain_name: string | null; // null when anonymous
@@ -183,6 +202,8 @@ export interface PageConfigPayload {
   right_sidebar_width?: number | null;
   social_links?: SocialLinks;
   teams_visibility?: TeamsVisibility;
+  title_style?: string | null;
+  subtitle_style?: string | null;
 }
 
 export interface SectionPayload {

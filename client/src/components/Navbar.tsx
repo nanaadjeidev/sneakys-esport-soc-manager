@@ -7,16 +7,16 @@ import * as notificationsService from '../services/notificationsService';
 import type { Notification } from '../services/notificationsService';
 import { getMyPermissions } from '../services/committeeService';
 
-const Navbar = () => {
+const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const { user, activeUniId, isAuthenticated, isPlatformAdmin, login, logout } = useAuth();
   const { mode, toggleTheme } = useTheme();
-  const [scrolled, setScrolled] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [isCommitteeMember, setIsCommitteeMember] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [scrolled, setScrolled] = useState<boolean>(false);
+  const [showDropdown, setShowDropdown] = useState<boolean>(false);
+  const [showMobileMenu, setShowMobileMenu] = useState<boolean>(false);
+  const [isCommitteeMember, setIsCommitteeMember] = useState<boolean>(false);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [showNotifDropdown, setShowNotifDropdown] = useState<boolean>(false);
   const [recentNotifs, setRecentNotifs] = useState<Notification[]>([]);
 
   // Add scroll effect
@@ -351,15 +351,16 @@ const Navbar = () => {
                           onClick={() => {
                             if (!n.is_read) markOneRead(n.notification_id);
                             setShowNotifDropdown(false);
-                            if (n.link) navigate(n.link);
+                            if (n.link_url) navigate(n.link_url);
                           }}
                           className="w-full px-4 py-3 text-left transition-colors"
                           style={{ backgroundColor: n.is_read ? 'transparent' : `${homeTheme.accents.primary}11` }}
                           onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
                           onMouseLeave={e => { e.currentTarget.style.backgroundColor = n.is_read ? 'transparent' : `${homeTheme.accents.primary}11`; }}
                         >
-                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.message}</p>
-                          <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
+                          <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{n.title}</p>
+                          {n.body && <p className="text-xs mt-0.5 truncate" style={{ color: homeTheme.text.secondary }}>{n.body}</p>}
+                          <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>{relativeTime(n.created_at)}</p>
                         </button>
                       ))
                     )}

@@ -241,6 +241,8 @@ router.get('/universities', async (req, res) => {
         open_enrollment,
         is_premium,
         premium_since,
+        is_hidden,
+        is_disabled,
         created_at,
         (SELECT COUNT(*) FROM "User" WHERE "User".uni_id = University.uni_id) as member_count,
         (SELECT COUNT(*) FROM Team WHERE Team.uni_id = University.uni_id) as team_count,
@@ -707,6 +709,10 @@ router.post('/users/:user_id/promote-admin', validate(UserIdParams, 'params'), a
       ipAddress: getClientIp(req)
     });
 
+    // Re-sync support server roles to assign admin role
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
+
     res.json({ user: result.rows[0] });
   } catch (error) {
     logger.error('admin.user.promote_failed', ctx(req, { event: 'admin.user.promote_failed', error: error?.message || String(error) }));
@@ -747,6 +753,10 @@ router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), as
       actionDetails: { username: result.rows[0].username },
       ipAddress: getClientIp(req)
     });
+
+    // Re-sync support server roles to remove admin role
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     res.json({ user: result.rows[0] });
   } catch (error) {
@@ -899,6 +909,10 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       },
       ipAddress: getClientIp(req)
     });
+
+    // Re-sync support server roles: removes old university role, assigns new one
+    req.app.locals.discordBot?.getFeature?.('supportServerSync')
+      ?.syncUserByPlatformId(parseInt(user_id));
 
     res.json({ success: true });
   } catch (error) {
@@ -1121,6 +1135,82 @@ router.put('/universities/:uni_id/premium', validate(UniIdParams, 'params'), val
   } catch (error) {
     logger.error('admin.university.premium_toggle_failed', ctx(req, { event: 'admin.university.premium_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update university premium status' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/hide
+ * Toggle university visibility in scrim searches and the universities listing
+ * body: { hide: boolean }
+ */
+router.put('/universities/:uni_id/hide', validate(UniIdParams, 'params'), validate(z.object({ hide: z.boolean() })), async (req, res) => {
+  const { uni_id } = req.params;
+  const { hide } = req.body;
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      'UPDATE University SET is_hidden = $1 WHERE uni_id = $2',
+      [hide, uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: hide ? 'hide_university' : 'unhide_university',
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_hidden: hide });
+  } catch (error) {
+    logger.error('admin.university.hide_toggle_failed', ctx(req, { event: 'admin.university.hide_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update university visibility' });
+  }
+});
+
+/**
+ * PUT /api/admin/universities/:uni_id/disable
+ * Toggle university disabled state — blocks committee portal, member dashboard, and public page
+ * body: { disable: boolean }
+ */
+router.put('/universities/:uni_id/disable', validate(UniIdParams, 'params'), validate(z.object({ disable: z.boolean() })), async (req, res) => {
+  const { uni_id } = req.params;
+  const { disable } = req.body;
+
+  try {
+    const uniResult = await req.db.query(
+      'SELECT uni_id, uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    if (uniResult.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      'UPDATE University SET is_disabled = $1 WHERE uni_id = $2',
+      [disable, uni_id]
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: disable ? 'disable_university' : 'enable_university',
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true, is_disabled: disable });
+  } catch (error) {
+    logger.error('admin.university.disable_toggle_failed', ctx(req, { event: 'admin.university.disable_toggle_failed', error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to update university disabled state' });
   }
 });
 
@@ -2503,7 +2593,8 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
       values.push(level);
     }
     if (search) {
-      conditions.push(`message ILIKE $${p++}`);
+      conditions.push(`(message ILIKE $${p} OR meta::text ILIKE $${p})`);
+      p++;
       values.push(`%${search.slice(0, 100)}%`);
     }
     if (start_date) {
@@ -3013,6 +3104,134 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
     res.status(500).json({ error: 'Failed to retrieve server stats' });
   }
 });
+
+// ─── Support Server ──────────────────────────────────────────────────────────
+
+const SupportServerBody = z.object({
+  support_server_id:              z.string().min(1).optional(),
+  support_server_invite:          z.string().url().or(z.string().length(0)).optional().nullable(),
+  support_server_name:            z.string().max(100).optional().nullable(),
+  support_server_committee_role_id: z.string().optional().nullable(),
+  support_server_admin_role_id:   z.string().optional().nullable(),
+});
+
+const UniSupportRoleBody = z.object({
+  support_server_role_id: z.string().optional().nullable(),
+});
+
+/**
+ * GET /api/admin/support-server
+ * Returns current support server configuration from platform_config.
+ */
+router.get('/support-server', requirePlatformAdmin, async (req, res) => {
+  try {
+    const [configRes, unisRes] = await Promise.all([
+      req.db.query(
+        `SELECT key, value FROM platform_config
+         WHERE key IN (
+           'support_server_id',
+           'support_server_invite',
+           'support_server_name',
+           'support_server_committee_role_id',
+           'support_server_admin_role_id'
+         )`
+      ),
+      req.db.query(
+        `SELECT uni_id, uni_name, url_slug, support_server_role_id
+         FROM university
+         WHERE is_hidden = FALSE OR is_hidden IS NULL
+         ORDER BY uni_name ASC`
+      ),
+    ]);
+
+    const config = {};
+    for (const row of configRes.rows) config[row.key] = row.value;
+
+    res.json({
+      support_server_id:                config['support_server_id'] || null,
+      support_server_invite:            config['support_server_invite'] || null,
+      support_server_name:              config['support_server_name'] || null,
+      support_server_committee_role_id: config['support_server_committee_role_id'] || null,
+      support_server_admin_role_id:     config['support_server_admin_role_id'] || null,
+      universities: unisRes.rows,
+    });
+  } catch (err) {
+    logger.error('admin.support-server.get_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to load support server config' });
+  }
+});
+
+/**
+ * PUT /api/admin/support-server
+ * Update support server configuration keys.
+ */
+router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody), async (req, res) => {
+  const keys = [
+    'support_server_id',
+    'support_server_invite',
+    'support_server_name',
+    'support_server_committee_role_id',
+    'support_server_admin_role_id',
+  ];
+
+  try {
+    for (const key of keys) {
+      if (req.body[key] !== undefined) {
+        const val = req.body[key] === '' ? null : req.body[key];
+        if (val === null) {
+          await req.db.query('DELETE FROM platform_config WHERE key = $1', [key]);
+        } else {
+          await req.db.query(
+            `INSERT INTO platform_config (key, value) VALUES ($1, $2)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+            [key, val]
+          );
+        }
+      }
+    }
+
+    // Invalidate bot config cache if bot is running
+    try {
+      const bot = req.app.get('discordBot');
+      bot?.getFeature?.('supportServerSync')?.invalidateConfig?.();
+    } catch {
+      // Bot may not be running — non-fatal
+    }
+
+    await createAuditLog(req, 'support_server_config_updated', { fields: Object.keys(req.body) });
+    logger.info('admin.support-server.updated', ctx(req, {}));
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error('admin.support-server.update_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to update support server config' });
+  }
+});
+
+/**
+ * PUT /api/admin/support-server/university/:uni_id/role
+ * Set the support server Discord role ID for a specific university.
+ */
+router.put(
+  '/support-server/university/:uni_id/role',
+  requirePlatformAdmin,
+  validate(UniIdParams, 'params'),
+  validate(UniSupportRoleBody),
+  async (req, res) => {
+    const { uni_id } = req.params;
+    const { support_server_role_id } = req.body;
+    try {
+      await req.db.query(
+        `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
+        [support_server_role_id || null, uni_id]
+      );
+      await createAuditLog(req, 'university_support_role_updated', { uni_id, support_server_role_id });
+      res.json({ ok: true });
+    } catch (err) {
+      logger.error('admin.support-server.uni-role-update_failed', ctx(req, { error: err.message }));
+      res.status(500).json({ error: 'Failed to update university support server role' });
+    }
+  }
+);
 
 export default router;
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -721,8 +721,8 @@ const PageBuilder = ({ uniId }: Props) => {
       getPageSections(uniId),
       getPageConfig(uniId),
     ]).then(([sec, cfg]) => {
-      const s = ((sec.sections || []) as PageSection[]).map((s: PageSection) => ({ ...s, tempId: String(s.section_id) }));
-      setSections(s);
+      const s = (sec.sections || []).map(s => ({ ...s, tempId: String(s.section_id) }));
+      setSections(s as SectionItem[]);
       setConfig((cfg as any).config || {});
       setUniIsPremium((cfg as any).is_premium || false);
     }).finally(() => setLoading(false));
@@ -827,7 +827,7 @@ const PageBuilder = ({ uniId }: Props) => {
     // Update local state too so input shows the full URL
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
-      await updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>);
+      await updatePageConfig(uniId, configToSave as any);
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -867,7 +867,7 @@ const PageBuilder = ({ uniId }: Props) => {
 
     try {
       const [, secData] = await Promise.all([
-        updatePageConfig(uniId, configToSave as Partial<import('../../../services/committeePageService').PageConfig>),
+        updatePageConfig(uniId, configToSave as any),
         updatePageSections(uniId, positioned),
       ]);
       if ((secData as any).sections) {
@@ -945,11 +945,165 @@ const PageBuilder = ({ uniId }: Props) => {
             onChange={v => setConfig(c => ({ ...c, accent_color: v }))}
           />
 
+          {/* Title style — premium only */}
+          {uniIsPremium ? (
+            <div className="sm:col-span-2">
+              <label className="text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.secondary }}>
+                Hero Title Style
+                <span className="text-xs px-1.5 py-0.5 rounded font-semibold"
+                  style={{ backgroundColor: '#f59e0b22', color: '#fbbf24' }}>
+                  Premium
+                </span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {([
+                  { value: 'default',  label: 'Default',  preview: { color: '#ffffff' } },
+                  { value: 'gradient', label: 'Gradient', preview: { background: `linear-gradient(135deg, #ffffff 20%, ${config.accent_color || '#6366f1'})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' } },
+                  { value: 'glow',     label: 'Glow',     preview: { color: '#ffffff', textShadow: `0 0 12px ${config.accent_color || '#6366f1'}cc` } },
+                  { value: 'metallic', label: 'Metallic', preview: { background: 'linear-gradient(135deg, #e2e8f0 0%, #94a3b8 25%, #f8fafc 50%, #94a3b8 75%, #e2e8f0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' } },
+                ] as const).map(style => {
+                  const isActive = (config.title_style || 'default') === style.value;
+                  return (
+                    <button
+                      key={style.value}
+                      type="button"
+                      onClick={() => setConfig(c => ({ ...c, title_style: style.value }))}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all"
+                      style={{
+                        borderColor: isActive ? (config.accent_color || '#6366f1') : `${homeTheme.accents.primary}22`,
+                        backgroundColor: isActive ? `${config.accent_color || '#6366f1'}15` : homeTheme.background.primary,
+                      }}
+                    >
+                      <span className="text-lg font-extrabold leading-none" style={style.preview as React.CSSProperties}>Aa</span>
+                      <span className="text-xs" style={{ color: isActive ? (config.accent_color || '#6366f1') : homeTheme.text.muted }}>{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="sm:col-span-2">
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl border"
+                style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
+                <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: '#f59e0b' }}>
+                  <path fillRule="evenodd" d="M10 1l2.928 5.932 6.543.952-4.735 4.615 1.117 6.512L10 15.934l-5.853 3.077 1.117-6.512L.529 7.884l6.543-.952L10 1z" clipRule="evenodd" />
+                </svg>
+                <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Hero title styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature — upgrade to unlock gradient, glow, and metallic title effects.
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="sm:col-span-2">
             <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Subtitle</label>
             <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
               value={config.hero_subtitle || ''} onChange={e => setConfig(c => ({ ...c, hero_subtitle: e.target.value }))} />
           </div>
+
+          {/* Section heading style — premium only */}
+          {uniIsPremium ? (
+            <div className="sm:col-span-2">
+              <label className="text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.secondary }}>
+                Section Heading Style
+                <span className="text-xs px-1.5 py-0.5 rounded font-semibold"
+                  style={{ backgroundColor: '#f59e0b22', color: '#fbbf24' }}>
+                  Premium
+                </span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {([
+                  {
+                    value: 'plain',
+                    label: 'Plain',
+                    description: 'Bold white text',
+                    preview: (_accent: string) => (
+                      <p className="text-xs font-bold" style={{ color: '#fff' }}>Heading</p>
+                    ),
+                  },
+                  {
+                    value: 'underline',
+                    label: 'Underline',
+                    description: 'Accent bar below',
+                    preview: (accent: string) => (
+                      <div className="flex flex-col items-start gap-1">
+                        <p className="text-xs font-bold" style={{ color: '#fff' }}>Heading</p>
+                        <div className="h-0.5 w-8 rounded-full" style={{ backgroundColor: accent }} />
+                      </div>
+                    ),
+                  },
+                  {
+                    value: 'overline',
+                    label: 'Overline',
+                    description: 'Accent line above',
+                    preview: (accent: string) => (
+                      <div className="flex flex-col items-start gap-1">
+                        <div className="h-0.5 w-5 rounded-full" style={{ backgroundColor: accent }} />
+                        <p className="text-[10px] font-bold tracking-widest uppercase" style={{ color: 'rgba(255,255,255,0.95)' }}>HEADING</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    value: 'pill',
+                    label: 'Pill',
+                    description: 'Accent pill shape',
+                    preview: (accent: string) => (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        style={{ backgroundColor: `${accent}18`, color: accent, border: `1px solid ${accent}33` }}>
+                        Heading
+                      </span>
+                    ),
+                  },
+                  {
+                    value: 'ruled',
+                    label: 'Ruled',
+                    description: 'Line extends right',
+                    preview: (accent: string) => (
+                      <div className="flex items-center gap-1.5 w-full">
+                        <p className="text-xs font-bold shrink-0" style={{ color: '#fff' }}>Heading</p>
+                        <div className="flex-1 h-px" style={{ backgroundColor: `${accent}44` }} />
+                      </div>
+                    ),
+                  },
+                ] as const).map(style => {
+                  const isActive = (config.subtitle_style || 'plain') === style.value;
+                  const accent = config.accent_color || '#6366f1';
+                  return (
+                    <button
+                      key={style.value}
+                      type="button"
+                      onClick={() => setConfig(c => ({ ...c, subtitle_style: style.value }))}
+                      className="flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all"
+                      style={{
+                        borderColor: isActive ? (config.accent_color || '#6366f1') : `${homeTheme.accents.primary}22`,
+                        backgroundColor: isActive ? `${config.accent_color || '#6366f1'}15` : homeTheme.background.primary,
+                      }}
+                    >
+                      <div className="h-8 flex items-center justify-center w-full px-1">
+                        {style.preview(accent)}
+                      </div>
+                      <div className="text-center">
+                        <p className="text-xs font-semibold" style={{ color: isActive ? (config.accent_color || '#6366f1') : homeTheme.text.primary }}>{style.label}</p>
+                        <p className="text-[10px] mt-0.5" style={{ color: homeTheme.text.muted }}>{style.description}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="sm:col-span-2">
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl border"
+                style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
+                <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20" style={{ color: '#f59e0b' }}>
+                  <path fillRule="evenodd" d="M10 1l2.928 5.932 6.543.952-4.735 4.615 1.117 6.512L10 15.934l-5.853 3.077 1.117-6.512L.529 7.884l6.543-.952L10 1z" clipRule="evenodd" />
+                </svg>
+                <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Section heading styles are a <span style={{ color: '#fbbf24' }}>Premium</span> feature — upgrade to unlock underline, overline, pill, and ruled heading designs.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="sm:col-span-2">
             <label className="text-sm mb-1 block" style={{ color: homeTheme.text.secondary }}>Hero Background Image</label>

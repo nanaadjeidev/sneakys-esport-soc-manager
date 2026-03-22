@@ -195,7 +195,8 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
   const handleAutoAssign = () => {
     if (workingUnassigned.length === 0) return;
 
-    const availablePlayers = [...workingUnassigned];
+    // Exclude players marked as not present
+    const availablePlayers = workingUnassigned.filter(p => !p.notPresent);
     const teamASlots = workingMatch.teamA.slots.map(s => ({ ...s }));
     const teamBSlots = workingMatch.teamB.slots.map(s => ({ ...s }));
 

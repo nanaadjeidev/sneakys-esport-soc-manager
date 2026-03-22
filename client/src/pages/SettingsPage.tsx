@@ -236,6 +236,11 @@ const SettingsPage = () => {
   const [pushSaveState,    setPushSaveState]     = useState<SaveState>({ saving: false, saved: false });
   const [discordSaveState, setDiscordSaveState] = useState<SaveState>({ saving: false, saved: false });
 
+  // Delete account
+  const [deleteStage, setDeleteStage] = useState<'idle' | 'confirm'>('idle');
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
   const uniSectionRef = useRef<HTMLDivElement>(null);
   const emailSaveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushSaveTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -478,6 +483,22 @@ const SettingsPage = () => {
       setActiveUniFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setActiveUniSaving(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    setDeleteLoading(true);
+    setDeleteError('');
+    try {
+      const res = await fetch('/api/users/me', { method: 'DELETE', credentials: 'include' });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to delete account');
+      }
+      navigate('/');
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Failed to delete account');
+      setDeleteLoading(false);
     }
   };
 
@@ -969,6 +990,64 @@ const SettingsPage = () => {
             <Feedback {...activeUniFeedback} />
           </Card>
         )}
+
+        {/* ── Danger Zone ── */}
+        <div
+          className="rounded-2xl p-6 space-y-4"
+          style={{ backgroundColor: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.2)' }}
+        >
+          <h2 className="text-base font-semibold" style={{ color: '#f87171' }}>Danger Zone</h2>
+
+          {deleteStage === 'idle' ? (
+            <div className="space-y-3">
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                Permanently delete your account. Your profile data and personal information will be removed. Your username will be preserved on historical records (team rosters, achievements) but your profile will no longer be accessible.
+              </p>
+              <button
+                onClick={() => setDeleteStage('confirm')}
+                className="px-4 py-2 rounded-lg text-sm font-semibold"
+                style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)' }}
+              >
+                Delete Account
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div
+                className="flex items-start gap-3 rounded-xl px-4 py-3 text-sm"
+                style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#fca5a5' }}
+              >
+                <svg className="w-5 h-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span>
+                  This is permanent and cannot be undone. Your profile, bio, social links, avatar, and all personal data will be removed. You will be signed out immediately.
+                </span>
+              </div>
+              {deleteError && (
+                <p className="text-sm" style={{ color: '#f87171' }}>{deleteError}</p>
+              )}
+              <div className="flex gap-3">
+                <button
+                  onClick={() => { setDeleteStage('idle'); setDeleteError(''); }}
+                  disabled={deleteLoading}
+                  className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40"
+                  style={{ backgroundColor: 'rgba(255,255,255,0.06)', color: homeTheme.text.secondary, border: '1px solid rgba(255,255,255,0.1)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={deleteAccount}
+                  disabled={deleteLoading}
+                  className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40"
+                  style={{ backgroundColor: '#dc2626' }}
+                >
+                  {deleteLoading ? 'Deleting…' : 'Yes, delete my account'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
       </div>
     </div>

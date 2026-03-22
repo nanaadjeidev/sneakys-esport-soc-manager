@@ -193,12 +193,12 @@ const ServerLogs = () => {
 
         {/* Search */}
         <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
-          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Search message</label>
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Search message or content</label>
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="e.g. Failed to fetch"
+            placeholder="e.g. 192.168.1.1 or Failed to fetch"
             className="px-3 py-2 rounded-lg border text-sm outline-none"
             style={inputStyle}
           />

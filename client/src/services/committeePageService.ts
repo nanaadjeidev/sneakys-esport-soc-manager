@@ -1,104 +1,83 @@
 import { parseResponse } from './api';
+import type { PageConfig, PageConfigPayload, PageSection } from '../types/universityProfile';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export interface PageConfig {
-  primary_color: string | null;
-  secondary_color: string | null;
-  theme: string | null;
-  hero_focal_x: number;
-  hero_focal_y: number;
-  banner_image_url: string | null;
-  hero_image_url: string | null;
-  description: string | null;
-}
-
-export interface PageSection {
-  section_id: number;
-  section_type: string;
-  title: string | null;
-  config: Record<string, unknown>;
-  col_span: 'full' | 'half' | 'sidebar';
-  sidebar_side: 'left' | 'right' | null;
-  display_order: number;
-  is_visible: boolean;
-  is_internal: boolean;
-}
-
-export interface Achievement {
-  achievement_id: number;
-  competition: string;
-  placement: string;
-  season: string | null;
-  team_name: string | null;
-  link_url: string | null;
-  game_id: number | null;
-  game_name: string | null;
-  game_image_url: string | null;
-  team_id: number | null;
-}
-
 export interface AchievementPayload {
   competition: string;
+  game_id: number | null;
+  season: string | null;
   placement: string;
-  season?: string | null;
-  team_name?: string | null;
-  link_url?: string | null;
-  game_id?: number | null;
-  team_id?: number | null;
+  team_name: string | null;
+  team_id: number | null;
+  link_url: string | null;
+  display_order: number;
+  is_visible: boolean;
 }
 
 export interface PageEvent {
   event_id: number;
+  uni_id: number;
   title: string;
   description: string | null;
-  start_date: string;
+  event_date: string;
   end_date: string | null;
   location: string | null;
-  event_type: string;
-  banner_url: string | null;
-  discord_event_id: string | null;
+  game_id: number | null;
+  event_type: 'event' | 'tournament' | 'social' | 'tryout';
+  link_url: string | null;
   is_visible: boolean;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+  discord_event_id: string | null;
+  discord_event_sync: boolean;
 }
 
 export interface PageEventPayload {
   title: string;
   description?: string | null;
-  start_date: string;
+  event_date: string;
   end_date?: string | null;
   location?: string | null;
-  event_type?: string;
+  game_id?: number | null;
+  event_type: 'event' | 'tournament' | 'social' | 'tryout';
+  link_url?: string | null;
+  is_visible?: boolean;
+  create_discord_event?: boolean;
+  discord_event_sync?: boolean;
 }
 
 export interface PageArticle {
   article_id: number;
+  uni_id: number;
   title: string;
   slug: string;
-  summary: string | null;
-  content: string | null;
-  banner_url: string | null;
+  content: string;
+  author_id: number;
   is_published: boolean;
   published_at: string | null;
-  author_user_id: number;
-  author_username: string;
   created_at: string;
   updated_at: string;
+  author_name?: string;
+  cover_image_url?: string | null;
 }
 
 export interface PageArticlePayload {
   title: string;
-  summary?: string | null;
-  content?: string | null;
+  content: string;
+  is_published?: boolean;
+  cover_image_url?: string | null;
 }
 
 // ─── Page Config ─────────────────────────────────────────────────────────────
 
-export async function getPageConfig(uniId: number): Promise<PageConfig> {
+export async function getPageConfig(uniId: number): Promise<{ config: PageConfig | null }> {
   const res = await fetch(`/api/committee/${uniId}/page/config`, { credentials: 'include' });
-  return parseResponse<PageConfig>(res);
+  return parseResponse<{ config: PageConfig | null }>(res);
 }
 
-export async function updatePageConfig(uniId: number, payload: Partial<PageConfig>): Promise<{ success: boolean }> {
+export async function updatePageConfig(uniId: number, payload: PageConfigPayload): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/page/config`, {
     method: 'PUT',
     credentials: 'include',
@@ -127,23 +106,23 @@ export async function updatePageSections(uniId: number, sections: Partial<PageSe
 
 // ─── Achievements ────────────────────────────────────────────────────────────
 
-export async function getAchievements(uniId: number): Promise<{ achievements: Achievement[] }> {
+export async function getPageAchievements(uniId: number): Promise<{ achievements: any[] }> {
   const res = await fetch(`/api/committee/${uniId}/page/achievements`, { credentials: 'include' });
-  return parseResponse<{ achievements: Achievement[] }>(res);
+  return parseResponse<{ achievements: any[] }>(res);
 }
 
-export async function createAchievement(uniId: number, payload: AchievementPayload): Promise<{ achievement: Achievement }> {
+export async function createPageAchievement(uniId: number, payload: AchievementPayload): Promise<{ achievement: any }> {
   const res = await fetch(`/api/committee/${uniId}/page/achievements`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ achievement: Achievement }>(res);
+  return parseResponse<{ achievement: any }>(res);
 }
 
-export async function updateAchievement(uniId: number, achievementId: number, payload: AchievementPayload): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/page/achievements/${achievementId}`, {
+export async function updatePageAchievement(uniId: number, id: number, payload: AchievementPayload): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/${id}`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -152,8 +131,8 @@ export async function updateAchievement(uniId: number, achievementId: number, pa
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function deleteAchievement(uniId: number, achievementId: number): Promise<void> {
-  const res = await fetch(`/api/committee/${uniId}/page/achievements/${achievementId}`, {
+export async function deletePageAchievement(uniId: number, id: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });
@@ -162,9 +141,9 @@ export async function deleteAchievement(uniId: number, achievementId: number): P
 
 // ─── Events ──────────────────────────────────────────────────────────────────
 
-export async function getPageEvents(uniId: number): Promise<{ events: PageEvent[] }> {
+export async function getPageEvents(uniId: number): Promise<{ events: PageEvent[]; trial_events?: any[] }> {
   const res = await fetch(`/api/committee/${uniId}/page/events`, { credentials: 'include' });
-  return parseResponse<{ events: PageEvent[] }>(res);
+  return parseResponse<{ events: PageEvent[]; trial_events?: any[] }>(res);
 }
 
 export async function createPageEvent(uniId: number, payload: PageEventPayload): Promise<{ event: PageEvent }> {
@@ -177,18 +156,18 @@ export async function createPageEvent(uniId: number, payload: PageEventPayload):
   return parseResponse<{ event: PageEvent }>(res);
 }
 
-export async function updatePageEvent(uniId: number, eventId: number, payload: PageEventPayload): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/page/events/${eventId}`, {
+export async function updatePageEvent(uniId: number, id: number, payload: PageEventPayload): Promise<{ event?: PageEvent; success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/page/events/${id}`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ event?: PageEvent; success: boolean }>(res);
 }
 
-export async function deletePageEvent(uniId: number, eventId: number): Promise<void> {
-  const res = await fetch(`/api/committee/${uniId}/page/events/${eventId}`, {
+export async function deletePageEvent(uniId: number, id: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/page/events/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });
@@ -202,8 +181,8 @@ export async function getPageArticles(uniId: number): Promise<{ articles: PageAr
   return parseResponse<{ articles: PageArticle[] }>(res);
 }
 
-export async function getPageArticle(uniId: number, articleId: number): Promise<{ article: PageArticle }> {
-  const res = await fetch(`/api/committee/${uniId}/page/articles/${articleId}`, { credentials: 'include' });
+export async function getPageArticle(uniId: number, id: number): Promise<{ article: PageArticle }> {
+  const res = await fetch(`/api/committee/${uniId}/page/articles/${id}`, { credentials: 'include' });
   return parseResponse<{ article: PageArticle }>(res);
 }
 
@@ -217,8 +196,8 @@ export async function createPageArticle(uniId: number, payload: PageArticlePaylo
   return parseResponse<{ article: PageArticle }>(res);
 }
 
-export async function updatePageArticle(uniId: number, articleId: number, payload: PageArticlePayload): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/page/articles/${articleId}`, {
+export async function updatePageArticle(uniId: number, id: number, payload: PageArticlePayload): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/page/articles/${id}`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -227,25 +206,25 @@ export async function updatePageArticle(uniId: number, articleId: number, payloa
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function publishPageArticle(uniId: number, articleId: number, publish: boolean): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/committee/${uniId}/page/articles/${articleId}/publish`, {
-    method: 'PUT',
+export async function publishPageArticle(uniId: number, id: number, isPublished: boolean): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/page/articles/${id}/publish`, {
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ publish }),
+    body: JSON.stringify({ is_published: isPublished }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function deletePageArticle(uniId: number, articleId: number): Promise<void> {
-  const res = await fetch(`/api/committee/${uniId}/page/articles/${articleId}`, {
+export async function deletePageArticle(uniId: number, id: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/page/articles/${id}`, {
     method: 'DELETE',
     credentials: 'include',
   });
   return parseResponse<void>(res);
 }
 
-// ─── Image Upload ────────────────────────────────────────────────────────────
+// ─── Images ──────────────────────────────────────────────────────────────────
 
 export async function uploadPageImage(uniId: number, file: File, imageType: string): Promise<{ url: string }> {
   const form = new FormData();

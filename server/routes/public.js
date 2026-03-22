@@ -27,7 +27,7 @@ const reportLimiter = rateLimit({
 async function resolveUni(db, slug) {
   const r = await db.query(
     `SELECT uni_id, uni_name, society_name, email_domain, logo_url, url_slug,
-            is_premium, discord_guild_id, discord_announcement_channel_ids,
+            is_premium, is_disabled, discord_guild_id, discord_announcement_channel_ids,
             discord_default_category_id, discord_staging_voice_id,
             discord_announcements_channel_id, discord_verified_role_id,
             open_enrollment
@@ -40,6 +40,18 @@ async function resolveUni(db, slug) {
 }
 
 /**
+ * Returns true and sends a 410 response if the university is disabled.
+ * Use as: if (rejectIfDisabled(uni, res)) return;
+ */
+function rejectIfDisabled(uni, res) {
+  if (uni.is_disabled) {
+    res.status(410).json({ error: 'This university page is no longer available.' });
+    return true;
+  }
+  return false;
+}
+
+/**
  * GET /api/university/:slug
  * Get university profile: uni info + page config + visible sections
  */
@@ -48,13 +60,14 @@ router.get('/:slug', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const [configRes, sectionsRes] = await Promise.all([
       req.db.query(
         `SELECT uni_id, hero_title, hero_subtitle, hero_image_url, about_text,
                 accent_color, bg_color, card_color, text_color, discord_widget_url,
                 left_sidebar_width, right_sidebar_width, social_links, teams_visibility,
-                updated_at
+                title_style, subtitle_style, updated_at
          FROM universitypageconfig WHERE uni_id = $1`,
         [uni.uni_id]
       ),
@@ -94,6 +107,7 @@ router.get('/:slug/teams', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const configRes = await req.db.query(
       `SELECT teams_visibility FROM universitypageconfig WHERE uni_id = $1`,
@@ -110,6 +124,7 @@ router.get('/:slug/teams', async (req, res) => {
         t.team_name,
         t.team_type,
         t.team_rating,
+        t.is_active,
         t.captain_id,
         t.nse_link,
         t.nuel_link,
@@ -146,7 +161,7 @@ router.get('/:slug/teams', async (req, res) => {
       LEFT JOIN "User" mu ON tu.user_id = mu.user_id
       LEFT JOIN team_category tc ON tc.category_id = t.category_id
       WHERE t.uni_id = $1
-      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.captain_id,
+      GROUP BY t.team_id, t.team_name, t.team_type, t.team_rating, t.is_active, t.captain_id,
                t.nse_link, t.nuel_link, t.logo_url, t.category_id, tc.name, t.category_rank,
                g.game_id, g.game_name, g.image_url, u.display_name, u.username, u.avatar_url
       ORDER BY g.game_name, t.team_name`,
@@ -185,6 +200,7 @@ router.get('/:slug/events', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const sessionUserId = req.session?.userId || null;
 
@@ -266,6 +282,7 @@ router.get('/:slug/events/:event_id/rsvp', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const result = await req.db.query(
       `SELECT status FROM event_rsvp
@@ -296,6 +313,7 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     // Verify event belongs to this university
     const evRes = await req.db.query(
@@ -357,6 +375,7 @@ router.delete('/:slug/events/:event_id/rsvp', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     await req.db.query(
       `DELETE FROM event_rsvp WHERE event_id = $1 AND user_id = $2`,
@@ -378,6 +397,7 @@ router.get('/:slug/achievements', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const result = await req.db.query(
       `SELECT
@@ -416,6 +436,7 @@ router.get('/:slug/articles', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const result = await req.db.query(
       `SELECT
@@ -452,6 +473,7 @@ router.get('/:slug/articles/:article_slug', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const result = await req.db.query(
       `SELECT
@@ -496,6 +518,7 @@ router.get('/:slug/internal-sections', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     // Check that the requesting user belongs to this university (primary or secondary) and is verified
     const userRes = await req.db.query(
@@ -536,6 +559,7 @@ router.get('/:slug/announcements', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     const channelIds = uni.discord_announcement_channel_ids || [];
     if (channelIds.length === 0) return res.json({ channels: [] });
@@ -570,26 +594,75 @@ router.get('/:slug/announcements', async (req, res) => {
 
 /**
  * GET /api/university/:slug/committee
- * Public committee roster (active roles only)
+ * Public committee roster.
+ * Returns current year label, active committee members (with custom_description),
+ * and past year cohorts with their members.
  */
 router.get('/:slug/committee', async (req, res) => {
   const { slug } = req.params;
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
-    const result = await req.db.query(
+    // Current year
+    const yearResult = await req.db.query(
+      `SELECT year_id, year_label FROM committee_year WHERE uni_id = $1 AND is_current = TRUE`,
+      [uni.uni_id]
+    );
+    const currentYear = yearResult.rows[0] ?? null;
+
+    // Active (current) committee members
+    const currentResult = await req.db.query(
       `SELECT cr.role_id, cr.role_name, cr.role_order,
-              u.user_id, u.username, u.display_name, u.avatar_url
+              u.user_id, u.username, u.display_name, u.avatar_url,
+              ucr.custom_description
        FROM committeerole cr
        JOIN usercommitteerole ucr ON ucr.role_id = cr.role_id AND ucr.is_active = TRUE
-       JOIN "User" u ON u.user_id = ucr.user_id
+       JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
        WHERE cr.uni_id = $1
-       ORDER BY cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
+       ORDER BY cr.is_president DESC, cr.role_order ASC, cr.role_name ASC, u.display_name ASC`,
       [uni.uni_id]
     );
 
-    res.json({ committee: result.rows });
+    // Past years with their members
+    const pastYearsResult = await req.db.query(
+      `SELECT cy.year_id, cy.year_label, cy.ended_at,
+              cr.role_id, cr.role_name, cr.role_order,
+              u.user_id, u.username, u.display_name, u.avatar_url,
+              ucr.custom_description
+       FROM committee_year cy
+       JOIN usercommitteerole ucr ON ucr.year_id = cy.year_id
+       JOIN committeerole cr ON ucr.role_id = cr.role_id
+       JOIN "User" u ON u.user_id = ucr.user_id AND u.is_deleted = FALSE
+       WHERE cy.uni_id = $1 AND cy.is_current = FALSE
+       ORDER BY cy.ended_at DESC, cr.role_order ASC, u.display_name ASC`,
+      [uni.uni_id]
+    );
+
+    // Group past year rows into { year_id, year_label, members[] }
+    const pastYearsMap = new Map();
+    for (const row of pastYearsResult.rows) {
+      if (!pastYearsMap.has(row.year_id)) {
+        pastYearsMap.set(row.year_id, { year_id: row.year_id, year_label: row.year_label, ended_at: row.ended_at, members: [] });
+      }
+      pastYearsMap.get(row.year_id).members.push({
+        role_id: row.role_id,
+        role_name: row.role_name,
+        role_order: row.role_order,
+        user_id: row.user_id,
+        username: row.username,
+        display_name: row.display_name,
+        avatar_url: row.avatar_url,
+        custom_description: row.custom_description,
+      });
+    }
+
+    res.json({
+      current_year: currentYear,
+      committee: currentResult.rows,
+      past_years: Array.from(pastYearsMap.values()),
+    });
   } catch (error) {
     logger.error('public.committee.fetch_failed', ctx(req, { event: 'public.committee.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch committee' });
@@ -608,6 +681,7 @@ router.get('/:slug/members', async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     // Check if the committee has disabled the public member list
     const configRes = await req.db.query(
@@ -625,6 +699,7 @@ router.get('/:slug/members', async (req, res) => {
        FROM "User"
        WHERE uni_id = $1
          AND verified = TRUE
+         AND is_deleted = FALSE
          AND COALESCE(hide_from_member_list, FALSE) = FALSE
        ORDER BY display_name ASC`,
       [uni.uni_id]
@@ -675,6 +750,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     // Verify reporter is a member of this university
     const reporterRes = await req.db.query(
@@ -687,7 +763,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     let subjectUserId = null;
     if (subject_username) {
       const subjectRes = await req.db.query(
-        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 LIMIT 1`,
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
         [subject_username.trim(), uni.uni_id]
       );
       subjectUserId = subjectRes.rows[0]?.user_id || null;
@@ -743,6 +819,7 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
   try {
     const uni = await resolveUni(req.db, slug);
     if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
 
     await req.db.query(
       `INSERT INTO platform_report (report_type, target_id, reported_by, reason, description)
@@ -752,7 +829,7 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: 'You have already reported this page' });
+      return res.status(409).json({ error: "You've already reported this university — we're looking into it!" });
     }
     logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });

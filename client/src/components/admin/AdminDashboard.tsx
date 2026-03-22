@@ -12,6 +12,7 @@ import ServerLogs from './ServerLogs';
 import ServerStats from './ServerStats';
 import BackupsManager from './BackupsManager';
 import TemplatesManager from './TemplatesManager';
+import SupportServerManager from './SupportServerManager';
 import homeTheme from '../../config/homeTheme';
 
 const AdminDashboard = () => {
@@ -50,6 +51,7 @@ const AdminDashboard = () => {
           <Route path="/server-logs" element={<ServerLogs />} />
           <Route path="/server-stats" element={<ServerStats />} />
           <Route path="/backups" element={<BackupsManager />} />
+          <Route path="/support-server" element={<SupportServerManager />} />
         </Routes>
       </div>
     </div>

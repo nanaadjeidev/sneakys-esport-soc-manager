@@ -68,10 +68,17 @@ router.get('/page/config', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
-    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
-    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+    // Any active committee member can read page config (needed to check is_premium)
+    const memberCheck = await req.db.query(
+      `SELECT 1 FROM UserCommitteeRole ucr
+       JOIN CommitteeRole cr ON ucr.role_id = cr.role_id
+       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [req.session.userId, uni_id]
+    );
+    if (memberCheck.rows.length === 0) return res.status(403).json({ error: 'Insufficient permissions' });
     const cfgRes = await req.db.query(`SELECT * FROM universitypageconfig WHERE uni_id = $1`, [uni_id]);
-    res.json({ config: cfgRes.rows[0] || null });
+    const uniRes = await req.db.query(`SELECT is_premium FROM University WHERE uni_id = $1`, [uni_id]);
+    res.json({ config: cfgRes.rows[0] || null, is_premium: uniRes.rows[0]?.is_premium || false });
   } catch (error) {
     logger.error('committee.page.fetch_config_failed', ctx(req, { event: 'committee.page.fetch_config_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
@@ -87,10 +94,25 @@ router.put('/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list } = req.body;
+    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, title_style, subtitle_style } = req.body;
+
+    // Resolve whether this uni is premium (title_style and subtitle_style are premium-only features)
+    const uniRes = await req.db.query('SELECT is_premium FROM university WHERE uni_id = $1', [uni_id]);
+    const isPremium = uniRes.rows[0]?.is_premium || false;
+
+    const VALID_TITLE_STYLES = ['default', 'gradient', 'glow', 'metallic'];
+    const resolvedTitleStyle = isPremium && VALID_TITLE_STYLES.includes(title_style)
+      ? title_style
+      : 'default';
+
+    const VALID_SUBTITLE_STYLES = ['plain', 'underline', 'overline', 'pill', 'ruled'];
+    const resolvedSubtitleStyle = isPremium && VALID_SUBTITLE_STYLES.includes(subtitle_style)
+      ? subtitle_style
+      : 'plain';
+
     const result = await req.db.query(
-      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, title_style, subtitle_style)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        ON CONFLICT (uni_id) DO UPDATE SET
          hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
          hero_image_url = EXCLUDED.hero_image_url, hero_focal_x = EXCLUDED.hero_focal_x,
@@ -101,12 +123,15 @@ router.put('/page/config', async (req, res) => {
          left_sidebar_width = EXCLUDED.left_sidebar_width,
          right_sidebar_width = EXCLUDED.right_sidebar_width,
          social_links = EXCLUDED.social_links, teams_visibility = EXCLUDED.teams_visibility,
-         show_public_member_list = EXCLUDED.show_public_member_list
+         show_public_member_list = EXCLUDED.show_public_member_list,
+         title_style = EXCLUDED.title_style,
+         subtitle_style = EXCLUDED.subtitle_style
        RETURNING *`,
       [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, hero_focal_x || 50, hero_focal_y || 50, about_text || null,
        accent_color || null, bg_color || null, card_color || null, text_color || null,
        discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
-       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false]
+       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
+       resolvedTitleStyle, resolvedSubtitleStyle]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
     res.json({ config: result.rows[0] });
@@ -165,7 +190,7 @@ router.get('/page/achievements', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
   try {
-    const result = await req.db.query(`SELECT a.*, g.game_name FROM universityachievement a LEFT JOIN game g ON a.game_id = g.game_id WHERE a.uni_id = $1 ORDER BY a.display_order ASC`, [uni_id]);
+    const result = await req.db.query(`SELECT a.*, g.game_name, g.image_url AS game_image_url FROM universityachievement a LEFT JOIN game g ON a.game_id = g.game_id WHERE a.uni_id = $1 ORDER BY a.display_order ASC`, [uni_id]);
     res.json({ achievements: result.rows });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
@@ -177,12 +202,59 @@ router.get('/page/achievements', async (req, res) => {
  */
 router.post('/page/achievements', async (req, res) => {
   const { uni_id } = req.params;
-  const { competition, game_id, season, placement, team_name, link_url, display_order } = req.body;
+  const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = req.body;
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'No permission' });
-    const result = await req.db.query(`INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, link_url, display_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`, [uni_id, competition, game_id || null, season || null, placement, team_name || null, link_url || null, display_order || 0]);
+    const result = await req.db.query(
+      `INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [uni_id, competition, game_id || null, season || null, placement, team_name || null, team_id || null, link_url || null, display_order || 0, is_visible !== false]
+    );
     res.status(201).json({ achievement: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/page/achievements/:achievement_id
+ */
+router.put('/page/achievements/:achievement_id', async (req, res) => {
+  const { uni_id, achievement_id } = req.params;
+  const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = req.body;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+    const result = await req.db.query(
+      `UPDATE universityachievement
+       SET competition = $1, game_id = $2, season = $3, placement = $4,
+           team_name = $5, team_id = $6, link_url = $7, display_order = $8, is_visible = $9
+       WHERE achievement_id = $10 AND uni_id = $11
+       RETURNING *`,
+      [competition, game_id || null, season || null, placement, team_name || null, team_id || null, link_url || null, display_order || 0, is_visible !== false, achievement_id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Achievement not found' });
+    res.json({ achievement: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/page/achievements/:achievement_id
+ */
+router.delete('/page/achievements/:achievement_id', async (req, res) => {
+  const { uni_id, achievement_id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+    const result = await req.db.query(
+      `DELETE FROM universityachievement WHERE achievement_id = $1 AND uni_id = $2`,
+      [achievement_id, uni_id]
+    );
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Achievement not found' });
+    res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
   }
@@ -216,6 +288,113 @@ router.post('/page/articles', async (req, res) => {
     res.status(201).json({ article: result.rows[0] });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/page/articles/:id
+ */
+router.get('/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT a.*, u.display_name AS author_name
+       FROM universityarticle a
+       LEFT JOIN "User" u ON a.author_id = u.user_id
+       WHERE a.article_id = $1 AND a.uni_id = $2`,
+      [id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Article not found' });
+    res.json({ article: result.rows[0] });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
+ * PUT /api/committee/:uni_id/page/articles/:id
+ */
+router.put('/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  const { title, content, is_published, cover_image_url } = req.body;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({ error: 'Title is required' });
+    }
+
+    const slug = slugify(title.trim());
+    const result = await req.db.query(
+      `UPDATE universityarticle
+       SET title = $1, slug = $2, content = $3, is_published = $4,
+           published_at = CASE WHEN $4 AND published_at IS NULL THEN NOW() ELSE published_at END,
+           cover_image_url = $5, updated_at = NOW()
+       WHERE article_id = $6 AND uni_id = $7
+       RETURNING *`,
+      [title.trim(), slug, sanitizeText(content), is_published || false, cover_image_url || null, id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Article not found' });
+    res.json({ success: true, article: result.rows[0] });
+  } catch (error) {
+    logger.error('committee.page.article_update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update article' });
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/page/articles/:id/publish
+ */
+router.patch('/page/articles/:id/publish', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  const { is_published } = req.body;
+  if (typeof is_published !== 'boolean') {
+    return res.status(400).json({ error: 'is_published must be a boolean' });
+  }
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `UPDATE universityarticle
+       SET is_published = $1,
+           published_at = CASE WHEN $1 AND published_at IS NULL THEN NOW() ELSE published_at END,
+           updated_at = NOW()
+       WHERE article_id = $2 AND uni_id = $3
+       RETURNING *`,
+      [is_published, id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Article not found' });
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.page.article_publish_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update article' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/page/articles/:id
+ */
+router.delete('/page/articles/:id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `DELETE FROM universityarticle WHERE article_id = $1 AND uni_id = $2 RETURNING article_id`,
+      [id, uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Article not found' });
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.page.article_delete_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to delete article' });
   }
 });
 

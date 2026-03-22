@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import CharacterRoleMappingModal from './CharacterRoleMappingModal';
 import { getGameCharacters } from '../../services/trialsService';
 import * as templatesService from '../../services/templatesService';
+import type { CustomField, TemplateSettings } from '../../services/templatesService';
 
 interface RoleConfig {
   [roleName: string]: {
@@ -22,10 +23,10 @@ interface Template {
   template_description?: string;
   game_id: number;
   game_name: string;
-  custom_fields?: any[];
+  custom_fields?: CustomField[];
   custom_role_config: RoleConfig;
   character_role_mappings?: { [role: string]: number[] };
-  settings?: { version: number; [key: string]: any };
+  settings?: TemplateSettings;
   is_featured: boolean;
   is_official?: boolean;
   upvote_count: number;
@@ -327,16 +328,20 @@ const TemplateDetailModal: React.FC<TemplateDetailModalProps> = ({
                 Sign-up Fields ({template.custom_fields.length})
               </h3>
               <div className="space-y-2">
-                {template.custom_fields.map((field: any, index: number) => (
+                {template.custom_fields.map((field: CustomField, index: number) => (
                   <div
                     key={index}
-                    className="px-3 py-2 bg-gray-700 rounded text-sm"
+                    className="flex items-center justify-between px-3 py-2 bg-gray-700 rounded text-sm"
                   >
-                    <span className="text-white">{field.label || field.name}</span>
-                    <span className="text-gray-500 ml-2">({field.type})</span>
-                    {field.required && (
-                      <span className="text-red-400 ml-1">*</span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      <span className="text-white">{field.label}</span>
+                      {field.required && (
+                        <span className="text-red-400">*</span>
+                      )}
+                    </div>
+                    <span className="text-[10px] bg-gray-600 px-1.5 py-0.5 rounded text-gray-400 uppercase font-medium tracking-wider">
+                      {field.type.replace('_', ' ')}
+                    </span>
                   </div>
                 ))}
               </div>

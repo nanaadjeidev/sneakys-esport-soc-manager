@@ -5,18 +5,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import { CharacterRoleMappingModal } from '../templates';
 import type { MetricDefinition } from '../../types';
 import * as templatesService from '../../services/templatesService';
-
-interface CustomField {
-  field_id: string;
-  label: string;
-  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
-  required: boolean;
-  options?: string[];
-  showOnCard?: boolean;
-  isPrimaryRank?: boolean;
-  cardOrder?: number;
-  isCore?: boolean;
-}
+import type { CustomField, TemplateSettings, TemplatePayload } from '../../services/templatesService';
 
 interface RoleEntry {
   id: string;
@@ -37,7 +26,7 @@ interface Template {
   game_id: number;
   game_name: string;
   custom_fields?: CustomField[];
-  custom_role_config: Record<string, { count: number; displayName?: string }>;
+  custom_role_config: Record<string, { count: number; displayName?: string; strictness?: number; description?: string }>;
   character_role_mappings?: CharacterRoleMappings;
   settings?: {
     version?: number;
@@ -162,8 +151,8 @@ const TemplatesManagement: React.FC = () => {
       id: `role_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
       count: config.count,
-      strictness: (config as any).strictness ?? 0,
-      description: (config as any).description ?? '',
+      strictness: config.strictness ?? 0,
+      description: config.description ?? '',
     }));
     const hasFlex = rawEntries.some(r => r.name.toLowerCase() === 'flex');
     const entries = hasFlex ? rawEntries : [
@@ -342,7 +331,7 @@ const TemplatesManagement: React.FC = () => {
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        let parsed: any;
+        let parsed: TemplatePayload;
         try {
           parsed = JSON.parse(text);
         } catch {

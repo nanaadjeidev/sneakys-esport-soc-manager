@@ -1,12 +1,15 @@
 import ReactMarkdown from 'react-markdown';
 import { PageSection } from '../../../types/universityProfile';
+import SectionHeading from './SectionHeading';
 
 interface RichTextSectionProps {
   section: PageSection;
   accentColor?: string;
+  subtitleStyle?: string | null;
+  isPremium?: boolean;
 }
 
-const RichTextSection = ({ section, accentColor = '#6366f1' }: RichTextSectionProps) => {
+const RichTextSection = ({ section, accentColor = '#6366f1', subtitleStyle, isPremium = false }: RichTextSectionProps) => {
   const content = (section.config?.content as string) || '';
   const heading = (section.config?.heading as string) || '';
 
@@ -15,7 +18,7 @@ const RichTextSection = ({ section, accentColor = '#6366f1' }: RichTextSectionPr
   return (
     <div className="py-10 px-4 max-w-4xl mx-auto">
       {heading && (
-        <h2 className="text-3xl font-bold text-white mb-6">{heading}</h2>
+        <SectionHeading text={heading} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-6" />
       )}
       <div
         className="prose prose-invert prose-lg max-w-none"

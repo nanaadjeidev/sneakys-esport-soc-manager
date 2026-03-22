@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import homeTheme from '../config/homeTheme';
 
-const GridBackground = ({
+interface GridBackgroundProps {
+  gridSize?: number;
+  lineWidth?: number;
+  opacity?: number;
+  showDots?: boolean;
+  parallaxSpeed?: number;
+}
+
+const GridBackground: React.FC<GridBackgroundProps> = ({
   gridSize = 50,
   lineWidth = 1,
-  opacity = 0.4,
   showDots = true,
   parallaxSpeed = 0.5
 }) => {

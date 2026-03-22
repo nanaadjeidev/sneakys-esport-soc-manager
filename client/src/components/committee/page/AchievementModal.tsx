@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { AchievementPayload } from '../../../types/universityProfile';
 import { GameSelect, GameOption } from '../../shared/GameBadge';
@@ -8,11 +8,12 @@ interface TeamOption {
   team_name: string;
   game_id: number | null;
   game_name: string | null;
+  created_at?: string | null;
 }
 
 interface Props {
   uniId: number;
-  initial?: any;
+  initial?: AchievementPayload;
   games: GameOption[];
   teams: TeamOption[];
   onSave: (data: AchievementPayload) => void;
@@ -37,7 +38,8 @@ const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => 
   const [customComp, setCustomComp] = useState(!COMPETITION_PRESETS.slice(0, -1).includes(initial?.competition || 'NSE'));
   const [customPlacement, setCustomPlacement] = useState(!PLACEMENT_PRESETS.includes(initial?.placement || '1st Place'));
 
-  const set = (k: string, v: any) => setForm(prev => ({ ...prev, [k]: v }));
+  const set = <K extends keyof AchievementPayload>(k: K, v: AchievementPayload[K]) => 
+    setForm(prev => ({ ...prev, [k]: v }));
 
   const handleTeamSelect = (teamId: string) => {
     const id = teamId ? parseInt(teamId) : null;
@@ -146,9 +148,17 @@ const AchievementModal = ({ initial, games, teams, onSave, onClose }: Props) => 
             onChange={e => handleTeamSelect(e.target.value)}
           >
             <option value="">None (enter team name below)</option>
-            {teams.map(t => (
-              <option key={t.team_id} value={t.team_id}>{t.team_name}{t.game_name ? ` (${t.game_name})` : ''}</option>
-            ))}
+            {teams.map(t => {
+              const date = t.created_at
+                ? new Date(t.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                : null;
+              const label = [t.game_name, date ? `created ${date}` : null].filter(Boolean).join(' · ');
+              return (
+                <option key={t.team_id} value={t.team_id}>
+                  {t.team_name}{label ? ` (${label})` : ''}
+                </option>
+              );
+            })}
           </select>
         </div>
 

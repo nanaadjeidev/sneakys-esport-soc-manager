@@ -178,3 +178,32 @@ export async function reportTemplate(templateId: number, reason: string): Promis
   });
   return parseResponse<{ success: boolean }>(res);
 }
+
+export interface CustomField {
+  field_id: string;
+  label: string;
+  type: string;
+  required: boolean;
+  options?: string[];
+  showOnCard?: boolean;
+  isPrimaryRank?: boolean;
+  cardOrder?: number;
+  isCore?: boolean;
+}
+
+export interface TemplateSettings {
+  version: number;
+  [key: string]: unknown;
+}
+
+export interface TemplatePayload {
+  template_name: string;
+  game_id: number;
+  game_name?: string;
+  template_description?: string;
+  custom_fields?: CustomField[];
+  custom_role_config?: Record<string, { count: number; displayName?: string; strictness?: number; description?: string }>;
+  character_role_mappings?: Record<string, number[]>;
+  settings?: TemplateSettings;
+  is_featured?: boolean;
+}
