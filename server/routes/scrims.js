@@ -546,6 +546,7 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
       return res.status(403).json({ error: 'Only the poster team captain can respond to applications' });
     }
 
+    let newMatchId = null;
     if (response === 'accepted') {
       // Create the match, carrying settings from the board request
       const matchInsert = await req.db.query(
@@ -567,7 +568,7 @@ router.put('/application/:id/respond', validate(IdParams, 'params'), validate(Re
           app.create_discord_channels !== false,
         ]
       );
-      const newMatchId = matchInsert.rows[0].match_id;
+      newMatchId = matchInsert.rows[0].match_id;
 
       // Mark this application accepted
       await req.db.query(
