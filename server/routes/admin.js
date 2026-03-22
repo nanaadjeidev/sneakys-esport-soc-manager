@@ -2579,8 +2579,8 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
   } = req.query;
 
   const safeLimit = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
-  const safePage  = Math.max(parseInt(page) || 1, 1);
-  const offset    = (safePage - 1) * safeLimit;
+  const safePage = Math.max(parseInt(page) || 1, 1);
+  const offset = (safePage - 1) * safeLimit;
 
   try {
     const conditions = [];
@@ -2995,7 +2995,7 @@ router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'pa
       return res.status(404).json({ error: 'Backup not found' });
     }
     const { file_path, filename } = result.rows[0];
-    
+
     // Delete file from disk (ignore if already gone)
     try {
       await unlink(file_path);
@@ -3004,15 +3004,15 @@ router.delete('/backups/:id', requirePlatformAdmin, validate(BackupIdParams, 'pa
         logger.warn('[admin/backups] Could not delete backup file', { error: unlinkErr.message, file_path });
       }
     }
-    
+
     await req.db.query('DELETE FROM backup_file WHERE id = $1', [req.params.id]);
-    
+
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
       actionType: 'delete_backup',
       actionDetails: { backup_id: Number(req.params.id), filename },
     });
-    
+
     return res.json({ success: true });
   } catch (err) {
     logger.error('[admin/backups] delete error', { error: err.message });
@@ -3108,11 +3108,11 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
 // ─── Support Server ──────────────────────────────────────────────────────────
 
 const SupportServerBody = z.object({
-  support_server_id:              z.string().min(1).optional(),
-  support_server_invite:          z.string().url().or(z.string().length(0)).optional().nullable(),
-  support_server_name:            z.string().max(100).optional().nullable(),
+  support_server_id: z.string().min(1).optional(),
+  support_server_invite: z.string().url().or(z.string().length(0)).optional().nullable(),
+  support_server_name: z.string().max(100).optional().nullable(),
   support_server_committee_role_id: z.string().optional().nullable(),
-  support_server_admin_role_id:   z.string().optional().nullable(),
+  support_server_admin_role_id: z.string().optional().nullable(),
 });
 
 const UniSupportRoleBody = z.object({
@@ -3148,11 +3148,11 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
     for (const row of configRes.rows) config[row.key] = row.value;
 
     res.json({
-      support_server_id:                config['support_server_id'] || null,
-      support_server_invite:            config['support_server_invite'] || null,
-      support_server_name:              config['support_server_name'] || null,
+      support_server_id: config['support_server_id'] || null,
+      support_server_invite: config['support_server_invite'] || null,
+      support_server_name: config['support_server_name'] || null,
       support_server_committee_role_id: config['support_server_committee_role_id'] || null,
-      support_server_admin_role_id:     config['support_server_admin_role_id'] || null,
+      support_server_admin_role_id: config['support_server_admin_role_id'] || null,
       universities: unisRes.rows,
     });
   } catch (err) {
@@ -3239,7 +3239,7 @@ router.put(
  * GET /api/admin/scrims/matches
  * List all scrim/exhibition matches with result info.
  */
-router.get('/scrims/matches', requireAdmin, async (req, res) => {
+router.get('/scrims/matches', requirePlatformAdmin, async (req, res) => {
   try {
     const result = await req.db.query(
       `SELECT sm.match_id, sm.match_type, sm.status, sm.scheduled_at, sm.created_at,
@@ -3270,11 +3270,12 @@ router.get('/scrims/matches', requireAdmin, async (req, res) => {
  * PUT /api/admin/scrims/matches/:matchId/override
  * Override a match result — force-sets winner, score, and marks complete.
  */
-router.put('/scrims/matches/:matchId/override', requireAdmin, async (req, res) => {
+router.put('/scrims/matches/:matchId/override', requirePlatformAdmin, async (req, res) => {
   const { matchId } = req.params;
   const { winner_team_id, score, notes } = req.body;
 
   try {
+    ``
     const matchRes = await req.db.query(
       `SELECT match_id, challenger_team_id, challenged_team_id FROM scrim_match WHERE match_id = $1`,
       [matchId]

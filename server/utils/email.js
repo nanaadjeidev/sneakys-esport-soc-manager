@@ -243,6 +243,21 @@ export function buildCommitteeRoleEmail({ recipientName, roleName, uniName }) {
   return { subject, html };
 }
 
+export function buildScrimChallengeEmail({ matchType, challengerName, gameName, scheduledAt }) {
+  const typeLabel = matchType === 'exhibition' ? 'exhibition match' : 'scrim';
+  const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Challenge from ${challengerName}`;
+  const subject = `[${PLATFORM_NAME}] ${challengerName} has challenged your team to a ${typeLabel}`;
+  const dateStr = scheduledAt
+    ? new Date(scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : null;
+  const html = notificationEmailHtml(title, `
+    <p><strong>${challengerName}</strong> has sent your team a ${typeLabel} challenge${gameName ? ` in <strong>${gameName}</strong>` : ''}.</p>
+    ${dateStr ? `<p>Proposed date &amp; time: <strong>${dateStr}</strong></p>` : ''}
+    <p><a href="${PLATFORM_URL}/scrims" style="color:#667eea">Log in to accept or decline</a> — your response is needed before the match can be scheduled.</p>
+  `);
+  return { subject, html };
+}
+
 export function buildScrimResultEmail({ matchType, opponentName, scoreSummary, isWin }) {
   const resultLabel = isWin === null ? 'Draw' : isWin ? 'Win' : 'Loss';
   const title = `${matchType === 'exhibition' ? 'Exhibition Match' : 'Scrim'} Result: ${resultLabel}`;

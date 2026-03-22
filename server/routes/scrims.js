@@ -1,7 +1,8 @@
 import express from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
-import { sendEmailIfPreferred, buildScrimResultEmail } from '../utils/email.js';
+import { sendEmailIfPreferred, buildScrimResultEmail, buildScrimChallengeEmail } from '../utils/email.js';
+import { sendDiscordDMToUser } from '../utils/discordDm.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
@@ -634,7 +635,9 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
 
   try {
     const teamsResult = await req.db.query(
-      'SELECT team_id, game_id FROM team WHERE team_id = ANY($1)',
+      `SELECT t.team_id, t.game_id, t.team_name, t.captain_id, g.game_name
+       FROM team t JOIN game g ON g.game_id = t.game_id
+       WHERE t.team_id = ANY($1)`,
       [[Number(my_team_id), Number(opponent_team_id)]]
     );
     if (teamsResult.rows.length !== 2) {
@@ -656,6 +659,36 @@ router.post('/invite', validate(InviteBody), async (req, res) => {
     );
 
     const matchId = matchResult.rows[0].match_id;
+
+    // Notify challenged team captain via in-app, Discord DM, and email
+    const challengerTeam = teamsResult.rows.find(t => t.team_id === Number(my_team_id));
+    const challengedTeam = teamsResult.rows.find(t => t.team_id === Number(opponent_team_id));
+    const challengedCaptainId = challengedTeam?.captain_id;
+    if (challengedCaptainId) {
+      const typeLabel = match_type === 'exhibition' ? 'Exhibition match' : 'Scrim';
+      const notifTitle = `${typeLabel} challenge from ${challengerTeam?.team_name || 'a team'}`;
+      const notifBody = `${challengerTeam?.team_name || 'A team'} has challenged your team to a ${typeLabel.toLowerCase()}. Log in to accept or decline.`;
+      const matchUrl = `${process.env.PLATFORM_URL || ''}/scrims`;
+
+      await req.db.query(
+        `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+         VALUES ($1, 'scrim_challenge', $2, $3, $4)`,
+        [challengedCaptainId, notifTitle, notifBody, matchUrl]
+      );
+
+      const botClient = req.app.locals.discordBot?.client;
+      sendDiscordDMToUser(req.db, botClient, challengedCaptainId, { title: notifTitle, body: notifBody, url: matchUrl }, 'scrim_challenge');
+
+      sendEmailIfPreferred(req.db, challengedCaptainId, 'scrim_challenge', () =>
+        buildScrimChallengeEmail({
+          matchType: match_type,
+          challengerName: challengerTeam?.team_name || 'a team',
+          gameName: challengedTeam?.game_name || '',
+          scheduledAt: scheduled_at || null,
+        })
+      );
+    }
+
     logger.info('scrim.invite.sent', ctx(req, {
       event: 'scrim.invite.sent',
       matchId,
