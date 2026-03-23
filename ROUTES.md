@@ -18,6 +18,7 @@ This file is the root-level route inventory for the application. It documents th
 | `GET` | `/api/games/:game_id/characters` | Public | Returns active characters for a game from the database, mainly for forms and pickers. |
 | `GET` | `/api/universities` | Public | Returns visible universities with branding, premium status, and aggregate counts such as member and team totals. |
 | `GET` | `/api/characters/:game` | Public | Returns static character data from JSON datasets for supported games such as Valorant, Overwatch, Siege, League, and Splatoon. |
+| `GET` | `/api/changelog` | Public | Returns published platform changelog entries, newest first, for the site's changelog view. |
 | `POST` | `/api/report-match` | Public | Accepts a match result payload and acknowledges it. This acts as a generic report intake endpoint. |
 | `GET` | `/api/trials/init?game=:game` | Public | Returns lobby configuration and sample or static player data used by the trials interface bootstrap flow. |
 
@@ -123,6 +124,9 @@ All routes below require platform admin access.
 | `GET` | `/api/admin/templates` | Lists trial templates for moderation and operational review. |
 | `PUT` | `/api/admin/templates/:id/flags` | Updates moderation or visibility flags for a template. |
 | `DELETE` | `/api/admin/templates/:id` | Removes a template via admin moderation controls. |
+| `GET` | `/api/admin/changelog` | Lists all changelog entries for admin management, including publisher metadata. |
+| `POST` | `/api/admin/changelog` | Publishes a new changelog entry and triggers the related platform notifications. |
+| `DELETE` | `/api/admin/changelog/:changelog_id` | Deletes a changelog entry by ID. |
 | `GET` | `/api/admin/backups` | Lists available backups. |
 | `GET` | `/api/admin/backups/disk-status` | Returns storage and capacity information for backup management. |
 | `POST` | `/api/admin/backups/trigger` | Triggers a backup job manually. |
@@ -221,6 +225,18 @@ These routes generally require a valid session plus committee membership for the
 | `GET` | `/api/committee/:uni_id/tasks/:task_id/comments` | Session, committee member | Lists comments for a task. |
 | `POST` | `/api/committee/:uni_id/tasks/:task_id/comments` | Session, committee member | Adds a comment to a task. |
 
+### Society Mail
+
+| Method | Route | Auth | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/api/committee/:uni_id/mail/inbox` | Session, committee member | Returns the shared non-archived inbox for the university's committee-to-committee society mail. |
+| `GET` | `/api/committee/:uni_id/mail/sent` | Session, committee member | Returns non-archived outgoing society mail sent by the university. |
+| `GET` | `/api/committee/:uni_id/mail/unread-count` | Session, committee member | Returns the unread inbox count used for committee UI badges and alerts. |
+| `GET` | `/api/committee/:uni_id/mail/universities` | Session, committee member | Returns active visible universities that can be targeted when composing society mail. |
+| `POST` | `/api/committee/:uni_id/mail` | Session, committee member | Sends society mail to another university, optionally as a reply in an existing thread. |
+| `PATCH` | `/api/committee/:uni_id/mail/:mail_id/read` | Session, committee member | Marks an inbox message as read. |
+| `PATCH` | `/api/committee/:uni_id/mail/:mail_id/archive` | Session, committee member | Archives a message from the sender or recipient side depending on which university owns the view. |
+
 ### Page Builder, Achievements, And Articles
 
 | Method | Route | Auth | What it does |
@@ -240,6 +256,8 @@ These routes generally require a valid session plus committee membership for the
 | `PATCH` | `/api/committee/:uni_id/page/articles/:id/publish` | Session, committee member | Publishes or unpublishes an article. |
 | `DELETE` | `/api/committee/:uni_id/page/articles/:id` | Session, committee member | Deletes an article. |
 | `POST` | `/api/committee/:uni_id/page/upload-image` | Session, committee member | Uploads an image used by the page builder or articles. |
+| `GET` | `/api/committee/:uni_id/page/contact` | Session, committee member | Returns the linked contact information configured for the university page, such as email, Discord, website, and other contact methods. |
+| `PUT` | `/api/committee/:uni_id/page/contact` | Session, `manage_teams` | Creates or updates the linked contact information shown on the university page. |
 
 ### Events And Meetings
 

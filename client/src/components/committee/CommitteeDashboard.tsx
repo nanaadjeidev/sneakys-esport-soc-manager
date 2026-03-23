@@ -18,6 +18,8 @@ import EventsManagement from './EventsManagement';
 import MeetingsManagement from './MeetingsManagement';
 import CommitteeYearManager from './CommitteeYearManager';
 import MembersPortal from './MembersPortal';
+import SocietyMail from './SocietyMail';
+import ContactInfoSettings from './ContactInfoSettings';
 
 const CommitteeDashboard = () => {
   const { user, activeUniId } = useAuth();
@@ -48,6 +50,9 @@ const CommitteeDashboard = () => {
   const [discordBannerDismissed, setDiscordBannerDismissed] = useState(
     () => localStorage.getItem('support_server_banner_dismissed') === 'true'
   );
+  const [mailUnreadCount, setMailUnreadCount] = useState(0);
+  const [hasContactInfo, setHasContactInfo] = useState<boolean | null>(null);
+  const [contactBannerDismissed, setContactBannerDismissed] = useState(false);
 
   // Fetch support server invite/membership once on mount
   useEffect(() => {
@@ -60,6 +65,32 @@ const CommitteeDashboard = () => {
       })
       .catch(() => {/* non-critical */});
   }, []);
+
+  // Fetch mail unread count + contact info status; poll unread count every 60 seconds
+  useEffect(() => {
+    if (!activeUniId) return;
+
+    const fetchUnreadCount = () => {
+      fetch(`/api/committee/${activeUniId}/mail/unread-count`, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d) setMailUnreadCount(d.count || 0); })
+        .catch(() => {/* non-critical */});
+    };
+
+    fetchUnreadCount();
+
+    fetch(`/api/committee/${activeUniId}/page/contact`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        const info = d.contact_info || {};
+        setHasContactInfo(Object.values(info).some((v) => v && String(v).trim().length > 0));
+      })
+      .catch(() => {/* non-critical */});
+
+    const interval = setInterval(fetchUnreadCount, 60_000);
+    return () => clearInterval(interval);
+  }, [activeUniId]);
 
   useEffect(() => {
     if (activeUniId) {
@@ -324,6 +355,7 @@ const CommitteeDashboard = () => {
         canManageEvents={canManageEvents}
         canManageMeetings={canManageMeetings}
         canManageMembers={canManageMembers}
+        mailUnreadCount={mailUnreadCount}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -349,6 +381,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'welfare' && 'Welfare Tracking'}
                   {activeTab === 'events' && 'Events Management'}
                   {activeTab === 'meetings' && 'Meetings'}
+                  {activeTab === 'mail' && 'Society Mail'}
                 </h1>
                 <p style={{ color: homeTheme.text.secondary }}>
                   {activeTab === 'members' && 'View and manage your committee members'}
@@ -364,6 +397,7 @@ const CommitteeDashboard = () => {
                   {activeTab === 'welfare' && 'Track and manage member welfare concerns'}
                   {activeTab === 'events' && 'Create and manage university events, RSVPs, and reminders'}
                   {activeTab === 'meetings' && 'Schedule meetings, track attendance, and share notes'}
+                  {activeTab === 'mail' && 'Send and receive messages between university societies'}
                 </p>
               </div>
               {isPresident && (
@@ -577,6 +611,53 @@ const CommitteeDashboard = () => {
           </div>
         )}
 
+        {/* Contact info nudge banner */}
+        {hasContactInfo === false && !contactBannerDismissed && isPresident && (
+          <div className="px-4 sm:px-8 pt-4 max-w-7xl mx-auto">
+            <div
+              className="flex items-center gap-4 p-4 rounded-xl"
+              style={{ backgroundColor: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)' }}
+            >
+              <div
+                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'rgba(245,158,11,0.15)' }}
+              >
+                <svg className="w-5 h-5" fill="none" stroke="#f59e0b" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                    d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold" style={{ color: '#f59e0b' }}>
+                  Set up your contact information
+                </p>
+                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                  Your university page has no contact methods — other societies and visitors cannot reach you. Add at least one contact method in Settings.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => handleTabChange('settings')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  style={{ backgroundColor: 'rgba(245,158,11,0.25)', color: '#f59e0b' }}
+                >
+                  Go to Settings
+                </button>
+                <button
+                  onClick={() => setContactBannerDismissed(true)}
+                  className="p-1.5 rounded-lg"
+                  style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+                  aria-label="Dismiss"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Content */}
         <div className="px-4 sm:px-8 py-4 sm:py-8 max-w-7xl mx-auto">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
@@ -589,10 +670,22 @@ const CommitteeDashboard = () => {
           {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
           {activeTab === 'page' && <UniversityPageManager uniId={activeUniId!} />}
-          {activeTab === 'settings' && <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'welfare' && <WelfareTracking uniId={activeUniId!} />}
           {activeTab === 'events' && <EventsManagement uniId={activeUniId!} canManage={canManageEvents || isPresident} />}
           {activeTab === 'meetings' && <MeetingsManagement uniId={activeUniId!} canManage={canManageMeetings || isActualPresident} />}
+          {activeTab === 'mail' && <SocietyMail uniId={activeUniId!} />}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />
+              <ContactInfoSettings
+                uniId={activeUniId!}
+                onSaved={(info) => {
+                  const hasAny = Object.values(info).some(v => v && String(v).trim().length > 0);
+                  setHasContactInfo(hasAny);
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -78,7 +78,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
               discord_staging_voice_id, discord_announcements_channel_id,
               discord_linked_at, discord_verified_role_id,
               discord_announcement_channel_ids, welfare_forum_channel_id,
-              audit_log_channel_id,
+              audit_log_channel_id, mail_notification_channel_id,
               committee_guild_id, committee_guild_linked_at
        FROM University WHERE uni_id = $1`,
       [uni_id]
@@ -127,6 +127,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
         announcementChannelIds: uni.discord_announcement_channel_ids || [],
         welfareForum: uni.welfare_forum_channel_id || null,
         auditLogChannel: uni.audit_log_channel_id || null,
+        mailNotificationChannel: uni.mail_notification_channel_id || null,
       },
       linkedAt: uni.discord_linked_at,
     });
@@ -420,11 +421,13 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
     announcement_channel_ids,
     welfare_forum_channel_id,
     audit_log_channel_id,
+    mail_notification_channel_id,
   } = req.body;
 
   const sanitizeChannelId = (v) => v ? String(v).replace(/\D/g, '') || null : null;
-  const welfareForumChannelId = sanitizeChannelId(welfare_forum_channel_id);
-  const auditLogChannelId     = sanitizeChannelId(audit_log_channel_id);
+  const welfareForumChannelId     = sanitizeChannelId(welfare_forum_channel_id);
+  const auditLogChannelId         = sanitizeChannelId(audit_log_channel_id);
+  const mailNotificationChannelId = sanitizeChannelId(mail_notification_channel_id);
 
   try {
     await req.db.query(
@@ -435,8 +438,9 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
            discord_verified_role_id = $4,
            discord_announcement_channel_ids = $5,
            welfare_forum_channel_id = $6,
-           audit_log_channel_id = $7
-       WHERE uni_id = $8`,
+           audit_log_channel_id = $7,
+           mail_notification_channel_id = $8
+       WHERE uni_id = $9`,
       [
         categoryId || null,
         stagingVoiceId || null,
@@ -445,6 +449,7 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
         JSON.stringify(announcement_channel_ids || []),
         welfareForumChannelId,
         auditLogChannelId,
+        mailNotificationChannelId,
         uni_id,
       ]
     );

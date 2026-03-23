@@ -19,6 +19,7 @@ import welfareRouter from './committee/welfare.js';
 import eventsRouter from './committee/events.js';
 import meetingsRouter from './committee/meetings.js';
 import discordRouter from './committee/discord.js';
+import mailRouter from './committee/mail.js';
 
 const router = express.Router();
 
@@ -65,5 +66,6 @@ router.use('/:uni_id/trials', trialsSignupsRouter);
 
 router.use('/:uni_id', welfareRouter);
 router.use('/:uni_id', discordRouter);
+router.use('/:uni_id', mailRouter);
 
 export default router;
