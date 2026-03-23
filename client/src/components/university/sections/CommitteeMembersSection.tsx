@@ -121,15 +121,16 @@ const RoleGroup = ({
     <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
       {group.roleName}
     </h3>
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+    <div className="flex flex-wrap justify-center gap-4">
       {group.members.map(member => (
-        <MemberCard
-          key={`${member.user_id}-${member.role_id}`}
-          member={member}
-          showNames={showNames}
-          accentColor={accentColor}
-          cardColor={cardColor}
-        />
+        <div key={`${member.user_id}-${member.role_id}`} className="w-[calc(50%-0.5rem)] sm:w-36 md:w-40">
+          <MemberCard
+            member={member}
+            showNames={showNames}
+            accentColor={accentColor}
+            cardColor={cardColor}
+          />
+        </div>
       ))}
     </div>
   </div>
