@@ -37,6 +37,19 @@ export async function publishChangelog(payload: {
   return parseResponse<{ entry: ChangelogEntry }>(res);
 }
 
+export async function updateChangelog(
+  changelogId: number,
+  payload: { version: string; title: string; content: string },
+): Promise<{ entry: ChangelogEntry }> {
+  const res = await fetch(`/api/admin/changelog/${changelogId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ entry: ChangelogEntry }>(res);
+}
+
 export async function deleteChangelogEntry(changelogId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/changelog/${changelogId}`, {
     method: 'DELETE',

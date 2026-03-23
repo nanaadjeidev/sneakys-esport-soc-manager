@@ -615,7 +615,7 @@ const AboutPage = () => {
                     className="text-xs font-mono font-bold px-2 py-0.5 rounded-md"
                     style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
                   >
-                    v{entry.version}
+                    {entry.version}
                   </span>
                   <h3 className="font-semibold text-base flex-1 min-w-0" style={{ color: homeTheme.text.primary }}>
                     {entry.title}

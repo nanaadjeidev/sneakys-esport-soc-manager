@@ -3723,6 +3723,36 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
 });
 
 /**
+ * PUT /api/admin/changelog/:changelog_id
+ * Update an existing changelog entry (version, title, content).
+ */
+router.put('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'), validate(ChangelogBody), async (req, res) => {
+  const { changelog_id } = req.params;
+  const { version, title, content } = req.body;
+  try {
+    const result = await req.db.query(
+      `UPDATE platform_changelog SET version = $1, title = $2, content = $3
+       WHERE changelog_id = $4
+       RETURNING changelog_id, version, title, content, created_at`,
+      [version, title, content, changelog_id],
+    );
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Entry not found' });
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'changelog_updated',
+      actionDetails: { changelog_id: Number(changelog_id), version, title },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ entry: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.changelog.update_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to update changelog entry' });
+  }
+});
+
+/**
  * DELETE /api/admin/changelog/:changelog_id
  */
 router.delete('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'), async (req, res) => {

@@ -688,7 +688,7 @@ const UniversityProfilePage = () => {
           {profile.logo_url && (
             <img src={profile.logo_url} alt={profile.uni_name} className="w-7 h-7 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
+          <span className="font-bold truncate min-w-0" style={{ color: textColor, maxWidth: 'clamp(60px, 28vw, 9999px)' }}>
             {profile.uni_name}
           </span>
           {profile.is_premium && <PremiumBadge variant="uni" size={12} />}

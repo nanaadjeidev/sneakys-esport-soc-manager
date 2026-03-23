@@ -5,6 +5,7 @@ import {
   type ChangelogEntry,
   getAdminChangelog,
   publishChangelog,
+  updateChangelog,
   deleteChangelogEntry,
 } from '../../services/changelogService';
 
@@ -31,6 +32,14 @@ const ChangelogManager = () => {
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Edit state
+  const [editTarget, setEditTarget] = useState<ChangelogEntry | null>(null);
+  const [editVersion, setEditVersion] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   // Confirm delete
   const [deleteTarget, setDeleteTarget] = useState<ChangelogEntry | null>(null);
@@ -68,6 +77,37 @@ const ChangelogManager = () => {
       setFormError(err instanceof Error ? err.message : 'Failed to publish changelog entry.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEdit = (entry: ChangelogEntry) => {
+    setEditTarget(entry);
+    setEditVersion(entry.version);
+    setEditTitle(entry.title);
+    setEditContent(entry.content);
+    setEditError(null);
+  };
+
+  const handleUpdate = async () => {
+    if (!editTarget) return;
+    setEditError(null);
+    if (!editVersion.trim()) { setEditError('Version is required.'); return; }
+    if (!editTitle.trim()) { setEditError('Title is required.'); return; }
+    if (!editContent.trim()) { setEditError('Content is required.'); return; }
+
+    setEditSaving(true);
+    try {
+      await updateChangelog(editTarget.changelog_id, {
+        version: editVersion.trim(),
+        title: editTitle.trim(),
+        content: editContent.trim(),
+      });
+      setEditTarget(null);
+      await load();
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update changelog entry.');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -209,7 +249,7 @@ const ChangelogManager = () => {
                     className="text-xs font-mono font-bold px-2 py-0.5 rounded-md"
                     style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
                   >
-                    v{entry.version}
+                    {entry.version}
                   </span>
                   <span className="text-xs" style={{ color: homeTheme.text.muted }}>
                     {formatDate(entry.created_at)}
@@ -223,27 +263,107 @@ const ChangelogManager = () => {
                   {entry.content.slice(0, 160)}{entry.content.length > 160 ? '…' : ''}
                 </p>
               </div>
-              <button
-                onClick={() => setDeleteTarget(entry)}
-                className="shrink-0 p-2 rounded-lg transition-all hover:opacity-80"
-                style={{ color: '#ef4444', backgroundColor: '#ef444411' }}
-                aria-label={`Delete changelog entry v${entry.version}`}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => openEdit(entry)}
+                  className="p-2 rounded-lg transition-all hover:opacity-80"
+                  style={{ color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}11` }}
+                  aria-label={`Edit changelog entry ${entry.version}`}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => setDeleteTarget(entry)}
+                  className="p-2 rounded-lg transition-all hover:opacity-80"
+                  style={{ color: '#ef4444', backgroundColor: '#ef444411' }}
+                  aria-label={`Delete changelog entry ${entry.version}`}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
+
+      {/* Edit modal */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="rounded-xl border p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto" style={cardStyle}>
+            <h3 className="text-base font-semibold mb-4" style={{ color: homeTheme.text.primary }}>
+              Edit {editTarget.version}
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Version</label>
+                <input
+                  type="text"
+                  value={editVersion}
+                  onChange={e => setEditVersion(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none"
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Title</label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={e => setEditTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none"
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Content (Markdown)</label>
+              <div data-color-mode="dark">
+                <MDEditor
+                  value={editContent}
+                  onChange={v => setEditContent(v ?? '')}
+                  height={260}
+                  preview="live"
+                />
+              </div>
+            </div>
+
+            {editError && (
+              <p className="text-sm mb-3" style={{ color: '#ef4444' }}>{editError}</p>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setEditTarget(null)}
+                className="flex-1 py-2 rounded-lg text-sm font-medium border"
+                style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUpdate}
+                disabled={editSaving}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold transition-all disabled:opacity-50"
+                style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+              >
+                {editSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete confirmation modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="rounded-xl border p-6 w-full max-w-sm" style={cardStyle}>
             <h3 className="text-base font-semibold mb-2" style={{ color: homeTheme.text.primary }}>
-              Delete v{deleteTarget.version}?
+              Delete {deleteTarget.version}?
             </h3>
             <p className="text-sm mb-5" style={{ color: homeTheme.text.secondary }}>
               This will permanently remove "{deleteTarget.title}" from the changelog. This cannot be undone.
