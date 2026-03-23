@@ -4,6 +4,7 @@
  *  - Public GET /api/changelog (no auth)
  *  - Admin GET /api/admin/changelog (requires admin)
  *  - Admin POST /api/admin/changelog (publish + notify users)
+ *  - Admin PUT /api/admin/changelog/:id (edit entry)
  *  - Admin DELETE /api/admin/changelog/:id (delete entry)
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -124,6 +125,86 @@ describe('POST /api/admin/changelog', () => {
     expect(res.status).toBe(200);
     const versions = res.body.entries.map(e => e.version);
     expect(versions).toContain('test-1.0.0');
+  });
+});
+
+// ─── Admin edit ───────────────────────────────────────────────────────────────
+
+describe('PUT /api/admin/changelog/:changelog_id', () => {
+  it('rejects unauthenticated requests with 401', async () => {
+    const res = await request(ctx.app)
+      .put(`/api/admin/changelog/${createdId}`)
+      .send({ version: 'test-1.0.0', title: 'Updated', content: 'Updated content' });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects request with missing fields (400)', async () => {
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    const res = await request(authed.app)
+      .put(`/api/admin/changelog/${createdId}`)
+      .send({ version: 'test-1.0.0' }); // missing title and content
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  it('rejects empty version string (400)', async () => {
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    const res = await request(authed.app)
+      .put(`/api/admin/changelog/${createdId}`)
+      .send({ version: '', title: 'Title', content: 'Content' });
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  it('returns 404 for non-existent entry', async () => {
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    const res = await request(authed.app)
+      .put('/api/admin/changelog/9999999')
+      .send({ version: 'test-1.0.0', title: 'Title', content: 'Content' });
+    expect(res.status).toBe(404);
+    await authed.pool.end();
+  });
+
+  it('updates the entry and returns it with new values (200)', async () => {
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    const res = await request(authed.app)
+      .put(`/api/admin/changelog/${createdId}`)
+      .send({ version: 'test-1.0.0-edited', title: 'Edited Title', content: '## Edited\n- new bullet' });
+    expect(res.status).toBe(200);
+    expect(res.body.entry).toMatchObject({
+      changelog_id: createdId,
+      version: 'test-1.0.0-edited',
+      title: 'Edited Title',
+      content: '## Edited\n- new bullet',
+    });
+    await authed.pool.end();
+  });
+
+  it('updated values are reflected in the public GET endpoint', async () => {
+    const res = await request(ctx.app).get('/api/changelog');
+    expect(res.status).toBe(200);
+    const entry = res.body.entries.find(e => e.changelog_id === createdId);
+    expect(entry).toBeDefined();
+    expect(entry.version).toBe('test-1.0.0-edited');
+    expect(entry.title).toBe('Edited Title');
+  });
+
+  it('does not alter notifications sent at publish time', async () => {
+    // Editing an entry should not create new notifications or remove existing ones
+    const before = await ctx.pool.query(
+      "SELECT COUNT(*) FROM notification WHERE notification_type = 'platform_update' AND title = $1",
+      ['Platform Update test-1.0.0'],
+    );
+    const authed = await createTestApp({ testSessionUserId: adminUserId });
+    await request(authed.app)
+      .put(`/api/admin/changelog/${createdId}`)
+      .send({ version: 'test-1.0.0-edited', title: 'Edited Title Again', content: 'Content' });
+    const after = await ctx.pool.query(
+      "SELECT COUNT(*) FROM notification WHERE notification_type = 'platform_update' AND title = $1",
+      ['Platform Update test-1.0.0'],
+    );
+    expect(after.rows[0].count).toBe(before.rows[0].count);
+    await authed.pool.end();
   });
 });
 
