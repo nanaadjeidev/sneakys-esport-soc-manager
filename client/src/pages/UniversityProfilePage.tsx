@@ -688,7 +688,7 @@ const UniversityProfilePage = () => {
           {profile.logo_url && (
             <img src={profile.logo_url} alt={profile.uni_name} className="w-7 h-7 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold truncate min-w-0" style={{ color: textColor, maxWidth: 'clamp(60px, 28vw, 9999px)' }}>
+          <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
             {profile.uni_name}
           </span>
           {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
@@ -709,6 +709,8 @@ const UniversityProfilePage = () => {
           {/* Contact this university - always visible, prominent */}
           <button
             onClick={() => setContactOpen(true)}
+            title="Contact this university"
+            aria-label="Contact this university"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors shrink-0"
             style={{ backgroundColor: `${accentColor}22`, color: accentColor, border: `1px solid ${accentColor}44` }}
             onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = `${accentColor}33`; }}
@@ -719,7 +721,6 @@ const UniversityProfilePage = () => {
                 d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
             <span className="hidden sm:inline">Contact this university</span>
-            <span className="sm:hidden">Contact</span>
           </button>
 
           <ShareButton
