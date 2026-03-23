@@ -15,7 +15,7 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Includes committee-to-committee society mail for inter-university communication and coordination
 - Stores user profile customization, game profiles, spotlight content, and privacy preferences
 - Integrates with Discord for onboarding, guild linking, committee sync, event import, and operational utilities
-- Includes platform admin tooling for backups, audit logs, reports, templates, reverification, and moderation
+- Includes platform admin tooling for changelog publishing, backups, audit logs, reports, templates, reverification, and moderation
 
 ## Repository Layout
 
@@ -191,6 +191,7 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 ### Platform Admin Experience
 
 - University and user administration
+- Platform changelog publishing and editing
 - Template moderation
 - Reports and audit logs
 - Backups and server stats
