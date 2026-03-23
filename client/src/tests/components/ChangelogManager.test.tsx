@@ -32,7 +32,7 @@ import ChangelogManager from '../../components/admin/ChangelogManager';
 const ENTRIES = [
   {
     changelog_id: 1,
-    version: '1.0.0',
+    version: 'v1.0.0',
     title: 'Initial release',
     content: '## What is new\n- First version',
     created_at: '2026-03-01T10:00:00Z',
@@ -40,7 +40,7 @@ const ENTRIES = [
   },
   {
     changelog_id: 2,
-    version: '1.1.0',
+    version: 'v1.1.0',
     title: 'Society mail',
     content: 'Added society mail feature.',
     created_at: '2026-03-10T10:00:00Z',
@@ -198,6 +198,142 @@ describe('ChangelogManager — publish form', () => {
 
     await waitFor(() =>
       expect(screen.getByText('Server error')).toBeInTheDocument(),
+    );
+  });
+});
+
+// ─── Edit flow ────────────────────────────────────────────────────────────────
+
+describe('ChangelogManager — edit flow', () => {
+  it('opens edit modal with pre-filled fields when edit button is clicked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ entries: ENTRIES }),
+    }));
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    // Modal heading shows the version being edited
+    expect(screen.getByText('Edit v1.0.0')).toBeInTheDocument();
+
+    // Fields are pre-filled from the entry
+    expect(screen.getByDisplayValue('v1.0.0')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Initial release')).toBeInTheDocument();
+  });
+
+  it('shows validation error when version is cleared', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ entries: ENTRIES }),
+    }));
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    // Clear the version field
+    const versionInputs = screen.getAllByDisplayValue('v1.0.0');
+    fireEvent.change(versionInputs[0], { target: { value: '' } });
+
+    await act(async () => { fireEvent.click(screen.getByText('Save Changes')); });
+
+    expect(screen.getByText('Version is required.')).toBeInTheDocument();
+  });
+
+  it('shows validation error when title is cleared', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ entries: ENTRIES }),
+    }));
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    fireEvent.change(screen.getByDisplayValue('Initial release'), { target: { value: '' } });
+    await act(async () => { fireEvent.click(screen.getByText('Save Changes')); });
+
+    expect(screen.getByText('Title is required.')).toBeInTheDocument();
+  });
+
+  it('closes modal when Cancel is clicked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ entries: ENTRIES }),
+    }));
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    expect(screen.getByText('Edit v1.0.0')).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(screen.getByText('Cancel')); });
+
+    expect(screen.queryByText('Edit v1.0.0')).not.toBeInTheDocument();
+  });
+
+  it('calls PUT with updated values and reloads list on success', async () => {
+    const updatedEntry = { ...ENTRIES[0], version: 'v1.0.0-fixed', title: 'Fixed release' };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ entries: ENTRIES }) })             // initial load
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ entry: updatedEntry }) })          // PUT
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ entries: [updatedEntry, ENTRIES[1]] }) }); // reload
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    const versionInputs = screen.getAllByDisplayValue('v1.0.0');
+    fireEvent.change(versionInputs[0], { target: { value: 'v1.0.0-fixed' } });
+    fireEvent.change(screen.getByDisplayValue('Initial release'), { target: { value: 'Fixed release' } });
+
+    await act(async () => { fireEvent.click(screen.getByText('Save Changes')); });
+
+    await waitFor(() => {
+      const putCall = fetchMock.mock.calls.find(c => c[1]?.method === 'PUT');
+      expect(putCall).toBeDefined();
+      expect(putCall[0]).toContain('/api/admin/changelog/1');
+      const body = JSON.parse(putCall[1].body);
+      expect(body.version).toBe('v1.0.0-fixed');
+      expect(body.title).toBe('Fixed release');
+    });
+
+    // Modal closes after success
+    await waitFor(() =>
+      expect(screen.queryByText('Save Changes')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('shows error message when PUT fails', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ entries: ENTRIES }) })
+      .mockResolvedValueOnce({ ok: false, json: () => Promise.resolve({ error: 'Update failed' }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => { render(<ChangelogManager />); });
+    await waitFor(() => screen.getByText('v1.0.0'));
+
+    const editButtons = screen.getAllByRole('button', { name: /edit changelog entry/i });
+    await act(async () => { fireEvent.click(editButtons[0]); });
+
+    await act(async () => { fireEvent.click(screen.getByText('Save Changes')); });
+
+    await waitFor(() =>
+      expect(screen.getByText('Update failed')).toBeInTheDocument(),
     );
   });
 });
