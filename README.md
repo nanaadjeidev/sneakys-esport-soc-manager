@@ -10,8 +10,9 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Runs committee workflows for teams, meetings, events, page content, and welfare tickets
 - Supports full trial lifecycle management from signup to live lobbies and final team export
 - Provides reusable trial templates with custom fields, role mappings, and sharing workflows
-- Supports public-facing university pages with articles, achievements, events, committee listings, and member listings
+- Supports public-facing university pages with articles, achievements, events, committee listings, member listings, linked contact methods, and a public changelog view surfaced through the site
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
+- Includes committee-to-committee society mail for inter-university communication and coordination
 - Stores user profile customization, game profiles, spotlight content, and privacy preferences
 - Integrates with Discord for onboarding, guild linking, committee sync, event import, and operational utilities
 - Includes platform admin tooling for backups, audit logs, reports, templates, reverification, and moderation
@@ -62,8 +63,9 @@ sneakys-esport-soc-manager/
 
 | Version | Status | Release Date | Summary |
 | --- | --- | --- | --- |
-| `1.0.0-beta` | Current documented release | 2026-03-01 documentation refresh | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
-| `1.1.0-beta` | Scrim improvements, Alumni system | 2026-03-01 | Updating scrim flow, sign up flow|
+| `1.0.0-beta` | Initial documented beta baseline | 2026-03-01 | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
+| `1.1.0-beta` | Scrim improvements and alumni flows | 2026-03-01 | Expanded scrim workflows and sign-up related improvements |
+| `1.1.1-beta` | Current documented release | 2026-03-23 | Adds the site changelog, committee society mail, and linked society contact information for public pages |
 
 ## Getting Started
 
@@ -162,6 +164,8 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 
 - University public pages
 - Public articles, achievements, committee listing, events, and members
+- Public society contact methods and linked contact information on university pages
+- Public platform changelog surfaced through the site
 - Public trial signup pages
 - Public team pages
 
@@ -178,9 +182,10 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 - Committee members, roles, permissions, years, and handover flows
 - Team and category management
 - Event and meeting operations
+- Society mail for committee-to-committee communication between universities
 - Welfare ticket handling
 - Trials setup, signups, rankings, live lobbies, and finishing workflows
-- Page builder and article management
+- Page builder, article management, and linked contact info management
 - Discord integration controls
 
 ### Platform Admin Experience
