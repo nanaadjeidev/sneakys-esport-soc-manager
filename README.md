@@ -65,7 +65,8 @@ sneakys-esport-soc-manager/
 | --- | --- | --- | --- |
 | `1.0.0-beta` | Initial documented beta baseline | 2026-03-01 | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
 | `1.1.0-beta` | Scrim improvements and alumni flows | 2026-03-01 | Expanded scrim workflows and sign-up related improvements |
-| `1.1.1-beta` | Current documented release | 2026-03-23 | Adds the site changelog, committee society mail, and linked society contact information for public pages |
+| `1.1.1-beta` | Feature release | 2026-03-23 | Adds the public/admin changelog system, committee society mail, linked public contact information, and supporting tests/migrations |
+| `1.1.2-beta` | Current documented release | 2026-03-23 | Adds changelog editing and follow-up UI fixes for mobile layouts, sidebar overflow, contact actions, and markdown-editor list styling |
 
 ## Getting Started
 
