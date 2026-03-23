@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import homeTheme from '../config/homeTheme';
 import { getPlatformStats, type PlatformStats } from '../services/publicService';
+import { getChangelog, type ChangelogEntry } from '../services/changelogService';
 
 const useCountUp = (target: number | null) => {
   const [count, setCount] = useState(0);
@@ -33,12 +36,13 @@ const useCountUp = (target: number | null) => {
 const tabs = [
   { id: 'overview', label: 'Overview' },
   { id: 'faq', label: 'FAQ' },
+  { id: 'changelog', label: 'Changelog' },
 ] as const;
 
 const missionPoints = [
   'Sneaky\'s Esports Uni Hub is built to centralise the way university esports societies operate, so committees are not juggling spreadsheets, Discord threads, forms, docs, and handover notes across five different places.',
   'The platform connects a web app directly with your Discord server so teams, trials, events, welfare, public pages, and internal committee work can sit in one system.',
-  'The platform becomes more useful as more universities adopt it, especially for cross-university scrims, shared visibility, and a stronger connected ecosystem between societies.',
+  'The platform becomes more useful as more universities adopt it, especially for cross-university scrims, society mail, shared visibility, and a more interconnected university esports ecosystem.',
 ];
 
 const featureGroups = [
@@ -85,8 +89,9 @@ const featureGroups = [
     icon: 'scrims',
     items: [
       'Captains can post scrim requests and browse opportunities across universities instead of relying entirely on ad hoc Discord networking.',
+      'Society mail gives committees a built-in way to contact other universities directly through the platform, making inter-society communication less fragmented.',
       'Once a scrim is set up, the platform can manage the match workflow and related Discord spaces for both teams.',
-      'The system also supports match records and wider scrim coordination tools that help societies stay organised beyond a single message thread.',
+      'The system also supports match records and wider coordination tools that help societies stay organised beyond a single message thread and make university esports feel more connected overall.',
     ],
   },
   {
@@ -109,6 +114,7 @@ const platformAreas = [
       'Meeting management and notes',
       'Audit logs and accountability',
       'Discord configuration and support-server settings',
+      'Society mail for direct committee-to-committee communication',
       'Committee year transitions and handovers',
     ],
   },
@@ -417,9 +423,16 @@ const SimpleCard = ({ title, items }: { title: string; items: readonly string[] 
 
 const AboutPage = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialTab = (searchParams.get('tab') as (typeof tabs)[number]['id'] | null) ?? 'overview';
   const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]['id']>('overview');
+  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]['id']>(
+    tabs.some(t => t.id === initialTab) ? initialTab : 'overview',
+  );
   const [openFaqs, setOpenFaqs] = useState<number[]>([0, 1, 2]);
+  const [changelog, setChangelog] = useState<ChangelogEntry[]>([]);
+  const [changelogLoading, setChangelogLoading] = useState(false);
+  const targetVersion = searchParams.get('v');
 
   useEffect(() => {
     getPlatformStats()
@@ -428,6 +441,22 @@ const AboutPage = () => {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'changelog') return;
+    setChangelogLoading(true);
+    getChangelog()
+      .then(data => setChangelog(data.entries))
+      .catch(() => {})
+      .finally(() => setChangelogLoading(false));
+  }, [activeTab]);
+
+  // Scroll to and highlight a specific version when the list has loaded
+  useEffect(() => {
+    if (!targetVersion || changelogLoading || changelog.length === 0) return;
+    const el = document.getElementById(`changelog-v${targetVersion}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [targetVersion, changelog, changelogLoading]);
 
   const toggleFaq = (index: number) => {
     setOpenFaqs((current) => (
@@ -458,7 +487,7 @@ const AboutPage = () => {
         <section className="mb-12 sm:mb-16">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-6" style={{ backgroundColor: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary }}>
             <TrophyIcon />
-            Final-Year Project That Kept Growing
+            Final-Year Project
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] gap-8 items-start">
@@ -478,11 +507,12 @@ const AboutPage = () => {
               <div className="space-y-4 text-base sm:text-xl leading-relaxed max-w-3xl" style={{ color: homeTheme.text.secondary }}>
                 <p>
                   This platform is built to help university esports societies run properly: teams, trials, events, welfare,
-                  public pages, Discord integration, handovers, and day-to-day committee work in one place.
+                  public pages, Discord integration, society mail, handovers, and day-to-day committee work in one place.
                 </p>
                 <p>
                   It comes from first-hand experience of how messy student society operations can get when everything is spread
-                  across disconnected tools and then handed to a new committee every year.
+                  across disconnected tools and then handed to a new committee every year. A big part of the long-term value
+                  is making university esports feel less isolated and more interconnected between societies.
                 </p>
                 <p style={{ color: homeTheme.text.primary, fontWeight: 600 }}>
                   The more universities that adopt it, the more useful it becomes for the wider university esports ecosystem.
@@ -546,7 +576,67 @@ const AboutPage = () => {
           })}
         </div>
 
-        {activeTab === 'overview' ? (
+        {activeTab === 'changelog' ? (
+          <section id="changelog" className="space-y-5">
+            <div className="rounded-2xl border p-6 sm:p-8" style={cardStyle}>
+              <h2 className="text-2xl sm:text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+                Changelog
+              </h2>
+              <p className="text-sm sm:text-base leading-relaxed" style={{ color: homeTheme.text.secondary }}>
+                Platform updates and release notes.
+              </p>
+            </div>
+
+            {changelogLoading && (
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading…</p>
+            )}
+
+            {!changelogLoading && changelog.length === 0 && (
+              <div className="rounded-2xl border p-8 text-center" style={cardStyle}>
+                <p style={{ color: homeTheme.text.muted }}>No changelog entries yet.</p>
+              </div>
+            )}
+
+            {changelog.map(entry => {
+              const isTarget = targetVersion === entry.version;
+              return (
+              <div
+                key={entry.changelog_id}
+                id={`changelog-v${entry.version}`}
+                className="rounded-2xl border overflow-hidden transition-all"
+                style={{
+                  ...cardStyle,
+                  borderColor: isTarget ? `${homeTheme.accents.primary}88` : cardStyle.borderColor,
+                  boxShadow: isTarget ? `0 0 0 2px ${homeTheme.accents.primary}44` : undefined,
+                }}
+              >
+                <div className="px-6 py-4 border-b flex items-center gap-3 flex-wrap" style={{ borderColor: `${homeTheme.accents.primary}18` }}>
+                  <span
+                    className="text-xs font-mono font-bold px-2 py-0.5 rounded-md"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                  >
+                    v{entry.version}
+                  </span>
+                  <h3 className="font-semibold text-base flex-1 min-w-0" style={{ color: homeTheme.text.primary }}>
+                    {entry.title}
+                  </h3>
+                  <span className="text-xs shrink-0" style={{ color: homeTheme.text.muted }}>
+                    {new Date(entry.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                </div>
+                <div
+                  className="px-6 py-5 prose prose-invert prose-sm max-w-none"
+                  style={{ color: homeTheme.text.secondary }}
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {entry.content}
+                  </ReactMarkdown>
+                </div>
+              </div>
+              );
+            })}
+          </section>
+        ) : activeTab === 'overview' ? (
           <>
             <SectionShell title="What it does well" eyebrow="Core strengths">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
@@ -626,7 +716,7 @@ const AboutPage = () => {
             </SectionShell>
           </>
         ) : (
-          <section className="space-y-4">
+          <section className="space-y-4" id="faq">
             <div className="rounded-2xl border p-6 sm:p-8" style={cardStyle}>
               <h2 className="text-2xl sm:text-3xl font-bold mb-3" style={{ color: homeTheme.text.primary }}>
                 Frequently asked questions

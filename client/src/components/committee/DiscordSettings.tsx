@@ -59,6 +59,7 @@ interface DiscordStatus {
     announcementChannelIds?: string[];
     welfareForum?: string | null;
     auditLogChannel?: string | null;
+    mailNotificationChannel?: string | null;
   };
   linkedAt: string | null;
 }
@@ -106,6 +107,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const [announcementsId, setAnnouncementsId] = useState('');
   const [welfareForum, setWelfareForum] = useState('');
   const [auditLogChannel, setAuditLogChannel] = useState('');
+  const [mailNotifChannel, setMailNotifChannel] = useState('');
   const [uniIsPremium, setUniIsPremium] = useState(false);
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [defaultsSaved, setDefaultsSaved] = useState(false);
@@ -153,6 +155,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         setAnnouncementChannelIds(data.defaults.announcementChannelIds || []);
         setWelfareForum(data.defaults.welfareForum || '');
         setAuditLogChannel(data.defaults.auditLogChannel || '');
+        setMailNotifChannel(data.defaults.mailNotificationChannel || '');
       }
       if (data.linked) {
         fetchChannels();
@@ -329,6 +332,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     announcement_channel_ids: announcementChannelIds,
     welfare_forum_channel_id: welfareForum || null,
     audit_log_channel_id: auditLogChannel || null,
+    mail_notification_channel_id: mailNotifChannel || null,
   });
 
   // ---- Save defaults (trial channels + verified role + announcement channels) ----
@@ -995,6 +999,54 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               <select
                 value={auditLogChannel}
                 onChange={(e) => setAuditLogChannel(e.target.value)}
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
+                style={selectStyle}
+              >
+                <option value="">Disabled</option>
+                {committeeChannels?.textChannels && committeeChannels.textChannels.length > 0 && (
+                  <optgroup label={`Committee: ${committeeChannels.guildName}`}>
+                    {committeeChannels.textChannels.map((c) => (
+                      <option key={c.id} value={c.id}>#{c.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {channels?.textChannels && channels.textChannels.length > 0 && (
+                  <optgroup label="Main Server">
+                    {channels.textChannels.map((c) => (
+                      <option key={c.id} value={c.id}>#{c.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <button
+                onClick={handleSaveDefaults}
+                disabled={savingDefaults}
+                className="px-4 py-2 rounded-lg font-medium shrink-0"
+                style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+              >
+                {savingDefaults ? 'Saving...' : defaultsSaved ? 'Saved!' : 'Save'}
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Loading channels...</p>
+          )}
+        </div>
+      )}
+
+      {/* ---- Section: Society Mail Notifications ---- */}
+      {isLinked && (
+        <div className="rounded-xl border p-6" style={sectionCardStyle}>
+          <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Society Mail Notifications</h4>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+            When another society sends you a message, the bot will post a rich embed here with the sender, subject, and body.
+            Can be a channel in your main server or your committee server.
+          </p>
+
+          {(committeeChannels || channels) ? (
+            <div className="flex items-center gap-3 flex-wrap">
+              <select
+                value={mailNotifChannel}
+                onChange={(e) => setMailNotifChannel(e.target.value)}
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg border outline-none"
                 style={selectStyle}
               >

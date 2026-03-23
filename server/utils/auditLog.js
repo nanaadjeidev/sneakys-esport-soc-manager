@@ -214,6 +214,65 @@ export function discordAuditEmbed(action, { detail, actorName } = {}) {
 }
 
 /**
+ * Post a rich embed to the recipient university's configured mail notification channel
+ * when a new society mail arrives.
+ * Fire-and-forget — never throws.
+ *
+ * @param {Object} pool         pg Pool
+ * @param {Object} botClient    discord.js Client (may be null)
+ * @param {number} toUniId      Recipient university ID
+ * @param {Object} opts
+ * @param {string} opts.fromUniName
+ * @param {string|null} opts.fromSocietyName
+ * @param {string|null} opts.fromLogoUrl
+ * @param {string} opts.subject
+ * @param {string} opts.body
+ */
+export async function sendMailDiscordNotification(pool, botClient, toUniId, { fromUniName, fromSocietyName, fromLogoUrl, subject, body }) {
+  if (!botClient) return;
+  try {
+    const res = await pool.query(
+      `SELECT mail_notification_channel_id, discord_guild_id, committee_guild_id
+       FROM University WHERE uni_id = $1`,
+      [toUniId]
+    );
+    const uni = res.rows[0];
+    if (!uni?.mail_notification_channel_id) return;
+
+    // Prefer committee guild for privacy; fall back to main guild
+    const guildId = uni.committee_guild_id || uni.discord_guild_id;
+    if (!guildId) return;
+
+    const guild = botClient.guilds.cache.get(guildId);
+    if (!guild) return;
+
+    const channel = await guild.channels.fetch(uni.mail_notification_channel_id).catch(() => null);
+    if (!channel?.isTextBased()) return;
+
+    const truncatedBody = body.length > 1000 ? `${body.slice(0, 1000)}…` : body;
+    const senderLabel = fromSocietyName || fromUniName;
+
+    await channel.send({
+      embeds: [{
+        color: 0x6366f1,
+        title: subject.slice(0, 256),
+        description: truncatedBody,
+        fields: [
+          { name: 'From', value: fromUniName, inline: true },
+        ],
+        footer: {
+          text: `From ${senderLabel}`,
+          ...(fromLogoUrl ? { icon_url: fromLogoUrl } : {}),
+        },
+        timestamp: new Date().toISOString(),
+      }],
+    });
+  } catch (err) {
+    logger.error('discord.mail_notification.send_failed', { event: 'discord.mail_notification.send_failed', error: err.message });
+  }
+}
+
+/**
  * Target type constants
  */
 export const TARGET_TYPES = {

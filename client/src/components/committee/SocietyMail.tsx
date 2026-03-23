@@ -19,6 +19,9 @@ interface MailMessage {
   is_read: boolean;
   read_at?: string | null;
   created_at: string;
+  reply_to_mail_id?: number | null;
+  reply_to_subject?: string | null;
+  reply_to_from_uni_name?: string | null;
 }
 
 interface University {
@@ -67,6 +70,8 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [uniSearch, setUniSearch] = useState('');
+  const [replyToMailId, setReplyToMailId] = useState<number | null>(null);
+  const [replyToSubject, setReplyToSubject] = useState<string | null>(null);
 
   const fetchInbox = useCallback(async () => {
     setLoading(true);
@@ -177,7 +182,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to_uni_id: toUniId, subject: subject.trim(), body: body.trim() }),
+        body: JSON.stringify({ to_uni_id: toUniId, subject: subject.trim(), body: body.trim(), reply_to_mail_id: replyToMailId || undefined }),
       });
       if (!r.ok) {
         const d = await r.json();
@@ -188,6 +193,8 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
       setSubject('');
       setBody('');
       setUniSearch('');
+      setReplyToMailId(null);
+      setReplyToSubject(null);
       setTimeout(() => {
         setSuccess(null);
         setView('sent');
@@ -306,11 +313,22 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
                         {!mail.is_read && (
                           <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: homeTheme.accents.primary }} />
                         )}
+                        {mail.reply_to_mail_id && (
+                          <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                            style={{ color: homeTheme.text.muted }} title="Reply in thread">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                          </svg>
+                        )}
                       </div>
                       <p className={`text-sm truncate mt-0.5 ${mail.is_read ? '' : 'font-medium'}`}
                         style={{ color: mail.is_read ? homeTheme.text.muted : homeTheme.text.secondary }}>
                         {mail.subject}
                       </p>
+                      {mail.reply_to_subject && (
+                        <p className="text-xs truncate mt-0.5" style={{ color: homeTheme.text.muted }}>
+                          Re: {mail.reply_to_subject}
+                        </p>
+                      )}
                     </div>
                     <span className="text-xs shrink-0 mt-0.5" style={{ color: homeTheme.text.muted }}>
                       {formatDate(mail.created_at)}
@@ -407,6 +425,16 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
             </button>
           </div>
 
+          {selectedMail.reply_to_subject && (
+            <div className="rounded-lg px-4 py-3 text-sm"
+              style={{ backgroundColor: `${homeTheme.accents.primary}0d`, borderLeft: `3px solid ${homeTheme.accents.primary}55` }}>
+              <p className="text-xs font-medium mb-0.5" style={{ color: homeTheme.text.muted }}>
+                In reply to{selectedMail.reply_to_from_uni_name ? ` · ${selectedMail.reply_to_from_uni_name}` : ''}
+              </p>
+              <p className="truncate" style={{ color: homeTheme.text.secondary }}>{selectedMail.reply_to_subject}</p>
+            </div>
+          )}
+
           <div className="border-t pt-4 whitespace-pre-wrap text-sm leading-relaxed"
             style={{ borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.secondary }}>
             {selectedMail.body}
@@ -418,8 +446,10 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
               <button
                 onClick={() => {
                   setToUniId(selectedMail.from_uni_id!);
-                  setSubject(`Re: ${selectedMail.subject}`);
+                  setSubject(selectedMail.subject.startsWith('Re: ') ? selectedMail.subject : `Re: ${selectedMail.subject}`);
                   setBody('');
+                  setReplyToMailId(selectedMail.mail_id);
+                  setReplyToSubject(selectedMail.subject);
                   setView('compose');
                 }}
                 className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium"
@@ -440,6 +470,27 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
         <div className="rounded-xl border p-6 space-y-5"
           style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
           <h3 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>New Message</h3>
+
+          {/* Reply context banner */}
+          {replyToSubject && (
+            <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm"
+              style={{ backgroundColor: `${homeTheme.accents.primary}0d`, borderLeft: `3px solid ${homeTheme.accents.primary}55` }}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                style={{ color: homeTheme.accents.primary }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+              </svg>
+              <span className="truncate flex-1" style={{ color: homeTheme.text.secondary }}>
+                Replying to: <span className="font-medium" style={{ color: homeTheme.text.primary }}>{replyToSubject}</span>
+              </span>
+              <button
+                onClick={() => { setReplyToMailId(null); setReplyToSubject(null); }}
+                className="text-xs shrink-0 px-2 py-1 rounded"
+                style={{ color: homeTheme.text.muted }}
+              >
+                Remove
+              </button>
+            </div>
+          )}
 
           {/* To field with search */}
           <div>
@@ -545,7 +596,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
 
           <div className="flex gap-3 justify-end">
             <button
-              onClick={() => { setView('inbox'); setToUniId(''); setSubject(''); setBody(''); setUniSearch(''); }}
+              onClick={() => { setView('inbox'); setToUniId(''); setSubject(''); setBody(''); setUniSearch(''); setReplyToMailId(null); setReplyToSubject(null); }}
               className="px-4 py-2 rounded-lg text-sm border"
               style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
             >

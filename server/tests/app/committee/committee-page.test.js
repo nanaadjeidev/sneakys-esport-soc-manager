@@ -124,4 +124,65 @@ describe('committee-page', () => {
       await authed.pool.end();
     });
   });
+
+  describe('Contact info', () => {
+    it('GET /page/contact → 401 unauthenticated', async () => {
+      const res = await request(ctx.app).get(`/api/committee/${uniId}/page/contact`);
+      expect(res.status).toBe(401);
+    });
+
+    it('PUT /page/contact → 401 unauthenticated', async () => {
+      const res = await request(ctx.app)
+        .put(`/api/committee/${uniId}/page/contact`)
+        .send({ email: 'test@example.com' });
+      expect(res.status).toBe(401);
+    });
+
+    it('GET /page/contact returns contact_info object (200)', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/page/contact`);
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty('contact_info');
+      await authed.pool.end();
+    });
+
+    it('PUT /page/contact saves and returns updated contact_info', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const payload = {
+        email: 'esoc@test.ac.uk',
+        discord_username: 'president#0001',
+        discord_invite: null,
+        website: null,
+        other: null,
+      };
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/page/contact`)
+        .send(payload);
+      expect(res.status).toBe(200);
+      expect(res.body.contact_info.email).toBe('esoc@test.ac.uk');
+      expect(res.body.contact_info.discord_username).toBe('president#0001');
+      await authed.pool.end();
+    });
+
+    it('PUT /page/contact persists data so subsequent GET returns it', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const email = `persist-${Date.now()}@test.ac.uk`;
+      await request(authed.app)
+        .put(`/api/committee/${uniId}/page/contact`)
+        .send({ email });
+
+      const get = await request(authed.app).get(`/api/committee/${uniId}/page/contact`);
+      expect(get.body.contact_info.email).toBe(email);
+      await authed.pool.end();
+    });
+
+    it('PUT /page/contact rejects field values that are too long with 400', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/page/contact`)
+        .send({ email: 'x'.repeat(300) });
+      expect(res.status).toBe(400);
+      await authed.pool.end();
+    });
+  });
 });

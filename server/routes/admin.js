@@ -39,6 +39,14 @@ const ReportIdParams = z.object({ report_id: z.coerce.number().int().positive() 
 const BackupIdParams = z.object({ id: z.coerce.number().int().positive() });
 const TriggerBackupBody = z.object({});
 
+// --- Changelog schemas ---
+const ChangelogIdParams = z.object({ changelog_id: z.coerce.number().int().positive() });
+const ChangelogBody = z.object({
+  version: z.string().min(1).max(50),
+  title: z.string().min(1).max(200),
+  content: z.string().min(1),
+});
+
 const UniversityBody = z.object({
   uni_name: z.string().min(1),
   email_domain: z.string().optional(),
@@ -3647,6 +3655,96 @@ router.post('/reverification/all/clear', async (req, res) => {
   } catch (error) {
     logger.error('admin.reverification.all_clear_failed', ctx(req, { error: error?.message }));
     res.status(500).json({ error: 'Failed to clear platform-wide reverification campaign' });
+  }
+});
+
+// ─── Changelog ───────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/changelog
+ * List all changelog entries (admin view, includes publisher info).
+ */
+router.get('/changelog', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT c.changelog_id, c.version, c.title, c.content, c.created_at,
+              u.username AS published_by_username
+       FROM platform_changelog c
+       LEFT JOIN "User" u ON u.user_id = c.published_by
+       ORDER BY c.created_at DESC`,
+    );
+    res.json({ entries: result.rows });
+  } catch (error) {
+    logger.error('admin.changelog.list_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to fetch changelog' });
+  }
+});
+
+/**
+ * POST /api/admin/changelog
+ * Publish a new changelog entry and notify all active users.
+ */
+router.post('/changelog', validate(ChangelogBody), async (req, res) => {
+  const { version, title, content } = req.body;
+  try {
+    const insertResult = await req.db.query(
+      `INSERT INTO platform_changelog (version, title, content, published_by)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [version, title, content, req.adminUser.userId],
+    );
+    const entry = insertResult.rows[0];
+
+    // Notify every active user with a direct link to this version's entry
+    await req.db.query(
+      `INSERT INTO notification (user_id, notification_type, title, body, link_url)
+       SELECT user_id,
+              'platform_update',
+              $1,
+              $2,
+              $3
+       FROM "User"
+       WHERE is_deleted = FALSE`,
+      [`Platform Update ${version}`, title, `/about?tab=changelog&v=${encodeURIComponent(version)}`],
+    );
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'changelog_published',
+      actionDetails: { version, title, changelog_id: entry.changelog_id },
+      ipAddress: getClientIp(req),
+    });
+
+    res.status(201).json({ entry });
+  } catch (error) {
+    logger.error('admin.changelog.create_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to publish changelog entry' });
+  }
+});
+
+/**
+ * DELETE /api/admin/changelog/:changelog_id
+ */
+router.delete('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'), async (req, res) => {
+  const { changelog_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `DELETE FROM platform_changelog WHERE changelog_id = $1 RETURNING version`,
+      [changelog_id],
+    );
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Entry not found' });
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'changelog_deleted',
+      actionDetails: { changelog_id: Number(changelog_id), version: result.rows[0].version },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.changelog.delete_failed', ctx(req, { error: error?.message }));
+    res.status(500).json({ error: 'Failed to delete changelog entry' });
   }
 });
 
