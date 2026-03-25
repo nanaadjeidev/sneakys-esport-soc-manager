@@ -46,3 +46,5 @@ server/backups/*.sql.gz
 # Claude skills / local tooling
 impeccable-style-universal/
 impeccable-style-universal.zip
+
+.claude/worktrees/
