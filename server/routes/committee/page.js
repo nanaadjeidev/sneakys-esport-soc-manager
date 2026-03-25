@@ -94,7 +94,7 @@ router.put('/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style } = req.body;
+    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style, committee_tab_layout } = req.body;
 
     // Resolve whether this uni is premium (title_style and subtitle_style are premium-only features)
     const uniRes = await req.db.query('SELECT is_premium FROM university WHERE uni_id = $1', [uni_id]);
@@ -110,9 +110,14 @@ router.put('/page/config', async (req, res) => {
       ? subtitle_style
       : 'plain';
 
+    const VALID_COMMITTEE_LAYOUTS = ['grid', 'list', 'cards_with_role'];
+    const resolvedCommitteeTabLayout = VALID_COMMITTEE_LAYOUTS.includes(committee_tab_layout)
+      ? committee_tab_layout
+      : 'grid';
+
     const result = await req.db.query(
-      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style, committee_tab_layout)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        ON CONFLICT (uni_id) DO UPDATE SET
          hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
          hero_image_url = EXCLUDED.hero_image_url, hero_focal_x = EXCLUDED.hero_focal_x,
@@ -126,14 +131,15 @@ router.put('/page/config', async (req, res) => {
          show_public_member_list = EXCLUDED.show_public_member_list,
          hide_members_only_from_alumni = EXCLUDED.hide_members_only_from_alumni,
          title_style = EXCLUDED.title_style,
-         subtitle_style = EXCLUDED.subtitle_style
+         subtitle_style = EXCLUDED.subtitle_style,
+         committee_tab_layout = EXCLUDED.committee_tab_layout
        RETURNING *`,
       [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, hero_focal_x || 50, hero_focal_y || 50, about_text || null,
        accent_color || null, bg_color || null, card_color || null, text_color || null,
        discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
        JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
        hide_members_only_from_alumni === true,
-       resolvedTitleStyle, resolvedSubtitleStyle]
+       resolvedTitleStyle, resolvedSubtitleStyle, resolvedCommitteeTabLayout]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
     res.json({ config: result.rows[0] });
