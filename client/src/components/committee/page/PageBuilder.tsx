@@ -756,7 +756,6 @@ const SortableTile = ({
               onChange={e => onConfigChange('channel', e.target.value)} />
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
               Shows a live card when the channel is streaming. Hidden automatically when offline.
-              Requires TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to be configured on the server.
             </p>
           </div>
         );
