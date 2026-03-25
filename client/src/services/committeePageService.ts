@@ -148,6 +148,16 @@ export interface NsePreviewAchievement {
   link_url: string;
 }
 
+export async function bulkDeleteAchievements(uniId: number, ids: number[]): Promise<{ deleted: number }> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/bulk-delete`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  return parseResponse<{ deleted: number }>(res);
+}
+
 export async function bulkCreateAchievements(uniId: number, achievements: AchievementPayload[]): Promise<{ achievements: any[]; count: number; skipped?: number }> {
   const res = await fetch(`/api/committee/${uniId}/page/achievements/bulk`, {
     method: 'POST',

@@ -327,13 +327,28 @@ router.post('/page/achievements/import-nse', async (req, res) => {
       return res.status(422).json({ error: 'No achievements found on that page. The NSE page structure may have changed.' });
     }
 
-    // Fuzzy-match game names against games in the DB (case-insensitive)
+    // Known NSE name → canonical game name aliases
+    const NSE_GAME_ALIASES = {
+      'splatoon': 'splatoon 3',
+      'overwatch': 'overwatch 2',
+      'rainbow six siege': 'siege x',
+      'counter-strike: global offensive': 'cs2',
+      'counter strike: global offensive': 'cs2',
+      'counter-strike global offensive': 'cs2',
+      'counter strike global offensive': 'cs2',
+      'csgo': 'cs2',
+      'cs:go': 'cs2',
+    };
+
+    // Fuzzy-match game names against games in the DB (case-insensitive, with alias resolution)
     const gamesResult = await req.db.query('SELECT game_id, game_name FROM game');
     const dbGames = gamesResult.rows;
 
     const withGameIds = parsed.map(item => {
       if (!item.game_name) return { ...item, game_id: null };
-      const match = dbGames.find(g => g.game_name.toLowerCase() === item.game_name.toLowerCase());
+      const normalized = item.game_name.toLowerCase();
+      const aliased = NSE_GAME_ALIASES[normalized] || normalized;
+      const match = dbGames.find(g => g.game_name.toLowerCase() === aliased);
       return { ...item, game_id: match ? match.game_id : null };
     });
 
@@ -404,6 +419,36 @@ router.post('/page/achievements/bulk', async (req, res) => {
     }
   } catch (err) {
     res.status(500).json({ error: 'Bulk import failed' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/achievements/bulk-delete
+ * Delete multiple achievements by ID in a single transaction.
+ */
+router.post('/page/achievements/bulk-delete', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ error: 'ids must be a non-empty array' });
+  }
+  if (ids.length > 200) {
+    return res.status(400).json({ error: 'Cannot delete more than 200 achievements at once' });
+  }
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `DELETE FROM universityachievement WHERE uni_id = $1 AND achievement_id = ANY($2::int[])`,
+      [uni_id, ids]
+    );
+    res.json({ deleted: result.rowCount });
+  } catch (err) {
+    res.status(500).json({ error: 'Bulk delete failed' });
   }
 });
 

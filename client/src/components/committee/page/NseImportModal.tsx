@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import { previewNseAchievements, NsePreviewAchievement, bulkCreateAchievements, AchievementPayload } from '../../../services/committeePageService';
+import { GameOption } from '../../shared/GameBadge';
 
 interface Props {
   uniId: number;
+  games: GameOption[];
   onImported: () => void;
   onClose: () => void;
 }
 
-const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
+const NseImportModal = ({ uniId, games, onImported, onClose }: Props) => {
   const [url, setUrl] = useState('');
   const [previews, setPreviews] = useState<NsePreviewAchievement[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  // Per-item game overrides: index → game_id (number) or null (no game)
+  const [gameOverrides, setGameOverrides] = useState<Record<number, number | null>>({});
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
@@ -21,10 +25,10 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
   const handlePreview = async () => {
     setError('');
     setLoading(true);
+    setGameOverrides({});
     try {
       const result = await previewNseAchievements(uniId, url.trim());
       setPreviews(result.achievements);
-      // Pre-select all
       setSelected(new Set(result.achievements.map((_, i) => i)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to fetch NSE page');
@@ -50,6 +54,17 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
     });
   };
 
+  const setGameOverride = (i: number, value: string) => {
+    setGameOverrides(prev => ({
+      ...prev,
+      [i]: value === '' ? null : Number(value),
+    }));
+  };
+
+  const resolvedGameId = (item: NsePreviewAchievement, i: number): number | null => {
+    return i in gameOverrides ? gameOverrides[i] : item.game_id;
+  };
+
   const handleImport = async () => {
     if (!previews || selected.size === 0) return;
     setImporting(true);
@@ -59,7 +74,7 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
         const item = previews[i];
         return {
           competition: item.competition,
-          game_id: item.game_id,
+          game_id: resolvedGameId(item, i),
           season: item.season,
           placement: item.placement,
           team_name: null,
@@ -89,7 +104,7 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
     backgroundColor: homeTheme.background.secondary,
     border: `1px solid ${homeTheme.accents.primary}33`,
     borderRadius: '1rem', padding: '1.5rem',
-    width: '100%', maxWidth: '560px',
+    width: '100%', maxWidth: '580px',
     maxHeight: '90vh', overflowY: 'auto',
   };
 
@@ -98,7 +113,7 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
       <div style={modal}>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Import from NSE</h2>
-          <button onClick={onClose} style={{ color: homeTheme.text.muted, fontSize: '1.25rem', lineHeight: 1 }}>
+          <button onClick={onClose} style={{ color: homeTheme.text.muted }}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
             </svg>
@@ -107,11 +122,9 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
 
         {importedCount !== null ? (
           <div className="text-center py-8">
-            <div className="text-3xl mb-3">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" className="mx-auto" stroke="#22c55e" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" className="mx-auto mb-3" stroke="#22c55e" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
             <p className="font-semibold text-lg" style={{ color: homeTheme.text.primary }}>
               {importedCount} achievement{importedCount !== 1 ? 's' : ''} imported
             </p>
@@ -130,7 +143,7 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
         ) : (
           <>
             <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
-              Paste your university's NSE page URL to preview and import achievements. This is a best-effort scrape — always review before confirming.
+              Paste your university's NSE page URL to preview and import achievements. Review before confirming — unmatched games can be mapped below.
             </p>
 
             <div className="flex gap-2 mb-4">
@@ -175,33 +188,68 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
                   </button>
                 </div>
 
-                <div className="space-y-2 mb-5 max-h-64 overflow-y-auto pr-1">
-                  {previews.map((item, i) => (
-                    <label
-                      key={i}
-                      className="flex items-start gap-3 p-3 rounded-lg cursor-pointer"
-                      style={{
-                        backgroundColor: selected.has(i) ? `${homeTheme.accents.primary}11` : homeTheme.background.primary,
-                        border: `1px solid ${selected.has(i) ? homeTheme.accents.primary + '44' : homeTheme.accents.primary + '11'}`,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected.has(i)}
-                        onChange={() => toggle(i)}
-                        className="mt-0.5 flex-shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>{item.placement}</p>
-                        <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                          {[item.game_name, item.season].filter(Boolean).join(' · ')}
-                          {!item.game_id && item.game_name && (
-                            <span className="ml-2 text-amber-400">(game not matched)</span>
-                          )}
-                        </p>
+                <div className="space-y-2 mb-5 max-h-72 overflow-y-auto pr-1">
+                  {previews.map((item, i) => {
+                    const hasOverride = i in gameOverrides;
+                    const effectiveGameId = resolvedGameId(item, i);
+                    const effectiveGame = games.find(g => g.game_id === effectiveGameId);
+                    const needsMapping = !item.game_id && item.game_name && !hasOverride;
+
+                    return (
+                      <div
+                        key={i}
+                        className="p-3 rounded-lg"
+                        style={{
+                          backgroundColor: selected.has(i) ? `${homeTheme.accents.primary}11` : homeTheme.background.primary,
+                          border: `1px solid ${selected.has(i) ? homeTheme.accents.primary + '44' : homeTheme.accents.primary + '11'}`,
+                        }}
+                      >
+                        <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(i)}
+                            onChange={() => toggle(i)}
+                            className="mt-1 flex-shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>{item.placement}</p>
+                            <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                              {effectiveGame ? effectiveGame.game_name : (item.game_name || 'No game')}
+                              {item.season && ` · ${item.season}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Game mapping row for unmatched games */}
+                        {(needsMapping || hasOverride) && (
+                          <div className="mt-2 ml-6 flex items-center gap-2">
+                            {needsMapping && (
+                              <span className="text-xs text-amber-400 flex-shrink-0">
+                                "{item.game_name}" not matched —
+                              </span>
+                            )}
+                            <select
+                              value={effectiveGameId ?? ''}
+                              onChange={e => setGameOverride(i, e.target.value)}
+                              onClick={e => e.stopPropagation()}
+                              className="flex-1 text-xs px-2 py-1 rounded border"
+                              style={{
+                                backgroundColor: homeTheme.background.primary,
+                                borderColor: `${homeTheme.accents.primary}44`,
+                                color: homeTheme.text.primary,
+                                fontSize: '13px',
+                              }}
+                            >
+                              <option value="">No game</option>
+                              {games.map(g => (
+                                <option key={g.game_id} value={g.game_id}>{g.game_name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
-                    </label>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="flex items-center justify-between pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}22` }}>
