@@ -30,6 +30,7 @@ interface UniversityFormData {
   logo_url: string;
   logo_file?: File | null;
   open_enrollment: boolean;
+  president_discord_id: string;
 }
 
 const UniversitiesManager = () => {
@@ -55,6 +56,7 @@ const UniversitiesManager = () => {
     email_domain: '',
     logo_url: '',
     open_enrollment: false,
+    president_discord_id: '',
   });
   const [formErrors, setFormErrors] = useState<Partial<UniversityFormData>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -128,6 +130,7 @@ const UniversitiesManager = () => {
         email_domain: formData.open_enrollment ? undefined : formData.email_domain,
         logo_url: logoUrl,
         open_enrollment: formData.open_enrollment,
+        president_discord_id: formData.president_discord_id || undefined,
       });
 
       await fetchUniversities();
@@ -217,6 +220,7 @@ const UniversitiesManager = () => {
       email_domain: '',
       logo_url: '',
       open_enrollment: false,
+      president_discord_id: '',
     });
     setFormErrors({});
   };
@@ -909,6 +913,29 @@ const UniversityForm = ({
             File upload takes priority over URL
           </p>
         )}
+      </div>
+
+      {/* President Discord ID */}
+      <div>
+        <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
+          President Discord ID (Optional)
+        </label>
+        <input
+          type="text"
+          value={formData.president_discord_id}
+          onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
+          placeholder="e.g., 123456789012345678"
+          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
+          style={{
+            backgroundColor: homeTheme.background.primary,
+            borderColor: `${homeTheme.accents.primary}33`,
+            color: homeTheme.text.primary,
+          }}
+          disabled={isSubmitting}
+        />
+        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+          When this person signs in via Discord, they are automatically assigned the President role.
+        </p>
       </div>
 
       {/* Actions */}

@@ -125,6 +125,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
           </p>
           {creatableGames.length > 0 && (
             <button
+              data-walkthrough="teams-create-btn"
               onClick={() => setShowCreateForm(v => !v)}
               className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
               style={{

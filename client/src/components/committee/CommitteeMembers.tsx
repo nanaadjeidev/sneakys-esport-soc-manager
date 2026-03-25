@@ -138,6 +138,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
               Handover Presidency
             </button>
             <button
+              data-walkthrough="members-add-btn"
               onClick={() => setShowAddModal(true)}
               className="px-4 py-2 rounded-lg font-medium text-white transition-all duration-300"
               style={{

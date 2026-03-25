@@ -164,6 +164,47 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
+    // Fire-and-forget: auto-assign president role if this Discord ID was pre-registered on a university
+    if (user.discord_id && user.uni_id) {
+      (async () => {
+        try {
+          const presidentMatch = await req.db.query(
+            `SELECT u.uni_id, cr.role_id, cr.role_name, u.uni_name
+             FROM University u
+             JOIN CommitteeRole cr ON cr.uni_id = u.uni_id AND cr.is_president = TRUE
+             WHERE u.president_discord_id = $1 AND u.uni_id = $2`,
+            [user.discord_id, user.uni_id]
+          );
+          if (presidentMatch.rows.length > 0) {
+            const match = presidentMatch.rows[0];
+            // Only assign if no active president already
+            const existing = await req.db.query(
+              `SELECT ucr.user_id FROM UserCommitteeRole ucr
+               JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
+               WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
+              [match.uni_id]
+            );
+            if (existing.rows.length === 0) {
+              await req.db.query(
+                `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+                 VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+                 ON CONFLICT DO NOTHING`,
+                [user.user_id, match.role_id]
+              );
+              await req.db.query(
+                `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+                 VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+                [user.user_id, match.uni_id, `Welcome, President!`, `You've been automatically assigned as President of ${match.uni_name}. Click to access your committee portal.`]
+              );
+              logger.info('auth.president.auto_assigned', { event: 'auth.president.auto_assigned', userId: user.user_id, uniId: match.uni_id });
+            }
+          }
+        } catch (err) {
+          logger.warn('auth.president.auto_assign_failed', { event: 'auth.president.auto_assign_failed', userId: user.user_id, error: err.message });
+        }
+      })();
+    }
+
     // Fire-and-forget: assign Discord verified role only for fully verified website members
     if (user.discord_id && user.uni_id && user.verified) {
       (async () => {

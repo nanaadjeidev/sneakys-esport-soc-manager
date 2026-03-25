@@ -14,9 +14,10 @@ interface CommitteeSidebarProps {
   mailUnreadCount?: number;
   isOpen?: boolean;
   onClose?: () => void;
+  onStartWalkthrough?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, mailUnreadCount = 0, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, mailUnreadCount = 0, isOpen = false, onClose, onStartWalkthrough }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -275,6 +276,20 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
 
       {/* Footer label */}
       <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        {isPresident && onStartWalkthrough && (
+          <button
+            onClick={onStartWalkthrough}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium mb-3 transition-colors"
+            style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}
+            onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+            onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`; }}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Setup Guide
+          </button>
+        )}
         <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Committee Portal</p>
         <p className="text-xs text-center mt-0.5" style={{ color: homeTheme.text.muted }}>v{__APP_VERSION__}</p>
       </div>

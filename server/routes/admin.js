@@ -274,7 +274,7 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', validate(UniversityBody), async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
   const isOpenEnrollment = open_enrollment === true;
 
   // Validation: email_domain not required when open_enrollment is true
@@ -338,10 +338,10 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
 
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment]
+      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment, president_discord_id || null]
     );
 
     const newUniversity = result.rows[0];
@@ -1632,9 +1632,12 @@ router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res
 
     const user = userResult.rows[0];
 
-    // Check if role exists and get its info
+    // Check if role exists and get its info (join uni_name for notification body)
     const roleResult = await req.db.query(
-      'SELECT role_id, role_name, uni_id FROM CommitteeRole WHERE role_id = $1',
+      `SELECT cr.role_id, cr.role_name, cr.uni_id, cr.is_president, u.uni_name
+       FROM CommitteeRole cr
+       JOIN University u ON u.uni_id = cr.uni_id
+       WHERE cr.role_id = $1`,
       [role_id]
     );
 
@@ -1697,6 +1700,18 @@ router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res
       `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
        VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
       [user_id, role_id]
+    );
+
+    // Notify the user they've been added to the committee
+    await req.db.query(
+      `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+       VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+      [
+        user_id,
+        role.uni_id,
+        `You've been added to the committee`,
+        `You've been assigned the role of ${role.role_name} at ${role.uni_name}. Click to access your committee portal.`
+      ]
     );
 
     // Create audit log
