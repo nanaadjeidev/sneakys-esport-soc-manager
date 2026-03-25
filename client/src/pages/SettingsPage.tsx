@@ -97,7 +97,7 @@ interface CardProps { title: string; children: React.ReactNode; }
 const Card = ({ title, children }: CardProps) => (
   <div
     className="rounded-2xl p-6 space-y-4"
-    style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
+    style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
   >
     <h2 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>{title}</h2>
     {children}
@@ -151,7 +151,8 @@ const SaveIndicator = ({ saving, saved }: SaveState) => {
   return null;
 };
 
-const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
+const inputCls = 'w-full px-3 py-2 rounded-lg border focus:outline-none focus:border-indigo-400 text-sm placeholder-gray-400';
+const inputStyle = { backgroundColor: 'var(--bg-tertiary)', borderColor: 'var(--border)', color: 'var(--text-primary)' };
 
 // ─── Channel header icons ────────────────────────────────────────────────────
 
@@ -598,6 +599,7 @@ const SettingsPage = () => {
             <div className="flex gap-2">
               <input
                 className={inputCls}
+                style={inputStyle}
                 type="email"
                 value={personalEmail}
                 onChange={e => setPersonalEmail(e.target.value)}
@@ -879,7 +881,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="email"
                     value={uniEmail}
                     onChange={e => setUniEmail(e.target.value)}
@@ -910,7 +912,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="text"
                     value={verifyCode}
                     onChange={e => setVerifyCode(e.target.value)}
@@ -962,7 +964,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="email"
                     value={testerEmail}
                     onChange={e => setTesterEmail(e.target.value)}
