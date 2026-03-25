@@ -332,12 +332,14 @@ router.post('/page/achievements/import-nse', async (req, res) => {
       'splatoon': 'splatoon 3',
       'overwatch': 'overwatch 2',
       'rainbow six siege': 'siege x',
+      'rainbow six siege': 'rainbow 6 siege',
       'counter-strike: global offensive': 'Counter-Strike 2',
       'counter strike: global offensive': 'Counter-Strike 2',
       'counter-strike global offensive': 'Counter-Strike 2',
       'counter strike global offensive': 'Counter-Strike 2',
       'csgo': 'Counter-Strike 2',
       'cs:go': 'Counter-Strike 2',
+      "cs2": "Counter-Strike 2",
     };
 
     // Fuzzy-match game names against games in the DB (case-insensitive, with alias resolution)
