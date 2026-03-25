@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useDialog } from '../contexts/DialogContext';
 import {
   getDiscordTrialChannels,
   setTrialDiscordCategory,
@@ -48,6 +49,7 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
   showStaging = true,
   canCreateStaging = true,
 }) => {
+  const dialog = useDialog();
   const [categories, setCategories] = useState<Category[]>([]);
   const [voiceChannels, setVoiceChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(false);
@@ -95,7 +97,7 @@ export const DiscordChannelPickerModal: React.FC<DiscordChannelPickerModalProps>
     if (!selectedCategoryId) return;
     const isChange = currentCategoryId && selectedCategoryId !== currentCategoryId;
     if (isChange) {
-      const ok = window.confirm('This trial already has a category set. Changing it will affect voice channel assignments. Continue?');
+      const ok = await dialog.confirm({ message: 'This trial already has a category set. Changing it will affect voice channel assignments. Continue?', variant: 'warning' });
       if (!ok) return;
     }
     setSavingCategory(true);

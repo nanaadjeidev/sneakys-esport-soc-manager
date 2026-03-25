@@ -35,7 +35,7 @@ const imageUpload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (/jpeg|jpg|png|gif|webp/.test(path.extname(file.originalname).toLowerCase()) &&
-        /image/.test(file.mimetype)) {
+      /image/.test(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Only image files are allowed'));
@@ -94,7 +94,7 @@ router.put('/page/config', async (req, res) => {
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
     if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
-    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style } = req.body;
+    const { hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style, committee_tab_layout } = req.body;
 
     // Resolve whether this uni is premium (title_style and subtitle_style are premium-only features)
     const uniRes = await req.db.query('SELECT is_premium FROM university WHERE uni_id = $1', [uni_id]);
@@ -110,9 +110,14 @@ router.put('/page/config', async (req, res) => {
       ? subtitle_style
       : 'plain';
 
+    const VALID_COMMITTEE_LAYOUTS = ['grid', 'list', 'cards_with_role'];
+    const resolvedCommitteeTabLayout = VALID_COMMITTEE_LAYOUTS.includes(committee_tab_layout)
+      ? committee_tab_layout
+      : 'grid';
+
     const result = await req.db.query(
-      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+      `INSERT INTO universitypageconfig (uni_id, hero_title, hero_subtitle, hero_image_url, hero_focal_x, hero_focal_y, about_text, accent_color, bg_color, card_color, text_color, discord_widget_url, left_sidebar_width, right_sidebar_width, social_links, teams_visibility, show_public_member_list, hide_members_only_from_alumni, title_style, subtitle_style, committee_tab_layout)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        ON CONFLICT (uni_id) DO UPDATE SET
          hero_title = EXCLUDED.hero_title, hero_subtitle = EXCLUDED.hero_subtitle,
          hero_image_url = EXCLUDED.hero_image_url, hero_focal_x = EXCLUDED.hero_focal_x,
@@ -126,14 +131,15 @@ router.put('/page/config', async (req, res) => {
          show_public_member_list = EXCLUDED.show_public_member_list,
          hide_members_only_from_alumni = EXCLUDED.hide_members_only_from_alumni,
          title_style = EXCLUDED.title_style,
-         subtitle_style = EXCLUDED.subtitle_style
+         subtitle_style = EXCLUDED.subtitle_style,
+         committee_tab_layout = EXCLUDED.committee_tab_layout
        RETURNING *`,
       [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, hero_focal_x || 50, hero_focal_y || 50, about_text || null,
-       accent_color || null, bg_color || null, card_color || null, text_color || null,
-       discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
-       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
-       hide_members_only_from_alumni === true,
-       resolvedTitleStyle, resolvedSubtitleStyle]
+        accent_color || null, bg_color || null, card_color || null, text_color || null,
+        discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
+        JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
+        hide_members_only_from_alumni === true,
+        resolvedTitleStyle, resolvedSubtitleStyle, resolvedCommitteeTabLayout]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
     res.json({ config: result.rows[0] });
@@ -259,6 +265,192 @@ router.delete('/page/achievements/:achievement_id', async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/achievements/import-nse
+ * Scrape and preview achievements from an NSE university page.
+ * Returns parsed achievements for user review — does NOT write to DB.
+ */
+router.post('/page/achievements/import-nse', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { nse_url } = req.body;
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    if (!nse_url || typeof nse_url !== 'string') {
+      return res.status(400).json({ error: 'nse_url is required' });
+    }
+    const urlPattern = /^https?:\/\/(www\.)?nse\.gg\/universities\/[a-z0-9-]+\/?$/i;
+    if (!urlPattern.test(nse_url.trim())) {
+      return res.status(400).json({ error: 'URL must be an NSE university page, e.g. https://nse.gg/universities/university-of-portsmouth/' });
+    }
+
+    // Fetch NSE page with a 10s timeout
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let html;
+    try {
+      const response = await fetch(nse_url.trim(), {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EsportsSocManager/1.0)' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) return res.status(502).json({ error: `NSE returned HTTP ${response.status}` });
+      html = await response.text();
+    } catch (fetchErr) {
+      clearTimeout(timeout);
+      if (fetchErr.name === 'AbortError') return res.status(504).json({ error: 'NSE page timed out after 10 seconds' });
+      return res.status(502).json({ error: 'Could not reach NSE website' });
+    }
+
+    // Parse achievement cards from HTML
+    // Real NSE structure: div.achievement > div.achievement-details > h1.achievement-name + small.achievement-description (x2)
+    const { load } = await import('cheerio');
+    const $ = load(html);
+    const parsed = [];
+
+    $('.achievement').each((_, el) => {
+      const placement = $(el).find('h1.achievement-name').text().trim();
+      const descriptions = $(el).find('small.achievement-description');
+      const gameName = descriptions.eq(0).text().trim() || null;
+      const season = descriptions.eq(1).text().trim() || null;
+      if (!placement) return;
+      parsed.push({ placement, game_name: gameName, season, competition: 'NSE', link_url: nse_url.trim() });
+    });
+
+    if (parsed.length === 0) {
+      return res.status(422).json({ error: 'No achievements found on that page. The NSE page structure may have changed.' });
+    }
+
+    // Known NSE name → canonical game name aliases
+    const NSE_GAME_ALIASES = {
+      'splatoon': 'splatoon 3',
+      'overwatch': 'overwatch 2',
+      'rainbow six siege': 'siege x',
+      'rainbow six siege': 'rainbow 6 siege',
+      'counter-strike: global offensive': 'Counter-Strike 2',
+      'counter strike: global offensive': 'Counter-Strike 2',
+      'counter-strike global offensive': 'Counter-Strike 2',
+      'counter strike global offensive': 'Counter-Strike 2',
+      'csgo': 'Counter-Strike 2',
+      'cs:go': 'Counter-Strike 2',
+      "cs2": "Counter-Strike 2",
+    };
+
+    // Fuzzy-match game names against games in the DB (case-insensitive, with alias resolution)
+    const gamesResult = await req.db.query('SELECT game_id, game_name FROM game');
+    const dbGames = gamesResult.rows;
+
+    const withGameIds = parsed.map(item => {
+      if (!item.game_name) return { ...item, game_id: null };
+      const normalized = item.game_name.toLowerCase();
+      const aliased = NSE_GAME_ALIASES[normalized] || normalized;
+      const match = dbGames.find(g => g.game_name.toLowerCase() === aliased);
+      return { ...item, game_id: match ? match.game_id : null };
+    });
+
+    res.json({ achievements: withGameIds, count: withGameIds.length });
+  } catch (err) {
+    res.status(500).json({ error: 'Import failed' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/achievements/bulk
+ * Bulk-insert multiple achievements in a single transaction.
+ */
+router.post('/page/achievements/bulk', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { achievements } = req.body;
+
+  if (!Array.isArray(achievements) || achievements.length === 0) {
+    return res.status(400).json({ error: 'achievements must be a non-empty array' });
+  }
+  if (achievements.length > 100) {
+    return res.status(400).json({ error: 'Cannot bulk import more than 100 achievements at once' });
+  }
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const client = await req.db.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Fetch existing achievements for this uni to detect duplicates
+      const existing = await client.query(
+        `SELECT competition, placement, season FROM universityachievement WHERE uni_id = $1`,
+        [uni_id]
+      );
+      const existingSet = new Set(
+        existing.rows.map(r => `${r.competition}|${r.placement}|${r.season ?? ''}`)
+      );
+
+      const inserted = [];
+      let skipped = 0;
+      for (const item of achievements) {
+        const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = item;
+        if (!competition || !placement) continue;
+
+        // Skip if a matching achievement already exists
+        const key = `${competition}|${placement}|${season ?? ''}`;
+        if (existingSet.has(key)) { skipped++; continue; }
+
+        const result = await client.query(
+          `INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+          [uni_id, competition, game_id || null, season || null, placement, team_name || null, team_id || null, link_url || null, display_order || 0, is_visible !== false]
+        );
+        inserted.push(result.rows[0]);
+        existingSet.add(key);
+      }
+      await client.query('COMMIT');
+      res.status(201).json({ achievements: inserted, count: inserted.length, skipped });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      res.status(500).json({ error: 'Bulk import failed' });
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    res.status(500).json({ error: 'Bulk import failed' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/achievements/bulk-delete
+ * Delete multiple achievements by ID in a single transaction.
+ */
+router.post('/page/achievements/bulk-delete', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ error: 'ids must be a non-empty array' });
+  }
+  if (ids.length > 200) {
+    return res.status(400).json({ error: 'Cannot delete more than 200 achievements at once' });
+  }
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `DELETE FROM universityachievement WHERE uni_id = $1 AND achievement_id = ANY($2::int[])`,
+      [uni_id, ids]
+    );
+    res.json({ deleted: result.rowCount });
+  } catch (err) {
+    res.status(500).json({ error: 'Bulk delete failed' });
   }
 });
 

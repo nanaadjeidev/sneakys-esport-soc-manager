@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
 import { GameBadge, GameSelect } from '../shared/GameBadge';
 import type { GameOption } from '../shared/GameBadge';
@@ -101,6 +102,7 @@ interface Props {
 }
 
 const EventsManagement = ({ uniId, canManage }: Props) => {
+  const dialog = useDialog();
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -291,7 +293,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   };
 
   const deleteEvent = async (ev: Event) => {
-    if (!confirm(`Delete "${ev.title}"?`)) return;
+    if (!await dialog.confirm({ message: `Delete "${ev.title}"?`, variant: 'danger' })) return;
     try {
       await committeeService.deleteEvent(uniId, ev.event_id);
       fetchEvents();

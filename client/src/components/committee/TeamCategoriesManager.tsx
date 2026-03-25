@@ -334,7 +334,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                       )}
                     </div>
                     <span className="text-xs mr-2 shrink-0" style={{ color: homeTheme.text.muted }}>
-                      {cat.teams.length} team{cat.teams.length !== 1 ? 's' : ''}
+                      {(cat.teams ?? []).length} team{(cat.teams ?? []).length !== 1 ? 's' : ''}
                     </span>
                     <button
                       onClick={() => { setRenamingId(cat.category_id); setRenameDraft(cat.name); setRenameError(null); }}
@@ -364,12 +364,12 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
 
               {/* Teams in category */}
               <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
-                {cat.teams.length === 0 ? (
+                {(cat.teams ?? []).length === 0 ? (
                   <p className="px-4 py-3 text-xs" style={{ color: homeTheme.text.muted }}>
                     No teams assigned yet.
                   </p>
                 ) : (
-                  cat.teams.map(t => (
+                  (cat.teams ?? []).map(t => (
                     <div key={t.team_id} className="px-4 py-2.5 flex items-center gap-3">
                       {/* Rank input */}
                       <div className="flex items-center gap-1 shrink-0">
@@ -433,7 +433,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                         <option value="">Select a team...</option>
                         {allTeams
                           .filter(t =>
-                            !cat.teams.some(ct => ct.team_id === t.team_id) &&
+                            !(cat.teams ?? []).some(ct => ct.team_id === t.team_id) &&
                             (cat.game_id == null || t.game_id === cat.game_id)
                           )
                           .map(t => (

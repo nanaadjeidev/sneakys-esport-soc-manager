@@ -11,7 +11,19 @@ export type SectionType =
   | 'custom_image'
   | 'discord_widget'
   | 'discord_announcements'
-  | 'committee_grid';
+  | 'committee_grid'
+  | 'countdown'
+  | 'faq'
+  | 'alumni'
+  | 'games_showcase'
+  | 'gallery'
+  | 'video_embed'
+  | 'twitch_live'
+  | 'social_wall'
+  | 'custom_html'
+  | 'trophy_cabinet'
+  | 'match_results'
+  | 'youtube_live';
 
 export interface PublicCommitteeMember {
   role_id: number;
@@ -84,6 +96,7 @@ export interface PageConfig {
   title_style?: string | null;
   subtitle_style?: string | null;
   contact_info?: ContactInfo | null;
+  committee_tab_layout?: string | null;
   updated_at: string;
 }
 
@@ -214,6 +227,7 @@ export interface PageConfigPayload {
   teams_visibility?: TeamsVisibility;
   title_style?: string | null;
   subtitle_style?: string | null;
+  committee_tab_layout?: string | null;
 }
 
 export interface SectionPayload {

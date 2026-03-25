@@ -81,7 +81,34 @@ router.get('/team-categories', async (req, res) => {
   try {
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
-    const result = await req.db.query(`SELECT * FROM team_category WHERE uni_id = $1 ORDER BY display_order`, [uni_id]);
+    const result = await req.db.query(`
+      SELECT
+        tc.category_id,
+        tc.name,
+        tc.display_order,
+        tc.game_id,
+        g.game_name AS scoped_game_name,
+        g.image_url AS scoped_game_image,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'team_id', t.team_id,
+              'team_name', t.team_name,
+              'game_name', tg.game_name,
+              'game_image_url', tg.image_url,
+              'category_rank', t.category_rank
+            )
+          ) FILTER (WHERE t.team_id IS NOT NULL),
+          '[]'::json
+        ) AS teams
+      FROM team_category tc
+      LEFT JOIN game g ON tc.game_id = g.game_id
+      LEFT JOIN team t ON t.category_id = tc.category_id AND t.uni_id = tc.uni_id
+      LEFT JOIN game tg ON t.game_id = tg.game_id
+      WHERE tc.uni_id = $1
+      GROUP BY tc.category_id, tc.name, tc.display_order, tc.game_id, g.game_name, g.image_url
+      ORDER BY tc.display_order
+    `, [uni_id]);
     res.json({ categories: result.rows });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
@@ -98,7 +125,7 @@ router.post('/team-categories', validate(TeamCategoryBody), async (req, res) => 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
     const result = await req.db.query(`INSERT INTO team_category (uni_id, name, display_order, game_id) VALUES ($1, $2, (SELECT COUNT(*) FROM team_category WHERE uni_id=$1), $3) RETURNING *`, [uni_id, req.body.name, req.body.game_id]);
-    res.json({ category: result.rows[0] });
+    res.json({ category: { ...result.rows[0], teams: [] } });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });
   }

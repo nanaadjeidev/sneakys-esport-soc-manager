@@ -52,6 +52,176 @@ function rejectIfDisabled(uni, res) {
 }
 
 /**
+ * GET /api/university/twitch-live?channel=channelname
+ * Server-side Twitch Helix proxy — keeps client credentials off the client.
+ * Requires TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in env.
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const twitchTokenCache = { token: null, expiresAt: 0 };
+async function getTwitchAppToken() {
+  if (twitchTokenCache.token && Date.now() < twitchTokenCache.expiresAt) {
+    return twitchTokenCache.token;
+  }
+  const { TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET } = process.env;
+  if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) return null;
+
+  const resp = await fetch(
+    `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(TWITCH_CLIENT_ID)}&client_secret=${encodeURIComponent(TWITCH_CLIENT_SECRET)}&grant_type=client_credentials`,
+    { method: 'POST' }
+  );
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  twitchTokenCache.token = data.access_token;
+  twitchTokenCache.expiresAt = Date.now() + (data.expires_in - 60) * 1000;
+  return twitchTokenCache.token;
+}
+
+const twitchLiveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/twitch-live', twitchLiveLimiter, async (req, res) => {
+  const channel = (req.query.channel || '').toString().trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (!channel) return res.status(400).json({ error: 'Missing channel parameter' });
+
+  const { TWITCH_CLIENT_ID } = process.env;
+  if (!TWITCH_CLIENT_ID) return res.json({ is_live: false, error: 'Twitch not configured' });
+
+  try {
+    const token = await getTwitchAppToken();
+    if (!token) return res.json({ is_live: false });
+
+    const resp = await fetch(`https://api.twitch.tv/helix/streams?user_login=${encodeURIComponent(channel)}`, {
+      headers: {
+        'Client-ID': TWITCH_CLIENT_ID,
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!resp.ok) return res.json({ is_live: false });
+    const data = await resp.json();
+    const stream = data.data?.[0];
+    if (!stream) return res.json({ is_live: false });
+
+    res.json({
+      is_live: true,
+      title: stream.title,
+      game_name: stream.game_name,
+      viewer_count: stream.viewer_count,
+      thumbnail_url: stream.thumbnail_url,
+      started_at: stream.started_at,
+    });
+  } catch (error) {
+    logger.error('public.twitch_live.fetch_failed', ctx(req, { event: 'public.twitch_live.fetch_failed', error: error.message }));
+    res.json({ is_live: false });
+  }
+});
+
+/**
+ * GET /api/university/youtube-live?type=handle|channel_id|custom&value=...
+ * Server-side YouTube Data API proxy — keeps API key off the client.
+ * Requires YOUTUBE_API_KEY in env.
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const youtubeLiveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/youtube-live', youtubeLiveLimiter, async (req, res) => {
+  const type = (req.query.type || '').toString().trim();
+  const value = (req.query.value || '').toString().trim();
+
+  const VALID_TYPES = ['handle', 'channel_id', 'custom'];
+  if (!VALID_TYPES.includes(type) || !value || value.length > 100) {
+    return res.status(400).json({ error: 'Invalid parameters' });
+  }
+
+  const { YOUTUBE_API_KEY } = process.env;
+  if (!YOUTUBE_API_KEY) return res.json({ is_live: false, error: 'YouTube not configured' });
+
+  try {
+    let channelId = type === 'channel_id' ? value : null;
+    if (!channelId) {
+      const searchResp = await fetch(
+        `https://www.googleapis.com/youtube/v3/channels?part=id,snippet&${type === 'handle' ? `forHandle=${encodeURIComponent('@' + value)}` : `forUsername=${encodeURIComponent(value)}`}&key=${YOUTUBE_API_KEY}`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (!searchResp.ok) return res.json({ is_live: false });
+      const searchData = await searchResp.json();
+      channelId = searchData.items?.[0]?.id;
+      if (!channelId) return res.json({ is_live: false });
+    }
+
+    const liveResp = await fetch(
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${encodeURIComponent(channelId)}&eventType=live&type=video&key=${YOUTUBE_API_KEY}`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!liveResp.ok) return res.json({ is_live: false });
+    const liveData = await liveResp.json();
+    const item = liveData.items?.[0];
+    if (!item) return res.json({ is_live: false });
+
+    res.json({
+      is_live: true,
+      title: item.snippet?.title,
+      thumbnail_url: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url,
+      channel_name: item.snippet?.channelTitle,
+      video_id: item.id?.videoId,
+    });
+  } catch (error) {
+    logger.error('public.youtube_live.fetch_failed', ctx(req, { event: 'public.youtube_live.fetch_failed', error: error.message }));
+    res.json({ is_live: false });
+  }
+});
+
+/**
+ * GET /api/university/oembed?url=...
+ * Server-side oEmbed proxy for social posts (Twitter/X, TikTok).
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const OEMBED_ALLOWLIST = [
+  { pattern: /^https:\/\/(www\.)?(twitter\.com|x\.com)\//, endpoint: 'https://publish.twitter.com/oembed' },
+  { pattern: /^https:\/\/(www\.)?tiktok\.com\//, endpoint: 'https://www.tiktok.com/oembed' },
+];
+
+const oembedLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/oembed', oembedLimiter, async (req, res) => {
+  const url = (req.query.url || '').toString().trim();
+  if (!url) return res.status(400).json({ error: 'Missing url parameter' });
+
+  const allowed = OEMBED_ALLOWLIST.find(a => a.pattern.test(url));
+  if (!allowed) return res.status(400).json({ error: 'URL not in allowlist' });
+
+  try {
+    const oembedUrl = `${allowed.endpoint}?url=${encodeURIComponent(url)}`;
+    const resp = await fetch(oembedUrl, {
+      headers: { 'User-Agent': 'EsportSocManager/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return res.status(502).json({ error: 'oEmbed provider error' });
+    const data = await resp.json();
+    res.json({ html: data.html, author_name: data.author_name, provider_name: data.provider_name });
+  } catch (error) {
+    logger.error('public.oembed.fetch_failed', ctx(req, { event: 'public.oembed.fetch_failed', error: error.message }));
+    res.status(502).json({ error: 'Failed to fetch embed' });
+  }
+});
+
+/**
  * GET /api/university/:slug
  * Get university profile: uni info + page config + visible sections
  */
@@ -835,6 +1005,74 @@ router.post('/:slug/report', reportLimiter, async (req, res) => {
     }
     logger.error('public.report.submit_failed', ctx(req, { event: 'public.report.submit_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/games-showcase
+ * Public: list of active games the university competes in, with team counts.
+ */
+router.get('/:slug/games-showcase', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
+
+    const result = await req.db.query(
+      `SELECT g.game_id, g.game_name, g.image_url,
+              COUNT(DISTINCT t.team_id)::int AS team_count
+       FROM team t
+       JOIN game g ON g.game_id = t.game_id
+       WHERE t.uni_id = $1 AND t.is_active = TRUE
+       GROUP BY g.game_id, g.game_name, g.image_url
+       ORDER BY team_count DESC, g.game_name ASC`,
+      [uni.uni_id]
+    );
+    res.json({ games: result.rows });
+  } catch (error) {
+    logger.error('public.games_showcase.fetch_failed', ctx(req, { event: 'public.games_showcase.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch games' });
+  }
+});
+
+/**
+ * GET /api/university/:slug/match-results
+ * Public: recent confirmed scrim/exhibition results for all teams in this university.
+ */
+router.get('/:slug/match-results', async (req, res) => {
+  const { slug } = req.params;
+  const limit = Math.min(parseInt(req.query.limit, 10) || 10, 50);
+  try {
+    const uni = await resolveUni(req.db, slug);
+    if (!uni) return res.status(404).json({ error: 'University not found' });
+    if (rejectIfDisabled(uni, res)) return;
+
+    const result = await req.db.query(
+      `SELECT sm.match_id, sm.match_type, sm.scheduled_at, sm.status,
+              sm.challenger_team_id, sm.challenged_team_id,
+              sr.winner_team_id, sr.score, sr.confirmed_at,
+              t1.team_name AS challenger_name, t1.logo_url AS challenger_logo,
+              t2.team_name AS challenged_name, t2.logo_url AS challenged_logo,
+              u1.uni_name AS challenger_uni, u2.uni_name AS challenged_uni,
+              g.game_name, g.image_url AS game_image_url
+       FROM scrim_match sm
+       JOIN scrim_result sr ON sr.match_id = sm.match_id AND sr.result_status = 'confirmed'
+       JOIN team t1 ON t1.team_id = sm.challenger_team_id
+       JOIN team t2 ON t2.team_id = sm.challenged_team_id
+       LEFT JOIN university u1 ON u1.uni_id = t1.uni_id
+       LEFT JOIN university u2 ON u2.uni_id = t2.uni_id
+       JOIN game g ON g.game_id = sm.game_id
+       WHERE sm.status = 'completed'
+         AND (t1.uni_id = $1 OR t2.uni_id = $1)
+       ORDER BY sr.confirmed_at DESC NULLS LAST, sm.scheduled_at DESC
+       LIMIT $2`,
+      [uni.uni_id, limit]
+    );
+    res.json({ results: result.rows });
+  } catch (error) {
+    logger.error('public.match_results.fetch_failed', ctx(req, { event: 'public.match_results.fetch_failed', error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch match results' });
   }
 });
 

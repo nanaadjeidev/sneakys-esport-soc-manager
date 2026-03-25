@@ -27,6 +27,18 @@ import CustomImageSection from '../components/university/sections/CustomImageSec
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
 import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
 import CommitteeMembersSection from '../components/university/sections/CommitteeMembersSection';
+import CountdownSection from '../components/university/sections/CountdownSection';
+import FaqSection from '../components/university/sections/FaqSection';
+import AlumniSection from '../components/university/sections/AlumniSection';
+import GamesShowcaseSection from '../components/university/sections/GamesShowcaseSection';
+import GallerySection from '../components/university/sections/GallerySection';
+import VideoEmbedSection from '../components/university/sections/VideoEmbedSection';
+import TwitchLiveSection from '../components/university/sections/TwitchLiveSection';
+import YouTubeLiveSection from '../components/university/sections/YouTubeLiveSection';
+import SocialWallSection from '../components/university/sections/SocialWallSection';
+import CustomHtmlSection from '../components/university/sections/CustomHtmlSection';
+import TrophyCabinetSection from '../components/university/sections/TrophyCabinetSection';
+import MatchResultsSection from '../components/university/sections/MatchResultsSection';
 import PremiumBadge from '../components/shared/PremiumBadge';
 import { TeamHoverCard } from '../components/shared/TeamHoverCard';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
@@ -688,12 +700,12 @@ const UniversityProfilePage = () => {
           {profile.logo_url && (
             <img src={profile.logo_url} alt={profile.uni_name} className="w-7 h-7 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
-            {profile.uni_name}
-          </span>
-          {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
-
-          <div className="flex-1" />
+          <div className="flex-1 min-w-0 flex items-center gap-1.5">
+            <span className="font-bold truncate" style={{ color: textColor }}>
+              {profile.uni_name}
+            </span>
+            {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
+          </div>
 
           {/* Social icons - lg+ only */}
           {hasSocials && (
@@ -861,7 +873,7 @@ const UniversityProfilePage = () => {
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} layout={profile.config?.committee_tab_layout || 'grid'} />}
         {tab === 'members-only' && canSeeMembersOnly && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
         {tab === 'members-only' && !canSeeMembersOnly && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
@@ -1049,6 +1061,30 @@ function renderSection(
       return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'committee_grid':
       return <CommitteeMembersSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'countdown':
+      return <CountdownSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'faq':
+      return <FaqSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'alumni':
+      return <AlumniSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'games_showcase':
+      return <GamesShowcaseSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'gallery':
+      return <GallerySection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'video_embed':
+      return <VideoEmbedSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'twitch_live':
+      return <TwitchLiveSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} />;
+    case 'youtube_live':
+      return <YouTubeLiveSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} />;
+    case 'social_wall':
+      return null;
+    case 'custom_html':
+      return <CustomHtmlSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'trophy_cabinet':
+      return <TrophyCabinetSection key={section.section_id} section={section} achievements={achievements} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'match_results':
+      return <MatchResultsSection key={section.section_id} section={section} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     default:
       return null;
   }
@@ -1084,11 +1120,13 @@ const CommitteeTab = ({
   accentColor,
   cardColor,
   textColor,
+  layout = 'grid',
 }: {
   uniSlug: string;
   accentColor: string;
   cardColor: string;
   textColor: string;
+  layout?: string;
 }) => {
   const [currentMembers, setCurrentMembers] = useState<PublicCommitteeMember[]>([]);
   const [currentYear, setCurrentYear] = useState<CommitteeYearPublic | null>(null);
@@ -1151,35 +1189,93 @@ const CommitteeTab = ({
         <p className="text-center py-12" style={{ color: textColor, opacity: 0.5 }}>No committee members listed yet.</p>
       )}
 
-      {/* Current committee - grouped by role */}
-      {grouped.map(group => (
-        <div key={group.roleId} className="mb-10">
-          <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
-            {group.roleName}
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {group.members.map(member => {
-              const card = (
-                <div className="rounded-xl p-5 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
-                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
-                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
-                  <p className="mt-3 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
-                  {member.custom_description && (
-                    <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
-                      "{member.custom_description}"
-                    </p>
-                  )}
-                </div>
-              );
-              return member.username ? (
-                <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{card}</Link>
-              ) : (
-                <div key={`${member.user_id}-${member.role_id}`}>{card}</div>
-              );
-            })}
+      {/* Current committee */}
+      {layout === 'list' ? (
+        grouped.map(group => (
+          <div key={group.roleId} className="mb-8">
+            <h3 className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>
+              {group.roleName}
+            </h3>
+            <div className="space-y-2">
+              {group.members.map(member => {
+                const row = (
+                  <div
+                    className="flex items-center gap-3 p-3 rounded-xl border transition-all duration-150 hover:opacity-80"
+                    style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+                  >
+                    <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate" style={{ color: textColor }}>{member.display_name}</p>
+                      {member.custom_description && (
+                        <p className="text-xs italic mt-0.5 line-clamp-2" style={{ color: `${accentColor}99` }}>"{member.custom_description}"</p>
+                      )}
+                    </div>
+                  </div>
+                );
+                return member.username ? (
+                  <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{row}</Link>
+                ) : (
+                  <div key={`${member.user_id}-${member.role_id}`}>{row}</div>
+                );
+              })}
+            </div>
           </div>
+        ))
+      ) : layout === 'cards_with_role' ? (
+        <div className="flex flex-wrap gap-4 mb-10">
+          {grouped.flatMap(g => g.members.map(m => ({ ...m, roleName: g.roleName }))).map(member => {
+            const card = (
+              <div
+                className="rounded-xl p-4 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+                style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+              >
+                <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                <span className="mt-2 text-xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+                  {member.roleName}
+                </span>
+                <p className="mt-1.5 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                {member.custom_description && (
+                  <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>"{member.custom_description}"</p>
+                )}
+              </div>
+            );
+            return member.username ? (
+              <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block w-[calc(50%-0.5rem)] sm:w-36 md:w-40">{card}</Link>
+            ) : (
+              <div key={`${member.user_id}-${member.role_id}`} className="w-[calc(50%-0.5rem)] sm:w-36 md:w-40">{card}</div>
+            );
+          })}
         </div>
-      ))}
+      ) : (
+        grouped.map(group => (
+          <div key={group.roleId} className="mb-10">
+            <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
+              {group.roleName}
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {group.members.map(member => {
+                const card = (
+                  <div className="rounded-xl p-5 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+                    style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
+                    <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                    <p className="mt-3 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                    {member.custom_description && (
+                      <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
+                        "{member.custom_description}"
+                      </p>
+                    )}
+                  </div>
+                );
+                return member.username ? (
+                  <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{card}</Link>
+                ) : (
+                  <div key={`${member.user_id}-${member.role_id}`}>{card}</div>
+                );
+              })}
+            </div>
+          </div>
+        ))
+      )}
 
       {/* Past committees */}
       {pastYears.length > 0 && (
@@ -1212,21 +1308,53 @@ const CommitteeTab = ({
                 </button>
                 {isOpen && (
                   <div className="px-5 py-5" style={{ backgroundColor: `${accentColor}08` }}>
-                    {pastGrouped.length > 0 ? pastGrouped.map(group => (
-                      <div key={group.roleId} className="mb-8">
-                        <h4 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>{group.roleName}</h4>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                          {group.members.map(member => (
+                    {pastGrouped.length > 0 ? (
+                      layout === 'list' ? (
+                        pastGrouped.map(group => (
+                          <div key={group.roleId} className="mb-6">
+                            <h4 className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: accentColor }}>{group.roleName}</h4>
+                            <div className="space-y-2">
+                              {group.members.map(member => (
+                                <div key={`${member.user_id}-${member.role_id}`}
+                                  className="flex items-center gap-3 p-3 rounded-xl border"
+                                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
+                                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                                  <p className="text-sm font-semibold truncate flex-1" style={{ color: textColor }}>{member.display_name}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      ) : layout === 'cards_with_role' ? (
+                        <div className="flex flex-wrap gap-3">
+                          {pastGrouped.flatMap(g => g.members.map(m => ({ ...m, roleName: g.roleName }))).map(member => (
                             <div key={`${member.user_id}-${member.role_id}`}
-                              className="rounded-xl p-4 flex flex-col items-center text-center border"
+                              className="w-[calc(50%-0.375rem)] sm:w-32 rounded-xl p-3 flex flex-col items-center text-center border"
                               style={{ backgroundColor: cardColor, borderColor: `${accentColor}18` }}>
                               <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
-                              <p className="mt-2 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                              <span className="mt-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>{member.roleName}</span>
+                              <p className="mt-1 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )) : (
+                      ) : (
+                        pastGrouped.map(group => (
+                          <div key={group.roleId} className="mb-8">
+                            <h4 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>{group.roleName}</h4>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                              {group.members.map(member => (
+                                <div key={`${member.user_id}-${member.role_id}`}
+                                  className="rounded-xl p-4 flex flex-col items-center text-center border"
+                                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}18` }}>
+                                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                                  <p className="mt-2 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )
+                    ) : (
                       <p className="text-sm" style={{ color: textColor, opacity: 0.4 }}>No member data for this year.</p>
                     )}
                   </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDialog } from '../../../contexts/DialogContext';
 import homeTheme from '../../../config/homeTheme';
 import ArticleEditor from './ArticleEditor';
 import { ArticleSummary, ArticlePayload } from '../../../types/universityProfile';
@@ -17,6 +18,7 @@ const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const ArticlesManager = ({ uniId }: Props) => {
+  const dialog = useDialog();
   const [articles, setArticles] = useState<ArticleSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
@@ -72,7 +74,7 @@ const ArticlesManager = ({ uniId }: Props) => {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Delete this article?')) return;
+    if (!await dialog.confirm({ message: 'Delete this article?', variant: 'danger' })) return;
     try {
       await deletePageArticle(uniId, id);
       setArticles(prev => prev.filter(a => a.article_id !== id));

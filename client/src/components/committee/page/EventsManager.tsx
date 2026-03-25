@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDialog } from '../../../contexts/DialogContext';
 import homeTheme from '../../../config/homeTheme';
 import EventModal from './EventModal';
 import { EventPayload } from '../../../types/universityProfile';
@@ -54,6 +55,7 @@ const DiscordIcon = ({ size = 14 }: { size?: number }) => (
 );
 
 const EventsManager = ({ uniId }: Props) => {
+  const dialog = useDialog();
   const [events, setEvents] = useState<PageEvent[]>([]);
   const [trialEvents, setTrialEvents] = useState<TrialEvent[]>([]);
   const [games, setGames] = useState<Game[]>([]);
@@ -116,7 +118,7 @@ const EventsManager = ({ uniId }: Props) => {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Delete this event?')) return;
+    if (!await dialog.confirm({ message: 'Delete this event?', variant: 'danger' })) return;
     try {
       await deletePageEvent(uniId, id);
       setEvents(prev => prev.filter(e => e.event_id !== id));
