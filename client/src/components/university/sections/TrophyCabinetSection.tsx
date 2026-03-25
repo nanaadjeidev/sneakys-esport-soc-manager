@@ -33,14 +33,17 @@ const TrophyCabinetSection = ({
 }: Props) => {
   const title = (section.config?.title as string) || 'Trophy Cabinet';
   const limit = Math.min(parseInt((section.config?.limit as string) || '12', 10) || 12, 50);
+  const selectedIds = (section.config?.selected_achievements as number[]) || [];
 
-  // Use only visible achievements, respecting the limit
-  const displayed = achievements.filter(a => a.is_visible !== false).slice(0, limit);
+  const filtered = selectedIds.length > 0
+    ? achievements.filter(a => selectedIds.includes(a.achievement_id))
+    : achievements.filter(a => a.is_visible !== false);
+  const displayed = filtered.slice(0, limit);
 
   if (displayed.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-5xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {displayed.map(a => {

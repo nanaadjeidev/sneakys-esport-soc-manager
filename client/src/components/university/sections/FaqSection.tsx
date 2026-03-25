@@ -22,9 +22,9 @@ const FaqSection = ({ section, accentColor = '#6366f1', subtitleStyle, isPremium
   if (items.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-3xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
-      <div className="space-y-2">
+      <div className="max-w-3xl space-y-2">
         {items.map((item, i) => {
           const isOpen = openIndex === i;
           return (

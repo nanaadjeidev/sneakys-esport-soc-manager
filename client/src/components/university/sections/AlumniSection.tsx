@@ -56,7 +56,7 @@ const AlumniSection = ({ section, accentColor = '#6366f1', cardColor = 'rgba(255
   if (entries.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-4xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {entries.map((entry, i) => (

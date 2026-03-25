@@ -207,7 +207,7 @@ router.get('/oembed', oembedLimiter, async (req, res) => {
   if (!allowed) return res.status(400).json({ error: 'URL not in allowlist' });
 
   try {
-    const oembedUrl = `${allowed.endpoint}?url=${encodeURIComponent(url)}&omit_script=true`;
+    const oembedUrl = `${allowed.endpoint}?url=${encodeURIComponent(url)}`;
     const resp = await fetch(oembedUrl, {
       headers: { 'User-Agent': 'EsportSocManager/1.0' },
       signal: AbortSignal.timeout(5000),

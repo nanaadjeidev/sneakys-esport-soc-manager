@@ -63,20 +63,22 @@ const VideoEmbedSection = ({ section, accentColor = '#6366f1', subtitleStyle, is
   if (!resolved) return null;
 
   return (
-    <div className="py-10 px-4 max-w-4xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       {title && (
         <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-6" />
       )}
-      <div className="relative w-full rounded-xl overflow-hidden" style={{ paddingBottom: '56.25%' /* 16:9 */ }}>
-        <iframe
-          src={resolved.embedUrl}
-          title={title || 'Video'}
-          className="absolute inset-0 w-full h-full"
-          allowFullScreen
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-fullscreen"
-          loading="lazy"
-        />
+      <div className="max-w-4xl">
+        <div className="relative w-full rounded-xl overflow-hidden" style={{ paddingBottom: '56.25%' /* 16:9 */ }}>
+          <iframe
+            src={resolved.embedUrl}
+            title={title || 'Video'}
+            className="absolute inset-0 w-full h-full"
+            allowFullScreen
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-fullscreen"
+            loading="lazy"
+          />
+        </div>
       </div>
     </div>
   );

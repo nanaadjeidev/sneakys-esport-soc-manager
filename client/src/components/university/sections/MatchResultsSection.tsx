@@ -74,7 +74,7 @@ const MatchResultsSection = ({
   if (results.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-4xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       <div className="space-y-3">
         {results.map(r => {

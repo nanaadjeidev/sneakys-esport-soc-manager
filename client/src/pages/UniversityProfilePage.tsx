@@ -1078,7 +1078,7 @@ function renderSection(
     case 'youtube_live':
       return <YouTubeLiveSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} />;
     case 'social_wall':
-      return <SocialWallSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+      return null;
     case 'custom_html':
       return <CustomHtmlSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'trophy_cabinet':

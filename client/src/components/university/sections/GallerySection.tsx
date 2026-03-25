@@ -28,7 +28,7 @@ const GallerySection = ({ section, accentColor = '#6366f1', subtitleStyle, isPre
   if (safeImages.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-5xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       {title && (
         <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       )}

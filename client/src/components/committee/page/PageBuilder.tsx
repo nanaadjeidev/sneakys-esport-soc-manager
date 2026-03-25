@@ -26,6 +26,7 @@ import {
   getPageSections,
   updatePageConfig,
   updatePageSections,
+  getPageAchievements,
 } from '../../../services/committeePageService';
 import { getTeamCategories } from '../../../services/committeeService';
 import { getUniversityTeams } from '../../../services/publicService';
@@ -186,7 +187,7 @@ const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boo
   { type: 'video_embed',            label: 'Video Embed'          },
   { type: 'twitch_live',            label: 'Twitch Live'          },
   { type: 'youtube_live',           label: 'YouTube Live'         },
-  { type: 'social_wall',            label: 'Social Wall'          },
+
   { type: 'custom_image',           label: 'Image'                },
   { type: 'discord_widget',         label: 'Discord Widget'       },
   { type: 'discord_announcements',  label: 'Discord Announcements', requiresDiscord: true },
@@ -303,6 +304,63 @@ const CategorySelector = ({
         </option>
       ))}
     </select>
+  );
+};
+
+// ---- Achievement Selector (for trophy_cabinet config) ----
+interface AchievementOption { achievement_id: number; competition: string; placement: string; game_name: string | null; season: string | null; }
+
+const AchievementSelector = ({
+  uniId,
+  selectedIds,
+  onChange,
+}: {
+  uniId: number;
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) => {
+  const [achievements, setAchievements] = useState<AchievementOption[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    getPageAchievements(uniId)
+      .then(d => setAchievements(d.achievements as AchievementOption[]))
+      .finally(() => setLoading(false));
+  }, [uniId]);
+
+  if (loading) return <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>Loading achievements…</p>;
+  if (achievements.length === 0) return (
+    <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>
+      No achievements found. Add them in the Achievements manager.
+    </p>
+  );
+
+  const toggle = (id: number) => {
+    onChange(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]);
+  };
+
+  return (
+    <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+      {achievements.map(a => {
+        const checked = selectedIds.includes(a.achievement_id);
+        const label = [a.placement, a.competition, a.game_name, a.season].filter(Boolean).join(' · ');
+        return (
+          <label
+            key={a.achievement_id}
+            className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-sm transition-colors"
+            style={{ backgroundColor: checked ? `${homeTheme.accents.primary}18` : 'transparent' }}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggle(a.achievement_id)}
+              className="shrink-0"
+            />
+            <span style={{ color: checked ? homeTheme.text.primary : homeTheme.text.muted }}>{label}</span>
+          </label>
+        );
+      })}
+    </div>
   );
 };
 
@@ -831,7 +889,8 @@ const SortableTile = ({
             </p>
           </div>
         );
-      case 'trophy_cabinet':
+      case 'trophy_cabinet': {
+        const selectedAchievements = (section.config?.selected_achievements as number[]) || [];
         return (
           <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
             <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
@@ -843,11 +902,36 @@ const SortableTile = ({
                 value={(section.config?.limit as number) || 12}
                 onChange={e => onConfigChange('limit', parseInt(e.target.value, 10) || 12)} />
             </div>
-            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-              Displays achievements from your Achievements manager. Manage and order them there.
-            </p>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Select achievements to display
+                </label>
+                {selectedAchievements.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-xs underline"
+                    style={{ color: homeTheme.text.muted }}
+                    onClick={() => onConfigChange('selected_achievements', [])}
+                  >
+                    Clear selection
+                  </button>
+                )}
+              </div>
+              <AchievementSelector
+                uniId={uniId}
+                selectedIds={selectedAchievements}
+                onChange={ids => onConfigChange('selected_achievements', ids)}
+              />
+              {selectedAchievements.length === 0 && (
+                <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                  No achievements selected — all visible achievements will be shown.
+                </p>
+              )}
+            </div>
           </div>
         );
+      }
       case 'match_results':
         return (
           <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>

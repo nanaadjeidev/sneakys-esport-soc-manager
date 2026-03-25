@@ -60,20 +60,22 @@ const CountdownSection = ({ section, accentColor = '#6366f1', subtitleStyle, isP
   if (!targetDate || isNaN(targetDate.getTime())) return null;
 
   return (
-    <div className="py-10 px-4 max-w-3xl mx-auto text-center">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       {title && (
         <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       )}
-      {timeLeft.expired ? (
-        <p className="text-lg" style={{ color: 'rgba(255,255,255,0.6)' }}>{expiredMessage}</p>
-      ) : (
-        <div className="flex justify-center gap-3 sm:gap-5 flex-wrap">
-          <Digit value={timeLeft.days} label="Days" accentColor={accentColor} />
-          <Digit value={timeLeft.hours} label="Hours" accentColor={accentColor} />
-          <Digit value={timeLeft.minutes} label="Minutes" accentColor={accentColor} />
-          <Digit value={timeLeft.seconds} label="Seconds" accentColor={accentColor} />
-        </div>
-      )}
+      <div className="max-w-3xl mx-auto text-center">
+        {timeLeft.expired ? (
+          <p className="text-lg" style={{ color: 'rgba(255,255,255,0.6)' }}>{expiredMessage}</p>
+        ) : (
+          <div className="flex justify-center gap-3 sm:gap-5 flex-wrap">
+            <Digit value={timeLeft.days} label="Days" accentColor={accentColor} />
+            <Digit value={timeLeft.hours} label="Hours" accentColor={accentColor} />
+            <Digit value={timeLeft.minutes} label="Minutes" accentColor={accentColor} />
+            <Digit value={timeLeft.seconds} label="Seconds" accentColor={accentColor} />
+          </div>
+        )}
+      </div>
     </div>
   );
 };

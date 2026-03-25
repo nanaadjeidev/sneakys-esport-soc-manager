@@ -42,7 +42,7 @@ const GamesShowcaseSection = ({ section, accentColor = '#6366f1', cardColor = 'r
   if (games.length === 0) return null;
 
   return (
-    <div className="py-10 px-4 max-w-5xl mx-auto">
+    <div className="py-10 px-4 max-w-7xl mx-auto">
       <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="mb-8" />
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         {games.map(game => (
