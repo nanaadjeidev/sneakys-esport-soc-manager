@@ -35,7 +35,7 @@ const imageUpload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (/jpeg|jpg|png|gif|webp/.test(path.extname(file.originalname).toLowerCase()) &&
-        /image/.test(file.mimetype)) {
+      /image/.test(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Only image files are allowed'));
@@ -135,11 +135,11 @@ router.put('/page/config', async (req, res) => {
          committee_tab_layout = EXCLUDED.committee_tab_layout
        RETURNING *`,
       [uni_id, hero_title || null, hero_subtitle || null, hero_image_url || null, hero_focal_x || 50, hero_focal_y || 50, about_text || null,
-       accent_color || null, bg_color || null, card_color || null, text_color || null,
-       discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
-       JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
-       hide_members_only_from_alumni === true,
-       resolvedTitleStyle, resolvedSubtitleStyle, resolvedCommitteeTabLayout]
+        accent_color || null, bg_color || null, card_color || null, text_color || null,
+        discord_widget_url || null, left_sidebar_width || 320, right_sidebar_width || 320,
+        JSON.stringify(social_links || {}), JSON.stringify(teams_visibility || {}), show_public_member_list !== false,
+        hide_members_only_from_alumni === true,
+        resolvedTitleStyle, resolvedSubtitleStyle, resolvedCommitteeTabLayout]
     );
     await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.UPDATE_PAGE_CONFIG, TARGET_TYPES.PAGE_CONFIG, parseInt(uni_id), {});
     res.json({ config: result.rows[0] });
@@ -332,12 +332,12 @@ router.post('/page/achievements/import-nse', async (req, res) => {
       'splatoon': 'splatoon 3',
       'overwatch': 'overwatch 2',
       'rainbow six siege': 'siege x',
-      'counter-strike: global offensive': 'cs2',
-      'counter strike: global offensive': 'cs2',
-      'counter-strike global offensive': 'cs2',
-      'counter strike global offensive': 'cs2',
-      'csgo': 'cs2',
-      'cs:go': 'cs2',
+      'counter-strike: global offensive': 'Counter-Strike 2',
+      'counter strike: global offensive': 'Counter-Strike 2',
+      'counter-strike global offensive': 'Counter-Strike 2',
+      'counter strike global offensive': 'Counter-Strike 2',
+      'csgo': 'Counter-Strike 2',
+      'cs:go': 'Counter-Strike 2',
     };
 
     // Fuzzy-match game names against games in the DB (case-insensitive, with alias resolution)
