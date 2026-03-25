@@ -685,8 +685,8 @@ router.put('/page/contact', validate(ContactInfoSchema), async (req, res) => {
  * Returns whether the setup walkthrough has been completed for this university.
  * Presidents only.
  */
-router.get('/:uni_id/walkthrough-status', requirePermission('admin'), async (req, res) => {
-  const { uni_id } = req.params;
+router.get('/page/walkthrough-status', requirePermission('admin'), async (req, res) => {
+  const uni_id = req.params.uni_id;
   try {
     const result = await req.db.query(
       'SELECT setup_walkthrough_completed FROM University WHERE uni_id = $1',
@@ -705,8 +705,8 @@ router.get('/:uni_id/walkthrough-status', requirePermission('admin'), async (req
  * Marks the setup walkthrough as completed for this university.
  * Presidents only.
  */
-router.post('/:uni_id/walkthrough-complete', requirePermission('admin'), async (req, res) => {
-  const { uni_id } = req.params;
+router.post('/page/walkthrough-complete', requirePermission('admin'), async (req, res) => {
+  const uni_id = req.params.uni_id;
   try {
     await req.db.query(
       'UPDATE University SET setup_walkthrough_completed = TRUE WHERE uni_id = $1',
