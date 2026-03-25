@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
 import AchievementModal from './AchievementModal';
+import NseImportModal from './NseImportModal';
 import { PublicAchievement, AchievementPayload } from '../../../types/universityProfile';
 import { GameBadge, GameOption } from '../../shared/GameBadge';
 import {
@@ -28,6 +29,7 @@ const AchievementsManager = ({ uniId }: Props) => {
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState<PublicAchievement | null>(null);
   const [error, setError] = useState('');
 
@@ -86,13 +88,22 @@ const AchievementsManager = ({ uniId }: Props) => {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Achievements</h2>
-        <button
-          onClick={() => { setEditing(null); setShowModal(true); }}
-          className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
-          style={{ backgroundColor: homeTheme.accents.primary }}
-        >
-          + Add Achievement
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowImport(true)}
+            className="px-4 py-2 rounded-lg text-sm font-semibold border"
+            style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary, backgroundColor: `${homeTheme.accents.primary}11` }}
+          >
+            Import from NSE
+          </button>
+          <button
+            onClick={() => { setEditing(null); setShowModal(true); }}
+            className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
+            style={{ backgroundColor: homeTheme.accents.primary }}
+          >
+            + Add Achievement
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -157,6 +168,18 @@ const AchievementsManager = ({ uniId }: Props) => {
       {showModal && (
         <AchievementModal uniId={uniId} initial={editing || undefined} games={games} teams={teams}
           onSave={handleSave} onClose={() => { setShowModal(false); setEditing(null); }} />
+      )}
+
+      {showImport && (
+        <NseImportModal
+          uniId={uniId}
+          onImported={async () => {
+            const ach = await getPageAchievements(uniId);
+            setAchievements(ach.achievements || []);
+            setShowImport(false);
+          }}
+          onClose={() => setShowImport(false)}
+        />
       )}
     </div>
   );
