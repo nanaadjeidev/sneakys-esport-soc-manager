@@ -52,6 +52,176 @@ function rejectIfDisabled(uni, res) {
 }
 
 /**
+ * GET /api/university/twitch-live?channel=channelname
+ * Server-side Twitch Helix proxy — keeps client credentials off the client.
+ * Requires TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in env.
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const twitchTokenCache = { token: null, expiresAt: 0 };
+async function getTwitchAppToken() {
+  if (twitchTokenCache.token && Date.now() < twitchTokenCache.expiresAt) {
+    return twitchTokenCache.token;
+  }
+  const { TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET } = process.env;
+  if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) return null;
+
+  const resp = await fetch(
+    `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(TWITCH_CLIENT_ID)}&client_secret=${encodeURIComponent(TWITCH_CLIENT_SECRET)}&grant_type=client_credentials`,
+    { method: 'POST' }
+  );
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  twitchTokenCache.token = data.access_token;
+  twitchTokenCache.expiresAt = Date.now() + (data.expires_in - 60) * 1000;
+  return twitchTokenCache.token;
+}
+
+const twitchLiveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/twitch-live', twitchLiveLimiter, async (req, res) => {
+  const channel = (req.query.channel || '').toString().trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (!channel) return res.status(400).json({ error: 'Missing channel parameter' });
+
+  const { TWITCH_CLIENT_ID } = process.env;
+  if (!TWITCH_CLIENT_ID) return res.json({ is_live: false, error: 'Twitch not configured' });
+
+  try {
+    const token = await getTwitchAppToken();
+    if (!token) return res.json({ is_live: false });
+
+    const resp = await fetch(`https://api.twitch.tv/helix/streams?user_login=${encodeURIComponent(channel)}`, {
+      headers: {
+        'Client-ID': TWITCH_CLIENT_ID,
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!resp.ok) return res.json({ is_live: false });
+    const data = await resp.json();
+    const stream = data.data?.[0];
+    if (!stream) return res.json({ is_live: false });
+
+    res.json({
+      is_live: true,
+      title: stream.title,
+      game_name: stream.game_name,
+      viewer_count: stream.viewer_count,
+      thumbnail_url: stream.thumbnail_url,
+      started_at: stream.started_at,
+    });
+  } catch (error) {
+    logger.error('public.twitch_live.fetch_failed', ctx(req, { event: 'public.twitch_live.fetch_failed', error: error.message }));
+    res.json({ is_live: false });
+  }
+});
+
+/**
+ * GET /api/university/youtube-live?type=handle|channel_id|custom&value=...
+ * Server-side YouTube Data API proxy — keeps API key off the client.
+ * Requires YOUTUBE_API_KEY in env.
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const youtubeLiveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/youtube-live', youtubeLiveLimiter, async (req, res) => {
+  const type = (req.query.type || '').toString().trim();
+  const value = (req.query.value || '').toString().trim();
+
+  const VALID_TYPES = ['handle', 'channel_id', 'custom'];
+  if (!VALID_TYPES.includes(type) || !value || value.length > 100) {
+    return res.status(400).json({ error: 'Invalid parameters' });
+  }
+
+  const { YOUTUBE_API_KEY } = process.env;
+  if (!YOUTUBE_API_KEY) return res.json({ is_live: false, error: 'YouTube not configured' });
+
+  try {
+    let channelId = type === 'channel_id' ? value : null;
+    if (!channelId) {
+      const searchResp = await fetch(
+        `https://www.googleapis.com/youtube/v3/channels?part=id,snippet&${type === 'handle' ? `forHandle=${encodeURIComponent('@' + value)}` : `forUsername=${encodeURIComponent(value)}`}&key=${YOUTUBE_API_KEY}`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (!searchResp.ok) return res.json({ is_live: false });
+      const searchData = await searchResp.json();
+      channelId = searchData.items?.[0]?.id;
+      if (!channelId) return res.json({ is_live: false });
+    }
+
+    const liveResp = await fetch(
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${encodeURIComponent(channelId)}&eventType=live&type=video&key=${YOUTUBE_API_KEY}`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!liveResp.ok) return res.json({ is_live: false });
+    const liveData = await liveResp.json();
+    const item = liveData.items?.[0];
+    if (!item) return res.json({ is_live: false });
+
+    res.json({
+      is_live: true,
+      title: item.snippet?.title,
+      thumbnail_url: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url,
+      channel_name: item.snippet?.channelTitle,
+      video_id: item.id?.videoId,
+    });
+  } catch (error) {
+    logger.error('public.youtube_live.fetch_failed', ctx(req, { event: 'public.youtube_live.fetch_failed', error: error.message }));
+    res.json({ is_live: false });
+  }
+});
+
+/**
+ * GET /api/university/oembed?url=...
+ * Server-side oEmbed proxy for social posts (Twitter/X, TikTok).
+ * NOTE: must be registered before /:slug to avoid slug wildcard capture.
+ */
+const OEMBED_ALLOWLIST = [
+  { pattern: /^https:\/\/(www\.)?(twitter\.com|x\.com)\//, endpoint: 'https://publish.twitter.com/oembed' },
+  { pattern: /^https:\/\/(www\.)?tiktok\.com\//, endpoint: 'https://www.tiktok.com/oembed' },
+];
+
+const oembedLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests' },
+});
+
+router.get('/oembed', oembedLimiter, async (req, res) => {
+  const url = (req.query.url || '').toString().trim();
+  if (!url) return res.status(400).json({ error: 'Missing url parameter' });
+
+  const allowed = OEMBED_ALLOWLIST.find(a => a.pattern.test(url));
+  if (!allowed) return res.status(400).json({ error: 'URL not in allowlist' });
+
+  try {
+    const oembedUrl = `${allowed.endpoint}?url=${encodeURIComponent(url)}&omit_script=true`;
+    const resp = await fetch(oembedUrl, {
+      headers: { 'User-Agent': 'EsportSocManager/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return res.status(502).json({ error: 'oEmbed provider error' });
+    const data = await resp.json();
+    res.json({ html: data.html, author_name: data.author_name, provider_name: data.provider_name });
+  } catch (error) {
+    logger.error('public.oembed.fetch_failed', ctx(req, { event: 'public.oembed.fetch_failed', error: error.message }));
+    res.status(502).json({ error: 'Failed to fetch embed' });
+  }
+});
+
+/**
  * GET /api/university/:slug
  * Get university profile: uni info + page config + visible sections
  */
@@ -903,178 +1073,6 @@ router.get('/:slug/match-results', async (req, res) => {
   } catch (error) {
     logger.error('public.match_results.fetch_failed', ctx(req, { event: 'public.match_results.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch match results' });
-  }
-});
-
-/**
- * GET /api/university/twitch-live?channel=channelname
- * Server-side Twitch Helix proxy — keeps client credentials off the client.
- * Requires TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in env.
- */
-const twitchTokenCache = { token: null, expiresAt: 0 };
-async function getTwitchAppToken() {
-  if (twitchTokenCache.token && Date.now() < twitchTokenCache.expiresAt) {
-    return twitchTokenCache.token;
-  }
-  const { TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET } = process.env;
-  if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) return null;
-
-  const resp = await fetch(
-    `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(TWITCH_CLIENT_ID)}&client_secret=${encodeURIComponent(TWITCH_CLIENT_SECRET)}&grant_type=client_credentials`,
-    { method: 'POST' }
-  );
-  if (!resp.ok) return null;
-  const data = await resp.json();
-  twitchTokenCache.token = data.access_token;
-  // Expire 60s before actual expiry for safety
-  twitchTokenCache.expiresAt = Date.now() + (data.expires_in - 60) * 1000;
-  return twitchTokenCache.token;
-}
-
-const twitchLiveLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Too many requests' },
-});
-
-router.get('/twitch-live', twitchLiveLimiter, async (req, res) => {
-  const channel = (req.query.channel || '').toString().trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-  if (!channel) return res.status(400).json({ error: 'Missing channel parameter' });
-
-  const { TWITCH_CLIENT_ID } = process.env;
-  if (!TWITCH_CLIENT_ID) return res.json({ is_live: false, error: 'Twitch not configured' });
-
-  try {
-    const token = await getTwitchAppToken();
-    if (!token) return res.json({ is_live: false });
-
-    const resp = await fetch(`https://api.twitch.tv/helix/streams?user_login=${encodeURIComponent(channel)}`, {
-      headers: {
-        'Client-ID': TWITCH_CLIENT_ID,
-        'Authorization': `Bearer ${token}`,
-      },
-    });
-    if (!resp.ok) return res.json({ is_live: false });
-    const data = await resp.json();
-    const stream = data.data?.[0];
-    if (!stream) return res.json({ is_live: false });
-
-    res.json({
-      is_live: true,
-      title: stream.title,
-      game_name: stream.game_name,
-      viewer_count: stream.viewer_count,
-      thumbnail_url: stream.thumbnail_url,
-      started_at: stream.started_at,
-    });
-  } catch (error) {
-    logger.error('public.twitch_live.fetch_failed', ctx(req, { event: 'public.twitch_live.fetch_failed', error: error.message }));
-    res.json({ is_live: false });
-  }
-});
-
-/**
- * GET /api/university/youtube-live?type=handle|channel_id|custom&value=...
- * Server-side YouTube Data API proxy — keeps API key off the client.
- * Requires YOUTUBE_API_KEY in env.
- */
-const youtubeLiveLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Too many requests' },
-});
-
-router.get('/youtube-live', youtubeLiveLimiter, async (req, res) => {
-  const type = (req.query.type || '').toString().trim();
-  const value = (req.query.value || '').toString().trim();
-
-  const VALID_TYPES = ['handle', 'channel_id', 'custom'];
-  if (!VALID_TYPES.includes(type) || !value || value.length > 100) {
-    return res.status(400).json({ error: 'Invalid parameters' });
-  }
-
-  const { YOUTUBE_API_KEY } = process.env;
-  if (!YOUTUBE_API_KEY) return res.json({ is_live: false, error: 'YouTube not configured' });
-
-  try {
-    // Step 1: resolve channel_id from handle/custom
-    let channelId = type === 'channel_id' ? value : null;
-    if (!channelId) {
-      const searchResp = await fetch(
-        `https://www.googleapis.com/youtube/v3/channels?part=id,snippet&${type === 'handle' ? `forHandle=${encodeURIComponent('@' + value)}` : `forUsername=${encodeURIComponent(value)}`}&key=${YOUTUBE_API_KEY}`,
-        { signal: AbortSignal.timeout(5000) }
-      );
-      if (!searchResp.ok) return res.json({ is_live: false });
-      const searchData = await searchResp.json();
-      channelId = searchData.items?.[0]?.id;
-      if (!channelId) return res.json({ is_live: false });
-    }
-
-    // Step 2: search for active live broadcasts on this channel
-    const liveResp = await fetch(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=${encodeURIComponent(channelId)}&eventType=live&type=video&key=${YOUTUBE_API_KEY}`,
-      { signal: AbortSignal.timeout(5000) }
-    );
-    if (!liveResp.ok) return res.json({ is_live: false });
-    const liveData = await liveResp.json();
-    const item = liveData.items?.[0];
-    if (!item) return res.json({ is_live: false });
-
-    res.json({
-      is_live: true,
-      title: item.snippet?.title,
-      thumbnail_url: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.default?.url,
-      channel_name: item.snippet?.channelTitle,
-      video_id: item.id?.videoId,
-    });
-  } catch (error) {
-    logger.error('public.youtube_live.fetch_failed', ctx(req, { event: 'public.youtube_live.fetch_failed', error: error.message }));
-    res.json({ is_live: false });
-  }
-});
-
-/**
- * GET /api/university/oembed?url=...
- * Server-side oEmbed proxy for social posts (Twitter/X, TikTok).
- * Prevents CORS issues and keeps any future API keys server-side.
- */
-const OEMBED_ALLOWLIST = [
-  { pattern: /^https:\/\/(www\.)?(twitter\.com|x\.com)\//, endpoint: 'https://publish.twitter.com/oembed' },
-  { pattern: /^https:\/\/(www\.)?tiktok\.com\//, endpoint: 'https://www.tiktok.com/oembed' },
-];
-
-const oembedLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  message: { error: 'Too many requests' },
-});
-
-router.get('/oembed', oembedLimiter, async (req, res) => {
-  const url = (req.query.url || '').toString().trim();
-  if (!url) return res.status(400).json({ error: 'Missing url parameter' });
-
-  const allowed = OEMBED_ALLOWLIST.find(a => a.pattern.test(url));
-  if (!allowed) return res.status(400).json({ error: 'URL not in allowlist' });
-
-  try {
-    const oembedUrl = `${allowed.endpoint}?url=${encodeURIComponent(url)}&omit_script=true`;
-    const resp = await fetch(oembedUrl, {
-      headers: { 'User-Agent': 'EsportSocManager/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!resp.ok) return res.status(502).json({ error: 'oEmbed provider error' });
-    const data = await resp.json();
-    // Only forward safe fields
-    res.json({ html: data.html, author_name: data.author_name, provider_name: data.provider_name });
-  } catch (error) {
-    logger.error('public.oembed.fetch_failed', ctx(req, { event: 'public.oembed.fetch_failed', error: error.message }));
-    res.status(502).json({ error: 'Failed to fetch embed' });
   }
 });
 
