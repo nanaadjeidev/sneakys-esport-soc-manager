@@ -148,7 +148,7 @@ export interface NsePreviewAchievement {
   link_url: string;
 }
 
-export async function bulkCreateAchievements(uniId: number, achievements: AchievementPayload[]): Promise<{ achievements: any[]; count: number }> {
+export async function bulkCreateAchievements(uniId: number, achievements: AchievementPayload[]): Promise<{ achievements: any[]; count: number; skipped?: number }> {
   const res = await fetch(`/api/committee/${uniId}/page/achievements/bulk`, {
     method: 'POST',
     credentials: 'include',

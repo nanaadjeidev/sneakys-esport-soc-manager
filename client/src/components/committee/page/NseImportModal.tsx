@@ -16,6 +16,7 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const [importedCount, setImportedCount] = useState<number | null>(null);
+  const [skippedCount, setSkippedCount] = useState(0);
 
   const handlePreview = async () => {
     setError('');
@@ -65,11 +66,12 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
           team_id: null,
           link_url: item.link_url,
           display_order: 0,
-          is_visible: true,
+          is_visible: false,
         };
       });
       const result = await bulkCreateAchievements(uniId, payloads);
       setImportedCount(result.count);
+      setSkippedCount(result.skipped ?? 0);
       onImported();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Import failed');
@@ -114,7 +116,8 @@ const NseImportModal = ({ uniId, onImported, onClose }: Props) => {
               {importedCount} achievement{importedCount !== 1 ? 's' : ''} imported
             </p>
             <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
-              You can edit or hide them from the achievements list.
+              {skippedCount > 0 && `${skippedCount} duplicate${skippedCount !== 1 ? 's' : ''} skipped. `}
+              All imported achievements are hidden — enable them from the achievements list.
             </p>
             <button
               onClick={onClose}

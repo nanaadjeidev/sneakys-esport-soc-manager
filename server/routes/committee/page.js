@@ -366,19 +366,36 @@ router.post('/page/achievements/bulk', async (req, res) => {
     const client = await req.db.connect();
     try {
       await client.query('BEGIN');
+
+      // Fetch existing achievements for this uni to detect duplicates
+      const existing = await client.query(
+        `SELECT competition, placement, season FROM universityachievement WHERE uni_id = $1`,
+        [uni_id]
+      );
+      const existingSet = new Set(
+        existing.rows.map(r => `${r.competition}|${r.placement}|${r.season ?? ''}`)
+      );
+
       const inserted = [];
+      let skipped = 0;
       for (const item of achievements) {
         const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = item;
         if (!competition || !placement) continue;
+
+        // Skip if a matching achievement already exists
+        const key = `${competition}|${placement}|${season ?? ''}`;
+        if (existingSet.has(key)) { skipped++; continue; }
+
         const result = await client.query(
           `INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
           [uni_id, competition, game_id || null, season || null, placement, team_name || null, team_id || null, link_url || null, display_order || 0, is_visible !== false]
         );
         inserted.push(result.rows[0]);
+        existingSet.add(key);
       }
       await client.query('COMMIT');
-      res.status(201).json({ achievements: inserted, count: inserted.length });
+      res.status(201).json({ achievements: inserted, count: inserted.length, skipped });
     } catch (err) {
       await client.query('ROLLBACK');
       res.status(500).json({ error: 'Bulk import failed' });
