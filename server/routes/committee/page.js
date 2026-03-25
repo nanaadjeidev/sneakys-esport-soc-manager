@@ -269,6 +269,135 @@ router.delete('/page/achievements/:achievement_id', async (req, res) => {
 });
 
 /**
+ * POST /api/committee/:uni_id/page/achievements/import-nse
+ * Scrape and preview achievements from an NSE university page.
+ * Returns parsed achievements for user review — does NOT write to DB.
+ */
+router.post('/page/achievements/import-nse', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { nse_url } = req.body;
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    if (!nse_url || typeof nse_url !== 'string') {
+      return res.status(400).json({ error: 'nse_url is required' });
+    }
+    const urlPattern = /^https?:\/\/(www\.)?nse\.gg\/universities\/[a-z0-9-]+\/?$/i;
+    if (!urlPattern.test(nse_url.trim())) {
+      return res.status(400).json({ error: 'URL must be an NSE university page, e.g. https://nse.gg/universities/university-of-portsmouth/' });
+    }
+
+    // Fetch NSE page with a 10s timeout
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let html;
+    try {
+      const response = await fetch(nse_url.trim(), {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EsportsSocManager/1.0)' },
+      });
+      clearTimeout(timeout);
+      if (!response.ok) return res.status(502).json({ error: `NSE returned HTTP ${response.status}` });
+      html = await response.text();
+    } catch (fetchErr) {
+      clearTimeout(timeout);
+      if (fetchErr.name === 'AbortError') return res.status(504).json({ error: 'NSE page timed out after 10 seconds' });
+      return res.status(502).json({ error: 'Could not reach NSE website' });
+    }
+
+    // Parse achievement cards from HTML
+    const { load } = await import('cheerio');
+    const $ = load(html);
+    const parsed = [];
+
+    $('.achievement-card').each((_, el) => {
+      const placement = $(el).find('h3').text().trim();
+      const gameAndSeason = $(el).find('p').text().trim();
+      if (!placement || !gameAndSeason) return;
+
+      // Split "Overwatch 2 Spring 2024" → game: "Overwatch 2", season: "Spring 2024"
+      const seasonMatch = gameAndSeason.match(/\b(Spring|Autumn|Fall|Winter|Summer)\s+\d{4}\b/i);
+      let gameName = gameAndSeason;
+      let season = null;
+      if (seasonMatch) {
+        gameName = gameAndSeason.slice(0, seasonMatch.index).trim();
+        season = seasonMatch[0];
+      }
+
+      parsed.push({ placement, game_name: gameName || null, season, competition: 'NSE', link_url: nse_url.trim() });
+    });
+
+    if (parsed.length === 0) {
+      return res.status(422).json({ error: 'No achievements found on that page. The NSE page structure may have changed.' });
+    }
+
+    // Fuzzy-match game names against games in the DB (case-insensitive)
+    const gamesResult = await req.db.query('SELECT game_id, game_name FROM game');
+    const dbGames = gamesResult.rows;
+
+    const withGameIds = parsed.map(item => {
+      if (!item.game_name) return { ...item, game_id: null };
+      const match = dbGames.find(g => g.game_name.toLowerCase() === item.game_name.toLowerCase());
+      return { ...item, game_id: match ? match.game_id : null };
+    });
+
+    res.json({ achievements: withGameIds, count: withGameIds.length });
+  } catch (err) {
+    res.status(500).json({ error: 'Import failed' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/achievements/bulk
+ * Bulk-insert multiple achievements in a single transaction.
+ */
+router.post('/page/achievements/bulk', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { achievements } = req.body;
+
+  if (!Array.isArray(achievements) || achievements.length === 0) {
+    return res.status(400).json({ error: 'achievements must be a non-empty array' });
+  }
+  if (achievements.length > 100) {
+    return res.status(400).json({ error: 'Cannot bulk import more than 100 achievements at once' });
+  }
+
+  try {
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_teams');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+
+    const client = await req.db.connect();
+    try {
+      await client.query('BEGIN');
+      const inserted = [];
+      for (const item of achievements) {
+        const { competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible } = item;
+        if (!competition || !placement) continue;
+        const result = await client.query(
+          `INSERT INTO universityachievement (uni_id, competition, game_id, season, placement, team_name, team_id, link_url, display_order, is_visible)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+          [uni_id, competition, game_id || null, season || null, placement, team_name || null, team_id || null, link_url || null, display_order || 0, is_visible !== false]
+        );
+        inserted.push(result.rows[0]);
+      }
+      await client.query('COMMIT');
+      res.status(201).json({ achievements: inserted, count: inserted.length });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      res.status(500).json({ error: 'Bulk import failed' });
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    res.status(500).json({ error: 'Bulk import failed' });
+  }
+});
+
+/**
  * GET /api/committee/:uni_id/page/articles
  */
 router.get('/page/articles', async (req, res) => {
