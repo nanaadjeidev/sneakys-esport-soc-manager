@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDialog } from '../../../contexts/DialogContext';
 import homeTheme from '../../../config/homeTheme';
 import AchievementModal from './AchievementModal';
 import NseImportModal from './NseImportModal';
@@ -24,6 +25,7 @@ interface TeamOption {
 interface Props { uniId: number; }
 
 const AchievementsManager = ({ uniId }: Props) => {
+  const dialog = useDialog();
   const [achievements, setAchievements] = useState<PublicAchievement[]>([]);
   const [games, setGames] = useState<GameOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
@@ -94,7 +96,7 @@ const AchievementsManager = ({ uniId }: Props) => {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Delete this achievement?')) return;
+    if (!await dialog.confirm({ message: 'Delete this achievement?', variant: 'danger' })) return;
     try {
       await deletePageAchievement(uniId, id);
       setAchievements(prev => prev.filter(a => a.achievement_id !== id));

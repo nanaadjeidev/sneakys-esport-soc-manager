@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useDialog } from '../contexts/DialogContext';
 import {
   getMatchDashboard, submitGameResult, confirmGame, disputeGame,
   cancelMatch, requestMatchStart, confirmMatchStart, cancelMatchStart,
@@ -488,6 +489,7 @@ const ScrimDashboardPage = () => {
   const { matchId } = useParams<{ matchId: string }>();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const dialog = useDialog();
 
   const [data, setData] = useState<MatchDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -557,7 +559,7 @@ const ScrimDashboardPage = () => {
   const ss = statusStyle[match.status] || statusStyle.accepted;
 
   const handleCancel = async () => {
-    if (!window.confirm('Cancel this match?')) return;
+    if (!await dialog.confirm({ message: 'Cancel this match?', variant: 'danger' })) return;
     setCancelling(true);
     try {
       await cancelMatch(match.match_id);
