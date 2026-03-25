@@ -309,25 +309,18 @@ router.post('/page/achievements/import-nse', async (req, res) => {
     }
 
     // Parse achievement cards from HTML
+    // Real NSE structure: div.achievement > div.achievement-details > h1.achievement-name + small.achievement-description (x2)
     const { load } = await import('cheerio');
     const $ = load(html);
     const parsed = [];
 
-    $('.achievement-card').each((_, el) => {
-      const placement = $(el).find('h3').text().trim();
-      const gameAndSeason = $(el).find('p').text().trim();
-      if (!placement || !gameAndSeason) return;
-
-      // Split "Overwatch 2 Spring 2024" → game: "Overwatch 2", season: "Spring 2024"
-      const seasonMatch = gameAndSeason.match(/\b(Spring|Autumn|Fall|Winter|Summer)\s+\d{4}\b/i);
-      let gameName = gameAndSeason;
-      let season = null;
-      if (seasonMatch) {
-        gameName = gameAndSeason.slice(0, seasonMatch.index).trim();
-        season = seasonMatch[0];
-      }
-
-      parsed.push({ placement, game_name: gameName || null, season, competition: 'NSE', link_url: nse_url.trim() });
+    $('.achievement').each((_, el) => {
+      const placement = $(el).find('h1.achievement-name').text().trim();
+      const descriptions = $(el).find('small.achievement-description');
+      const gameName = descriptions.eq(0).text().trim() || null;
+      const season = descriptions.eq(1).text().trim() || null;
+      if (!placement) return;
+      parsed.push({ placement, game_name: gameName, season, competition: 'NSE', link_url: nse_url.trim() });
     });
 
     if (parsed.length === 0) {
