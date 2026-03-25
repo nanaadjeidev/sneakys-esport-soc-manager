@@ -1,5 +1,27 @@
 # Patch Notes
 
+## v1.2.0-beta - 2026-03-25
+
+### New Features
+
+- University pages now support a much broader set of section types, including countdowns, FAQs, alumni spotlights, galleries, game showcases, match results, video embeds, livestream blocks, custom HTML, and trophy cabinets.
+- Committee page builders can now curate trophy cabinet sections with specific achievements instead of only showing the full visible list.
+- Committee achievement management now includes an NSE import flow with review controls, safer defaults for imported entries, and inline visibility toggles.
+- Achievement imports now support game alias mapping and per-item remapping so mismatched game names can be corrected before publish.
+- Achievement lists now support multi-select bulk deletion for faster cleanup after imports or page refreshes.
+
+### Improvements
+
+- Committee member cards on public university pages now center more cleanly when a row is not full.
+- New and existing university page sections now use more consistent heading alignment and content widths across the public page.
+- Destructive actions across committee and admin flows now use the platform dialog system instead of browser-native alerts and confirms for a more consistent client experience.
+
+### Bug Fixes
+
+- Re-running bulk achievement imports now skips duplicates instead of creating repeated entries.
+- Imported achievements are hidden by default until they are reviewed and made visible.
+- Trophy cabinet rendering and related section layout issues were tightened up after the new page-section rollout.
+
 ## v1.1.2-beta - 2026-03-23
 
 ### Improvements
