@@ -157,10 +157,12 @@ const DemoWalkthrough: React.FC = () => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 16;
-    if (!rect) {
+    // For click-advances steps, always pin to bottom-centre so the tooltip
+    // can never sit on top of the element the user needs to click.
+    if (!rect || step?.clickAdvances) {
       return {
         position: 'fixed',
-        bottom: margin,
+        bottom: 28,
         left: '50%',
         transform: 'translateX(-50%)',
         width: TOOLTIP_W,

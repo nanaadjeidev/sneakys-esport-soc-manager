@@ -23,8 +23,8 @@ const STEPS: Step[] = [
     tab: 'roles',
     target: 'roles-create-btn',
     title: 'Add your committee positions',
-    description: 'Define the roles that make up your committee — President, Treasurer, Game Reps, and more. You can set permissions for each one.',
-    hint: 'Set up your roles before adding members so you can assign them straight away.',
+    description: 'Define the roles that make up your committee — President, Treasurer, Game Reps, and more. Create as many as you need, then click Next when you\'re done.',
+    hint: 'Each role can have its own permissions — controlling who can manage trials, teams, events, and more.',
   },
   {
     tab: 'members',
@@ -32,6 +32,13 @@ const STEPS: Step[] = [
     title: 'Add your committee',
     description: 'Ask your committee members to sign up to the platform first, then come back here to assign them their roles. Hit the button to add your first member.',
     hint: 'Share your sign-up page link with your committee before adding them here.',
+  },
+  {
+    tab: 'members',
+    target: 'members-add-btn',
+    title: 'Pre-invite by Discord',
+    description: "Don't want to wait for them to sign up? Use the Pre-invite by Discord tab to enter their Discord username. The bot will DM them and they'll be auto-assigned to their role the moment they log in.",
+    hint: 'This is great for sending invites to your whole committee in one go before launch.',
   },
   {
     tab: 'page',
@@ -45,9 +52,9 @@ const STEPS: Step[] = [
     tab: 'teams',
     target: 'teams-create-btn',
     title: 'Add your teams',
-    description: 'Set up your esports teams here. Each team can have its own roster, trial sign-ups, and match records.',
+    description: 'Create the teams students can sign up for trials to join. Each team is linked to a game — when players sign up for trials, they sign up per team.',
     optional: true,
-    hint: 'Come back to this whenever your team structure is ready.',
+    hint: 'Add teams now so they\'re ready when you create your first trial.',
   },
   {
     tab: 'events',
@@ -114,20 +121,32 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
   const [step, setStep] = useState(0);
   const current = STEPS[step];
 
-  // Detect when AddMemberModal is open so the spotlight can follow it
-  const [modalInDom, setModalInDom] = useState(false);
+  // Map from trigger button → modal/form data-walkthrough key
+  const MODAL_MAP: Record<string, string> = {
+    'members-add-btn': 'members-modal',
+    'roles-create-btn': 'roles-modal',
+    'teams-create-btn': 'teams-create-form',
+    'events-create-btn': 'events-modal',
+  };
+
+  // Detect when any create modal/form is mounted and switch spotlight to it
+  const [activeModal, setActiveModal] = useState<string | null>(null);
   useEffect(() => {
-    const check = () =>
-      setModalInDom(!!document.querySelector('[data-walkthrough="members-modal"]'));
+    const MODAL_KEYS = Object.values(MODAL_MAP);
+    const check = () => {
+      const found = MODAL_KEYS.find(k => !!document.querySelector(`[data-walkthrough="${k}"]`));
+      setActiveModal(found ?? null);
+    };
     check();
     const obs = new MutationObserver(check);
     obs.observe(document.body, { childList: true, subtree: true });
     return () => obs.disconnect();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // On the members step, spotlight the modal when it's open
+  // Follow modal when the current step's trigger has an open modal
   const spotlightTarget =
-    current.target === 'members-add-btn' && modalInDom ? 'members-modal' : current.target;
+    MODAL_MAP[current.target] === activeModal ? activeModal! : current.target;
   const [copied, setCopied] = useState(false);
 
   const signupUrl = 'https://www.esportsunihub.com';

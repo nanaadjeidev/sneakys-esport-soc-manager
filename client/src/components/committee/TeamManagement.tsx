@@ -776,7 +776,7 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
   };
 
   return (
-    <div className="mb-6 rounded-xl border p-5 space-y-4"
+    <div data-walkthrough="teams-create-form" className="mb-6 rounded-xl border p-5 space-y-4"
       style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}>
       <h4 className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>New Team</h4>
 
