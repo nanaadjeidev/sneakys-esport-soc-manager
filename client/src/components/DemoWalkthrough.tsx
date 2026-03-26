@@ -40,10 +40,10 @@ const STEPS: StepDef[] = [
     clickAdvances: true,
   },
   {
-    target: 'demo-lobby',
-    title: 'Your lobby',
-    desc: "Players have been auto-assigned into balanced 5v5 teams based on roles and seeding — 1 Tank, 2 DPS, 2 Support per side. The match is ready to begin.",
-    hint: "Click Auto Assign at any time to rebalance the teams.",
+    target: 'demo-adjust',
+    title: 'Balance your lobby',
+    desc: "Players are in the pool but not yet assigned. Click the Adjust button to open the team management panel, then hit Auto Assign Teams to let the system balance players by role and seeding. Click Next when the teams are set.",
+    hint: "You can also drag players between slots manually inside the panel.",
   },
   {
     target: 'demo-start-match',
@@ -72,7 +72,7 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-lobby',
     title: 'Player history',
-    desc: "Click any player's name in the lobby to open their full trial profile — every round's scores, the heroes they played, their running rating, and space for committee notes.",
+    desc: "Click the blue info button on any player card in the lobby to open their full trial profile — every round's scores, the heroes they played, their running rating, and space for committee notes.",
   },
   {
     target: 'demo-next-round',
@@ -92,9 +92,9 @@ const STEPS: StepDef[] = [
     desc: "The AI has generated balanced team recommendations based on all round data. It reshuffled players across the original matchups to create the fairest possible competitive teams.",
   },
   {
-    target: 'demo-move-player',
-    title: 'Move players',
-    desc: "Use the Move button on any player card to swap them into another team. Drag and drop also works. Average ratings update in real time as you adjust the lineup.",
+    target: 'demo-final-teams',
+    title: 'Adjust the lineup',
+    desc: "Drag players between teams to fine-tune the lineup. Average ratings update in real time as you move players. Toggle the sub checkbox on a player card to mark them as a substitute.",
   },
   {
     target: 'demo-save',

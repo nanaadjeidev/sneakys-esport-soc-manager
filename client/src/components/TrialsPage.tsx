@@ -29,6 +29,7 @@ import { useDialog } from '../contexts/DialogContext';
 import { useDemoTrialContext } from '../contexts/DemoTrialContext';
 import { useTrialSocket } from '../hooks/useTrialSocket';
 import { getTrialInitGame } from '../services/trialsService';
+import { heroes as owHeroes } from '../types/overwatch';
 import * as committeeService from '../services/committeeService';
 import * as publicService from '../services/publicService';
 import type {
@@ -193,7 +194,21 @@ const DEMO_PLAYERS_TRIAL = [
   { id: 12, name: 'Pulse', rank: 'Silver 2', roles: ['Support'], availability: 'available', roleComfort: { Support: 5 }, trialRating: 54 },
 ] as any[];
 
-const DEMO_SUBS_TRIAL = [DEMO_PLAYERS_TRIAL[10], DEMO_PLAYERS_TRIAL[11]];
+const OW2_TANK_IDS = new Set(['dva', 'doomfist', 'hazard', 'junker_queen', 'mauga', 'orisa', 'ramattra', 'reinhardt', 'roadhog', 'sigma', 'winston', 'wrecking_ball', 'zarya']);
+const OW2_SUPPORT_IDS = new Set(['ana', 'baptiste', 'brigitte', 'illari', 'juno', 'kiriko', 'lifeweaver', 'lucio', 'mercy', 'moira', 'wuyang', 'zenyatta']);
+
+const DEMO_OW2_CHARACTERS = owHeroes.map((h, i) => {
+  const role = OW2_TANK_IDS.has(h.id) ? 'Tank' : OW2_SUPPORT_IDS.has(h.id) ? 'Support' : 'DPS';
+  return {
+    id: i + 1,
+    name: h.name,
+    icon: h.icon,
+    icon_main: h.icon,
+    type: role,
+    roles: [role],
+    primaryRole: role,
+  };
+});
 
 const DEMO_OW2_GAME_CONFIG = {
   name: 'Overwatch 2',
@@ -220,18 +235,18 @@ const makeDemoLobby = () => ({
   matches: [{
     id: 1, name: 'Match 1', status: 'pending' as const,
     teamA: { id: 'teamA', name: 'Team A', slots: [
-      { slotId: 'a-Tank-0', role: 'Tank', player: DEMO_PLAYERS_TRIAL[0] },
-      { slotId: 'a-DPS-0', role: 'DPS', player: DEMO_PLAYERS_TRIAL[2] },
-      { slotId: 'a-DPS-1', role: 'DPS', player: DEMO_PLAYERS_TRIAL[3] },
-      { slotId: 'a-Supp-0', role: 'Support', player: DEMO_PLAYERS_TRIAL[6] },
-      { slotId: 'a-Supp-1', role: 'Support', player: DEMO_PLAYERS_TRIAL[8] },
+      { slotId: 'a-Tank-0', role: 'Tank', player: null },
+      { slotId: 'a-DPS-0', role: 'DPS', player: null },
+      { slotId: 'a-DPS-1', role: 'DPS', player: null },
+      { slotId: 'a-Supp-0', role: 'Support', player: null },
+      { slotId: 'a-Supp-1', role: 'Support', player: null },
     ]},
     teamB: { id: 'teamB', name: 'Team B', slots: [
-      { slotId: 'b-Tank-0', role: 'Tank', player: DEMO_PLAYERS_TRIAL[1] },
-      { slotId: 'b-DPS-0', role: 'DPS', player: DEMO_PLAYERS_TRIAL[4] },
-      { slotId: 'b-DPS-1', role: 'DPS', player: DEMO_PLAYERS_TRIAL[5] },
-      { slotId: 'b-Supp-0', role: 'Support', player: DEMO_PLAYERS_TRIAL[7] },
-      { slotId: 'b-Supp-1', role: 'Support', player: DEMO_PLAYERS_TRIAL[9] },
+      { slotId: 'b-Tank-0', role: 'Tank', player: null },
+      { slotId: 'b-DPS-0', role: 'DPS', player: null },
+      { slotId: 'b-DPS-1', role: 'DPS', player: null },
+      { slotId: 'b-Supp-0', role: 'Support', player: null },
+      { slotId: 'b-Supp-1', role: 'Support', player: null },
     ]},
   }]
 } as any);
@@ -739,7 +754,8 @@ const TrialsPage: React.FC = () => {
       setGameId(1);
       setGameConfig(DEMO_OW2_GAME_CONFIG);
       setLobbyCount(1);
-      setAllUnassignedPlayers(DEMO_SUBS_TRIAL);
+      setAllUnassignedPlayers(DEMO_PLAYERS_TRIAL as any);
+      setGameCharacters(DEMO_OW2_CHARACTERS as any);
       setLobbies([makeDemoLobby()]);
       setMetricsConfig(DEMO_METRICS_CFG);
       setMetricWeight(50);
@@ -3015,6 +3031,7 @@ const TrialsPage: React.FC = () => {
                           )}
                           {!isViewingHistory && (
                             <button
+                              data-demo="demo-adjust"
                               onClick={() => handleManualAdjust(lobbyIndex, matchIndex)}
                               className="bg-gradient-to-r from-purple-600/80 to-cyan-600/80 hover:from-purple-500/80 hover:to-cyan-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white border border-purple-500/30"
                             >
