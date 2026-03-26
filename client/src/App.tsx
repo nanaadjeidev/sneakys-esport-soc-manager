@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import Homepage from './components/Homepage';
 import UniversitiesPage from './components/UniversitiesPage';
 import TrialsPage from './components/TrialsPage';
@@ -26,8 +26,23 @@ import ErrorPage from './pages/ErrorPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
+import { DemoTrialProvider } from './contexts/DemoTrialContext';
+import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
+
+/**
+ * Layout component that wraps both demo trial routes in a single shared
+ * DemoTrialProvider so walkthrough state persists across navigation.
+ */
+function DemoLayout() {
+  return (
+    <DemoTrialProvider>
+      <Outlet />
+      <DemoWalkthrough />
+    </DemoTrialProvider>
+  );
+}
 
 /**
  * Main App component.
@@ -87,6 +102,18 @@ const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
+                {/* Demo routes — no auth required, shared provider for persistent walkthrough state */}
+                <Route element={<DemoLayout />}>
+                  <Route
+                    path="/committee/demo/trials/:trial_session_id/pre-trial"
+                    element={<PreTrialPage />}
+                  />
+                  <Route
+                    path="/committee/demo/trials/:trial_session_id/organise"
+                    element={<TrialsPage />}
+                  />
+                </Route>
 
                 {/* Pre-Trial Setup Page - Protected */}
                 <Route

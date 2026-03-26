@@ -163,18 +163,25 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
     <div>
       {/* Header Actions */}
       <div className="mb-6 flex justify-between items-center">
-        <div>
-          <p style={{ color: homeTheme.text.secondary }}>
-            Manage trial sign-ups for your competitive teams
-          </p>
+        <p style={{ color: homeTheme.text.secondary }}>
+          Manage trial sign-ups for your competitive teams
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => navigate('/committee/demo/trials/1/pre-trial')}
+            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary, border: `1px solid ${homeTheme.accents.secondary}44` }}
+          >
+            Try Demo Trial
+          </button>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+          >
+            + Create New Trial
+          </button>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2 rounded-lg font-medium transition-colors"
-          style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
-        >
-          + Create New Trial
-        </button>
       </div>
 
       {/* Active Trials */}

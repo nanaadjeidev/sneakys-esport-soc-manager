@@ -398,6 +398,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
               </button>
             )}
             <button
+              data-walkthrough="events-create-btn"
               onClick={openCreate}
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
               style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}

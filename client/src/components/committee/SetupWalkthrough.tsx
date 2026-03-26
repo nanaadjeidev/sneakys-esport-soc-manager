@@ -20,6 +20,13 @@ const STEPS: Step[] = [
     hint: 'Fill in at least one contact method and connect your Discord server.',
   },
   {
+    tab: 'roles',
+    target: 'roles-create-btn',
+    title: 'Add your committee positions',
+    description: 'Define the roles that make up your committee — President, Treasurer, Game Reps, and more. You can set permissions for each one.',
+    hint: 'Set up your roles before adding members so you can assign them straight away.',
+  },
+  {
     tab: 'members',
     target: 'members-add-btn',
     title: 'Add your committee',
@@ -41,6 +48,14 @@ const STEPS: Step[] = [
     description: 'Set up your esports teams here. Each team can have its own roster, trial sign-ups, and match records.',
     optional: true,
     hint: 'Come back to this whenever your team structure is ready.',
+  },
+  {
+    tab: 'events',
+    target: 'events-create-btn',
+    title: 'Any events coming up?',
+    description: 'Create events for your society here — socials, tournaments, watch parties, and more. You can also import events directly from your Discord server.',
+    optional: true,
+    hint: 'Events can be imported from Discord or created manually at any time.',
   },
 ];
 
@@ -89,9 +104,34 @@ function useTargetRect(target: string, activeTab: string) {
   return rect;
 }
 
+// Index of the "Add your committee" step (used to show sign-up link)
+const COMMITTEE_STEP = 2;
+
 const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Props) => {
   const [step, setStep] = useState(0);
   const current = STEPS[step];
+  const [copied, setCopied] = useState(false);
+
+  const signupUrl = 'https://www.esportsunihub.com';
+
+  const handleCopySignupLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(signupUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback for browsers without clipboard API
+      const el = document.createElement('textarea');
+      el.value = signupUrl;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }, [signupUrl]);
+
   const rect = useTargetRect(current.target, activeTab);
 
   // Navigate to the correct tab whenever the step changes
@@ -247,16 +287,25 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
               </span>
             )}
           </div>
-          <button
-            onClick={onDismiss}
-            className="p-1 rounded-lg transition-colors"
-            style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
-            aria-label="Exit setup guide"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onDismiss}
+              className="text-xs px-2.5 py-1 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+            >
+              Skip tutorial
+            </button>
+            <button
+              onClick={onDismiss}
+              className="p-1 rounded-lg transition-colors"
+              style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+              aria-label="Exit setup guide"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* Title */}
@@ -271,10 +320,46 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
 
         {/* Hint */}
         {current.hint && (
-          <p className="text-xs leading-relaxed mb-4 px-3 py-2 rounded-lg"
+          <p className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg"
             style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}>
             {current.hint}
           </p>
+        )}
+
+        {/* Committee step: sign-up link */}
+        {step === COMMITTEE_STEP && (
+          <div className="mb-4 rounded-lg overflow-hidden" style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
+            <div className="flex items-center gap-2 px-3 py-2" style={{ backgroundColor: `${homeTheme.accents.primary}0d` }}>
+              <span className="flex-1 text-xs truncate font-mono" style={{ color: homeTheme.text.secondary }}>
+                {signupUrl}
+              </span>
+              <button
+                onClick={handleCopySignupLink}
+                className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1 rounded-md transition-all font-medium"
+                style={{
+                  color: copied ? homeTheme.accents.secondary : homeTheme.accents.primary,
+                  backgroundColor: copied ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}22`,
+                }}
+                aria-label="Copy sign-up link"
+              >
+                {copied ? (
+                  <>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                    </svg>
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Actions */}

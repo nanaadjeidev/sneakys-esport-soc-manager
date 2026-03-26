@@ -1,0 +1,382 @@
+import { useEffect, useCallback, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import homeTheme from '../config/homeTheme';
+import { useDemoTrialContext } from '../contexts/DemoTrialContext';
+
+interface StepDef {
+  target: string;
+  title: string;
+  desc: string;
+  hint?: string;
+  /** Step advances when user clicks the highlighted element */
+  clickAdvances?: boolean;
+  /** Step advances when demo-advance-phase event fires */
+  eventBased?: boolean;
+}
+
+const STEPS: StepDef[] = [
+  {
+    target: 'demo-metrics',
+    title: 'Trial metrics',
+    desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance — Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
+    hint: "Metrics can be fully customised per trial. The defaults work well for most games.",
+  },
+  {
+    target: 'demo-discord',
+    title: 'Discord integration',
+    desc: "Connect voice channels here and the platform automatically creates lobby voice rooms, moves players between staging and match channels, and posts round announcements — all with one click. Since this is a pretend trial, we'll skip the Discord setup.",
+    hint: "Discord integration is optional. Trials work fully without it.",
+  },
+  {
+    target: 'demo-seeding',
+    title: 'Initial seeding',
+    desc: "Give each player a starting rating from 1–10 before the trial begins. This makes the first round of matches fairer, before the AI has had enough data to calibrate the skill level of each player in the lobby.",
+    hint: "You can skip seeding and let everyone start equal, or carry over ratings from a previous trial.",
+  },
+  {
+    target: 'demo-start',
+    title: 'Start the trial',
+    desc: "When you're ready, click Start Trials to open the organiser. This locks signups and begins the session.",
+    clickAdvances: true,
+  },
+  {
+    target: 'demo-lobby',
+    title: 'Your lobby',
+    desc: "All signed-up players have been auto-assigned into balanced 5v5 teams based on roles and seeding. You can see the match here — 1 Tank, 2 DPS, 2 Support per side.",
+    hint: "Click Auto Assign at any time to rebalance the teams.",
+  },
+  {
+    target: 'demo-lobby',
+    title: 'Team Mode',
+    desc: "Claim Team A or Team B on any match. Once claimed, only you can rate that team's players. Other committee members can claim and rate the other team simultaneously — letting you cover more players at once.",
+  },
+  {
+    target: 'demo-lobby',
+    title: 'Rating players',
+    desc: "Click Rate on a team to open the rating panel. Select the hero each player used in the match, then score them on each metric. Role-specific metrics appear automatically based on the character they played.",
+  },
+  {
+    target: 'demo-unassigned',
+    title: 'Attendance',
+    desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations. You can mark them present again if they arrive late.",
+    hint: "Not-present players stay visible but are flagged — they can always be re-included.",
+  },
+  {
+    target: 'demo-lobby',
+    title: 'Player history',
+    desc: "Click any player's name in the lobby to open their full trial profile — every round's scores, the heroes they played, their running rating, and space for committee notes.",
+  },
+  {
+    target: 'demo-next-round',
+    title: 'Next Round',
+    desc: "Once all matches are complete, click Next Round. Each player's trial rating updates from this round's scores, and the system creates new, fairer matchups for the next round.",
+    eventBased: true,
+  },
+  {
+    target: 'demo-round-controls',
+    title: 'Round 2',
+    desc: "You're in Round 2. Player ratings have been updated from Round 1 — stronger performers are matched against each other. When this round is done, click Finish Trial to generate team recommendations.",
+    eventBased: true,
+  },
+  {
+    target: 'demo-final-teams',
+    title: 'AI team recommendations',
+    desc: "The AI has generated balanced team recommendations based on all round data. It reshuffled players across the original matchups to create the fairest possible competitive teams.",
+  },
+  {
+    target: 'demo-move-player',
+    title: 'Move players',
+    desc: "Use the Move button on any player card to swap them into another team. Drag and drop also works. Average ratings update in real time as you adjust the lineup.",
+  },
+  {
+    target: 'demo-save',
+    title: 'Save your teams',
+    desc: "When you're happy with the lineup, click Save Teams to officially set these as your university's competitive teams.",
+    eventBased: true,
+  },
+];
+
+const PADDING = 14;
+const TOOLTIP_W = 380;
+const TOOLTIP_H_EST = 260;
+
+function useSpotlightRect(target: string, step: number) {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const rafRef = useRef<number>(0);
+
+  const measure = useCallback(() => {
+    const el = document.querySelector(`[data-demo="${target}"]`);
+    if (!el) { setRect(null); return; }
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(() => setRect(el.getBoundingClientRect()), 350);
+  }, [target]);
+
+  useEffect(() => {
+    setRect(null);
+    const t = setTimeout(measure, 200);
+    return () => clearTimeout(t);
+  }, [target, step, measure]);
+
+  useEffect(() => {
+    const onResize = () => {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(measure);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [measure]);
+
+  return rect;
+}
+
+const DemoWalkthrough: React.FC = () => {
+  const { walkthroughStep, advanceWalkthrough } = useDemoTrialContext();
+  const isComplete = walkthroughStep >= STEPS.length;
+  const step = isComplete ? null : STEPS[walkthroughStep];
+  const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
+
+  // Click listener for clickAdvances steps
+  useEffect(() => {
+    if (!step?.clickAdvances) return;
+    const el = document.querySelector(`[data-demo="${step.target}"]`);
+    if (!el) return;
+    const handler = () => advanceWalkthrough();
+    el.addEventListener('click', handler, { once: true });
+    return () => el.removeEventListener('click', handler);
+  }, [walkthroughStep, step, advanceWalkthrough]);
+
+  const tooltipStyle = (): React.CSSProperties => {
+    if (!rect) {
+      return {
+        position: 'fixed',
+        bottom: 32,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: TOOLTIP_W,
+        zIndex: 10001,
+      };
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 16;
+    let left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
+    left = Math.max(margin, Math.min(vw - TOOLTIP_W - margin, left));
+    const spaceBelow = vh - rect.bottom - margin;
+    const top =
+      spaceBelow >= TOOLTIP_H_EST + PADDING
+        ? rect.bottom + PADDING
+        : rect.top - TOOLTIP_H_EST - PADDING;
+    return {
+      position: 'fixed',
+      top: Math.max(margin, top),
+      left,
+      width: TOOLTIP_W,
+      zIndex: 10001,
+    };
+  };
+
+  const renderSpotlight = () => {
+    if (!rect) return null;
+    const rx = rect.left - PADDING;
+    const ry = rect.top - PADDING;
+    const rw = rect.width + PADDING * 2;
+    const rh = rect.height + PADDING * 2;
+    return (
+      <svg
+        style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 9999, pointerEvents: 'none' }}
+        aria-hidden="true"
+      >
+        <defs>
+          <mask id="demo-wt-mask">
+            <rect x="0" y="0" width="100%" height="100%" fill="white" />
+            <rect x={rx} y={ry} width={rw} height={rh} rx="10" fill="black" />
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="100%" height="100%" fill="rgba(0,0,0,0.55)" mask="url(#demo-wt-mask)" />
+        <rect x={rx} y={ry} width={rw} height={rh} rx="10" fill="none"
+          stroke={homeTheme.accents.primary} strokeWidth="2.5" opacity="0.9" />
+        <rect x={rx - 4} y={ry - 4} width={rw + 8} height={rh + 8} rx="13" fill="none"
+          stroke={homeTheme.accents.primary} strokeWidth="1.5" opacity="0.4"
+          style={{ animation: 'demo-wt-pulse 1.8s ease-in-out infinite' }} />
+      </svg>
+    );
+  };
+
+  if (isComplete) {
+    return createPortal(
+      <div
+        style={{
+          position: 'fixed', inset: 0, zIndex: 10002,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          backgroundColor: 'rgba(0,0,0,0.72)',
+        }}
+      >
+        <div style={{
+          backgroundColor: homeTheme.background.secondary,
+          border: `1px solid ${homeTheme.accents.primary}44`,
+          borderRadius: 20,
+          padding: '40px 44px',
+          maxWidth: 480,
+          textAlign: 'center',
+          boxShadow: `0 12px 48px rgba(0,0,0,0.6), 0 0 0 1px ${homeTheme.accents.primary}22`,
+        }}>
+          <div style={{
+            width: 72, height: 72, borderRadius: '50%', margin: '0 auto 24px',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: `linear-gradient(135deg, ${homeTheme.accents.primary}33, ${homeTheme.accents.secondary}33)`,
+            border: `2px solid ${homeTheme.accents.primary}66`,
+          }}>
+            <svg width="36" height="36" fill="none" stroke={homeTheme.accents.primary} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+            </svg>
+          </div>
+          <h2 style={{ color: homeTheme.text.primary, fontSize: 22, fontWeight: 700, marginBottom: 12 }}>
+            Trial complete!
+          </h2>
+          <p style={{ color: homeTheme.text.secondary, fontSize: 15, lineHeight: 1.6, marginBottom: 8 }}>
+            You've completed the walkthrough and know how the full trial system works.
+          </p>
+          <p style={{ color: homeTheme.text.muted, fontSize: 13, lineHeight: 1.6, marginBottom: 32 }}>
+            Head back to the Trials tab to set up a real trial and open sign-ups for your players.
+          </p>
+          <a
+            href="/committee"
+            style={{
+              display: 'inline-block',
+              padding: '12px 32px',
+              borderRadius: 12,
+              fontWeight: 600,
+              fontSize: 15,
+              color: 'white',
+              background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+              textDecoration: 'none',
+            }}
+          >
+            Go to my committee
+          </a>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  if (!step) return null;
+
+  const isInteractive = step.clickAdvances || step.eventBased;
+  const stepNum = walkthroughStep + 1;
+  const totalSteps = STEPS.length;
+
+  return createPortal(
+    <>
+      <style>{`
+        @keyframes demo-wt-pulse {
+          0%, 100% { opacity: 0.4; }
+          50% { opacity: 0.1; }
+        }
+      `}</style>
+
+      {/* Dim backdrop when no rect found */}
+      {!rect && (
+        <div
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, pointerEvents: 'none' }}
+        />
+      )}
+
+      {renderSpotlight()}
+
+      {/* Tooltip */}
+      <div
+        style={{
+          ...tooltipStyle(),
+          backgroundColor: homeTheme.background.secondary,
+          border: `1px solid ${homeTheme.accents.primary}44`,
+          borderRadius: 16,
+          boxShadow: `0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px ${homeTheme.accents.primary}22`,
+          padding: '20px 22px',
+          pointerEvents: 'all',
+        }}
+      >
+        {/* Header row */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span
+              className="text-xs font-bold px-2.5 py-0.5 rounded-full"
+              style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+            >
+              {stepNum} / {totalSteps}
+            </span>
+            {isInteractive && (
+              <span
+                className="text-xs px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+              >
+                Interactive
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Title */}
+        <h3 className="text-base font-bold mb-1.5" style={{ color: homeTheme.text.primary }}>
+          {step.title}
+        </h3>
+
+        {/* Description */}
+        <p className="text-sm leading-relaxed mb-2" style={{ color: homeTheme.text.secondary }}>
+          {step.desc}
+        </p>
+
+        {/* Hint */}
+        {step.hint && (
+          <p
+            className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg"
+            style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
+          >
+            {step.hint}
+          </p>
+        )}
+
+        {/* Footer */}
+        <div className="flex items-center justify-between mt-4">
+          {/* Progress dots */}
+          <div className="flex items-center gap-1.5">
+            {STEPS.map((_, i) => (
+              <div
+                key={i}
+                className="rounded-full transition-all duration-300"
+                style={{
+                  width: i === walkthroughStep ? 18 : 6,
+                  height: 6,
+                  backgroundColor:
+                    i === walkthroughStep
+                      ? homeTheme.accents.primary
+                      : i < walkthroughStep
+                      ? `${homeTheme.accents.primary}66`
+                      : `${homeTheme.accents.primary}22`,
+                }}
+              />
+            ))}
+          </div>
+
+          {isInteractive ? (
+            <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Click the highlighted element
+            </span>
+          ) : (
+            <button
+              onClick={advanceWalkthrough}
+              className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
+              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+            >
+              {walkthroughStep === STEPS.length - 1 ? 'Done' : 'Next'}
+            </button>
+          )}
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+};
+
+export default DemoWalkthrough;
