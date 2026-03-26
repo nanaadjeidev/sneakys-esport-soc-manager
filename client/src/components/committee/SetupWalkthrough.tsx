@@ -107,12 +107,27 @@ function useTargetRect(target: string, activeTab: string) {
   return rect;
 }
 
-// Index of the "Add your committee" step (used to show sign-up link)
+// Index of the "Add your committee" step (used to show sign-up link + modal follow)
 const COMMITTEE_STEP = 2;
 
 const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Props) => {
   const [step, setStep] = useState(0);
   const current = STEPS[step];
+
+  // Detect when AddMemberModal is open so the spotlight can follow it
+  const [modalInDom, setModalInDom] = useState(false);
+  useEffect(() => {
+    const check = () =>
+      setModalInDom(!!document.querySelector('[data-walkthrough="members-modal"]'));
+    check();
+    const obs = new MutationObserver(check);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
+  // On the members step, spotlight the modal when it's open
+  const spotlightTarget =
+    current.target === 'members-add-btn' && modalInDom ? 'members-modal' : current.target;
   const [copied, setCopied] = useState(false);
 
   const signupUrl = 'https://www.esportsunihub.com';
@@ -135,7 +150,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     }
   }, [signupUrl]);
 
-  const rect = useTargetRect(current.target, activeTab);
+  const rect = useTargetRect(spotlightTarget, activeTab);
 
   // Navigate to the correct tab whenever the step changes
   useEffect(() => {
@@ -146,14 +161,6 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
   }, [step]);
 
   const advance = () => {
-    if (step < STEPS.length - 1) {
-      setStep(s => s + 1);
-    } else {
-      onComplete();
-    }
-  };
-
-  const skip = () => {
     if (step < STEPS.length - 1) {
       setStep(s => s + 1);
     } else {
@@ -409,24 +416,13 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
-            {current.optional && step < STEPS.length - 1 && (
-              <button
-                onClick={skip}
-                className="text-xs px-3 py-1.5 rounded-lg transition-colors"
-                style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
-              >
-                Do later
-              </button>
-            )}
-            <button
-              onClick={advance}
-              className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
-              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
-            >
-              {step < STEPS.length - 1 ? 'Next' : 'Done'}
-            </button>
-          </div>
+          <button
+            onClick={advance}
+            className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
+            style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+          >
+            {step < STEPS.length - 1 ? 'Next' : 'Done'}
+          </button>
         </div>
       </div>
     </>,

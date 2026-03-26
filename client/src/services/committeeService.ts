@@ -328,6 +328,40 @@ export async function removeMemberRole(uniId: number, userId: number, roleId: nu
   return parseResponse<void>(res);
 }
 
+// ─── Pending Committee Invites ────────────────────────────────────────────────
+
+export interface PendingInvite {
+  id: number;
+  discord_username: string;
+  role_id: number;
+  role_name: string;
+  invited_by_name: string | null;
+  created_at: string;
+}
+
+export async function getPendingInvites(uniId: number): Promise<{ invites: PendingInvite[] }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending`, { credentials: 'include' });
+  return parseResponse<{ invites: PendingInvite[] }>(res);
+}
+
+export async function addPendingInvite(uniId: number, discordUsername: string, roleId: number): Promise<{ success: boolean; id: number }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_username: discordUsername, role_id: roleId }),
+  });
+  return parseResponse<{ success: boolean; id: number }>(res);
+}
+
+export async function cancelPendingInvite(uniId: number, inviteId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending/${inviteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
 export async function updateMemberDescription(uniId: number, userId: number, roleId: number, custom_description: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}/description`, {
     method: 'PATCH',

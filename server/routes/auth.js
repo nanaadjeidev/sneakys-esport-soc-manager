@@ -205,6 +205,45 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
       })();
     }
 
+    // Fire-and-forget: auto-assign any pending committee roles for this Discord username
+    if (discordUser.username) {
+      (async () => {
+        try {
+          const pendingInvites = await req.db.query(
+            `SELECT pcm.id, pcm.uni_id, pcm.role_id, cr.role_name, u.uni_name
+             FROM pending_committee_member pcm
+             JOIN committeerole cr ON cr.role_id = pcm.role_id
+             JOIN university u ON u.uni_id = pcm.uni_id
+             WHERE LOWER(pcm.discord_username) = LOWER($1)`,
+            [discordUser.username]
+          );
+          for (const invite of pendingInvites.rows) {
+            const yearResult = await req.db.query(
+              'SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE',
+              [invite.uni_id]
+            );
+            const currentYearId = yearResult.rows[0]?.year_id ?? null;
+            await req.db.query(
+              `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3) ON CONFLICT DO NOTHING`,
+              [user.user_id, invite.role_id, currentYearId]
+            );
+            await req.db.query(
+              `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+               VALUES ($1, $2, 'committee_position', $3, $4, '/committee')`,
+              [user.user_id, invite.uni_id,
+               `Welcome to the committee!`,
+               `You've been automatically assigned as ${invite.role_name} at ${invite.uni_name}. Click to access your committee portal.`]
+            );
+            await req.db.query('DELETE FROM pending_committee_member WHERE id = $1', [invite.id]);
+            logger.info('auth.pending_committee.auto_assigned', { event: 'auth.pending_committee.auto_assigned', userId: user.user_id, uniId: invite.uni_id, roleName: invite.role_name });
+          }
+        } catch (err) {
+          logger.warn('auth.pending_committee.assign_failed', { event: 'auth.pending_committee.assign_failed', userId: user.user_id, error: err.message });
+        }
+      })();
+    }
+
     // Fire-and-forget: assign Discord verified role only for fully verified website members
     if (user.discord_id && user.uni_id && user.verified) {
       (async () => {
