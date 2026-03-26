@@ -45,6 +45,12 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('demo-advance-phase', advanceWalkthrough);
   }, [advanceWalkthrough]);
 
+  // Advance walkthrough only (not demo stage) for match-level events like win selection
+  useEffect(() => {
+    window.addEventListener('demo-advance-walkthrough', advanceWalkthrough);
+    return () => window.removeEventListener('demo-advance-walkthrough', advanceWalkthrough);
+  }, [advanceWalkthrough]);
+
   return (
     <DemoTrialContext.Provider value={{ isDemo: true, demoStage, walkthroughStep, advanceWalkthrough }}>
       {children}

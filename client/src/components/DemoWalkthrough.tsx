@@ -42,18 +42,26 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-lobby',
     title: 'Your lobby',
-    desc: "All signed-up players have been auto-assigned into balanced 5v5 teams based on roles and seeding. You can see the match here — 1 Tank, 2 DPS, 2 Support per side.",
+    desc: "Players have been auto-assigned into balanced 5v5 teams based on roles and seeding — 1 Tank, 2 DPS, 2 Support per side. The match is ready to begin.",
     hint: "Click Auto Assign at any time to rebalance the teams.",
   },
   {
-    target: 'demo-lobby',
-    title: 'Team Mode',
-    desc: "Claim Team A or Team B on any match. Once claimed, only you can rate that team's players. Other committee members can claim and rate the other team simultaneously — letting you cover more players at once.",
+    target: 'demo-start-match',
+    title: 'Start the match',
+    desc: "Click Start Match to begin the first game. The status changes to In Progress and the Win buttons become available on each team.",
+    clickAdvances: true,
   },
   {
     target: 'demo-lobby',
     title: 'Rating players',
-    desc: "Click Rate on a team to open the rating panel. Select the hero each player used in the match, then score them on each metric. Role-specific metrics appear automatically based on the character they played.",
+    desc: "While the match is live, click Rate on either team to open the rating panel. Score each player on your configured metrics — role-specific metrics (like Space Creation for Tanks) appear automatically based on the player's role.",
+    hint: "Multiple committee members can each claim a team and rate simultaneously, splitting the workload.",
+  },
+  {
+    target: 'demo-lobby',
+    title: 'Select a winner',
+    desc: "When the match finishes, click Win on the team that won. This completes the match and locks in each player's rating for the round.",
+    eventBased: true,
   },
   {
     target: 'demo-unassigned',
@@ -146,21 +154,25 @@ const DemoWalkthrough: React.FC = () => {
   }, [walkthroughStep, step, advanceWalkthrough]);
 
   const tooltipStyle = (): React.CSSProperties => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 16;
     if (!rect) {
       return {
         position: 'fixed',
-        bottom: 32,
+        bottom: margin,
         left: '50%',
         transform: 'translateX(-50%)',
         width: TOOLTIP_W,
         zIndex: 10001,
       };
     }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const margin = 16;
     let left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
     left = Math.max(margin, Math.min(vw - TOOLTIP_W - margin, left));
+    // For large targets, pin to bottom to avoid blocking content
+    if (rect.height > vh * 0.5) {
+      return { position: 'fixed', bottom: margin, left, width: TOOLTIP_W, zIndex: 10001 };
+    }
     const spaceBelow = vh - rect.bottom - margin;
     const top =
       spaceBelow >= TOOLTIP_H_EST + PADDING
@@ -177,10 +189,16 @@ const DemoWalkthrough: React.FC = () => {
 
   const renderSpotlight = () => {
     if (!rect) return null;
+    const vh = window.innerHeight;
+    // Skip spotlight for elements that dominate the viewport
+    if (rect.height > vh * 0.5) return null;
+    const clampedTop = Math.max(0, rect.top - PADDING);
+    const clampedBottom = Math.min(vh, rect.bottom + PADDING);
     const rx = rect.left - PADDING;
-    const ry = rect.top - PADDING;
+    const ry = clampedTop;
     const rw = rect.width + PADDING * 2;
-    const rh = rect.height + PADDING * 2;
+    const rh = clampedBottom - clampedTop;
+    if (rh <= 0) return null;
     return (
       <svg
         style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 9999, pointerEvents: 'none' }}

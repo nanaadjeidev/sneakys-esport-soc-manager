@@ -77,12 +77,15 @@ function useTargetRect(target: string, activeTab: string) {
   const measure = useCallback(() => {
     const el = document.querySelector(`[data-walkthrough="${target}"]`);
     if (!el) { setRect(null); return; }
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Use 'start' for large sections so their top is visible and the tooltip
+    // doesn't end up below the fold; 'nearest' for small buttons
+    const isLarge = el.getBoundingClientRect().height > window.innerHeight * 0.5;
+    el.scrollIntoView({ behavior: 'smooth', block: isLarge ? 'start' : 'nearest' });
     // Wait for scroll to settle before measuring
     setTimeout(() => {
       const r = el.getBoundingClientRect();
       setRect(r);
-    }, 350);
+    }, 400);
   }, [target]);
 
   useEffect(() => {
@@ -160,10 +163,14 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
 
   // Tooltip positioning
   const tooltipStyle = (): React.CSSProperties => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 16;
+
     if (!rect) {
       return {
         position: 'fixed',
-        bottom: 32,
+        bottom: margin,
         left: '50%',
         transform: 'translateX(-50%)',
         width: TOOLTIP_W,
@@ -171,13 +178,21 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
       };
     }
 
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const margin = 16;
-
     // Horizontal centre on the target, clamped to viewport
     let left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
     left = Math.max(margin, Math.min(vw - TOOLTIP_W - margin, left));
+
+    // For large targets (taller than half the viewport), anchor tooltip to the
+    // bottom of the screen so it doesn't cover the content the user must interact with
+    if (rect.height > vh * 0.5) {
+      return {
+        position: 'fixed',
+        bottom: margin,
+        left,
+        width: TOOLTIP_W,
+        zIndex: 10001,
+      };
+    }
 
     // Prefer below; fall back to above if not enough space
     const spaceBelow = vh - rect.bottom - margin;
@@ -195,14 +210,25 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     };
   };
 
-  // SVG spotlight overlay
+  // SVG spotlight overlay — skipped for large targets that fill the viewport
+  // (spotlighting them would black out the entire screen, defeating the purpose)
   const renderOverlay = () => {
     if (!rect) return null;
 
+    const vh = window.innerHeight;
+
+    // Skip spotlight for elements that dominate the viewport
+    if (rect.height > vh * 0.5) return null;
+
+    // Clamp cutout to visible viewport to avoid over-dimming
+    const clampedTop = Math.max(0, rect.top - PADDING);
+    const clampedBottom = Math.min(vh, rect.bottom + PADDING);
     const rx = rect.left - PADDING;
-    const ry = rect.top - PADDING;
+    const ry = clampedTop;
     const rw = rect.width + PADDING * 2;
-    const rh = rect.height + PADDING * 2;
+    const rh = clampedBottom - clampedTop;
+
+    if (rh <= 0) return null;
 
     return (
       <svg

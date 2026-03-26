@@ -218,7 +218,7 @@ const makeDemoLobby = () => ({
   id: 1,
   name: 'Lobby Alpha',
   matches: [{
-    id: 1, name: 'Match 1', status: 'completed' as const, winner: 'teamA' as const,
+    id: 1, name: 'Match 1', status: 'pending' as const,
     teamA: { id: 'teamA', name: 'Team A', slots: [
       { slotId: 'a-Tank-0', role: 'Tank', player: DEMO_PLAYERS_TRIAL[0] },
       { slotId: 'a-DPS-0', role: 'DPS', player: DEMO_PLAYERS_TRIAL[2] },
@@ -1061,33 +1061,35 @@ const TrialsPage: React.FC = () => {
 
   const completeMatch = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
     try {
-      const lobby = lobbies[lobbyIndex];
-      const match = lobby?.matches[matchIndex];
+      if (!isDemoMode) {
+        const lobby = lobbies[lobbyIndex];
+        const match = lobby?.matches[matchIndex];
 
-      const extractPlayers = (team: any) =>
-        (team?.slots || [])
-          .filter((slot: any) => slot.player !== null)
-          .map((slot: any) => ({
-            id: slot.player.id,
-            name: slot.player.name,
-            rank: slot.player.rank,
-            role: slot.role,
-            roleComfort: (slot.player.roleComfort || {})[slot.role] || 5,
-            trialRating: slot.player.trialRating,
-            mains: slot.player.mains || [],
-            playedCharacter: slot.playedCharacter || null
-          }));
+        const extractPlayers = (team: any) =>
+          (team?.slots || [])
+            .filter((slot: any) => slot.player !== null)
+            .map((slot: any) => ({
+              id: slot.player.id,
+              name: slot.player.name,
+              rank: slot.player.rank,
+              role: slot.role,
+              roleComfort: (slot.player.roleComfort || {})[slot.role] || 5,
+              trialRating: slot.player.trialRating,
+              mains: slot.player.mains || [],
+              playedCharacter: slot.playedCharacter || null
+            }));
 
-      const matchResult = {
-        round: currentRound,
-        lobbyName: lobby?.name,
-        matchName: match?.name,
-        winner: winningTeam,
-        teamA: { players: extractPlayers(match?.teamA) },
-        teamB: { players: extractPlayers(match?.teamB) }
-      };
+        const matchResult = {
+          round: currentRound,
+          lobbyName: lobby?.name,
+          matchName: match?.name,
+          winner: winningTeam,
+          teamA: { players: extractPlayers(match?.teamA) },
+          teamB: { players: extractPlayers(match?.teamB) }
+        };
 
-      await publicService.reportMatchResult(matchResult);
+        await publicService.reportMatchResult(matchResult);
+      }
 
       // Update match status to completed
       setLobbies(prevLobbies => {
@@ -1108,6 +1110,11 @@ const TrialsPage: React.FC = () => {
         });
       });
       if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
+
+      // In demo mode, advance the walkthrough past the "Select a winner" step
+      if (isDemoMode) {
+        window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
+      }
     } catch (error) {
       console.error('Error reporting match:', error);
       await dialog.alert('Failed to report match result. Please try again.');
@@ -2970,6 +2977,7 @@ const TrialsPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2">
                           {match.status === 'pending' && !isViewingHistory && (
                             <button
+                              data-demo="demo-start-match"
                               onClick={() => handleStartMatch(lobbyIndex, matchIndex)}
                               className="bg-green-600/80 hover:bg-green-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white"
                             >
