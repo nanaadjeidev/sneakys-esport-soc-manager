@@ -12,6 +12,8 @@ interface Member {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  verified: boolean;
+  university_email: string | null;
   role_id: number;
   role_name: string;
   role_description: string;
@@ -40,6 +42,10 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const [editingDescription, setEditingDescription] = useState<{ userId: number; roleId: number } | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState('');
   const [savingDescription, setSavingDescription] = useState(false);
+  const [verifyingMemberId, setVerifyingMemberId] = useState<number | null>(null);
+  const [memberEmailInput, setMemberEmailInput] = useState('');
+  const [memberVerifyError, setMemberVerifyError] = useState<string | null>(null);
+  const [memberVerifyLoading, setMemberVerifyLoading] = useState(false);
 
   useEffect(() => {
     fetchMembers();
@@ -110,6 +116,25 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove member', variant: 'danger' });
     } finally {
       setRemovingMember(null);
+    }
+  };
+
+  const handleVerifyMemberStudent = async (userId: number) => {
+    if (!memberEmailInput.trim()) {
+      setMemberVerifyError('Please enter a student email address');
+      return;
+    }
+    setMemberVerifyLoading(true);
+    setMemberVerifyError(null);
+    try {
+      await committeeService.verifyMemberStudent(uniId, userId, memberEmailInput.trim());
+      setVerifyingMemberId(null);
+      setMemberEmailInput('');
+      await fetchMembers();
+    } catch (err) {
+      setMemberVerifyError(err instanceof Error ? err.message : 'Failed to verify student');
+    } finally {
+      setMemberVerifyLoading(false);
     }
   };
 
@@ -326,41 +351,123 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
 
                     {/* Actions - hidden on mobile, shown on larger screens */}
                     {isPresident && (
-                      <button
-                        onClick={() => handleRemoveMember(member.user_id, member.role_id)}
-                        disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
-                        className="hidden sm:block px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 shrink-0"
-                        style={{
-                          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                          color: '#ef4444',
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!(removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id)) {
-                            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
-                        }}
-                      >
-                        {removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id ? 'Removing...' : 'Remove'}
-                      </button>
+                      <div className="hidden sm:flex gap-2 shrink-0">
+                        {!member.verified && (
+                          <button
+                            onClick={() => {
+                              if (verifyingMemberId === member.user_id) {
+                                setVerifyingMemberId(null);
+                                setMemberEmailInput('');
+                                setMemberVerifyError(null);
+                              } else {
+                                setVerifyingMemberId(member.user_id);
+                                setMemberEmailInput(member.university_email || '');
+                                setMemberVerifyError(null);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0"
+                            style={{ backgroundColor: 'rgba(0,204,102,0.1)', color: '#00cc66' }}
+                          >
+                            Set Student
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleRemoveMember(member.user_id, member.role_id)}
+                          disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 shrink-0"
+                          style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}
+                          onMouseEnter={(e) => {
+                            if (!(removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id)) {
+                              e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
+                          }}
+                        >
+                          {removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id ? 'Removing...' : 'Remove'}
+                        </button>
+                      </div>
                     )}
                   </div>
 
-                  {/* Mobile remove button - full width below the member info */}
+                  {/* Set Student inline form */}
+                  {isPresident && verifyingMemberId === member.user_id && (
+                    <div className="mt-3 pt-3 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                        Set student email — must match the university's email domain.
+                      </p>
+                      <div className="flex gap-2 flex-wrap">
+                        <input
+                          type="email"
+                          placeholder="student@university.ac.uk"
+                          value={memberEmailInput}
+                          onChange={(e) => { setMemberEmailInput(e.target.value); setMemberVerifyError(null); }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleVerifyMemberStudent(member.user_id);
+                            if (e.key === 'Escape') { setVerifyingMemberId(null); setMemberEmailInput(''); setMemberVerifyError(null); }
+                          }}
+                          className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: memberVerifyError ? '#ff000066' : `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                            fontSize: '16px',
+                          }}
+                        />
+                        <button
+                          onClick={() => handleVerifyMemberStudent(member.user_id)}
+                          disabled={memberVerifyLoading}
+                          className="px-3 py-2 text-sm rounded-lg font-medium transition-colors disabled:opacity-50"
+                          style={{ backgroundColor: 'rgba(0,204,102,0.1)', color: '#00cc66' }}
+                        >
+                          {memberVerifyLoading ? 'Saving...' : 'Confirm'}
+                        </button>
+                        <button
+                          onClick={() => { setVerifyingMemberId(null); setMemberEmailInput(''); setMemberVerifyError(null); }}
+                          className="px-3 py-2 text-sm rounded-lg transition-colors"
+                          style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {memberVerifyError && (
+                        <p className="text-xs mt-2" style={{ color: '#ff6666' }}>{memberVerifyError}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Mobile buttons - full width below the member info */}
                   {isPresident && (
-                    <button
-                      onClick={() => handleRemoveMember(member.user_id, member.role_id)}
-                      disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
-                      className="sm:hidden w-full mt-3 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-                      style={{
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        color: '#ef4444',
-                      }}
-                    >
-                      {removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id ? 'Removing...' : 'Remove'}
-                    </button>
+                    <div className="sm:hidden flex flex-col gap-2 mt-3">
+                      {!member.verified && (
+                        <button
+                          onClick={() => {
+                            if (verifyingMemberId === member.user_id) {
+                              setVerifyingMemberId(null);
+                              setMemberEmailInput('');
+                              setMemberVerifyError(null);
+                            } else {
+                              setVerifyingMemberId(member.user_id);
+                              setMemberEmailInput(member.university_email || '');
+                              setMemberVerifyError(null);
+                            }
+                          }}
+                          className="w-full px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+                          style={{ backgroundColor: 'rgba(0,204,102,0.1)', color: '#00cc66' }}
+                        >
+                          Set Student
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleRemoveMember(member.user_id, member.role_id)}
+                        disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
+                        className="w-full px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                        style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}
+                      >
+                        {removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id ? 'Removing...' : 'Remove'}
+                      </button>
+                    </div>
                   )}
                 </div>
               );

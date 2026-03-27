@@ -362,6 +362,16 @@ export async function cancelPendingInvite(uniId: number, inviteId: number): Prom
   return parseResponse<void>(res);
 }
 
+export async function verifyMemberStudent(uniId: number, userId: number, universityEmail: string): Promise<{ user: { user_id: number; university_email: string; verified: boolean } }> {
+  const res = await fetch(`/api/committee/${uniId}/members/${userId}/verify-student`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ university_email: universityEmail }),
+  });
+  return parseResponse<{ user: { user_id: number; university_email: string; verified: boolean } }>(res);
+}
+
 export async function updateMemberDescription(uniId: number, userId: number, roleId: number, custom_description: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}/description`, {
     method: 'PATCH',

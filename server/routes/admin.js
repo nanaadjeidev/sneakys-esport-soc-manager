@@ -64,6 +64,7 @@ const UserAlumniBody = z.object({ is_alumni: z.boolean() });
 
 const SetStudentEmailBody = z.object({
   university_email: z.string().email('Must be a valid email address').max(255),
+  uni_id: z.coerce.number().int().positive(),
 });
 
 const UserUniversityBody = z.object({
@@ -821,15 +822,24 @@ router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), 
  */
 router.patch('/users/:user_id/verify-student', validate(UserIdParams, 'params'), validate(SetStudentEmailBody), async (req, res) => {
   const { user_id } = req.params;
-  const { university_email } = req.body;
+  const { university_email, uni_id } = req.body;
 
   try {
+    // Verify university exists
+    const uniCheck = await req.db.query(
+      'SELECT uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (uniCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
     const result = await req.db.query(
       `UPDATE "User"
-       SET university_email = $2, verified = TRUE, is_alumni = FALSE, needs_reverification = FALSE
+       SET university_email = $2, uni_id = $3, verified = TRUE, is_alumni = FALSE, needs_reverification = FALSE
        WHERE user_id = $1
-       RETURNING user_id, username, display_name, university_email, verified, is_alumni`,
-      [user_id, university_email]
+       RETURNING user_id, username, display_name, university_email, uni_id, verified, is_alumni`,
+      [user_id, university_email, uni_id]
     );
 
     if (result.rows.length === 0) {

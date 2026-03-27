@@ -14,10 +14,16 @@ interface User {
   display_name: string;
   university_email: string;
   university_name: string;
+  uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
   created_at: string;
+}
+
+interface University {
+  uni_id: number;
+  uni_name: string;
 }
 
 const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
@@ -30,12 +36,19 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
   const [totalPages, setTotalPages] = useState(1);
   const [verifyingUserId, setVerifyingUserId] = useState<number | null>(null);
   const [emailInput, setEmailInput] = useState('');
+  const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
+  const [universities, setUniversities] = useState<University[]>([]);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       fetchUsers();
+      if (universities.length === 0) {
+        adminService.getAdminUniversities().then(data => {
+          setUniversities(data.universities as unknown as University[]);
+        }).catch(() => {});
+      }
     }
   }, [isOpen, searchTerm, page]);
 
@@ -89,12 +102,17 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
       setVerifyError('Please enter a student email address');
       return;
     }
+    if (!selectedUniId) {
+      setVerifyError('Please select a university');
+      return;
+    }
     setVerifyLoading(true);
     setVerifyError(null);
     try {
-      await adminService.verifyUserStudent(userId, emailInput.trim());
+      await adminService.verifyUserStudent(userId, emailInput.trim(), selectedUniId);
       setVerifyingUserId(null);
       setEmailInput('');
+      setSelectedUniId(null);
       fetchUsers();
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'Failed to verify student');
@@ -239,10 +257,12 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
                           if (verifyingUserId === user.user_id) {
                             setVerifyingUserId(null);
                             setEmailInput('');
+                            setSelectedUniId(null);
                             setVerifyError(null);
                           } else {
                             setVerifyingUserId(user.user_id);
                             setEmailInput(user.university_email || '');
+                            setSelectedUniId(user.uni_id);
                             setVerifyError(null);
                           }
                         }}
@@ -282,8 +302,25 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
                   {verifyingUserId === user.user_id && (
                     <div className="mt-3 pt-3 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
                       <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
-                        Set student email and mark as verified. Email must match the university domain.
+                        Set student email and university. Email must match the university's domain.
                       </p>
+                      <div className="flex gap-2 flex-wrap mb-2">
+                        <select
+                          value={selectedUniId ?? ''}
+                          onChange={(e) => { setSelectedUniId(e.target.value ? Number(e.target.value) : null); setVerifyError(null); }}
+                          className="flex-1 min-w-0 px-3 py-2 rounded border text-sm focus:outline-none focus:ring-2"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: verifyError && !selectedUniId ? '#ff000066' : `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                          }}
+                        >
+                          <option value="">Select university...</option>
+                          {universities.map(uni => (
+                            <option key={uni.uni_id} value={uni.uni_id}>{uni.uni_name}</option>
+                          ))}
+                        </select>
+                      </div>
                       <div className="flex gap-2 flex-wrap">
                         <input
                           type="email"
@@ -307,7 +344,7 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
                           {verifyLoading ? 'Saving...' : 'Confirm'}
                         </button>
                         <button
-                          onClick={() => { setVerifyingUserId(null); setEmailInput(''); setVerifyError(null); }}
+                          onClick={() => { setVerifyingUserId(null); setEmailInput(''); setSelectedUniId(null); setVerifyError(null); }}
                           className="px-3 py-2 text-sm rounded border transition-colors"
                           style={{ borderColor: '#ff000033', color: '#ff6666' }}
                         >
