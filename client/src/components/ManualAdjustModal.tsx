@@ -569,6 +569,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
           <div className="flex items-center gap-2 sm:gap-3">
             {allSlotsEmpty && workingUnassigned.length > 0 && (
               <button
+                data-demo="demo-auto-assign"
                 onClick={handleAutoAssign}
                 className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl transition-all font-medium shadow-lg shadow-emerald-500/20 flex items-center gap-2 text-sm sm:text-base"
               >
@@ -586,6 +587,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
               Cancel
             </button>
             <button
+              data-demo="demo-modal-save"
               onClick={handleSave}
               className="px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white rounded-xl transition-all font-medium shadow-lg shadow-purple-500/20 text-sm sm:text-base"
             >

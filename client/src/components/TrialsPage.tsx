@@ -268,7 +268,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage, walkthroughStep } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoStage } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -1433,11 +1433,6 @@ const TrialsPage: React.FC = () => {
       matchIndex: null
     });
 
-    // Advance the demo walkthrough — only when on the "Balance your lobby" step (index 4),
-    // which waits for the adjust modal to close before proceeding.
-    if (isDemoMode && walkthroughStep === 4) {
-      window.dispatchEvent(new Event('demo-advance-walkthrough'));
-    }
   };
 
   /** Release whatever auto-lock we acquired when the rating panel was opened. */

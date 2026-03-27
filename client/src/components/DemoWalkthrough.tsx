@@ -41,10 +41,22 @@ const STEPS: StepDef[] = [
   },
   {
     target: 'demo-adjust',
-    title: 'Balance your lobby',
-    desc: "Click the Adjust button to open the team management panel. Hit Auto Assign Teams to let the system balance players by role and seeding, then close the panel to continue.",
-    hint: "You can also drag players between slots manually inside the panel.",
-    eventBased: true,
+    title: 'Open team management',
+    desc: "Players are in the pool but not yet assigned to teams. Click the Adjust button to open the team management panel.",
+    clickAdvances: true,
+  },
+  {
+    target: 'demo-auto-assign',
+    title: 'Auto assign teams',
+    desc: "Click Auto Assign to let the system balance players by role and seeding. It will distribute players fairly across both teams.",
+    hint: "You can also drag players between slots manually to fine-tune the assignments.",
+    clickAdvances: true,
+  },
+  {
+    target: 'demo-modal-save',
+    title: 'Save your assignments',
+    desc: "Happy with the teams? Click Save to apply the assignments and close the panel.",
+    clickAdvances: true,
   },
   {
     target: 'demo-start-match',
