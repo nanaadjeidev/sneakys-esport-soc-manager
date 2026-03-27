@@ -65,10 +65,16 @@ const STEPS: StepDef[] = [
     clickAdvances: true,
   },
   {
-    target: 'demo-lobby',
-    title: 'Rating players',
-    desc: "While the match is live, click Rate on either team to open the rating panel. Score each player on your configured metrics — role-specific metrics (like Space Creation for Tanks) appear automatically based on the player's role.",
+    target: 'demo-rate',
+    title: 'Open the rating panel',
+    desc: "While the match is live, click Rate on either team to open the live rating panel for that team's players.",
     hint: "Multiple committee members can each claim a team and rate simultaneously, splitting the workload.",
+    clickAdvances: true,
+  },
+  {
+    target: 'demo-rate-panel',
+    title: 'Score your players',
+    desc: "Score each player on your configured metrics. Role-specific metrics (like Space Creation for Tanks) appear automatically based on the player's role. You can also select the hero or character each player used this match.",
   },
   {
     target: 'demo-lobby',

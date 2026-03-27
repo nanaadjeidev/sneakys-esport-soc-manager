@@ -3504,7 +3504,7 @@ const TrialsPage: React.FC = () => {
 
     {/* Live Rating Panel (mid-match) */}
     {liveRatingPanel && lobbies[liveRatingPanel.lobbyIndex]?.matches[liveRatingPanel.matchIndex] && (
-      <LiveRatingPanel
+      <div data-demo="demo-rate-panel"><LiveRatingPanel
         lobbyIndex={liveRatingPanel.lobbyIndex}
         matchIndex={liveRatingPanel.matchIndex}
         match={lobbies[liveRatingPanel.lobbyIndex].matches[liveRatingPanel.matchIndex]}
@@ -3519,7 +3519,7 @@ const TrialsPage: React.FC = () => {
         gameCharacters={gameCharacters}
         onSetPlayedCharacter={handleSetPlayedCharacter}
         filterTeam={liveRatingPanel.filterTeam}
-      />
+      /></div>
     )}
     {/* Trial ended redirect countdown overlay */}
     {redirectCountdown !== null && (
