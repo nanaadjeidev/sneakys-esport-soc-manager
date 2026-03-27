@@ -76,6 +76,8 @@ interface Props {
 const PADDING = 12;
 const TOOLTIP_W = 360;
 const TOOLTIP_H = 240;
+const MOBILE_BREAKPOINT = 768;
+const MOBILE_TOOLTIP_MAX_H = 360;
 
 function useTargetRect(target: string, activeTab: string) {
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -84,10 +86,13 @@ function useTargetRect(target: string, activeTab: string) {
   const measure = useCallback(() => {
     const el = document.querySelector(`[data-walkthrough="${target}"]`);
     if (!el) { setRect(null); return; }
+    const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
     // Use 'start' for large sections so their top is visible and the tooltip
     // doesn't end up below the fold; 'nearest' for small buttons
     const isLarge = el.getBoundingClientRect().height > window.innerHeight * 0.5;
-    el.scrollIntoView({ behavior: 'smooth', block: isLarge ? 'start' : 'nearest' });
+    (el as HTMLElement).style.scrollMarginTop = isMobile ? '88px' : '32px';
+    (el as HTMLElement).style.scrollMarginBottom = isMobile ? '208px' : '32px';
+    el.scrollIntoView({ behavior: 'smooth', block: isMobile ? 'center' : isLarge ? 'start' : 'nearest' });
     // Wait for scroll to settle before measuring
     setTimeout(() => {
       const r = el.getBoundingClientRect();
@@ -107,9 +112,22 @@ function useTargetRect(target: string, activeTab: string) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(measure);
     };
+    const onScroll = () => {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-walkthrough="${target}"]`);
+        setRect(el ? el.getBoundingClientRect() : null);
+      });
+    };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [measure]);
+    window.addEventListener('orientationchange', onResize);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [measure, target]);
 
   return rect;
 }
@@ -191,7 +209,9 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
   const tooltipStyle = (): React.CSSProperties => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const margin = 16;
+    const isMobile = vw < MOBILE_BREAKPOINT;
+    const margin = isMobile ? 12 : 16;
+    const width = Math.min(TOOLTIP_W, vw - margin * 2);
 
     if (!rect) {
       return {
@@ -199,14 +219,29 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
         bottom: margin,
         left: '50%',
         transform: 'translateX(-50%)',
-        width: TOOLTIP_W,
+        width,
+        maxHeight: isMobile ? Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2) : undefined,
+        zIndex: 10001,
+      };
+    }
+
+    if (isMobile) {
+      const preferTop = rect.top > vh * 0.45;
+      return {
+        position: 'fixed',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width,
+        maxHeight: Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2),
+        top: preferTop ? margin : undefined,
+        bottom: preferTop ? undefined : margin,
         zIndex: 10001,
       };
     }
 
     // Horizontal centre on the target, clamped to viewport
-    let left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
-    left = Math.max(margin, Math.min(vw - TOOLTIP_W - margin, left));
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(vw - width - margin, left));
 
     // For large targets (taller than half the viewport), anchor tooltip to the
     // bottom of the screen so it doesn't cover the content the user must interact with
@@ -215,7 +250,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
         position: 'fixed',
         bottom: margin,
         left,
-        width: TOOLTIP_W,
+        width,
         zIndex: 10001,
       };
     }
@@ -231,7 +266,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
       position: 'fixed',
       top: Math.max(margin, top),
       left,
-      width: TOOLTIP_W,
+      width,
       zIndex: 10001,
     };
   };
@@ -241,20 +276,23 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
   const renderOverlay = () => {
     if (!rect) return null;
 
+    const vw = window.innerWidth;
     const vh = window.innerHeight;
 
     // Skip spotlight for elements that dominate the viewport
     if (rect.height > vh * 0.5) return null;
 
     // Clamp cutout to visible viewport to avoid over-dimming
+    const clampedLeft = Math.max(0, rect.left - PADDING);
+    const clampedRight = Math.min(vw, rect.right + PADDING);
     const clampedTop = Math.max(0, rect.top - PADDING);
     const clampedBottom = Math.min(vh, rect.bottom + PADDING);
-    const rx = rect.left - PADDING;
+    const rx = clampedLeft;
     const ry = clampedTop;
-    const rw = rect.width + PADDING * 2;
+    const rw = clampedRight - clampedLeft;
     const rh = clampedBottom - clampedTop;
 
-    if (rh <= 0) return null;
+    if (rw <= 0 || rh <= 0) return null;
 
     return (
       <svg
@@ -319,11 +357,12 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
           boxShadow: `0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px ${homeTheme.accents.primary}22`,
           padding: '20px 22px',
           pointerEvents: 'all',
+          overflowY: 'auto',
         }}
       >
         {/* Step counter + optional badge */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className="text-xs font-bold px-2.5 py-0.5 rounded-full"
               style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
@@ -339,7 +378,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               onClick={onDismiss}
               className="text-xs px-2.5 py-1 rounded-lg transition-colors"
@@ -415,7 +454,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4">
           {/* Progress dots */}
           <div className="flex items-center gap-1.5">
             {STEPS.map((_, i) => (
@@ -435,13 +474,15 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
             ))}
           </div>
 
-          <button
-            onClick={advance}
-            className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
-            style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
-          >
-            {step < STEPS.length - 1 ? 'Next' : 'Done'}
-          </button>
+          <div className="flex justify-end">
+            <button
+              onClick={advance}
+              className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
+              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+            >
+              {step < STEPS.length - 1 ? 'Next' : 'Done'}
+            </button>
+          </div>
         </div>
       </div>
     </>,

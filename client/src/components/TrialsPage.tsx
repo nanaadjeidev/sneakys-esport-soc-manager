@@ -1541,14 +1541,33 @@ const TrialsPage: React.FC = () => {
     setPlayerDetail({ isOpen: true, player });
   };
 
-  const handleContextMenu = (e: React.MouseEvent, player: Player): void => {
-    e.preventDefault();
+  const openPlayerActions = (player: Player, anchorRect?: DOMRect): void => {
+    const isMobile = window.innerWidth < 768;
+    const estimatedMenuWidth = Math.min(isMobile ? 280 : 240, window.innerWidth - 24);
+    const defaultX = isMobile
+      ? Math.max(12, (window.innerWidth - estimatedMenuWidth) / 2)
+      : 24;
+    const x = anchorRect
+      ? Math.max(12, Math.min(window.innerWidth - estimatedMenuWidth - 12, anchorRect.left + anchorRect.width / 2 - estimatedMenuWidth / 2))
+      : defaultX;
+    const y = anchorRect
+      ? Math.max(12, Math.min(window.innerHeight - 220, anchorRect.bottom + 8))
+      : Math.max(24, window.innerHeight * 0.25);
+
     setContextMenu({
       isOpen: true,
-      x: e.clientX,
-      y: e.clientY,
-      player
+      x,
+      y,
+      player,
     });
+  };
+
+  const handleContextMenu = (e: React.MouseEvent, player: Player): void => {
+    e.preventDefault();
+    const targetRect = e.currentTarget instanceof Element
+      ? e.currentTarget.getBoundingClientRect()
+      : undefined;
+    openPlayerActions(player, targetRect);
   };
 
   const handleContextMenuClose = (): void => {
@@ -2203,6 +2222,21 @@ const TrialsPage: React.FC = () => {
                 <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
               </svg>
             </button>
+          </div>
+        </div>
+      )}
+      {isDemoMode && (
+        <div className="max-w-7xl mx-auto mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10">
+            <div className="flex items-start gap-3 text-sm">
+              <svg className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 8v4m0 8a9 9 0 110-18 9 9 0 010 18z" />
+              </svg>
+              <div>
+                <p className="text-amber-200 font-medium">Desktop is highly recommended for the demo trial walkthrough.</p>
+                <p className="text-amber-100/80 text-xs sm:text-sm">Mobile now supports the guided flow better, including touch-friendly player actions, but drag-heavy steps still feel best on a larger screen.</p>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -3083,6 +3117,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onOpenActions={openPlayerActions}
                           onUnassign={isViewingHistory ? undefined : handleMoveToUnassigned}
                           onPlayerClick={handlePlayerClick}
                           showRoleComfort={showRoleComfort}
@@ -3128,6 +3163,7 @@ const TrialsPage: React.FC = () => {
                           setEditingNoteId={setEditingNoteId}
                           onReportWin={(winningTeam) => handleReportWin(lobbyIndex, matchIndex, winningTeam)}
                           onContextMenu={handleContextMenu}
+                          onOpenActions={openPlayerActions}
                           onUnassign={isViewingHistory ? undefined : handleMoveToUnassigned}
                           onPlayerClick={handlePlayerClick}
                           showRoleComfort={showRoleComfort}
@@ -3349,6 +3385,7 @@ const TrialsPage: React.FC = () => {
                     onSaveNote={handleSaveNote}
                     setEditingNoteId={setEditingNoteId}
                     onContextMenu={handleContextMenu}
+                    onOpenActions={openPlayerActions}
                     onClick={handlePlayerClick}
                     showRoleComfort={showRoleComfort}
                     showMains={gameConfig.showMains}

@@ -21,7 +21,7 @@ const STEPS: StepDef[] = [
     target: 'demo-metrics',
     title: 'Trial metrics',
     desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance — Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
-    hint: "Metrics can be fully customised per trial. The defaults work well for most games.",
+    hint: "Metrics can be fully customised per trial. The defaults work well for most games. Desktop is strongly recommended for the full demo flow, but the walkthrough will adapt as much as it can on mobile.",
   },
   {
     target: 'demo-discord',
@@ -89,7 +89,7 @@ const STEPS: StepDef[] = [
     target: 'demo-unassigned',
     title: 'Attendance',
     desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations.",
-    hint: "Try right-clicking a player now to see the attendance option.",
+    hint: "Try opening player actions now. On desktop you can right-click; on mobile use the three-dot actions button on the player card.",
     allowInteraction: true,
   },
   {
@@ -138,6 +138,8 @@ const STEPS: StepDef[] = [
 const PADDING = 14;
 const TOOLTIP_W = 380;
 const TOOLTIP_H_EST = 260;
+const MOBILE_BREAKPOINT = 768;
+const MOBILE_TOOLTIP_MAX_H = 380;
 
 function useSpotlightRect(target: string, step: number) {
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -146,7 +148,10 @@ function useSpotlightRect(target: string, step: number) {
   const measure = useCallback(() => {
     const el = document.querySelector(`[data-demo="${target}"]`);
     if (!el) { setRect(null); return; }
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
+    (el as HTMLElement).style.scrollMarginTop = isMobile ? '88px' : '32px';
+    (el as HTMLElement).style.scrollMarginBottom = isMobile ? '220px' : '32px';
+    el.scrollIntoView({ behavior: 'smooth', block: isMobile ? 'center' : 'nearest' });
     setTimeout(() => setRect(el.getBoundingClientRect()), 350);
   }, [target]);
 
@@ -161,9 +166,22 @@ function useSpotlightRect(target: string, step: number) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(measure);
     };
+    const onScroll = () => {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-demo="${target}"]`);
+        setRect(el ? el.getBoundingClientRect() : null);
+      });
+    };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [measure]);
+    window.addEventListener('orientationchange', onResize);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [measure, target]);
 
   return rect;
 }
@@ -195,24 +213,42 @@ const DemoWalkthrough: React.FC = () => {
   const tooltipStyle = (): React.CSSProperties => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const margin = 16;
+    const isMobile = vw < MOBILE_BREAKPOINT;
+    const margin = isMobile ? 12 : 16;
+    const width = Math.min(TOOLTIP_W, vw - margin * 2);
     // For click-advances steps, always pin to bottom-centre so the tooltip
     // can never sit on top of the element the user needs to click.
     if (!rect || step?.clickAdvances) {
+      const preferTop = !!rect && isMobile && rect.top > vh * 0.45;
       return {
         position: 'fixed',
-        bottom: 28,
+        bottom: preferTop ? undefined : isMobile ? margin : 28,
+        top: preferTop ? margin : undefined,
         left: '50%',
         transform: 'translateX(-50%)',
-        width: TOOLTIP_W,
+        width,
+        maxHeight: isMobile ? Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2) : undefined,
         zIndex: 10001,
       };
     }
-    let left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
-    left = Math.max(margin, Math.min(vw - TOOLTIP_W - margin, left));
+    if (isMobile) {
+      const preferTop = rect.top > vh * 0.45;
+      return {
+        position: 'fixed',
+        top: preferTop ? margin : undefined,
+        bottom: preferTop ? undefined : margin,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width,
+        maxHeight: Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2),
+        zIndex: 10001,
+      };
+    }
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(vw - width - margin, left));
     // For large targets, pin to bottom to avoid blocking content
     if (rect.height > vh * 0.5) {
-      return { position: 'fixed', bottom: margin, left, width: TOOLTIP_W, zIndex: 10001 };
+      return { position: 'fixed', bottom: margin, left, width, zIndex: 10001 };
     }
     const spaceBelow = vh - rect.bottom - margin;
     const top =
@@ -223,23 +259,26 @@ const DemoWalkthrough: React.FC = () => {
       position: 'fixed',
       top: Math.max(margin, top),
       left,
-      width: TOOLTIP_W,
+      width,
       zIndex: 10001,
     };
   };
 
   const renderSpotlight = () => {
     if (!rect) return null;
+    const vw = window.innerWidth;
     const vh = window.innerHeight;
     // Skip spotlight only for elements that nearly fill the entire viewport
     if (rect.height > vh * 0.85) return null;
+    const clampedLeft = Math.max(0, rect.left - PADDING);
+    const clampedRight = Math.min(vw, rect.right + PADDING);
     const clampedTop = Math.max(0, rect.top - PADDING);
     const clampedBottom = Math.min(vh, rect.bottom + PADDING);
-    const rx = rect.left - PADDING;
+    const rx = clampedLeft;
     const ry = clampedTop;
-    const rw = rect.width + PADDING * 2;
+    const rw = clampedRight - clampedLeft;
     const rh = clampedBottom - clampedTop;
-    if (rh <= 0) return null;
+    if (rw <= 0 || rh <= 0) return null;
     // For allowInteraction steps, skip the dark overlay entirely — only render the
     // highlight ring so pointer/drag events on the page are never blocked.
     if (step?.allowInteraction) {
@@ -379,11 +418,12 @@ const DemoWalkthrough: React.FC = () => {
           boxShadow: `0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px ${homeTheme.accents.primary}22`,
           padding: '20px 22px',
           pointerEvents: 'all',
+          overflowY: 'auto',
         }}
       >
         {/* Header row */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className="text-xs font-bold px-2.5 py-0.5 rounded-full"
               style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
@@ -422,7 +462,7 @@ const DemoWalkthrough: React.FC = () => {
         )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4">
           {/* Progress dots */}
           <div className="flex items-center gap-1.5">
             {STEPS.map((_, i) => (
@@ -445,16 +485,18 @@ const DemoWalkthrough: React.FC = () => {
 
           {isInteractive ? (
             <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-              Click the highlighted element
+              {window.innerWidth < MOBILE_BREAKPOINT ? 'Tap the highlighted area' : 'Click the highlighted element'}
             </span>
           ) : (
-            <button
-              onClick={advanceWalkthrough}
-              className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
-              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
-            >
-              {walkthroughStep === STEPS.length - 1 ? 'Done' : 'Next'}
-            </button>
+            <div className="flex justify-end">
+              <button
+                onClick={advanceWalkthrough}
+                className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
+                style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+              >
+                {walkthroughStep === STEPS.length - 1 ? 'Done' : 'Next'}
+              </button>
+            </div>
           )}
         </div>
       </div>
