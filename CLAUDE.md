@@ -105,7 +105,7 @@ All features must be implemented with security as a primary concern, not an afte
   * Frontend component + API integration
   * Schema migration + service update
 * Never commit partial broken states.
-* Never push to remote unless explicitly instructed.
+* Always commit and push after completing a logical feature set — do not wait for explicit instruction.
 * Commit messages must follow:
 
   ```

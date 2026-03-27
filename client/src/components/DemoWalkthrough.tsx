@@ -42,8 +42,9 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-adjust',
     title: 'Balance your lobby',
-    desc: "Players are in the pool but not yet assigned. Click the Adjust button to open the team management panel, then hit Auto Assign Teams to let the system balance players by role and seeding. Click Next when the teams are set.",
+    desc: "Players are in the pool but not yet assigned. Click the Adjust button to open the team management panel, then hit Auto Assign Teams to let the system balance players by role and seeding.",
     hint: "You can also drag players between slots manually inside the panel.",
+    clickAdvances: true,
   },
   {
     target: 'demo-start-match',
@@ -284,6 +285,7 @@ const DemoWalkthrough: React.FC = () => {
   if (!step) return null;
 
   const isInteractive = step.clickAdvances || step.eventBased;
+  const isInfoOnly = !step.clickAdvances && !step.eventBased;
   const stepNum = walkthroughStep + 1;
   const totalSteps = STEPS.length;
 
@@ -300,6 +302,14 @@ const DemoWalkthrough: React.FC = () => {
       {!rect && (
         <div
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, pointerEvents: 'none' }}
+        />
+      )}
+
+      {/* Click-blocker for info-only steps: forces user to click Next before interacting with the page */}
+      {isInfoOnly && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'all', cursor: 'default' }}
+          aria-hidden="true"
         />
       )}
 
