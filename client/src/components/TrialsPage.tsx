@@ -268,7 +268,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoStage, walkthroughStep } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -1497,6 +1497,10 @@ const TrialsPage: React.FC = () => {
   const handleCloseLiveRatingPanel = (): void => {
     releaseAutoLock();
     setLiveRatingPanel(null);
+    // Advance the demo walkthrough when the user closes the rating panel on the panel step (index 9)
+    if (isDemoMode && walkthroughStep === 9) {
+      window.dispatchEvent(new Event('demo-advance-walkthrough'));
+    }
   };
 
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
@@ -3504,7 +3508,7 @@ const TrialsPage: React.FC = () => {
 
     {/* Live Rating Panel (mid-match) */}
     {liveRatingPanel && lobbies[liveRatingPanel.lobbyIndex]?.matches[liveRatingPanel.matchIndex] && (
-      <div data-demo="demo-rate-panel"><LiveRatingPanel
+      <LiveRatingPanel
         lobbyIndex={liveRatingPanel.lobbyIndex}
         matchIndex={liveRatingPanel.matchIndex}
         match={lobbies[liveRatingPanel.lobbyIndex].matches[liveRatingPanel.matchIndex]}
@@ -3519,7 +3523,7 @@ const TrialsPage: React.FC = () => {
         gameCharacters={gameCharacters}
         onSetPlayedCharacter={handleSetPlayedCharacter}
         filterTeam={liveRatingPanel.filterTeam}
-      /></div>
+      />
     )}
     {/* Trial ended redirect countdown overlay */}
     {redirectCountdown !== null && (

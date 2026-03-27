@@ -350,7 +350,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
         <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} />
 
         {/* Popup panel */}
-        <div className="relative z-10 w-full max-w-5xl max-h-[88vh] bg-slate-900/92 border border-slate-600/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-md">
+        <div data-demo="demo-rate-panel" className="relative z-10 w-full max-w-5xl max-h-[88vh] bg-slate-900/92 border border-slate-600/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-md">
           {header}
 
           <div className="flex-1 overflow-y-auto">
@@ -395,7 +395,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
 
   // ─── Sidebar ──────────────────────────────────────────────────────────────────
   return (
-    <div className="fixed right-0 top-0 h-full w-[320px] bg-slate-900/92 backdrop-blur-md border-l border-slate-600/60 z-40 flex flex-col shadow-2xl">
+    <div data-demo="demo-rate-panel" className="fixed right-0 top-0 h-full w-[320px] bg-slate-900/92 backdrop-blur-md border-l border-slate-600/60 z-40 flex flex-col shadow-2xl">
       {header}
 
       <div className="flex-1 overflow-y-auto">

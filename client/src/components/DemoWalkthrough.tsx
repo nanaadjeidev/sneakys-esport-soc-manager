@@ -74,7 +74,8 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-rate-panel',
     title: 'Score your players',
-    desc: "Score each player on your configured metrics. Role-specific metrics (like Space Creation for Tanks) appear automatically based on the player's role. You can also select the hero or character each player used this match.",
+    desc: "Use the sliders to score each player on your metrics. Try clicking 'Select character played' on a player row — once you pick a hero, role-specific metrics (like Space Creation for Tanks or Healing Output for Supports) appear automatically. Close the panel when you're done.",
+    eventBased: true,
   },
   {
     target: 'demo-lobby',
