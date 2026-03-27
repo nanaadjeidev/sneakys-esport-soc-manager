@@ -169,8 +169,9 @@ const DemoWalkthrough: React.FC = () => {
         advanceWalkthrough();
       }
     };
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
+    // Use capture phase so stopPropagation() inside modals doesn't swallow the event.
+    document.addEventListener('click', handler, { capture: true });
+    return () => document.removeEventListener('click', handler, { capture: true });
   }, [walkthroughStep, step, advanceWalkthrough]);
 
   const tooltipStyle = (): React.CSSProperties => {
