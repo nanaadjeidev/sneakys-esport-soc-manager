@@ -42,9 +42,9 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-adjust',
     title: 'Balance your lobby',
-    desc: "Players are in the pool but not yet assigned. Click the Adjust button to open the team management panel, then hit Auto Assign Teams to let the system balance players by role and seeding.",
+    desc: "Click the Adjust button to open the team management panel. Hit Auto Assign Teams to let the system balance players by role and seeding, then close the panel to continue.",
     hint: "You can also drag players between slots manually inside the panel.",
-    clickAdvances: true,
+    eventBased: true,
   },
   {
     target: 'demo-start-match',
@@ -144,14 +144,21 @@ const DemoWalkthrough: React.FC = () => {
   const step = isComplete ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
-  // Click listener for clickAdvances steps
+  // Click listener for clickAdvances steps — uses document-level delegation so
+  // re-rendered/remounted buttons are still captured after modal state changes.
   useEffect(() => {
     if (!step?.clickAdvances) return;
-    const el = document.querySelector(`[data-demo="${step.target}"]`);
-    if (!el) return;
-    const handler = () => advanceWalkthrough();
-    el.addEventListener('click', handler, { once: true });
-    return () => el.removeEventListener('click', handler);
+    let fired = false;
+    const handler = (e: MouseEvent) => {
+      if (fired) return;
+      const target = e.target as Element;
+      if (target.closest(`[data-demo="${step.target}"]`)) {
+        fired = true;
+        advanceWalkthrough();
+      }
+    };
+    document.addEventListener('click', handler);
+    return () => document.removeEventListener('click', handler);
   }, [walkthroughStep, step, advanceWalkthrough]);
 
   const tooltipStyle = (): React.CSSProperties => {
