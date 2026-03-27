@@ -62,6 +62,10 @@ const GrantBody = z.object({ grant: z.boolean() });
 
 const UserAlumniBody = z.object({ is_alumni: z.boolean() });
 
+const SetStudentEmailBody = z.object({
+  university_email: z.string().email('Must be a valid email address').max(255),
+});
+
 const UserUniversityBody = z.object({
   uni_id: z.coerce.number().int().positive().nullable(),
 });
@@ -807,6 +811,47 @@ router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), 
   } catch (error) {
     logger.error('admin.user.alumni_toggle_failed', ctx(req, { event: 'admin.user.alumni_toggle_failed', error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to update alumni status' });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:user_id/verify-student
+ * Manually set a user's student email and mark them as verified.
+ * The DB trigger will reject the email if it doesn't match the university domain.
+ */
+router.patch('/users/:user_id/verify-student', validate(UserIdParams, 'params'), validate(SetStudentEmailBody), async (req, res) => {
+  const { user_id } = req.params;
+  const { university_email } = req.body;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET university_email = $2, verified = TRUE, is_alumni = FALSE, needs_reverification = FALSE
+       WHERE user_id = $1
+       RETURNING user_id, username, display_name, university_email, verified, is_alumni`,
+      [user_id, university_email]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'manually_verify_student',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username, university_email },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.user.student_verified', ctx(req, { event: 'admin.user.student_verified', userId: user_id, university_email }));
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    if (error.message?.includes('Email domain does not match')) {
+      return res.status(400).json({ error: error.message });
+    }
+    logger.error('admin.user.verify_student_failed', ctx(req, { event: 'admin.user.verify_student_failed', userId: user_id, error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to verify student' });
   }
 });
 
