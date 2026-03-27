@@ -9,6 +9,7 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Manages universities, users, committee roles, and society configuration
 - Runs committee workflows for teams, meetings, events, page content, and welfare tickets
 - Supports full trial lifecycle management from signup to live lobbies and final team export
+- Includes guided committee setup and demo trial walkthroughs to help new societies learn the platform
 - Provides reusable trial templates with custom fields, role mappings, and sharing workflows
 - Supports public-facing university pages with articles, achievements, events, committee listings, member listings, linked contact methods, and a public changelog view surfaced through the site
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
@@ -67,7 +68,8 @@ sneakys-esport-soc-manager/
 | `1.1.0-beta` | Scrim improvements and alumni flows | 2026-03-01 | Expanded scrim workflows and sign-up related improvements |
 | `1.1.1-beta` | Feature release | 2026-03-23 | Adds the public/admin changelog system, committee society mail, linked public contact information, and supporting tests/migrations |
 | `1.1.2-beta` | Previous documented release | 2026-03-23 | Adds changelog editing and follow-up UI fixes for mobile layouts, sidebar overflow, contact actions, and markdown-editor list styling |
-| `1.2.0-beta` | Current documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
+| `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
+| `1.2.1-beta` | Current documented release | 2026-03-27 | Adds guided setup and demo trial walkthroughs, committee pre-invites by Discord username, pending invite management, and follow-up trials flow fixes |
 
 ## Getting Started
 
@@ -187,6 +189,7 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 - Society mail for committee-to-committee communication between universities
 - Welfare ticket handling
 - Trials setup, signups, rankings, live lobbies, and finishing workflows
+- Guided setup and demo walkthroughs for onboarding new committee members
 - Page builder, article management, and linked contact info management
 - Discord integration controls
 
