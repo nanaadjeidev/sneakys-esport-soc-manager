@@ -442,63 +442,6 @@ router.delete('/members/pending/:invite_id', requirePresident(), validate(Pendin
 });
 
 /**
- * PATCH /api/committee/:uni_id/members/:user_id/verify-student
- * Manually set a committee member's student email and verify them for this university.
- * Sets uni_id to this committee's university. President only.
- */
-const UniUserParams = z.object({
-  uni_id: z.coerce.number().int().positive(),
-  user_id: z.coerce.number().int().positive(),
-});
-const VerifyStudentBody = z.object({
-  university_email: z.string().email('Must be a valid email address').max(255),
-});
-router.patch('/members/:user_id/verify-student', requirePresident(), validate(UniUserParams, 'params'), validate(VerifyStudentBody), async (req, res) => {
-  const { uni_id, user_id } = req.params;
-  const { university_email } = req.body;
-
-  try {
-    // Confirm the user is actually a member of this committee
-    const memberCheck = await req.db.query(
-      `SELECT u.user_id FROM "User" u
-       JOIN usercommitteerole ucr ON ucr.user_id = u.user_id
-       JOIN committeerole cr ON cr.role_id = ucr.role_id
-       WHERE u.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
-      [user_id, uni_id]
-    );
-    if (memberCheck.rows.length === 0) {
-      return res.status(404).json({ error: 'User is not a member of this committee' });
-    }
-
-    const result = await req.db.query(
-      `UPDATE "User"
-       SET university_email = $2, uni_id = $3, verified = TRUE, is_alumni = FALSE, needs_reverification = FALSE
-       WHERE user_id = $1
-       RETURNING user_id, username, display_name, university_email, uni_id, verified`,
-      [user_id, university_email, uni_id]
-    );
-
-    await logCommitteeAction(req.db, {
-      performedBy: req.session.userId,
-      uniId: parseInt(uni_id),
-      actionType: ACTION_TYPES.MEMBER_UPDATED,
-      targetType: TARGET_TYPES.USER,
-      targetId: parseInt(user_id),
-      details: { event: 'verify_student', university_email },
-    });
-
-    logger.info('committee.member.student_verified', ctx(req, { event: 'committee.member.student_verified', uniId: uni_id, userId: user_id, university_email }));
-    res.json({ user: result.rows[0] });
-  } catch (error) {
-    if (error.message?.includes('Email domain does not match')) {
-      return res.status(400).json({ error: error.message });
-    }
-    logger.error('committee.member.verify_student_failed', ctx(req, { event: 'committee.member.verify_student_failed', uniId: uni_id, userId: user_id, error: error.message }));
-    res.status(500).json({ error: 'Failed to verify student' });
-  }
-});
-
-/**
  * DELETE /api/committee/:uni_id/members/:user_id/:role_id
  * Remove a user from a committee role (President only)
  */
