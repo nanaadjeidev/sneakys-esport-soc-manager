@@ -15,17 +15,17 @@ const baseSection = (config: Record<string, unknown>): PageSection => ({
 const achievements: PublicAchievement[] = [
   {
     achievement_id: 1, uni_id: 1, competition: 'NUEL Winter 2024',
-    game_id: 1, game_name: 'Valorant', placement: '1st',
+    game_id: 1, game_name: 'Valorant', placement: '1st', season: null,
     team_name: 'Team A', team_id: 1, link_url: null, display_order: 1, is_visible: true,
   },
   {
     achievement_id: 2, uni_id: 1, competition: 'NUEL Spring 2024',
-    game_id: 1, game_name: 'Valorant', placement: '2nd',
+    game_id: 1, game_name: 'Valorant', placement: '2nd', season: null,
     team_name: 'Team B', team_id: 2, link_url: null, display_order: 2, is_visible: true,
   },
   {
     achievement_id: 3, uni_id: 1, competition: 'Local Tournament',
-    game_id: 2, game_name: 'CS2', placement: '3rd',
+    game_id: 2, game_name: 'CS2', placement: '3rd', season: null,
     team_name: 'Team C', team_id: 3, link_url: null, display_order: 3, is_visible: false,
   },
 ];
@@ -70,7 +70,7 @@ describe('TrophyCabinetSection', () => {
   it('respects limit configuration', () => {
     const manyAchievements: PublicAchievement[] = Array.from({ length: 20 }, (_, i) => ({
       achievement_id: i + 1, uni_id: 1, competition: `Competition ${i + 1}`,
-      game_id: 1, game_name: 'Valorant', placement: '1st',
+      game_id: 1, game_name: 'Valorant', placement: '1st', season: null,
       team_name: null, team_id: null, link_url: null, display_order: i, is_visible: true,
     }));
     render(<TrophyCabinetSection section={baseSection({ limit: 5 })} achievements={manyAchievements} />);

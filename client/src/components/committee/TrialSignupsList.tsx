@@ -234,7 +234,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       const foundTrial = data.trials.find((t: any) => t.trial_session_id === trialSessionId);
       if (foundTrial) {
         const activeData = await committeeService.getActiveTrialForGame(uniId, foundTrial.game_id);
-        setTrial(activeData.trial);
+        if (activeData?.trial) setTrial(activeData.trial as unknown as Trial);
       }
     } catch (err: any) {
       setError(err.message || 'Failed to load trial details');
@@ -244,8 +244,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const fetchSignups = async () => {
     try {
       const data = await committeeService.getTrialSignups(uniId, trialSessionId);
-      setSignups(data.signups);
-      setStats(data.stats);
+      setSignups(data.signups as unknown as Signup[]);
+      setStats(data.stats as unknown as Stats);
       setIsLoading(false);
     } catch (err: any) {
       setError(err.message || 'Failed to load signups');
@@ -398,7 +398,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
         ? 'Mark this player as a no-show? They will be excluded from trial recommendations until unmarked.'
         : 'Remove the no-show mark from this player? They will be included in recommendations again.',
       confirmLabel: newValue ? 'Mark No-Show' : 'Remove No-Show',
-      variant: newValue ? 'danger' : 'default',
+      variant: newValue ? 'danger' : 'info',
     });
     if (!confirmed) return;
 

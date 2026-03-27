@@ -439,10 +439,10 @@ const SettingsPage = () => {
       setSettings(prev => prev ? ({
         ...prev,
         university_email: data.user?.university_email || uniEmail,
-        uni_name: data.university,
+        uni_name: data.university ?? null,
         uni_id: data.user?.uni_id ?? prev.uni_id,
         verified: true,
-      }) : prev);
+      } as Settings) : prev);
       setUniEmail('');
       setVerifyCode('');
     } catch (e) {

@@ -172,7 +172,7 @@ describe('ChangelogManager — publish form', () => {
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(c => c[1]?.method === 'POST');
       expect(postCall).toBeDefined();
-      expect(postCall[0]).toContain('/api/admin/changelog');
+      expect(postCall![0]).toContain('/api/admin/changelog');
     });
 
     // Form should close after success
@@ -306,8 +306,8 @@ describe('ChangelogManager — edit flow', () => {
     await waitFor(() => {
       const putCall = fetchMock.mock.calls.find(c => c[1]?.method === 'PUT');
       expect(putCall).toBeDefined();
-      expect(putCall[0]).toContain('/api/admin/changelog/1');
-      const body = JSON.parse(putCall[1].body);
+      expect(putCall![0]).toContain('/api/admin/changelog/1');
+      const body = JSON.parse(putCall![1].body);
       expect(body.version).toBe('v1.0.0-fixed');
       expect(body.title).toBe('Fixed release');
     });

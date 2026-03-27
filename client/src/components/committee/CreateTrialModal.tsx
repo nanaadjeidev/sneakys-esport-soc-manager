@@ -42,7 +42,7 @@ interface RoleEntry {
 interface CustomField {
   field_id: string;
   label: string;
-  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
+  type: string;
   required: boolean;
   options?: string[];
   showOnCard?: boolean; // Whether to show this field on player card
@@ -252,7 +252,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       const config = {
         teamSize: data.game.team_size || 5,
         maxTeamSize: data.game.team_size || 6,
-        roleConfig: (data.game.role_config as Record<string, unknown>) || {}
+        roleConfig: (data.game.role_config as RoleConfig) || {}
       };
       setSelectedGameConfig(config);
       setRoleEntries(roleConfigToEntries(config.roleConfig));
@@ -597,6 +597,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       max_signups: '',
       signup_deadline: '',
       auto_accept: true,
+      create_discord_scheduled_event: false,
     });
     setCustomFields(getDefaultFields());
     setValidationErrors({});

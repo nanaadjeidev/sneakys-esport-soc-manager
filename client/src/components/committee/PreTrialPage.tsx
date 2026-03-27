@@ -277,7 +277,7 @@ const PreTrialPage: React.FC = () => {
     }
     try {
       const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
-      setTrial(data.trial);
+      setTrial(data.trial as unknown as Trial);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
 
@@ -287,14 +287,15 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Load metric info from template settings
-      if (data.templateSettings?.metrics?.length > 0) {
-        setMetricsConfig(data.templateSettings.metrics.map((m: any) => ({
+      const ts = data.templateSettings;
+      if (ts?.metrics && ts.metrics.length > 0) {
+        setMetricsConfig(ts.metrics.map((m) => ({
           id: m.id || m.field_id || `metric_${Math.random().toString(36).slice(2, 8)}`,
           name: m.name || m.label || '',
           roles: m.roles || [],
           weight: m.weight ?? 1,
         })));
-        setMetricWeight(data.templateSettings.metric_weight ?? 0);
+        setMetricWeight(ts.metric_weight ?? 0);
       }
 
       // Load discord config from university defaults
@@ -308,7 +309,7 @@ const PreTrialPage: React.FC = () => {
           setDiscordExpanded(true);
           // Fetch available channels
           try {
-            const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+            const channels = await committeeService.getDiscordChannels(parseInt(uni_id!));
             setDiscordChannels(channels);
           } catch {
             // Non-critical
@@ -317,7 +318,8 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Sort by seeding descending (unrated players last)
-      const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
+      const signups = data.signups as unknown as Signup[];
+      const sorted = [...signups].sort((a: Signup, b: Signup) => {
         if (a.seeding == null && b.seeding == null) return 0;
         if (a.seeding == null) return 1;
         if (b.seeding == null) return -1;

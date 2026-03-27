@@ -115,7 +115,7 @@ describe('ContactInfoSettings — save', () => {
     await waitFor(() => {
       const putCall = fetchMock.mock.calls.find(c => c[1]?.method === 'PUT');
       expect(putCall).toBeDefined();
-      expect(putCall[0]).toContain(`/api/committee/${UNI_ID}/page/contact`);
+      expect(putCall![0]).toContain(`/api/committee/${UNI_ID}/page/contact`);
     });
   });
 

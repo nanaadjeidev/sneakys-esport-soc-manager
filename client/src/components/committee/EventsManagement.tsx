@@ -180,7 +180,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setLoadingDiscordEvents(true);
     try {
       const data = await committeeService.getDiscordEvents(uniId);
-      setDiscordEvents((data.events as DiscordScheduledEvent[]) || []);
+      setDiscordEvents((data.events as unknown as DiscordScheduledEvent[]) || []);
     } catch (err: any) {
       setImportError(err.message || 'Failed to fetch Discord events');
     } finally {
@@ -309,8 +309,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setRsvpLoading(true);
     try {
       const data = await committeeService.getEventRsvps(uniId, ev.event_id);
-      setRsvpGoing(data.going || []);
-      setRsvpTentative(data.tentative || []);
+      setRsvpGoing((data.going as RsvpUser[]) || []);
+      setRsvpTentative((data.tentative as RsvpUser[]) || []);
     } catch {
       // Non-critical
     } finally {

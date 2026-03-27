@@ -12,7 +12,7 @@ import {
 import type { Player, PlayerSlot, Team } from '../../types';
 
 const makePlayer = (overrides: Partial<Player> = {}): Player => ({
-  id: '1',
+  id: 1,
   name: 'Test Player',
   roles: ['Damage'],
   comfort: 3,
@@ -20,10 +20,10 @@ const makePlayer = (overrides: Partial<Player> = {}): Player => ({
   rank: 'Gold',
   characters: [],
   ...overrides,
-});
+} as unknown as Player);
 
 const makeSlot = (role: string, player: Player | null = null): PlayerSlot => ({
-  id: `slot-${role}`,
+  slotId: `slot-${role}`,
   role,
   player,
 });
