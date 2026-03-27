@@ -70,7 +70,10 @@ BEGIN
 
     IF portsmouth_id IS NOT NULL THEN
         INSERT INTO "User" (username, display_name, discord_id, university_email, personal_email, uni_id, verified, is_alumni) VALUES
-            ('sneaky', 'Sneaky', '123456789012345678', 'sneaky@myport.ac.uk', 'sneaky.dev@gmail.com', portsmouth_id, true, false)
+            ('sneaky',  'Sneaky',  '123456789012345678', 'sneaky@myport.ac.uk',  'sneaky.dev@gmail.com',  portsmouth_id, true,  false),
+            ('player1', 'Player 1', '111111111111111111', 'player1@myport.ac.uk', 'player1@example.com',  portsmouth_id, true,  false),
+            ('player2', 'Player 2', '222222222222222222', 'player2@myport.ac.uk', 'player2@example.com',  portsmouth_id, true,  false),
+            ('player3', 'Player 3', '333333333333333333', 'player3@myport.ac.uk', 'player3@example.com',  portsmouth_id, false, false)
         ON CONFLICT (username) DO NOTHING;
 
     END IF;
