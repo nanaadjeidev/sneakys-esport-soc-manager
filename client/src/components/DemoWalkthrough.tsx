@@ -240,6 +240,22 @@ const DemoWalkthrough: React.FC = () => {
     const rw = rect.width + PADDING * 2;
     const rh = clampedBottom - clampedTop;
     if (rh <= 0) return null;
+    // For allowInteraction steps, skip the dark overlay entirely — only render the
+    // highlight ring so pointer/drag events on the page are never blocked.
+    if (step?.allowInteraction) {
+      return (
+        <svg
+          style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 9999, pointerEvents: 'none' }}
+          aria-hidden="true"
+        >
+          <rect x={rx} y={ry} width={rw} height={rh} rx="10" fill="none"
+            stroke={homeTheme.accents.primary} strokeWidth="2.5" opacity="0.9" />
+          <rect x={rx - 4} y={ry - 4} width={rw + 8} height={rh + 8} rx="13" fill="none"
+            stroke={homeTheme.accents.primary} strokeWidth="1.5" opacity="0.4"
+            style={{ animation: 'demo-wt-pulse 1.8s ease-in-out infinite' }} />
+        </svg>
+      );
+    }
     return (
       <svg
         style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 9999, pointerEvents: 'none' }}
@@ -336,8 +352,8 @@ const DemoWalkthrough: React.FC = () => {
         }
       `}</style>
 
-      {/* Dim backdrop when no rect found */}
-      {!rect && (
+      {/* Dim backdrop when no rect found — skip for allowInteraction steps so drag/interaction is never blocked */}
+      {!rect && !step.allowInteraction && (
         <div
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, pointerEvents: 'none' }}
         />

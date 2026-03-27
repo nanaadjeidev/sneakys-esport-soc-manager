@@ -2856,7 +2856,7 @@ const TrialsPage: React.FC = () => {
             </div>
 
             {/* Drag overlay */}
-            <DragOverlay>
+            <DragOverlay style={{ zIndex: 20000 }}>
               {activeDragPlayer && (
                 <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${theme.surface} border ${theme.border} shadow-xl`}>
                   <span className={`font-medium text-sm ${theme.textPrimary}`}>{activeDragPlayer.name}</span>

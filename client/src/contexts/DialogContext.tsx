@@ -60,7 +60,7 @@ function DialogModal({ dialog, onClose }: { dialog: DialogState; onClose: (resul
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/80 backdrop-blur-md z-[10000] flex items-center justify-center p-4"
       onClick={handleBackdropClick}
     >
       <div
