@@ -20,6 +20,7 @@ import CommitteeYearManager from './CommitteeYearManager';
 import MembersPortal from './MembersPortal';
 import SocietyMail from './SocietyMail';
 import ContactInfoSettings from './ContactInfoSettings';
+import SetupWalkthrough from './SetupWalkthrough';
 
 const CommitteeDashboard = () => {
   const { user, activeUniId } = useAuth();
@@ -53,6 +54,7 @@ const CommitteeDashboard = () => {
   const [mailUnreadCount, setMailUnreadCount] = useState(0);
   const [hasContactInfo, setHasContactInfo] = useState<boolean | null>(null);
   const [contactBannerDismissed, setContactBannerDismissed] = useState(false);
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
 
   // Fetch support server invite/membership once on mount
   useEffect(() => {
@@ -161,6 +163,14 @@ const CommitteeDashboard = () => {
       setIsCommitteeMember((rolesData.roles ?? []).length > 0);
       setIsActualPresident(rolesWithMeta.isPresident); // Set the actual president status from API
 
+      // Show setup walkthrough for presidents who haven't completed it
+      if (rolesWithMeta.isPresident && activeUniId) {
+        fetch(`/api/committee/${activeUniId}/page/walkthrough-status`, { credentials: 'include' })
+          .then(r => r.ok ? r.json() : null)
+          .then(d => { if (d && !d.completed) setShowWalkthrough(true); })
+          .catch(() => {});
+      }
+
       // Set default role view for all users with roles
       if ((rolesData.roles ?? []).length > 0) {
         // Check if there's a saved role view
@@ -246,6 +256,13 @@ const CommitteeDashboard = () => {
 
     // Save to localStorage
     localStorage.setItem(`committee_view_role_${activeUniId}`, newRoleId.toString());
+  };
+
+  const completeWalkthrough = () => {
+    setShowWalkthrough(false);
+    if (activeUniId) {
+      fetch(`/api/committee/${activeUniId}/page/walkthrough-complete`, { method: 'POST', credentials: 'include' }).catch(() => {});
+    }
   };
 
   const resetToPresidentView = () => {
@@ -358,6 +375,7 @@ const CommitteeDashboard = () => {
         mailUnreadCount={mailUnreadCount}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        onStartWalkthrough={isActualPresident ? () => setShowWalkthrough(true) : undefined}
       />
 
       {/* Main Content */}
@@ -658,6 +676,16 @@ const CommitteeDashboard = () => {
           </div>
         )}
 
+        {/* Setup walkthrough */}
+        {showWalkthrough && (
+          <SetupWalkthrough
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onComplete={completeWalkthrough}
+            onDismiss={() => setShowWalkthrough(false)}
+          />
+        )}
+
         {/* Content */}
         <div className="px-4 sm:px-8 py-4 sm:py-8 max-w-7xl mx-auto">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
@@ -669,13 +697,13 @@ const CommitteeDashboard = () => {
           {activeTab === 'templates' && <TemplatesManagement />}
           {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
-          {activeTab === 'page' && <UniversityPageManager uniId={activeUniId!} />}
+          {activeTab === 'page' && <div data-walkthrough="page-content"><UniversityPageManager uniId={activeUniId!} /></div>}
           {activeTab === 'welfare' && <WelfareTracking uniId={activeUniId!} />}
           {activeTab === 'events' && <EventsManagement uniId={activeUniId!} canManage={canManageEvents || isPresident} />}
           {activeTab === 'meetings' && <MeetingsManagement uniId={activeUniId!} canManage={canManageMeetings || isActualPresident} />}
           {activeTab === 'mail' && <SocietyMail uniId={activeUniId!} />}
           {activeTab === 'settings' && (
-            <div className="space-y-6">
+            <div className="space-y-6" data-walkthrough="settings-content">
               <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />
               <ContactInfoSettings
                 uniId={activeUniId!}

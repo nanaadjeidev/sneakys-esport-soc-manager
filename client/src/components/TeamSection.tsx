@@ -159,6 +159,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           {/* Rate (in progress) - labelled button */}
           {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
             <button
+              data-demo="demo-rate"
               onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
               title="Open rating panel for this team's players"
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30 text-[11px] font-medium"

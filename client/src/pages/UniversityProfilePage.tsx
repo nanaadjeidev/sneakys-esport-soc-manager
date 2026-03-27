@@ -986,7 +986,7 @@ function renderSectionList(
   // Main content grid: applies col_span to each section
   const mainGrid = (
     <div className="flex-1 min-w-0 overflow-hidden">
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+      <div className="px-4 sm:px-6 md:px-8" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
         {mainSections.map(s => (
           <div
             key={s.section_id}
@@ -1048,7 +1048,7 @@ function renderSection(
     case 'teams_grid':
       return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={cardColor} sectionConfig={section.config} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'achievement_list':
-      return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+      return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'events_feed':
       return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'rich_text':

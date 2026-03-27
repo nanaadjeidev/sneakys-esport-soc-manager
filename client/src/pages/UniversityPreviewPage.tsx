@@ -115,7 +115,7 @@ const UniversityPreviewPage = () => {
               case 'teams_grid':
                 return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} sectionConfig={section.config} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'achievement_list':
-                return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
+                return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} cardColor={config?.card_color || '#1e293b'} textColor={config?.text_color || '#e2e8f0'} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'events_feed':
                 return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} subtitleStyle={config?.subtitle_style} isPremium={isPremium} />;
               case 'rich_text':
@@ -156,7 +156,7 @@ const UniversityPreviewPage = () => {
 
           const mainGrid = (
             <div className="flex-1 min-w-0">
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+              <div className="px-4 sm:px-6 md:px-8" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                 {mainSections.map(s => (
                   <div key={s.section_id} style={{ gridColumn: (s.config?.col_span as string) === 'half' ? 'span 1' : 'span 2' }}>
                     {renderOne(s)}

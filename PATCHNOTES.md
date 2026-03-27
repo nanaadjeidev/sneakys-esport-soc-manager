@@ -1,5 +1,24 @@
 # Patch Notes
 
+## v1.2.1-beta - 2026-03-27
+
+### New Features
+
+- Added a guided committee setup walkthrough to help new societies connect Discord, create roles, add members, build their public page, and set up teams and events.
+- Added a guided demo trials walkthrough so committee members can learn the trials flow with a safe sample Overwatch 2 session before running a real event.
+- Presidents can now pre-invite committee members by Discord username so roles are assigned automatically when those members first sign in.
+- Committee members pages now show pending invites and allow presidents to cancel them if plans change.
+
+### Improvements
+
+- Demo trial data now covers pre-trial seeding, lobby setup, rating, match completion, and final team review so the walkthrough feels closer to a real session.
+- Trials and setup walkthrough highlights now follow the relevant buttons and modals more reliably, making the guided flow easier to follow.
+
+### Bug Fixes
+- Fixed a committee member removal route issue that used the wrong validation and could break member removal.
+- Fixed pre-invite assignment edge cases so invited committee members are attached to the correct role when they sign in.
+- Fixed trial modal and player detail edge cases that could fail in demo or missing-university contexts.
+
 ## v1.2.0-beta - 2026-03-25
 
 ### New Features

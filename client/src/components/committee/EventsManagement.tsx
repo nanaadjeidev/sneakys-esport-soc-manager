@@ -398,6 +398,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
               </button>
             )}
             <button
+              data-walkthrough="events-create-btn"
               onClick={openCreate}
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
               style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
@@ -493,7 +494,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       {/* Event Form Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
-          <div className="w-full max-w-lg rounded-2xl overflow-y-auto max-h-[90vh]" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
+          <div data-walkthrough="events-modal" className="w-full max-w-lg rounded-2xl overflow-y-auto max-h-[90vh]" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>

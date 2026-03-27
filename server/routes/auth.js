@@ -9,6 +9,48 @@ import { ctx, getIp } from '../utils/logContext.js';
 
 const router = express.Router();
 
+/**
+ * Checks for any pending committee invites for the given Discord username and
+ * assigns the user to those roles immediately. Safe to call on every session
+ * load — it exits quickly when there are no pending invites.
+ */
+async function applyPendingCommitteeInvites(db, userId, discordUsername) {
+  if (!discordUsername) return;
+  try {
+    const pendingInvites = await db.query(
+      `SELECT pcm.id, pcm.uni_id, pcm.role_id, cr.role_name, u.uni_name
+       FROM pending_committee_member pcm
+       JOIN committeerole cr ON cr.role_id = pcm.role_id
+       JOIN university u ON u.uni_id = pcm.uni_id
+       WHERE LOWER(pcm.discord_username) = LOWER($1)`,
+      [discordUsername]
+    );
+    for (const invite of pendingInvites.rows) {
+      const yearResult = await db.query(
+        'SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE',
+        [invite.uni_id]
+      );
+      const currentYearId = yearResult.rows[0]?.year_id ?? null;
+      await db.query(
+        `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3) ON CONFLICT DO NOTHING`,
+        [userId, invite.role_id, currentYearId]
+      );
+      await db.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         VALUES ($1, $2, 'committee_position', $3, $4, '/committee')`,
+        [userId, invite.uni_id,
+         `Welcome to the committee!`,
+         `You've been automatically assigned as ${invite.role_name} at ${invite.uni_name}. Click to access your committee portal.`]
+      );
+      await db.query('DELETE FROM pending_committee_member WHERE id = $1', [invite.id]);
+      logger.info('auth.pending_committee.auto_assigned', { event: 'auth.pending_committee.auto_assigned', userId, uniId: invite.uni_id, roleName: invite.role_name });
+    }
+  } catch (err) {
+    logger.warn('auth.pending_committee.assign_failed', { event: 'auth.pending_committee.assign_failed', userId, error: err.message });
+  }
+}
+
 // --- Schemas ---
 
 const CallbackQuery = z.object({
@@ -164,6 +206,50 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
+    // Fire-and-forget: auto-assign president role if this Discord ID was pre-registered on a university
+    if (user.discord_id && user.uni_id) {
+      (async () => {
+        try {
+          const presidentMatch = await req.db.query(
+            `SELECT u.uni_id, cr.role_id, cr.role_name, u.uni_name
+             FROM University u
+             JOIN CommitteeRole cr ON cr.uni_id = u.uni_id AND cr.is_president = TRUE
+             WHERE u.president_discord_id = $1 AND u.uni_id = $2`,
+            [user.discord_id, user.uni_id]
+          );
+          if (presidentMatch.rows.length > 0) {
+            const match = presidentMatch.rows[0];
+            // Only assign if no active president already
+            const existing = await req.db.query(
+              `SELECT ucr.user_id FROM UserCommitteeRole ucr
+               JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
+               WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
+              [match.uni_id]
+            );
+            if (existing.rows.length === 0) {
+              await req.db.query(
+                `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+                 VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+                 ON CONFLICT DO NOTHING`,
+                [user.user_id, match.role_id]
+              );
+              await req.db.query(
+                `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+                 VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+                [user.user_id, match.uni_id, `Welcome, President!`, `You've been automatically assigned as President of ${match.uni_name}. Click to access your committee portal.`]
+              );
+              logger.info('auth.president.auto_assigned', { event: 'auth.president.auto_assigned', userId: user.user_id, uniId: match.uni_id });
+            }
+          }
+        } catch (err) {
+          logger.warn('auth.president.auto_assign_failed', { event: 'auth.president.auto_assign_failed', userId: user.user_id, error: err.message });
+        }
+      })();
+    }
+
+    // Fire-and-forget: auto-assign any pending committee roles for this Discord username
+    applyPendingCommitteeInvites(req.db, user.user_id, discordUser.username);
+
     // Fire-and-forget: assign Discord verified role only for fully verified website members
     if (user.discord_id && user.uni_id && user.verified) {
       (async () => {
@@ -238,7 +324,13 @@ router.get('/user', async (req, res) => {
       return res.status(401).json({ error: 'User not found' });
     }
 
-    res.json({ user: result.rows[0] });
+    const userRow = result.rows[0];
+
+    // Apply any pending committee invites for users who were pre-invited
+    // while already having an active session (fire-and-forget).
+    applyPendingCommitteeInvites(req.db, userRow.user_id, userRow.username);
+
+    res.json({ user: userRow });
   } catch (error) {
     logger.error('auth.user.fetch_failed', ctx(req, { event: 'auth.user.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch user information' });

@@ -125,6 +125,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
           </p>
           {creatableGames.length > 0 && (
             <button
+              data-walkthrough="teams-create-btn"
               onClick={() => setShowCreateForm(v => !v)}
               className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
               style={{
@@ -775,7 +776,7 @@ const CreateTeamForm = ({ uniId, games, onSuccess, onCancel }: CreateTeamFormPro
   };
 
   return (
-    <div className="mb-6 rounded-xl border p-5 space-y-4"
+    <div data-walkthrough="teams-create-form" className="mb-6 rounded-xl border p-5 space-y-4"
       style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}>
       <h4 className="font-semibold text-sm" style={{ color: homeTheme.text.primary }}>New Team</h4>
 

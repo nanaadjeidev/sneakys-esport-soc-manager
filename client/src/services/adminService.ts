@@ -224,6 +224,16 @@ export async function demoteUserAdmin(userId: number): Promise<{ success: boolea
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function verifyUserStudent(userId: number, universityEmail: string, uniId: number): Promise<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/verify-student`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ university_email: universityEmail, uni_id: uniId }),
+  });
+  return parseResponse<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }>(res);
+}
+
 export async function toggleUserAlumni(userId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/toggle-alumni`, {
     method: 'POST',
@@ -369,6 +379,7 @@ export async function addUniversity(payload: {
   logo_url?: string;
   society_name?: string | null;
   open_enrollment?: boolean;
+  president_discord_id?: string;
 }): Promise<{ university: AdminUniversity }> {
   const res = await fetch('/api/admin/universities', {
     method: 'POST',

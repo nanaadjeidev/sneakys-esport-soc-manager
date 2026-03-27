@@ -190,6 +190,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   // Fetch signup details
   useEffect(() => {
     if (!isOpen) return;
+    if (!uniId) { setLoading(false); return; }
 
     const fetchSignup = async () => {
       try {
@@ -229,6 +230,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   }, []);
 
   const handleAddComment = async () => {
+    if (!uniId) return;
     if (!newComment.trim()) return;
 
     try {

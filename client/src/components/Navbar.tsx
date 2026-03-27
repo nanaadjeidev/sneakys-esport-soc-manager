@@ -18,6 +18,7 @@ const Navbar: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [showNotifDropdown, setShowNotifDropdown] = useState<boolean>(false);
   const [recentNotifs, setRecentNotifs] = useState<Notification[]>([]);
+  const [committeeAddedNotif, setCommitteeAddedNotif] = useState<Notification | null>(null);
 
   // Add scroll effect
   useEffect(() => {
@@ -28,7 +29,7 @@ const Navbar: React.FC = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Check committee status
+  // Check committee status, and surface any unread committee_added notification
   useEffect(() => {
     const checkCommitteeStatus = async () => {
       if (!activeUniId || !isAuthenticated) {
@@ -38,7 +39,17 @@ const Navbar: React.FC = () => {
 
       try {
         const data = await getMyPermissions(activeUniId);
-        setIsCommitteeMember((data.permissions?.length ?? 0) > 0);
+        const isMember = (data.permissions?.length ?? 0) > 0;
+        setIsCommitteeMember(isMember);
+
+        // If newly a committee member, look for an unread committee_added notification
+        if (isMember) {
+          const notifData = await notificationsService.getNotifications(10);
+          const added = (notifData.notifications || []).find(
+            n => n.notification_type === 'committee_added' && !n.is_read
+          );
+          if (added) setCommitteeAddedNotif(added);
+        }
       } catch {
         // Non-critical - committee status defaults to false
       }
@@ -268,22 +279,85 @@ const Navbar: React.FC = () => {
                 </button>
               )}
               {isCommitteeMember && (
-                <button
-                  onClick={() => navigate('/committee')}
-                  className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300 hover:shadow-lg"
-                  style={{
-                    background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
-                    color: 'white',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  Committee
-                </button>
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      if (committeeAddedNotif) {
+                        notificationsService.markNotificationsRead([committeeAddedNotif.notification_id]).catch(() => {});
+                        setCommitteeAddedNotif(null);
+                      }
+                      navigate('/committee');
+                    }}
+                    className="px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-300 hover:shadow-lg"
+                    style={{
+                      background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                      color: 'white',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = 'translateY(-2px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = 'translateY(0)';
+                    }}
+                  >
+                    Committee
+                  </button>
+                  {/* New committee member guidance bubble */}
+                  {committeeAddedNotif && (
+                    <div
+                      className="absolute top-full left-1/2 mt-3 w-72 rounded-xl p-3 shadow-2xl"
+                      style={{
+                        transform: 'translateX(-50%)',
+                        backgroundColor: homeTheme.background.secondary,
+                        border: `1px solid ${homeTheme.accents.primary}55`,
+                        zIndex: 200,
+                      }}
+                    >
+                      {/* Arrow pointing up */}
+                      <div
+                        className="absolute -top-2 left-1/2 w-4 h-4 rotate-45"
+                        style={{
+                          transform: 'translateX(-50%) rotate(45deg)',
+                          backgroundColor: homeTheme.background.secondary,
+                          borderTop: `1px solid ${homeTheme.accents.primary}55`,
+                          borderLeft: `1px solid ${homeTheme.accents.primary}55`,
+                        }}
+                      />
+                      <div className="flex items-start gap-2">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}22` }}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke={homeTheme.accents.primary} viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold mb-0.5" style={{ color: homeTheme.text.primary }}>
+                            {committeeAddedNotif.title}
+                          </p>
+                          <p className="text-xs leading-relaxed" style={{ color: homeTheme.text.muted }}>
+                            {committeeAddedNotif.body}
+                          </p>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            notificationsService.markNotificationsRead([committeeAddedNotif.notification_id]).catch(() => {});
+                            setCommitteeAddedNotif(null);
+                          }}
+                          className="p-1 rounded shrink-0"
+                          style={{ color: homeTheme.text.muted }}
+                          aria-label="Dismiss"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
               {!isCommitteeMember && (
                 <button

@@ -26,8 +26,10 @@ import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDialog } from '../contexts/DialogContext';
+import { useDemoTrialContext } from '../contexts/DemoTrialContext';
 import { useTrialSocket } from '../hooks/useTrialSocket';
 import { getTrialInitGame } from '../services/trialsService';
+import { heroes as owHeroes } from '../types/overwatch';
 import * as committeeService from '../services/committeeService';
 import * as publicService from '../services/publicService';
 import type {
@@ -174,12 +176,99 @@ function buildSnapshotsFromHistory(
   return snapshots;
 }
 
+// ─── Demo mode mock data ───────────────────────────────────────────────────────
+
+const DEMO_PLAYERS_TRIAL = [
+  { id: 1, name: 'Pharaoh', rank: 'Gold 2', roles: ['Tank'], availability: 'available', roleComfort: { Tank: 8 }, trialRating: 72 },
+  { id: 2, name: 'Shield', rank: 'Gold 1', roles: ['Tank'], availability: 'available', roleComfort: { Tank: 7 }, trialRating: 69 },
+  { id: 3, name: 'Swift', rank: 'Platinum 3', roles: ['DPS'], availability: 'available', roleComfort: { DPS: 7 }, trialRating: 68 },
+  { id: 4, name: 'Viper', rank: 'Gold 3', roles: ['DPS'], availability: 'available', roleComfort: { DPS: 6 }, trialRating: 62 },
+  { id: 5, name: 'Phantom', rank: 'Platinum 2', roles: ['DPS'], availability: 'available', roleComfort: { DPS: 7 }, trialRating: 67 },
+  { id: 6, name: 'Snap', rank: 'Gold 2', roles: ['DPS'], availability: 'available', roleComfort: { DPS: 6 }, trialRating: 63 },
+  { id: 7, name: 'Lifeline', rank: 'Platinum 1', roles: ['Support'], availability: 'available', roleComfort: { Support: 9 }, trialRating: 75 },
+  { id: 8, name: 'Medic', rank: 'Silver 1', roles: ['Support'], availability: 'available', roleComfort: { Support: 6 }, trialRating: 58 },
+  { id: 9, name: 'Spark', rank: 'Diamond 4', roles: ['Support'], availability: 'available', roleComfort: { Support: 9 }, trialRating: 79 },
+  { id: 10, name: 'Hymn', rank: 'Gold 2', roles: ['Support'], availability: 'available', roleComfort: { Support: 7 }, trialRating: 65 },
+  // Subs
+  { id: 11, name: 'Barrel', rank: 'Silver 1', roles: ['DPS'], availability: 'available', roleComfort: { DPS: 5 }, trialRating: 55 },
+  { id: 12, name: 'Pulse', rank: 'Silver 2', roles: ['Support'], availability: 'available', roleComfort: { Support: 5 }, trialRating: 54 },
+] as any[];
+
+const OW2_TANK_IDS = new Set(['dva', 'doomfist', 'hazard', 'junker_queen', 'mauga', 'orisa', 'ramattra', 'reinhardt', 'roadhog', 'sigma', 'winston', 'wrecking_ball', 'zarya']);
+const OW2_SUPPORT_IDS = new Set(['ana', 'baptiste', 'brigitte', 'illari', 'juno', 'kiriko', 'lifeweaver', 'lucio', 'mercy', 'moira', 'wuyang', 'zenyatta']);
+
+const DEMO_OW2_CHARACTERS = owHeroes.map((h, i) => {
+  const role = OW2_TANK_IDS.has(h.id) ? 'Tank' : OW2_SUPPORT_IDS.has(h.id) ? 'Support' : 'DPS';
+  return {
+    id: i + 1,
+    name: h.name,
+    icon: h.icon,
+    icon_main: h.icon,
+    type: role,
+    roles: [role],
+    primaryRole: role,
+  };
+});
+
+const DEMO_OW2_GAME_CONFIG = {
+  name: 'Overwatch 2',
+  teamSize: 5,
+  roleSlots: [
+    { role: 'Tank', count: 1 },
+    { role: 'DPS', count: 2 },
+    { role: 'Support', count: 2 },
+  ],
+} as any;
+
+const DEMO_METRICS_CFG = [
+  { id: 'comms', name: 'Communication', roles: [], weight: 2 },
+  { id: 'gamesense', name: 'Game Sense', roles: [], weight: 2 },
+  { id: 'mechanical', name: 'Mechanical Skill', roles: [], weight: 1 },
+  { id: 'space', name: 'Space Creation', roles: ['Tank'], weight: 2 },
+  { id: 'accuracy', name: 'Accuracy', roles: ['DPS'], weight: 2 },
+  { id: 'healing', name: 'Healing Output', roles: ['Support'], weight: 2 },
+] as any[];
+
+const makeDemoLobby = () => ({
+  id: 1,
+  name: 'Lobby Alpha',
+  matches: [{
+    id: 1, name: 'Match 1', status: 'pending' as const,
+    teamA: { id: 'teamA', name: 'Team A', slots: [
+      { slotId: 'a-Tank-0', role: 'Tank', player: null },
+      { slotId: 'a-DPS-0', role: 'DPS', player: null },
+      { slotId: 'a-DPS-1', role: 'DPS', player: null },
+      { slotId: 'a-Supp-0', role: 'Support', player: null },
+      { slotId: 'a-Supp-1', role: 'Support', player: null },
+    ]},
+    teamB: { id: 'teamB', name: 'Team B', slots: [
+      { slotId: 'b-Tank-0', role: 'Tank', player: null },
+      { slotId: 'b-DPS-0', role: 'DPS', player: null },
+      { slotId: 'b-DPS-1', role: 'DPS', player: null },
+      { slotId: 'b-Supp-0', role: 'Support', player: null },
+      { slotId: 'b-Supp-1', role: 'Support', player: null },
+    ]},
+  }]
+} as any);
+
+const DEMO_FINAL_TEAMS_TRIAL = [
+  {
+    name: 'Team Alpha', avgRating: 69,
+    players: [DEMO_PLAYERS_TRIAL[0], DEMO_PLAYERS_TRIAL[2], DEMO_PLAYERS_TRIAL[5], DEMO_PLAYERS_TRIAL[8], DEMO_PLAYERS_TRIAL[7]],
+  },
+  {
+    name: 'Team Beta', avgRating: 69,
+    players: [DEMO_PLAYERS_TRIAL[1], DEMO_PLAYERS_TRIAL[4], DEMO_PLAYERS_TRIAL[3], DEMO_PLAYERS_TRIAL[6], DEMO_PLAYERS_TRIAL[9]],
+  },
+] as any[];
+
 const TrialsPage: React.FC = () => {
   const { theme } = useTheme();
   const { user } = useAuth();
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
+  const { isDemo: isDemoMode, demoStage, walkthroughStep } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -463,8 +552,8 @@ const TrialsPage: React.FC = () => {
     claimLobby,
     releaseLobby,
   } = useTrialSocket({
-    uniId: uni_id,
-    trialSessionId: trial_session_id,
+    uniId: isDemoMode ? undefined : uni_id,
+    trialSessionId: isDemoMode ? undefined : trial_session_id,
     onLobbyUpdated,
     onMatchStatusChanged,
     onRoundUpdated,
@@ -660,6 +749,22 @@ const TrialsPage: React.FC = () => {
 
   // Fetch data from API on mount
   useEffect(() => {
+    if (isDemoMode) {
+      setCurrentGame('overwatch');
+      setGameId(1);
+      setGameConfig(DEMO_OW2_GAME_CONFIG);
+      setLobbyCount(1);
+      setAllUnassignedPlayers(DEMO_PLAYERS_TRIAL as any);
+      setGameCharacters(DEMO_OW2_CHARACTERS as any);
+      setLobbies([makeDemoLobby()]);
+      setMetricsConfig(DEMO_METRICS_CFG);
+      setMetricWeight(50);
+      setLobbyMode(false);
+      setMaxRounds(2);
+      setTrialStartedBy(null);
+      setIsLoading(false);
+      return;
+    }
     if (trial_session_id && uni_id) {
       // Active trial mode - fetch real trial data
       fetchGameData(parseInt(trial_session_id), parseInt(uni_id));
@@ -672,7 +777,7 @@ const TrialsPage: React.FC = () => {
   // Auto-save lobby state when it changes (debounced)
   // When WebSocket is connected, DB writes happen per-event, so REST save is just a periodic checkpoint
   useEffect(() => {
-    if (lobbies.length > 0 && trial_session_id && uni_id) {
+    if (lobbies.length > 0 && trial_session_id && uni_id && !isDemoMode) {
       setHasUnsavedChanges(true);
       const debounceMs = isConnected ? 10000 : 2000;
       const timeoutId = setTimeout(() => {
@@ -682,6 +787,20 @@ const TrialsPage: React.FC = () => {
       return () => clearTimeout(timeoutId);
     }
   }, [lobbies, currentRound, isConnected, roundNotes]);
+
+  // Demo mode: react to demoStage changes
+  useEffect(() => {
+    if (!isDemoMode) return;
+    if (demoStage === 'trial-round2') {
+      setCurrentRound(2);
+      setViewingRound(2);
+    }
+    if (demoStage === 'trial-results') {
+      setIsShowingFinalTeams(true);
+      setEditableFinalTeams(buildEditableTeams(DEMO_FINAL_TEAMS_TRIAL));
+      setUnassignedFromTeams([]);
+    }
+  }, [isDemoMode, demoStage]);
 
   // Auto-dismiss recommended banner when any match starts
   useEffect(() => {
@@ -958,33 +1077,35 @@ const TrialsPage: React.FC = () => {
 
   const completeMatch = async (lobbyIndex: number, matchIndex: number, winningTeam: 'teamA' | 'teamB'): Promise<void> => {
     try {
-      const lobby = lobbies[lobbyIndex];
-      const match = lobby?.matches[matchIndex];
+      if (!isDemoMode) {
+        const lobby = lobbies[lobbyIndex];
+        const match = lobby?.matches[matchIndex];
 
-      const extractPlayers = (team: any) =>
-        (team?.slots || [])
-          .filter((slot: any) => slot.player !== null)
-          .map((slot: any) => ({
-            id: slot.player.id,
-            name: slot.player.name,
-            rank: slot.player.rank,
-            role: slot.role,
-            roleComfort: (slot.player.roleComfort || {})[slot.role] || 5,
-            trialRating: slot.player.trialRating,
-            mains: slot.player.mains || [],
-            playedCharacter: slot.playedCharacter || null
-          }));
+        const extractPlayers = (team: any) =>
+          (team?.slots || [])
+            .filter((slot: any) => slot.player !== null)
+            .map((slot: any) => ({
+              id: slot.player.id,
+              name: slot.player.name,
+              rank: slot.player.rank,
+              role: slot.role,
+              roleComfort: (slot.player.roleComfort || {})[slot.role] || 5,
+              trialRating: slot.player.trialRating,
+              mains: slot.player.mains || [],
+              playedCharacter: slot.playedCharacter || null
+            }));
 
-      const matchResult = {
-        round: currentRound,
-        lobbyName: lobby?.name,
-        matchName: match?.name,
-        winner: winningTeam,
-        teamA: { players: extractPlayers(match?.teamA) },
-        teamB: { players: extractPlayers(match?.teamB) }
-      };
+        const matchResult = {
+          round: currentRound,
+          lobbyName: lobby?.name,
+          matchName: match?.name,
+          winner: winningTeam,
+          teamA: { players: extractPlayers(match?.teamA) },
+          teamB: { players: extractPlayers(match?.teamB) }
+        };
 
-      await publicService.reportMatchResult(matchResult);
+        await publicService.reportMatchResult(matchResult);
+      }
 
       // Update match status to completed
       setLobbies(prevLobbies => {
@@ -1005,6 +1126,11 @@ const TrialsPage: React.FC = () => {
         });
       });
       if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
+
+      // In demo mode, advance the walkthrough past the "Select a winner" step
+      if (isDemoMode) {
+        window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
+      }
     } catch (error) {
       console.error('Error reporting match:', error);
       await dialog.alert('Failed to report match result. Please try again.');
@@ -1306,6 +1432,7 @@ const TrialsPage: React.FC = () => {
       lobbyIndex: null,
       matchIndex: null
     });
+
   };
 
   /** Release whatever auto-lock we acquired when the rating panel was opened. */
@@ -1370,6 +1497,10 @@ const TrialsPage: React.FC = () => {
   const handleCloseLiveRatingPanel = (): void => {
     releaseAutoLock();
     setLiveRatingPanel(null);
+    // Advance the demo walkthrough when the user closes the rating panel on the panel step (index 9)
+    if (isDemoMode && walkthroughStep === 9) {
+      window.dispatchEvent(new Event('demo-advance-walkthrough'));
+    }
   };
 
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
@@ -1466,15 +1597,24 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleMarkNotPresent = async (player: Player): Promise<void> => {
-    if (!uni_id) return;
+    // Capture before await to avoid stale closure — advances attendance step → confirm dialog step
+    const wasOnAttendanceStep = isDemoMode && walkthroughStep === 11;
+    if (wasOnAttendanceStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+
     const confirmed = await dialog.confirm({
       message: `Mark ${player.name} as not present? They will stay in the unassigned list but be excluded from auto-assign and AI recommendations.`,
       confirmLabel: 'Mark Not Present',
       variant: 'danger',
     });
+
+    // Advance past the confirm dialog step once the user responds
+    if (wasOnAttendanceStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+
     if (!confirmed) return;
     try {
-      await committeeService.markSignupNoShow(parseInt(uni_id!), parseInt(trial_session_id!), player.id, true);
+      if (uni_id && trial_session_id) {
+        await committeeService.markSignupNoShow(parseInt(uni_id), parseInt(trial_session_id), player.id, true);
+      }
       // Clear from any assigned lobby slots and sync
       setLobbies(prevLobbies => {
         const updated = prevLobbies.map(lobby => ({
@@ -1512,9 +1652,10 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleMarkPresent = async (player: Player): Promise<void> => {
-    if (!uni_id) return;
     try {
-      await committeeService.markSignupNoShow(parseInt(uni_id), parseInt(trial_session_id!), player.id, false);
+      if (uni_id && trial_session_id) {
+        await committeeService.markSignupNoShow(parseInt(uni_id), parseInt(trial_session_id), player.id, false);
+      }
       setAllUnassignedPlayers(prev => prev.map(p => p.id === player.id ? { ...p, notPresent: false } : p));
     } catch {
       await dialog.alert({ message: 'Failed to mark present', variant: 'danger' });
@@ -1834,6 +1975,10 @@ const TrialsPage: React.FC = () => {
   }, [allUnassignedPlayers, lobbies]);
 
   const handleFinishTrial = async (isEarlyEnd = false): Promise<void> => {
+    if (isDemoMode) {
+      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      return;
+    }
     const managingUsers = Object.values(rateModalUsers);
     if (managingUsers.length > 0) {
       await dialog.alert({ message: `${managingUsers[0].displayName} is currently rating players. Please wait for them to finish.`, variant: 'warning' });
@@ -1910,6 +2055,10 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleNextRound = async (): Promise<void> => {
+    if (isDemoMode) {
+      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      return;
+    }
     if (metricsModal) {
       await dialog.alert({ message: 'Please close the active rating modal before starting the next round.', variant: 'warning' });
       return;
@@ -2307,7 +2456,7 @@ const TrialsPage: React.FC = () => {
       )}
 
       {/* Round Indicator */}
-      <div className="max-w-7xl mx-auto mb-4 sm:mb-6">
+      <div data-demo="demo-round-controls" className="max-w-7xl mx-auto mb-4 sm:mb-6">
         <div className="relative bg-gradient-to-r from-purple-600 via-fuchsia-600 to-cyan-600 rounded-2xl overflow-hidden shadow-2xl">
           <div className="absolute inset-0 bg-black/10 backdrop-blur-sm"></div>
           <div className="relative px-4 sm:px-8 py-5 sm:py-6">
@@ -2414,6 +2563,7 @@ const TrialsPage: React.FC = () => {
                       </div>
                     )}
                     <button
+                      data-demo="demo-next-round"
                       onClick={isFinalRound ? () => handleFinishTrial(false) : handleNextRound}
                       disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                       className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
@@ -2497,14 +2647,21 @@ const TrialsPage: React.FC = () => {
 
       {/* Final Teams View - Editable (hidden when viewing history) */}
       {isShowingFinalTeams && !isViewingHistory && editableFinalTeams && (
-        <div className="max-w-7xl mx-auto mb-6">
+        <div data-demo="demo-final-teams" className="max-w-7xl mx-auto mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary}`}>Final Team Recommendations</h2>
             <div className="flex items-center gap-2">
-              {uni_id && trial_session_id && (
+              {(uni_id && trial_session_id) || isDemoMode ? (
                 <button
-                  onClick={() => setShowSaveTeamsModal(true)}
-                  disabled={teamsSaved}
+                  data-demo="demo-save"
+                  onClick={() => {
+                    if (isDemoMode) {
+                      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+                      return;
+                    }
+                    setShowSaveTeamsModal(true);
+                  }}
+                  disabled={teamsSaved && !isDemoMode}
                   className={`px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-2 ${
                     teamsSaved
                       ? 'bg-green-500/20 text-green-300 cursor-default border border-green-500/30'
@@ -2522,7 +2679,7 @@ const TrialsPage: React.FC = () => {
                     'Save as Official Teams'
                   )}
                 </button>
-              )}
+              ) : null}
               <button
                 onClick={() => setIsShowingFinalTeams(false)}
                 className={`px-4 py-2 ${theme.surface} ${theme.border} rounded-xl text-sm font-medium ${theme.textMuted} hover:text-white transition-colors`}
@@ -2699,7 +2856,7 @@ const TrialsPage: React.FC = () => {
             </div>
 
             {/* Drag overlay */}
-            <DragOverlay>
+            <DragOverlay style={{ zIndex: 20000 }}>
               {activeDragPlayer && (
                 <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${theme.surface} border ${theme.border} shadow-xl`}>
                   <span className={`font-medium text-sm ${theme.textPrimary}`}>{activeDragPlayer.name}</span>
@@ -2715,7 +2872,7 @@ const TrialsPage: React.FC = () => {
 
       <div className={`max-w-[1920px] mx-auto grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-4 sm:gap-6 items-start ${isShowingFinalTeams && !isViewingHistory ? 'hidden' : ''}`}>
           {/* Lobbies Section */}
-          <div>
+          <div data-demo="demo-lobby">
             <h2 className={`text-xl sm:text-2xl font-bold ${theme.textSecondary} mb-3 sm:mb-4`}>Active Lobbies</h2>
             <div className="space-y-4 sm:space-y-6">
             {displayedLobbies.map((lobby, lobbyIndex) => {
@@ -2849,6 +3006,7 @@ const TrialsPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2">
                           {match.status === 'pending' && !isViewingHistory && (
                             <button
+                              data-demo="demo-start-match"
                               onClick={() => handleStartMatch(lobbyIndex, matchIndex)}
                               className="bg-green-600/80 hover:bg-green-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white"
                             >
@@ -2886,6 +3044,7 @@ const TrialsPage: React.FC = () => {
                           )}
                           {!isViewingHistory && (
                             <button
+                              data-demo="demo-adjust"
                               onClick={() => handleManualAdjust(lobbyIndex, matchIndex)}
                               className="bg-gradient-to-r from-purple-600/80 to-cyan-600/80 hover:from-purple-500/80 hover:to-cyan-500/80 px-3 py-1 rounded-lg text-xs font-medium transition-colors text-white border border-purple-500/30"
                             >
@@ -3022,7 +3181,7 @@ const TrialsPage: React.FC = () => {
             onClick={() => setShowPlayerPanel(false)}
           />
         )}
-        <div className={`
+        <div data-demo="demo-unassigned" className={`
           lg:block
           ${showPlayerPanel
             ? 'fixed bottom-0 left-0 right-0 max-h-[70vh] z-50 rounded-t-2xl shadow-2xl'

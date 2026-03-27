@@ -32,6 +32,16 @@ const AssignRoleBody = z.object({
   role_id: z.coerce.number().int().positive(),
 });
 
+const PendingInviteBody = z.object({
+  discord_username: z.string().min(1).max(100),
+  role_id: z.coerce.number().int().positive(),
+});
+
+const PendingInviteParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  invite_id: z.coerce.number().int().positive(),
+});
+
 const HandoverBody = z.object({
   target_user_id: z.coerce.number().int().positive(),
   confirm_username: z.string().min(1),
@@ -134,11 +144,14 @@ router.get('/members', validate(UniIdParams, 'params'), async (req, res) => {
         u.username,
         u.display_name,
         u.avatar_url,
+        u.verified,
+        u.university_email,
         cr.role_id,
         cr.role_name,
         cr.role_description,
         cr.role_order,
         ucr.assigned_at,
+        ucr.custom_description,
         EXTRACT(DAY FROM (CURRENT_TIMESTAMP - ucr.assigned_at))::INTEGER as days_in_role,
         -- Check if this is the president
         (cr.is_president = TRUE) as is_president
@@ -305,10 +318,139 @@ router.post('/members', requirePresident(), validate(UniIdParams, 'params'), val
 });
 
 /**
+ * GET /api/committee/:uni_id/members/pending
+ * List all pending committee invites for this university (President only)
+ */
+router.get('/members/pending', requirePresident(), validate(UniIdParams, 'params'), async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT pcm.id, pcm.discord_username, pcm.created_at,
+              cr.role_id, cr.role_name,
+              u.display_name AS invited_by_name
+       FROM pending_committee_member pcm
+       JOIN committeerole cr ON cr.role_id = pcm.role_id
+       LEFT JOIN "User" u ON u.user_id = pcm.invited_by
+       WHERE pcm.uni_id = $1
+       ORDER BY pcm.created_at DESC`,
+      [uni_id]
+    );
+    res.json({ invites: result.rows });
+  } catch (error) {
+    logger.error('committee.pending.fetch_failed', ctx(req, { event: 'committee.pending.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch pending invites' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/members/pending
+ * Pre-invite a committee member by Discord username (President only).
+ * If the bot is in the university's Discord server, the user is DM'd immediately.
+ * When they log in via Discord OAuth, the role is auto-assigned.
+ */
+router.post('/members/pending', requirePresident(), validate(UniIdParams, 'params'), validate(PendingInviteBody), async (req, res) => {
+  const { uni_id } = req.params;
+  const { discord_username, role_id } = req.body;
+
+  try {
+    // Verify role belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+    if (roleCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found for this university' });
+    }
+    const roleName = roleCheck.rows[0].role_name;
+
+    // Check if user already has an account and is already a member
+    const existingUser = await req.db.query(
+      `SELECT u.user_id FROM "User" u
+       JOIN usercommitteerole ucr ON ucr.user_id = u.user_id
+       JOIN committeerole cr ON cr.role_id = ucr.role_id
+       WHERE LOWER(u.username) = LOWER($1) AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+      [discord_username, uni_id]
+    );
+    if (existingUser.rows.length > 0) {
+      return res.status(409).json({ error: 'This user is already a committee member' });
+    }
+
+    // Insert pending invite (upsert — if already pending for this uni, update the role)
+    const result = await req.db.query(
+      `INSERT INTO pending_committee_member (uni_id, role_id, discord_username, invited_by)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (uni_id, discord_username) DO UPDATE SET role_id = EXCLUDED.role_id, invited_by = EXCLUDED.invited_by, created_at = NOW()
+       RETURNING id`,
+      [uni_id, role_id, discord_username, req.session.userId]
+    );
+
+    // Fire-and-forget: DM the user via bot if they're in the university's Discord server
+    (() => {
+      (async () => {
+        try {
+          const botClient = req.app.locals.discordBot?.client;
+          if (!botClient) return;
+          const uniRes = await req.db.query(
+            'SELECT discord_guild_id, uni_name FROM university WHERE uni_id = $1',
+            [uni_id]
+          );
+          const { discord_guild_id: guildId, uni_name: uniName } = uniRes.rows[0] ?? {};
+          if (!guildId) return;
+          const guild = await botClient.guilds.fetch(guildId).catch(() => null);
+          if (!guild) return;
+          const members = await guild.members.search({ query: discord_username, limit: 10 }).catch(() => null);
+          if (!members) return;
+          const match = members.find(m => m.user.username.toLowerCase() === discord_username.toLowerCase());
+          if (!match) return;
+          const platformUrl = process.env.PLATFORM_URL || 'https://www.esportsunihub.com';
+          await match.send(
+            `**You were added as ${roleName} on the Esports Uni Hub!**\n` +
+            `${uniName} has pre-assigned you as **${roleName}**. Sign in to access your committee portal:\n` +
+            `${platformUrl}/auth/discord`
+          ).catch(() => null);
+        } catch { /* ignore */ }
+      })();
+    })();
+
+    logger.info('committee.pending.invited', ctx(req, { event: 'committee.pending.invited', uniId: uni_id, discordUsername: discord_username, roleId: role_id }));
+    res.status(201).json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    logger.error('committee.pending.invite_failed', ctx(req, { event: 'committee.pending.invite_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to create pending invite' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/members/pending/:invite_id
+ * Cancel a pending committee invite (President only)
+ */
+router.delete('/members/pending/:invite_id', requirePresident(), validate(PendingInviteParams, 'params'), async (req, res) => {
+  const { uni_id, invite_id } = req.params;
+  try {
+    const result = await req.db.query(
+      'DELETE FROM pending_committee_member WHERE id = $1 AND uni_id = $2 RETURNING id',
+      [invite_id, uni_id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Pending invite not found' });
+    }
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.pending.cancel_failed', ctx(req, { event: 'committee.pending.cancel_failed', uniId: uni_id, inviteId: invite_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to cancel invite' });
+  }
+});
+
+/**
  * DELETE /api/committee/:uni_id/members/:user_id/:role_id
  * Remove a user from a committee role (President only)
  */
-router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniTeamUserParams, 'params'), async (req, res) => {
+const UniUserRoleParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniUserRoleParams, 'params'), async (req, res) => {
   const { uni_id, user_id, role_id } = req.params;
 
   try {

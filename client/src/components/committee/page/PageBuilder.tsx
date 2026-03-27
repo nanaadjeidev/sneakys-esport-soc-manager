@@ -999,6 +999,17 @@ const SortableTile = ({
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
               When unchecked, members are shown as anonymous committee figures (useful for privacy).
             </p>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={section.config?.centered !== false}
+                onChange={e => onConfigChange('centered', e.target.checked)}
+                className="w-4 h-4 rounded"
+              />
+              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                Centre-align section content
+              </span>
+            </label>
           </div>
         );
       default:

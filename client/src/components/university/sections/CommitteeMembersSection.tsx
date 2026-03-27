@@ -347,6 +347,7 @@ const CommitteeMembersSection = ({
   const title = (section.config?.title as string) || 'Meet the Committee';
   const showNames = section.config?.show_names !== false;
   const layout = (section.config?.layout as string) || 'grid';
+  const centered = section.config?.centered !== false;
 
   useEffect(() => {
     getUniversityCommittee(uniSlug)
@@ -372,7 +373,7 @@ const CommitteeMembersSection = ({
 
   if (isLoading) {
     return (
-      <div className="py-10 px-4 max-w-7xl mx-auto">
+      <div className={`py-10 px-4${centered ? ' max-w-7xl mx-auto' : ''}`}>
         <div className="h-8 w-48 rounded mb-8 animate-pulse" style={{ backgroundColor: `${accentColor}22` }} />
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {[...Array(6)].map((_, i) => (
@@ -398,7 +399,7 @@ const CommitteeMembersSection = ({
   const hasMore = grouped.length > INITIAL_ROLES_SHOWN;
 
   return (
-    <div className="py-10 px-4 max-w-7xl mx-auto">
+    <div className={`py-10 px-4${centered ? ' max-w-7xl mx-auto' : ''}`}>
       {/* Section title + year badge */}
       <div className="flex flex-wrap items-center gap-3 mb-8">
         <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="flex-1" />

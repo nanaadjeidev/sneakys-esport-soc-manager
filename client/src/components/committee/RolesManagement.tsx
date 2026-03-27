@@ -109,6 +109,7 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
           </p>
         </div>
         <button
+          data-walkthrough="roles-create-btn"
           onClick={() => setShowCreateModal(true)}
           className="px-4 py-2 rounded-lg font-medium text-white transition-all duration-300"
           style={{

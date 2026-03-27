@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import { useDemoTrialContext } from '../../contexts/DemoTrialContext';
 import * as committeeService from '../../services/committeeService';
 
 interface PlayerMain {
@@ -182,8 +183,35 @@ const PlayerCard: React.FC<{
   );
 };
 
+// ─── Demo mode mock data ───────────────────────────────────────────────────────
+
+const DEMO_SIGNUPS_PRETRIAL = [
+  { signup_id: 1, player_name: 'Sarah Collins', in_game_name: 'Pharaoh', current_rank: 'Gold 2', roles: 'Tank', seeding: 7.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 2, player_name: 'Marcus Webb', in_game_name: 'Shield', current_rank: 'Gold 1', roles: 'Tank', seeding: 7.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 3, player_name: 'Jake Turner', in_game_name: 'Swift', current_rank: 'Platinum 3', roles: 'DPS', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 4, player_name: 'Lily Chen', in_game_name: 'Viper', current_rank: 'Gold 3', roles: 'DPS', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 5, player_name: 'Ravi Patel', in_game_name: 'Phantom', current_rank: 'Platinum 2', roles: 'DPS', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 6, player_name: 'Chloe Adams', in_game_name: 'Snap', current_rank: 'Gold 2', roles: 'DPS', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 7, player_name: 'Dean Wright', in_game_name: 'Barrel', current_rank: 'Silver 1', roles: 'DPS', seeding: 4.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 8, player_name: 'Emma Scott', in_game_name: 'Lifeline', current_rank: 'Platinum 1', roles: 'Support', seeding: 8.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 9, player_name: 'Raj Kumar', in_game_name: 'Medic', current_rank: 'Silver 1', roles: 'Support', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 10, player_name: 'Yuna Park', in_game_name: 'Spark', current_rank: 'Diamond 4', roles: 'Support', seeding: 8.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 11, player_name: 'Tom Harris', in_game_name: 'Hymn', current_rank: 'Gold 2', roles: 'Support', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 12, player_name: 'Nina Costa', in_game_name: 'Pulse', current_rank: 'Silver 2', roles: 'Support', seeding: 4.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+] as any[];
+
+const DEMO_METRICS_PRETRIAL = [
+  { id: 'comms', name: 'Communication', roles: [], weight: 2 },
+  { id: 'gamesense', name: 'Game Sense', roles: [], weight: 2 },
+  { id: 'mechanical', name: 'Mechanical Skill', roles: [], weight: 1 },
+  { id: 'space', name: 'Space Creation', roles: ['Tank'], weight: 2 },
+  { id: 'accuracy', name: 'Accuracy', roles: ['DPS'], weight: 2 },
+  { id: 'healing', name: 'Healing Output', roles: ['Support'], weight: 2 },
+];
+
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
+  const { isDemo: isDemoMode } = useDemoTrialContext();
   const navigate = useNavigate();
   const dialog = useDialog();
 
@@ -237,6 +265,16 @@ const PreTrialPage: React.FC = () => {
   }, [trial?.game_name]);
 
   const fetchPreTrialData = async () => {
+    if (isDemoMode) {
+      setTrial({ trial_session_id: 1, title: 'Spring OW2 Trials', status: 'open', game_id: 1, game_name: 'Overwatch 2' } as any);
+      setSignups(DEMO_SIGNUPS_PRETRIAL);
+      setMetricsConfig(DEMO_METRICS_PRETRIAL);
+      setTeamSize(5);
+      setLobbyCount(1);
+      setAvailableRoles(['Tank', 'DPS', 'Support']);
+      setLoading(false);
+      return;
+    }
     try {
       const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
       setTrial(data.trial);
@@ -326,6 +364,10 @@ const PreTrialPage: React.FC = () => {
   };
 
   const handleStartTrials = async () => {
+    if (isDemoMode) {
+      navigate(`/committee/demo/trials/1/organise`);
+      return;
+    }
     const warningMessage = discordCategoryId
       ? 'Are you sure you want to start trials? This will lock signups and open the trials organiser.\n\nAll existing channels in the selected Discord category will be deleted to make room for trial channels.'
       : 'Are you sure you want to start trials? This will lock signups and open the trials organiser.';
@@ -468,6 +510,7 @@ const PreTrialPage: React.FC = () => {
               </button>
             ) : (
               <button
+                data-demo="demo-start"
                 onClick={handleStartTrials}
                 className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
                 style={{ backgroundColor: '#f59e0b', color: 'white' }}
@@ -550,6 +593,7 @@ const PreTrialPage: React.FC = () => {
         {/* Duration Config */}
         {trial?.status !== 'in_progress' && (
           <div
+            data-demo="demo-metrics"
             className="mb-6 p-5 rounded-xl border"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -931,6 +975,7 @@ const PreTrialPage: React.FC = () => {
         {/* Discord Integration Section */}
         {trial?.status !== 'in_progress' && (
           <div
+            data-demo="demo-discord"
             className="mb-6 rounded-xl border overflow-hidden"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -1127,6 +1172,7 @@ const PreTrialPage: React.FC = () => {
         )}
 
         {/* Player List */}
+        <div data-demo="demo-seeding">
         {signups.length === 0 ? (
           <div
             className="text-center py-12 rounded-xl border"
@@ -1157,6 +1203,7 @@ const PreTrialPage: React.FC = () => {
           </div>
         )}
       </div>
+        </div>{/* end demo-seeding */}
     </div>
   );
 };

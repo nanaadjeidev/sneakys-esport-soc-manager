@@ -62,6 +62,11 @@ const GrantBody = z.object({ grant: z.boolean() });
 
 const UserAlumniBody = z.object({ is_alumni: z.boolean() });
 
+const SetStudentEmailBody = z.object({
+  university_email: z.string().email('Must be a valid email address').max(255),
+  uni_id: z.coerce.number().int().positive(),
+});
+
 const UserUniversityBody = z.object({
   uni_id: z.coerce.number().int().positive().nullable(),
 });
@@ -274,7 +279,7 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', validate(UniversityBody), async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
   const isOpenEnrollment = open_enrollment === true;
 
   // Validation: email_domain not required when open_enrollment is true
@@ -338,10 +343,10 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
 
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment]
+      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment, president_discord_id || null]
     );
 
     const newUniversity = result.rows[0];
@@ -811,6 +816,56 @@ router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), 
 });
 
 /**
+ * PATCH /api/admin/users/:user_id/verify-student
+ * Manually set a user's student email and mark them as verified.
+ * The DB trigger will reject the email if it doesn't match the university domain.
+ */
+router.patch('/users/:user_id/verify-student', validate(UserIdParams, 'params'), validate(SetStudentEmailBody), async (req, res) => {
+  const { user_id } = req.params;
+  const { university_email, uni_id } = req.body;
+
+  try {
+    // Verify university exists
+    const uniCheck = await req.db.query(
+      'SELECT uni_name FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (uniCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET university_email = $2, uni_id = $3, verified = TRUE, is_alumni = FALSE, needs_reverification = FALSE
+       WHERE user_id = $1
+       RETURNING user_id, username, display_name, university_email, uni_id, verified, is_alumni`,
+      [user_id, university_email, uni_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'manually_verify_student',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username, university_email },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.user.student_verified', ctx(req, { event: 'admin.user.student_verified', userId: user_id, university_email }));
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    if (error.message?.includes('Email domain does not match')) {
+      return res.status(400).json({ error: error.message });
+    }
+    logger.error('admin.user.verify_student_failed', ctx(req, { event: 'admin.user.verify_student_failed', userId: user_id, error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to verify student' });
+  }
+});
+
+/**
  * DELETE /api/admin/users/:user_id
  * Delete (unregister) a user from the platform
  */
@@ -837,6 +892,18 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
     // Prevent deleting other admins without elevated context
     if (targetUser.is_platform_admin) {
       return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
+    }
+
+    // Check for trial templates created by this user — they use ON DELETE RESTRICT
+    // and must be deleted or transferred before the user can be removed.
+    const templateCheck = await req.db.query(
+      'SELECT COUNT(*) AS count FROM TrialTemplate WHERE created_by = $1',
+      [user_id]
+    );
+    if (parseInt(templateCheck.rows[0].count) > 0) {
+      return res.status(400).json({
+        error: `User has ${templateCheck.rows[0].count} trial template(s). Delete or transfer them before removing this account.`
+      });
     }
 
     await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
@@ -1632,9 +1699,12 @@ router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res
 
     const user = userResult.rows[0];
 
-    // Check if role exists and get its info
+    // Check if role exists and get its info (join uni_name for notification body)
     const roleResult = await req.db.query(
-      'SELECT role_id, role_name, uni_id FROM CommitteeRole WHERE role_id = $1',
+      `SELECT cr.role_id, cr.role_name, cr.uni_id, cr.is_president, u.uni_name
+       FROM CommitteeRole cr
+       JOIN University u ON u.uni_id = cr.uni_id
+       WHERE cr.role_id = $1`,
       [role_id]
     );
 
@@ -1697,6 +1767,18 @@ router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res
       `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
        VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)`,
       [user_id, role_id]
+    );
+
+    // Notify the user they've been added to the committee
+    await req.db.query(
+      `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+       VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+      [
+        user_id,
+        role.uni_id,
+        `You've been added to the committee`,
+        `You've been assigned the role of ${role.role_name} at ${role.uni_name}. Click to access your committee portal.`
+      ]
     );
 
     // Create audit log

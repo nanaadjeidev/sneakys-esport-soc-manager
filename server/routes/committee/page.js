@@ -680,4 +680,43 @@ router.put('/page/contact', validate(ContactInfoSchema), async (req, res) => {
   }
 });
 
+/**
+ * GET /api/committee/:uni_id/page/walkthrough-status
+ * Returns whether the setup walkthrough has been completed for this university.
+ * Presidents only.
+ */
+router.get('/page/walkthrough-status', requirePermission('admin'), async (req, res) => {
+  const uni_id = req.params.uni_id;
+  try {
+    const result = await req.db.query(
+      'SELECT setup_walkthrough_completed FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'University not found' });
+    res.json({ completed: result.rows[0].setup_walkthrough_completed === true });
+  } catch (error) {
+    logger.error('committee.walkthrough.status_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch walkthrough status' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/page/walkthrough-complete
+ * Marks the setup walkthrough as completed for this university.
+ * Presidents only.
+ */
+router.post('/page/walkthrough-complete', requirePermission('admin'), async (req, res) => {
+  const uni_id = req.params.uni_id;
+  try {
+    await req.db.query(
+      'UPDATE University SET setup_walkthrough_completed = TRUE WHERE uni_id = $1',
+      [uni_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.walkthrough.complete_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to mark walkthrough complete' });
+  }
+});
+
 export default router;
