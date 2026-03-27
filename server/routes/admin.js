@@ -839,6 +839,18 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
     }
 
+    // Check for trial templates created by this user — they use ON DELETE RESTRICT
+    // and must be deleted or transferred before the user can be removed.
+    const templateCheck = await req.db.query(
+      'SELECT COUNT(*) AS count FROM trial_template WHERE created_by = $1',
+      [user_id]
+    );
+    if (parseInt(templateCheck.rows[0].count) > 0) {
+      return res.status(400).json({
+        error: `User has ${templateCheck.rows[0].count} trial template(s). Delete or transfer them before removing this account.`
+      });
+    }
+
     await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
 
     await createAuditLog(req.db, {
