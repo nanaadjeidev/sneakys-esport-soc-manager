@@ -1597,11 +1597,19 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleMarkNotPresent = async (player: Player): Promise<void> => {
+    // Capture before await to avoid stale closure — advances attendance step → confirm dialog step
+    const wasOnAttendanceStep = isDemoMode && walkthroughStep === 11;
+    if (wasOnAttendanceStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+
     const confirmed = await dialog.confirm({
       message: `Mark ${player.name} as not present? They will stay in the unassigned list but be excluded from auto-assign and AI recommendations.`,
       confirmLabel: 'Mark Not Present',
       variant: 'danger',
     });
+
+    // Advance past the confirm dialog step once the user responds
+    if (wasOnAttendanceStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+
     if (!confirmed) return;
     try {
       if (uni_id && trial_session_id) {

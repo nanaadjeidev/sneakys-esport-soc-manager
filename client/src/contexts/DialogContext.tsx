@@ -65,6 +65,7 @@ function DialogModal({ dialog, onClose }: { dialog: DialogState; onClose: (resul
     >
       <div
         ref={panelRef}
+        data-demo="demo-dialog"
         className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl border border-purple-500/20 shadow-2xl max-w-md w-full p-6"
       >
         {dialog.title && (

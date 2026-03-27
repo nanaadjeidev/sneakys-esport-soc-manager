@@ -88,9 +88,15 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-unassigned',
     title: 'Attendance',
-    desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations. You can mark them present again if they arrive late.",
-    hint: "Not-present players stay visible but are flagged — they can always be re-included.",
+    desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations.",
+    hint: "Try right-clicking a player now to see the attendance option.",
     allowInteraction: true,
+  },
+  {
+    target: 'demo-dialog',
+    title: 'Confirm absence',
+    desc: "A confirmation appears before marking someone absent. Confirm or cancel — the choice is yours. Not-present players stay visible but are flagged and can be re-included at any time.",
+    eventBased: true,
   },
   {
     target: 'demo-lobby',
@@ -119,6 +125,7 @@ const STEPS: StepDef[] = [
     target: 'demo-final-teams',
     title: 'Adjust the lineup',
     desc: "Drag players between teams to fine-tune the lineup. Average ratings update in real time as you move players. Toggle the sub checkbox on a player card to mark them as a substitute.",
+    allowInteraction: true,
   },
   {
     target: 'demo-save',
