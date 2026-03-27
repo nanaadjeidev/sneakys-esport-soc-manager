@@ -12,6 +12,8 @@ interface StepDef {
   clickAdvances?: boolean;
   /** Step advances when demo-advance-phase event fires */
   eventBased?: boolean;
+  /** Show Next button but do NOT apply the page-blocking overlay — allows interaction while reading */
+  allowInteraction?: boolean;
 }
 
 const STEPS: StepDef[] = [
@@ -88,11 +90,13 @@ const STEPS: StepDef[] = [
     title: 'Attendance',
     desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations. You can mark them present again if they arrive late.",
     hint: "Not-present players stay visible but are flagged — they can always be re-included.",
+    allowInteraction: true,
   },
   {
     target: 'demo-lobby',
     title: 'Player history',
     desc: "Click the blue info button on any player card in the lobby to open their full trial profile — every round's scores, the heroes they played, their running rating, and space for committee notes.",
+    allowInteraction: true,
   },
   {
     target: 'demo-next-round',
@@ -220,8 +224,8 @@ const DemoWalkthrough: React.FC = () => {
   const renderSpotlight = () => {
     if (!rect) return null;
     const vh = window.innerHeight;
-    // Skip spotlight for elements that dominate the viewport
-    if (rect.height > vh * 0.5) return null;
+    // Skip spotlight only for elements that nearly fill the entire viewport
+    if (rect.height > vh * 0.85) return null;
     const clampedTop = Math.max(0, rect.top - PADDING);
     const clampedBottom = Math.min(vh, rect.bottom + PADDING);
     const rx = rect.left - PADDING;
@@ -312,7 +316,7 @@ const DemoWalkthrough: React.FC = () => {
   if (!step) return null;
 
   const isInteractive = step.clickAdvances || step.eventBased;
-  const isInfoOnly = !step.clickAdvances && !step.eventBased;
+  const isInfoOnly = !step.clickAdvances && !step.eventBased && !step.allowInteraction;
   const stepNum = walkthroughStep + 1;
   const totalSteps = STEPS.length;
 
