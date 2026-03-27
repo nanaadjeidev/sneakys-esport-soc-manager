@@ -442,7 +442,12 @@ router.delete('/members/pending/:invite_id', requirePresident(), validate(Pendin
  * DELETE /api/committee/:uni_id/members/:user_id/:role_id
  * Remove a user from a committee role (President only)
  */
-router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniTeamUserParams, 'params'), async (req, res) => {
+const UniUserRoleParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  user_id: z.coerce.number().int().positive(),
+  role_id: z.coerce.number().int().positive(),
+});
+router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniUserRoleParams, 'params'), async (req, res) => {
   const { uni_id, user_id, role_id } = req.params;
 
   try {
