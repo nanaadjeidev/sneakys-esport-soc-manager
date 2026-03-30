@@ -50,7 +50,7 @@ const ChangelogBody = z.object({
 const UniversityBody = z.object({
   uni_name: z.string().min(1),
   email_domain: z.string().optional(),
-  logo_url: z.string().url().or(z.string().length(0)).optional().nullable(),
+  logo_url: z.string().optional().nullable(),
   society_name: z.string().optional().nullable(),
   url_slug: z.string().min(3).max(100).optional(),
   open_enrollment: z.boolean().optional(),
