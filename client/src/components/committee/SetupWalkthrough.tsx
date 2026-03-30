@@ -231,15 +231,44 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     }
 
     if (isMobile) {
-      // Place at top when the target is in the lower half; bottom otherwise
-      // Uses safe-area-inset-bottom for bottom anchoring so we clear iOS home indicator
+      const maxH = Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2);
+      const isSmallTarget = rect.height < 80; // button vs. large content section
+      const spaceBelow = vh - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+
+      if (isSmallTarget) {
+        // For buttons: position below if space allows, otherwise above.
+        // Never use top:margin which would extend down over the button.
+        if (spaceBelow >= 160 || spaceBelow >= spaceAbove) {
+          return {
+            position: 'fixed',
+            top: Math.min(rect.bottom + margin, vh - 160 - margin),
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width,
+            maxHeight: maxH,
+            zIndex: 10001,
+          };
+        }
+        return {
+          position: 'fixed',
+          bottom: (vh - rect.top + margin) as unknown as number,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width,
+          maxHeight: maxH,
+          zIndex: 10001,
+        };
+      }
+
+      // Large content section: put tooltip at bottom when target fills most of screen
       const preferTop = rect.top > vh * 0.45;
       return {
         position: 'fixed',
         left: '50%',
         transform: 'translateX(-50%)',
         width,
-        maxHeight: Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2),
+        maxHeight: maxH,
         top: preferTop ? margin : undefined,
         bottom: preferTop ? undefined : safeBottom,
         zIndex: 10001,

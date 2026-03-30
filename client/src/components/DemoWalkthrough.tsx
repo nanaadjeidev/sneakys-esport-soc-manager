@@ -234,6 +234,34 @@ const DemoWalkthrough: React.FC = () => {
       };
     }
     if (isMobile) {
+      const maxH = Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2);
+      const isSmallTarget = rect.height < 80;
+      const spaceBelow = vh - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+
+      if (isSmallTarget) {
+        if (spaceBelow >= 160 || spaceBelow >= spaceAbove) {
+          return {
+            position: 'fixed',
+            top: Math.min(rect.bottom + margin, vh - 160 - margin),
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width,
+            maxHeight: maxH,
+            zIndex: 10001,
+          };
+        }
+        return {
+          position: 'fixed',
+          bottom: (vh - rect.top + margin) as unknown as number,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width,
+          maxHeight: maxH,
+          zIndex: 10001,
+        };
+      }
+
       const preferTop = rect.top > vh * 0.45;
       return {
         position: 'fixed',
@@ -242,7 +270,7 @@ const DemoWalkthrough: React.FC = () => {
         left: '50%',
         transform: 'translateX(-50%)',
         width,
-        maxHeight: Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2),
+        maxHeight: maxH,
         zIndex: 10001,
       };
     }
