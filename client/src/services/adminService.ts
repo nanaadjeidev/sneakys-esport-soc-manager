@@ -370,7 +370,8 @@ export async function uploadUniversityLogo(file: File): Promise<{ logo_url: stri
     credentials: 'include',
     body: form,
   });
-  return parseResponse<{ logo_url: string }>(res);
+  const data = await parseResponse<{ success: boolean; path: string; filename: string }>(res);
+  return { logo_url: data.path };
 }
 
 export async function addUniversity(payload: {
