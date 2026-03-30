@@ -1,5 +1,24 @@
 # Patch Notes
 
+## v1.2.2-beta - 2026-03-31
+
+### Improvements
+
+- Improved the guided setup and demo trial walkthroughs on mobile with better tooltip placement, safer viewport handling, and layouts that avoid clipping around device safe areas.
+- Added clearer desktop recommendations in trial management and demo trial flows while making key mobile interactions easier to reach.
+- Demo trial progress now survives page refreshes during the walkthrough and resets cleanly after completion so reruns start from the beginning.
+- Trial organiser player actions are now easier to access on touch devices with a dedicated actions button and more reliable mobile action-menu positioning.
+
+### Bug Fixes
+
+- Fixed demo walkthrough completion flow issues that could leave reruns in the wrong state after finishing the guide.
+- Fixed attendance walkthrough progression so the confirm-absence step advances correctly through the mobile-friendly player action flow.
+- Fixed several cramped or overflowing mobile layouts in trials and pre-trial metric configuration screens.
+
+### Internal Changes
+
+- Tightened client TypeScript types and shared service models across trial, public-page, audit-log, welfare, and profile-related code paths.
+
 ## v1.2.1-beta - 2026-03-27
 
 ### New Features
