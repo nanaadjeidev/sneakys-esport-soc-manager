@@ -161,22 +161,35 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
 
   return (
     <div>
+      {/* Mobile warning banner */}
+      <div className="mb-4 md:hidden p-3 rounded-lg flex items-start gap-3" style={{ backgroundColor: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)' }}>
+        <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="rgb(245,158,11)" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <div>
+          <p className="text-sm font-semibold" style={{ color: 'rgb(245,158,11)' }}>Desktop recommended for running trials</p>
+          <p className="text-xs mt-0.5" style={{ color: 'rgba(245,158,11,0.8)' }}>
+            The trial organiser works on mobile but is significantly easier to use on a larger screen. You may find some controls harder to reach and the layout more cramped. Use desktop if possible.
+          </p>
+        </div>
+      </div>
+
       {/* Header Actions */}
-      <div className="mb-6 flex justify-between items-center">
+      <div className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <p style={{ color: homeTheme.text.secondary }}>
           Manage trial sign-ups for your competitive teams
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={() => navigate('/committee/demo/trials/1/pre-trial')}
-            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            className="flex-1 sm:flex-none px-4 py-2 rounded-lg font-medium transition-colors text-sm"
             style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary, border: `1px solid ${homeTheme.accents.secondary}44` }}
           >
             Try Demo Trial
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2 rounded-lg font-medium transition-colors"
+            className="flex-1 sm:flex-none px-4 py-2 rounded-lg font-medium transition-colors text-sm"
             style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
           >
             + Create New Trial

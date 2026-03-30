@@ -9,6 +9,7 @@ interface DemoTrialContextValue {
   demoStage: DemoStage;
   walkthroughStep: number;
   advanceWalkthrough: () => void;
+  resetWalkthrough: () => void;
 }
 
 const DemoTrialContext = createContext<DemoTrialContextValue>({
@@ -16,15 +17,42 @@ const DemoTrialContext = createContext<DemoTrialContextValue>({
   demoStage: 'pretrial',
   walkthroughStep: 0,
   advanceWalkthrough: () => {},
+  resetWalkthrough: () => {},
 });
 
+const STORAGE_KEY_STEP = 'demo_walkthrough_step';
+const STORAGE_KEY_STAGE = 'demo_stage';
+
 export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
-  const [demoStage, setDemoStage] = useState<DemoStage>('trial-round1');
-  const [walkthroughStep, setWalkthroughStep] = useState(0);
+  const [demoStage, setDemoStage] = useState<DemoStage>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_STAGE);
+    return (saved as DemoStage) || 'trial-round1';
+  });
+  const [walkthroughStep, setWalkthroughStep] = useState(() => {
+    const saved = localStorage.getItem(STORAGE_KEY_STEP);
+    const parsed = saved !== null ? parseInt(saved, 10) : 0;
+    return isNaN(parsed) ? 0 : parsed;
+  });
 
   const advanceWalkthrough = useCallback(() => {
     setWalkthroughStep(s => s + 1);
   }, []);
+
+  const resetWalkthrough = useCallback(() => {
+    setWalkthroughStep(0);
+    setDemoStage('pretrial');
+    localStorage.removeItem(STORAGE_KEY_STEP);
+    localStorage.removeItem(STORAGE_KEY_STAGE);
+  }, []);
+
+  // Persist walkthrough state so page refreshes don't reset progress
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_STEP, walkthroughStep.toString());
+  }, [walkthroughStep]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY_STAGE, demoStage);
+  }, [demoStage]);
 
   // Advance demoStage when demo-advance-phase fires
   const advanceStage = useCallback(() => {
@@ -52,7 +80,7 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
   }, [advanceWalkthrough]);
 
   return (
-    <DemoTrialContext.Provider value={{ isDemo: true, demoStage, walkthroughStep, advanceWalkthrough }}>
+    <DemoTrialContext.Provider value={{ isDemo: true, demoStage, walkthroughStep, advanceWalkthrough, resetWalkthrough }}>
       {children}
     </DemoTrialContext.Provider>
   );

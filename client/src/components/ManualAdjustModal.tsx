@@ -713,7 +713,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
                       <div key={player.id} id={`unassigned-${player.id}`}>
                         <PlayerCard
                           player={player}
-                          teamColor="fuchsia"
+                          teamColor="purple"
                           slotId={`unassigned-${player.id}`}
                           playerNotes={playerNotes}
                           editingNoteId={editingNoteId}
@@ -736,7 +736,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
 
           <DragOverlay>
             {activePlayer ? (
-              <PlayerCard player={activePlayer} isDragging teamColor="fuchsia" />
+              <PlayerCard player={activePlayer} isDragging teamColor="purple" />
             ) : null}
           </DragOverlay>
         </DndContext>

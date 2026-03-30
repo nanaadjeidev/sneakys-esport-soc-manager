@@ -277,7 +277,7 @@ const PreTrialPage: React.FC = () => {
     }
     try {
       const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
-      setTrial(data.trial);
+      setTrial(data.trial as unknown as Trial);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
 
@@ -287,14 +287,15 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Load metric info from template settings
-      if (data.templateSettings?.metrics?.length > 0) {
-        setMetricsConfig(data.templateSettings.metrics.map((m: any) => ({
+      const ts = data.templateSettings;
+      if (ts?.metrics && ts.metrics.length > 0) {
+        setMetricsConfig(ts.metrics.map((m) => ({
           id: m.id || m.field_id || `metric_${Math.random().toString(36).slice(2, 8)}`,
           name: m.name || m.label || '',
           roles: m.roles || [],
           weight: m.weight ?? 1,
         })));
-        setMetricWeight(data.templateSettings.metric_weight ?? 0);
+        setMetricWeight(ts.metric_weight ?? 0);
       }
 
       // Load discord config from university defaults
@@ -308,7 +309,7 @@ const PreTrialPage: React.FC = () => {
           setDiscordExpanded(true);
           // Fetch available channels
           try {
-            const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+            const channels = await committeeService.getDiscordChannels(parseInt(uni_id!));
             setDiscordChannels(channels);
           } catch {
             // Non-critical
@@ -317,7 +318,8 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Sort by seeding descending (unrated players last)
-      const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
+      const signups = data.signups as unknown as Signup[];
+      const sorted = [...signups].sort((a: Signup, b: Signup) => {
         if (a.seeding == null && b.seeding == null) return 0;
         if (a.seeding == null) return 1;
         if (b.seeding == null) return -1;
@@ -740,7 +742,7 @@ const PreTrialPage: React.FC = () => {
                   {metricsConfig.map(m => (
                     <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
                       {/* Name + weight + remove row */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={m.name}
@@ -748,7 +750,7 @@ const PreTrialPage: React.FC = () => {
                             x.id === m.id ? { ...x, name: e.target.value } : x
                           ))}
                           placeholder="Metric name"
-                          className="flex-1 px-2.5 py-1 rounded text-xs outline-none"
+                          className="flex-1 min-w-0 px-2.5 py-1 rounded text-xs outline-none"
                           style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
                         />
                         <div className="flex items-center gap-1 shrink-0">
@@ -761,7 +763,7 @@ const PreTrialPage: React.FC = () => {
                                 onClick={() => setMetricsConfig(prev => prev.map(x =>
                                   x.id === m.id ? { ...x, weight: w } : x
                                 ))}
-                                className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                className="w-7 h-7 rounded text-xs font-medium transition-all"
                                 style={{
                                   backgroundColor: (m.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
                                   color: (m.weight || 1) >= w ? 'white' : homeTheme.text.muted,

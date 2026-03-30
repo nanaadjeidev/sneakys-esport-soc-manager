@@ -62,6 +62,13 @@
     min-height: 100vh;
   }
 
+  /* Ensure page content isn't hidden behind the iOS home indicator now that
+     viewport-fit=cover is active. Fixed overlay components (tooltips, modals)
+     handle their own safe-area offsets via env(safe-area-inset-*). */
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   #root {
     @apply min-h-screen;
   }

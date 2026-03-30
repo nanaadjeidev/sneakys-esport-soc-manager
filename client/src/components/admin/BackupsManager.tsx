@@ -215,7 +215,7 @@ const BackupsManager = () => {
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-right" style={{ color: homeTheme.text.muted }}>Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y" style={{ dividerColor: `${homeTheme.accents.primary}10` }}>
+            <tbody className="divide-y" style={{ borderColor: `${homeTheme.accents.primary}10` }}>
               {isLoading && backups.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center" style={{ color: homeTheme.text.muted }}>

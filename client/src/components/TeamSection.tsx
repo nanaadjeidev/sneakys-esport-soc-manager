@@ -15,6 +15,7 @@ interface TeamSectionProps {
   setEditingNoteId: (id: number | null) => void;
   onReportWin: (winningTeam: 'teamA' | 'teamB') => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
+  onOpenActions?: (player: Player, anchorRect?: DOMRect) => void;
   onUnassign?: (player: Player) => void;
   onPlayerClick?: (player: Player) => void;
   showRoleComfort?: boolean;
@@ -53,6 +54,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   setEditingNoteId,
   onReportWin,
   onContextMenu,
+  onOpenActions,
   onUnassign,
   onPlayerClick,
   showRoleComfort = true,
@@ -254,6 +256,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
                     onSaveNote={onSaveNote}
                     setEditingNoteId={setEditingNoteId}
                     onContextMenu={onContextMenu}
+                    onOpenActions={onOpenActions}
                     onUnassign={slot.player ? onUnassign : undefined}
                     onClick={slot.player ? onPlayerClick : undefined}
                     showRoleComfort={showRoleComfort}

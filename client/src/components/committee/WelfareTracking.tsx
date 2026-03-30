@@ -2,28 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 
-interface WelfareTicket {
-  ticket_id: number;
-  ticket_ref: string;
-  subject: string;
-  description: string;
-  category: string;
-  urgency: 'low' | 'medium' | 'high';
-  status: 'open' | 'in_progress' | 'resolved' | 'closed';
-  is_anonymous: boolean;
-  created_at: string;
-  updated_at: string;
-  resolved_at: string | null;
-  discord_thread_id: string | null;
-  subject_user_id: number | null;
-  subject_username: string | null;
-  subject_display_name: string | null;
-  reporter_id: number | null;
-  reporter_username: string | null;
-  reporter_display_name: string | null;
-  assigned_to: number | null;
-  assigned_display_name: string | null;
-}
+type WelfareTicket = committeeService.WelfareTicket;
 
 interface CommitteeMember {
   user_id: number;

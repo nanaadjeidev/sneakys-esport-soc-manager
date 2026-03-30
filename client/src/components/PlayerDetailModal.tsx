@@ -196,7 +196,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       try {
         setLoading(true);
         setError(null);
-        const data = await committeeService.getSignupDetail(uniId, player.id);
+        const data = await committeeService.getSignupDetail(Number(uniId), player.id);
         setSignup(data.signup as unknown as SignupData);
         setComments((data.comments || []) as Comment[]);
       } catch (err: any) {
@@ -234,10 +234,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     if (!newComment.trim()) return;
 
     try {
-      await committeeService.addSignupComment(uniId, player.id, newComment.trim());
+      await committeeService.addSignupComment(Number(uniId), player.id, newComment.trim());
       setNewComment('');
       // Refetch comments
-      const data = await committeeService.getSignupDetail(uniId, player.id);
+      const data = await committeeService.getSignupDetail(Number(uniId), player.id);
       setComments((data.comments || []) as Comment[]);
     } catch (err: any) {
       setError(err.message || 'Failed to add comment');

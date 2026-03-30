@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getScrimUniversities, getScrimTeams, postScrimRequest, postScrimInvite } from '../../services/scrimsService';
+import { getScrimUniversities, getScrimTeams, postScrimRequest, postScrimInvite, type BestOf } from '../../services/scrimsService';
 
 interface CaptainTeam {
   team_id: number;
@@ -107,7 +107,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
           match_type: matchType,
           message: message || null,
           scheduled_at: scheduledAt || null,
-          best_of: bestOf ?? undefined,
+          best_of: (bestOf ?? undefined) as BestOf | undefined,
           confirm_mode: confirmMode,
           create_discord_channels: createDiscord,
         });
@@ -119,7 +119,7 @@ export const PostRequestModal = ({ captainTeams, onClose, onPosted, initialMode 
           match_type: matchType,
           scheduled_at: scheduledAt || null,
           notes: notes || null,
-          best_of: bestOf ?? undefined,
+          best_of: (bestOf ?? undefined) as BestOf | undefined,
           confirm_mode: confirmMode,
           create_discord_channels: createDiscord,
         });

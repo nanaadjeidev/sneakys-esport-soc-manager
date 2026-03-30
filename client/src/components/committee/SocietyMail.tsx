@@ -315,7 +315,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
                         )}
                         {mail.reply_to_mail_id && (
                           <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                            style={{ color: homeTheme.text.muted }} title="Reply in thread">
+                            style={{ color: homeTheme.text.muted }} aria-label="Reply in thread">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
                           </svg>
                         )}

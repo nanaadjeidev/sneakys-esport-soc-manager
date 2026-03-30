@@ -93,19 +93,21 @@ export interface GameProfile {
 export interface CommitteeRole {
   role_id: number;
   role_name: string;
-  uni_name: string;
+  role_order: number;
+  uni_name?: string;
 }
 
 export interface ExhibitionResult {
   match_id: number;
+  challenger_team_id: number;
+  challenged_team_id: number;
+  challenger_name: string;
+  challenged_name: string;
+  winner_team_id: number | null;
+  score: string | null;
   game_name: string;
   game_image_url: string | null;
-  team_id: number;
-  team_name: string;
-  opponent_team_id: number;
-  opponent_team_name: string;
-  result: 'win' | 'loss' | 'draw';
-  played_at: string;
+  scheduled_at: string | null;
 }
 
 export interface UserPublicProfileResponse {

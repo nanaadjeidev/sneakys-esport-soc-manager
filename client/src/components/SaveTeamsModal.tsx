@@ -67,7 +67,7 @@ export const SaveTeamsModal: React.FC<SaveTeamsModalProps> = ({
     setError(null);
 
     try {
-      const data = await committeeService.saveTeams(uniId, trialSessionId, {
+      const data = await committeeService.saveTeams(Number(uniId), Number(trialSessionId), {
         teams: teamConfigs.map(tc => ({
           name: tc.name,
           rating: tc.rating,
@@ -81,7 +81,7 @@ export const SaveTeamsModal: React.FC<SaveTeamsModalProps> = ({
         })),
         mode,
       });
-      setResult(data as Record<string, unknown>);
+      setResult(data as unknown as { createdTeams: any[]; warnings: string[] });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save teams');
     } finally {

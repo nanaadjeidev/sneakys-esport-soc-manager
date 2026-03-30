@@ -103,24 +103,35 @@ export interface TrialSignup {
 }
 
 export interface TrialObserverToken {
-  token_id: number;
+  token_id: string;
   label: string | null;
   token: string;
   created_at: string;
+  expires_at: string | null;
+  is_revoked: boolean;
 }
 
 export interface WelfareTicket {
   ticket_id: number;
-  title: string;
-  description: string | null;
-  status: string;
-  priority: string;
-  assigned_to: number | null;
-  assigned_username: string | null;
-  created_by: number;
-  reporter_username: string;
+  ticket_ref: string;
+  subject: string;
+  description: string;
+  category: string;
+  urgency: 'low' | 'medium' | 'high';
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  is_anonymous: boolean;
   created_at: string;
   updated_at: string;
+  resolved_at: string | null;
+  discord_thread_id: string | null;
+  subject_user_id: number | null;
+  subject_username: string | null;
+  subject_display_name: string | null;
+  reporter_id: number | null;
+  reporter_username: string | null;
+  reporter_display_name: string | null;
+  assigned_to: number | null;
+  assigned_display_name: string | null;
 }
 
 export interface WelfareNote {
@@ -190,11 +201,17 @@ export interface HandoverPayload {
 
 export interface AuditLogEntry {
   log_id: number;
+  action_type: string;
+  target_type: string | null;
+  target_id: number | null;
+  details: any;
+  created_at: string;
   user_id: number;
   username: string;
-  action: string;
-  details: Record<string, unknown> | null;
-  created_at: string;
+  display_name: string;
+  avatar_url: string | null;
+  target_username: string | null;
+  target_display_name: string | null;
 }
 
 export interface UniversityUser {
@@ -604,7 +621,7 @@ export async function createTrial(uniId: number, payload: Record<string, unknown
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ trial: TrialSession }>(res);
+  return parseResponse<{ success: boolean; trial_session_id: number; public_url: string; message: string }>(res);
 }
 
 export async function updateTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -978,7 +995,7 @@ export async function createEvent(uniId: number, payload: Record<string, unknown
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ event: unknown }>(res);
+  return parseResponse<{ event: { event_id: number } & Record<string, unknown> }>(res);
 }
 
 export async function updateEvent(uniId: number, eventId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -1064,9 +1081,39 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
 
 // ─── Trial Session Live Management ───────────────────────────────────────────
 
-export async function getPreTrialData(uniId: number, trialSessionId: number): Promise<Record<string, unknown>> {
+export interface PreTrialDiscordConfig {
+  guildId: string | null;
+  defaultCategoryId?: string;
+  defaultStagingVoiceId?: string;
+  defaultAnnouncementsId?: string;
+}
+
+export interface PreTrialMetric {
+  id?: string;
+  field_id?: string;
+  name?: string;
+  label?: string;
+  roles?: string[];
+  weight?: number;
+}
+
+export interface PreTrialTemplateSettings {
+  metrics?: PreTrialMetric[];
+  metric_weight?: number;
+}
+
+export interface PreTrialData {
+  trial: TrialSession | null;
+  teamSize: number | null;
+  roleNames: string[];
+  templateSettings: PreTrialTemplateSettings | null;
+  discordConfig: PreTrialDiscordConfig | null;
+  signups: Record<string, unknown>[];
+}
+
+export async function getPreTrialData(uniId: number, trialSessionId: number): Promise<PreTrialData> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/pre-trial`, { credentials: 'include' });
-  return parseResponse<Record<string, unknown>>(res);
+  return parseResponse<PreTrialData>(res);
 }
 
 export async function startTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -1273,6 +1320,7 @@ export interface CreateMeetingPayload {
   voice_channel_id?: string | null;
   notify_channel_id?: string | null;
   invitee_user_ids: number[];
+  manual_attendees?: string[];
   reminders: { hours_before: number; label: string }[];
 }
 

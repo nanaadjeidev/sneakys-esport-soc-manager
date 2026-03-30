@@ -249,7 +249,7 @@ const DashboardPage: React.FC = () => {
     try {
       setLoading(true);
       const data = await userService.getDashboard();
-      setData(data as DashboardData);
+      setData(data as unknown as DashboardData);
     } catch (e: unknown) {
       if (e instanceof AuthError && e.message === 'university_disabled') {
         setUniDisabled(true);
@@ -361,7 +361,7 @@ const DashboardPage: React.FC = () => {
       <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
         <Navbar />
         <div className="max-w-lg mx-auto px-4 pt-32 text-center">
-          <p className="font-semibold mb-2" style={{ color: homeTheme.accents.danger || '#f87171' }}>
+          <p className="font-semibold mb-2" style={{ color: '#f87171' }}>
             Failed to load dashboard
           </p>
           <p className="text-sm mb-6" style={{ color: homeTheme.text.muted }}>{error}</p>

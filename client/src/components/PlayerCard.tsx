@@ -15,6 +15,7 @@ interface PlayerCardProps {
   onSaveNote?: (playerId: number, note: string) => void;
   setEditingNoteId?: (id: number | null) => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
+  onOpenActions?: (player: Player, anchorRect?: DOMRect) => void;
   onUnassign?: (player: Player) => void;
   onClick?: (player: Player) => void;
   isDragging?: boolean;
@@ -40,6 +41,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   onSaveNote,
   setEditingNoteId,
   onContextMenu,
+  onOpenActions,
   onUnassign,
   onClick,
   isDragging = false,
@@ -318,6 +320,23 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+            )}
+            {onOpenActions && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onOpenActions(player, e.currentTarget.getBoundingClientRect());
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="p-1 rounded-md bg-slate-700/70 text-slate-300 hover:bg-slate-600/80 hover:text-white transition-colors flex-shrink-0 border border-slate-500/30"
+                title="Player actions"
+                aria-label={`Open actions for ${player.name}`}
+              >
+                <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 7a1.75 1.75 0 110-3.5A1.75 1.75 0 0112 7zm0 7a1.75 1.75 0 110-3.5A1.75 1.75 0 0112 14zm0 7a1.75 1.75 0 110-3.5A1.75 1.75 0 0112 21z" />
                 </svg>
               </button>
             )}
