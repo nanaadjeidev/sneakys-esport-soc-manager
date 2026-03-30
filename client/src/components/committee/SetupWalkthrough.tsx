@@ -212,11 +212,16 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     const isMobile = vw < MOBILE_BREAKPOINT;
     const margin = isMobile ? 12 : 16;
     const width = Math.min(TOOLTIP_W, vw - margin * 2);
+    // Safe bottom margin: adds env(safe-area-inset-bottom) for iOS home indicator
+    const safeBottom = 'calc(12px + env(safe-area-inset-bottom, 0px))' as unknown as number;
 
     if (!rect) {
       return {
         position: 'fixed',
-        bottom: margin,
+        // Pin to top on mobile so the tooltip is never clipped below the viewport
+        // (e.g. while the target element is still loading / scrolling into view)
+        top: isMobile ? margin : undefined,
+        bottom: isMobile ? undefined : margin,
         left: '50%',
         transform: 'translateX(-50%)',
         width,
@@ -226,6 +231,8 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     }
 
     if (isMobile) {
+      // Place at top when the target is in the lower half; bottom otherwise
+      // Uses safe-area-inset-bottom for bottom anchoring so we clear iOS home indicator
       const preferTop = rect.top > vh * 0.45;
       return {
         position: 'fixed',
@@ -234,7 +241,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
         width,
         maxHeight: Math.min(MOBILE_TOOLTIP_MAX_H, vh - margin * 2),
         top: preferTop ? margin : undefined,
-        bottom: preferTop ? undefined : margin,
+        bottom: preferTop ? undefined : safeBottom,
         zIndex: 10001,
       };
     }

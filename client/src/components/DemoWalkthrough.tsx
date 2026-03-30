@@ -96,7 +96,7 @@ const STEPS: StepDef[] = [
     target: 'demo-dialog',
     title: 'Confirm absence',
     desc: "A confirmation appears before marking someone absent. Confirm or cancel — the choice is yours. Not-present players stay visible but are flagged and can be re-included at any time.",
-    eventBased: true,
+    allowInteraction: true,
   },
   {
     target: 'demo-lobby',
@@ -216,13 +216,15 @@ const DemoWalkthrough: React.FC = () => {
     const isMobile = vw < MOBILE_BREAKPOINT;
     const margin = isMobile ? 12 : 16;
     const width = Math.min(TOOLTIP_W, vw - margin * 2);
+    // Safe bottom: adds iOS home indicator clearance when viewport-fit=cover is active
+    const safeBottom = 'calc(12px + env(safe-area-inset-bottom, 0px))' as unknown as number;
     // For click-advances steps, always pin to bottom-centre so the tooltip
     // can never sit on top of the element the user needs to click.
     if (!rect || step?.clickAdvances) {
       const preferTop = !!rect && isMobile && rect.top > vh * 0.45;
       return {
         position: 'fixed',
-        bottom: preferTop ? undefined : isMobile ? margin : 28,
+        bottom: preferTop ? undefined : isMobile ? safeBottom : 28,
         top: preferTop ? margin : undefined,
         left: '50%',
         transform: 'translateX(-50%)',
@@ -236,7 +238,7 @@ const DemoWalkthrough: React.FC = () => {
       return {
         position: 'fixed',
         top: preferTop ? margin : undefined,
-        bottom: preferTop ? undefined : margin,
+        bottom: preferTop ? undefined : safeBottom,
         left: '50%',
         transform: 'translateX(-50%)',
         width,
