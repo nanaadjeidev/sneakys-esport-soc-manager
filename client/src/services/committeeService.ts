@@ -1131,14 +1131,14 @@ export async function getActiveTrialSession(uniId: number, trialSessionId: numbe
   return parseResponse<Record<string, unknown>>(res);
 }
 
-export async function saveTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function saveTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean; createdTeams: any[]; warnings: string[] }> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/save-teams`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; createdTeams: any[]; warnings: string[] }>(res);
 }
 
 export async function summonToStaging(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {

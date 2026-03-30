@@ -417,6 +417,7 @@ const UniversitiesManager = () => {
           onSubmit={handleEditUniversity}
           onCancel={closeEditModal}
           submitText="Save Changes"
+          isEdit
         />
       </Modal>
 
@@ -733,6 +734,7 @@ interface UniversityFormProps {
   onSubmit: () => void;
   onCancel: () => void;
   submitText: string;
+  isEdit?: boolean;
 }
 
 const UniversityForm = ({
@@ -743,6 +745,7 @@ const UniversityForm = ({
   onSubmit,
   onCancel,
   submitText,
+  isEdit = false,
 }: UniversityFormProps) => {
   const handleChange = (field: keyof UniversityFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -916,28 +919,30 @@ const UniversityForm = ({
         )}
       </div>
 
-      {/* President Discord ID */}
-      <div>
-        <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
-          President Discord ID (Optional)
-        </label>
-        <input
-          type="text"
-          value={formData.president_discord_id}
-          onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
-          placeholder="e.g., 123456789012345678"
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
-          style={{
-            backgroundColor: homeTheme.background.primary,
-            borderColor: `${homeTheme.accents.primary}33`,
-            color: homeTheme.text.primary,
-          }}
-          disabled={isSubmitting}
-        />
-        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-          When this person signs in via Discord, they are automatically assigned the President role.
-        </p>
-      </div>
+      {/* President Discord ID — only available on create; use Assign President on the university row to change it */}
+      {!isEdit && (
+        <div>
+          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
+            President Discord ID (Optional)
+          </label>
+          <input
+            type="text"
+            value={formData.president_discord_id}
+            onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
+            placeholder="e.g., 123456789012345678"
+            className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
+            style={{
+              backgroundColor: homeTheme.background.primary,
+              borderColor: `${homeTheme.accents.primary}33`,
+              color: homeTheme.text.primary,
+            }}
+            disabled={isSubmitting}
+          />
+          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+            When this person signs in via Discord, they are automatically assigned the President role.
+          </p>
+        </div>
+      )}
 
       {/* Actions */}
       <div className="flex gap-3 mt-6">
