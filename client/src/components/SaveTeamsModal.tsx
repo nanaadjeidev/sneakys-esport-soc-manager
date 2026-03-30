@@ -81,7 +81,7 @@ export const SaveTeamsModal: React.FC<SaveTeamsModalProps> = ({
         })),
         mode,
       });
-      setResult(data as unknown as { createdTeams: any[]; warnings: string[] });
+      setResult(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save teams');
     } finally {
