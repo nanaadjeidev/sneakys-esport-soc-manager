@@ -53,12 +53,14 @@ const STEPS: StepDef[] = [
     desc: "Click Auto Assign to let the system balance players by role and seeding. It will distribute players fairly across both teams.",
     hint: "You can also drag players between slots manually to fine-tune the assignments.",
     clickAdvances: true,
+    allowInteraction: true,
   },
   {
     target: 'demo-modal-save',
     title: 'Save your assignments',
     desc: "Happy with the teams? Click Save to apply the assignments and close the panel.",
     clickAdvances: true,
+    allowInteraction: true,
   },
   {
     target: 'demo-start-match',

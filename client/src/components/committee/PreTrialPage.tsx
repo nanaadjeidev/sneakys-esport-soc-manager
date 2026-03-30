@@ -742,7 +742,7 @@ const PreTrialPage: React.FC = () => {
                   {metricsConfig.map(m => (
                     <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
                       {/* Name + weight + remove row */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={m.name}
@@ -750,7 +750,7 @@ const PreTrialPage: React.FC = () => {
                             x.id === m.id ? { ...x, name: e.target.value } : x
                           ))}
                           placeholder="Metric name"
-                          className="flex-1 px-2.5 py-1 rounded text-xs outline-none"
+                          className="flex-1 min-w-0 px-2.5 py-1 rounded text-xs outline-none"
                           style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
                         />
                         <div className="flex items-center gap-1 shrink-0">
@@ -763,7 +763,7 @@ const PreTrialPage: React.FC = () => {
                                 onClick={() => setMetricsConfig(prev => prev.map(x =>
                                   x.id === m.id ? { ...x, weight: w } : x
                                 ))}
-                                className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                className="w-7 h-7 rounded text-xs font-medium transition-all"
                                 style={{
                                   backgroundColor: (m.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
                                   color: (m.weight || 1) >= w ? 'white' : homeTheme.text.muted,
