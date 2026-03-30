@@ -9,6 +9,7 @@ interface DemoTrialContextValue {
   demoStage: DemoStage;
   walkthroughStep: number;
   advanceWalkthrough: () => void;
+  resetWalkthrough: () => void;
 }
 
 const DemoTrialContext = createContext<DemoTrialContextValue>({
@@ -16,6 +17,7 @@ const DemoTrialContext = createContext<DemoTrialContextValue>({
   demoStage: 'pretrial',
   walkthroughStep: 0,
   advanceWalkthrough: () => {},
+  resetWalkthrough: () => {},
 });
 
 const STORAGE_KEY_STEP = 'demo_walkthrough_step';
@@ -34,6 +36,13 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
 
   const advanceWalkthrough = useCallback(() => {
     setWalkthroughStep(s => s + 1);
+  }, []);
+
+  const resetWalkthrough = useCallback(() => {
+    setWalkthroughStep(0);
+    setDemoStage('pretrial');
+    localStorage.removeItem(STORAGE_KEY_STEP);
+    localStorage.removeItem(STORAGE_KEY_STAGE);
   }, []);
 
   // Persist walkthrough state so page refreshes don't reset progress
@@ -71,7 +80,7 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
   }, [advanceWalkthrough]);
 
   return (
-    <DemoTrialContext.Provider value={{ isDemo: true, demoStage, walkthroughStep, advanceWalkthrough }}>
+    <DemoTrialContext.Provider value={{ isDemo: true, demoStage, walkthroughStep, advanceWalkthrough, resetWalkthrough }}>
       {children}
     </DemoTrialContext.Provider>
   );

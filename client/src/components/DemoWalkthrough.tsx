@@ -189,9 +189,20 @@ function useSpotlightRect(target: string, step: number) {
 }
 
 const DemoWalkthrough: React.FC = () => {
-  const { walkthroughStep, advanceWalkthrough } = useDemoTrialContext();
+  const { walkthroughStep, advanceWalkthrough, resetWalkthrough } = useDemoTrialContext();
   const isComplete = walkthroughStep >= STEPS.length;
-  const step = isComplete ? null : STEPS[walkthroughStep];
+
+  // Track completion via local state so the "Trial complete!" screen stays visible
+  // even after resetWalkthrough() clears the persisted step back to 0.
+  const [showComplete, setShowComplete] = useState(false);
+  useEffect(() => {
+    if (isComplete && !showComplete) {
+      setShowComplete(true);
+      resetWalkthrough();
+    }
+  }, [isComplete, showComplete, resetWalkthrough]);
+
+  const step = (isComplete || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
   // Click listener for clickAdvances steps — uses document-level delegation so
@@ -348,7 +359,7 @@ const DemoWalkthrough: React.FC = () => {
     );
   };
 
-  if (isComplete) {
+  if (showComplete) {
     return createPortal(
       <div
         style={{
