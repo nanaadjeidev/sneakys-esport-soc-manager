@@ -211,7 +211,10 @@ const privacyPoints = [
 
 const roadmapPoints = [
   'The intention is to keep maintaining the platform long term rather than treating it as a one-off university submission.',
+  'This project has already gone far beyond what a final-year project needed to be. A large amount of time went into making it usable as a real operational system, well past the point needed to satisfy the academic brief.',
+  'In practice, that means the platform was built because I care about the problem itself, not just because I needed something to hand in. If anything, I have arguably spent too much time building the application and not enough time writing the report.',
   'If adoption grows, development can expand, but the core functionality is intended to remain accessible.',
+  'In the unlikely event that I ever stop maintaining it personally, the plan would be to make the code open source rather than leave societies dependent on a dead private system.',
   'If paid features ever appear, they are intended to be optional extras rather than gatekeeping the core operating system a society needs.',
 ];
 
@@ -269,6 +272,10 @@ const faqItems = [
   {
     question: 'Is it stable enough to use?',
     answer: 'It is usable, but it is still a beta system. That means you should expect some rough edges, occasional bugs, and edge cases that need refinement. The goal is to fix issues quickly rather than pretend they do not exist.',
+  },
+  {
+    question: 'Will this still be maintained after the final-year project ends?',
+    answer: 'Yes, that is the intention. This was not built as the minimum needed to pass a module and then abandon it. The system is already much more complex and much more usable than it needed to be for the academic requirement, which is honestly part of why I have barely started the report compared with the amount of application work already done. That only makes sense if the goal is to keep it running and improving beyond the project deadline. In the unlikely event that I ever stop maintaining it, I would rather open source the code than leave it as a dead private project.',
   },
   {
     question: 'Can smaller societies still use it, or is it only for large ones?',
