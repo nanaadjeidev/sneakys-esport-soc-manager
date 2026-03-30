@@ -203,6 +203,7 @@ const UniversitiesManager = () => {
       email_domain: university.email_domain,
       logo_url: university.logo_url || '',
       open_enrollment: university.open_enrollment ?? false,
+      president_discord_id: '',
     });
     setFormErrors({});
     setShowEditModal(true);

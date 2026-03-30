@@ -2,20 +2,7 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 
-interface AuditLogEntry {
-  log_id: number;
-  action_type: string;
-  target_type: string | null;
-  target_id: number | null;
-  details: any;
-  created_at: string;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  target_username: string | null;
-  target_display_name: string | null;
-}
+type AuditLogEntry = committeeService.AuditLogEntry;
 
 interface AuditLogProps {
   uniId: number;

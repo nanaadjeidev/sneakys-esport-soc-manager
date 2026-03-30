@@ -31,8 +31,8 @@ const CommitteeDashboard = () => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
-  const [permissions, setPermissions] = useState([]);
-  const [roles, setRoles] = useState([]);
+  const [permissions, setPermissions] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [isPresident, setIsPresident] = useState(false);
   const [isActualPresident, setIsActualPresident] = useState(false); // Track if user is actually a president (never changes)
