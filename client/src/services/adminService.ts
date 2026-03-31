@@ -25,6 +25,7 @@ export interface AdminUniversity {
   society_name: string | null;
   logo_url: string | null;
   url_slug: string | null;
+  president_discord_id: string | null;
   is_premium: boolean;
   premium_since: string | null;
   is_hidden: boolean;
