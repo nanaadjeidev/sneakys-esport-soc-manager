@@ -67,7 +67,7 @@ const CommitteeManagementModal = ({ isOpen, onClose }: CommitteeManagementModalP
 
     try {
       const data = await adminService.getUniversityCommittee(selectedUniId);
-      setCommitteeMembers(data.members as unknown as CommitteeMember[]);
+      setCommitteeMembers(data.committee as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {

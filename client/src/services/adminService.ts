@@ -304,9 +304,9 @@ export async function setUniversityDisabled(uniId: number, disable: boolean): Pr
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function getUniversityCommittee(uniId: number): Promise<{ members: UniversityCommitteeMember[] }> {
+export async function getUniversityCommittee(uniId: number): Promise<{ committee: UniversityCommitteeMember[] }> {
   const res = await fetch(`/api/admin/universities/${uniId}/committee`, { credentials: 'include' });
-  return parseResponse<{ members: UniversityCommitteeMember[] }>(res);
+  return parseResponse<{ committee: UniversityCommitteeMember[] }>(res);
 }
 
 export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminRole[] }> {
