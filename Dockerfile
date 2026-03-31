@@ -1,11 +1,12 @@
 FROM node:20-alpine AS client-build
+ARG SOURCEMAP=false
 WORKDIR /app
 COPY client/package.json client/package-lock.json ./client/
 RUN cd client && npm ci
 COPY client ./client
 COPY VERSION ./
 COPY images/icons ./client/public/images/icons
-RUN cd client && npm run build
+RUN cd client && SOURCEMAP=${SOURCEMAP} npm run build
 
 FROM node:20-alpine AS server-deps
 WORKDIR /app
