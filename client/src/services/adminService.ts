@@ -315,12 +315,12 @@ export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminR
   return parseResponse<{ roles: AdminRole[] }>(res);
 }
 
-export async function createUniversityRole(uniId: number, roleName: string): Promise<{ role: AdminRole }> {
+export async function createUniversityRole(uniId: number, roleName: string, isPresident = false): Promise<{ role: AdminRole }> {
   const res = await fetch(`/api/admin/universities/${uniId}/roles`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role_name: roleName }),
+    body: JSON.stringify({ role_name: roleName, is_president: isPresident }),
   });
   return parseResponse<{ role: AdminRole }>(res);
 }

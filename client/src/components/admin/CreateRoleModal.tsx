@@ -15,6 +15,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Creat
     role_name: '',
     role_description: '',
     role_order: '',
+    is_president: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +32,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Creat
     setError(null);
 
     try {
-      await adminService.createUniversityRole(uni_id, formData.role_name.trim());
+      await adminService.createUniversityRole(uni_id, formData.role_name.trim(), formData.is_president);
       onSuccess();
       handleClose();
     } catch (err) {
@@ -46,6 +47,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Creat
       role_name: '',
       role_description: '',
       role_order: '',
+      is_president: false,
     });
     setError(null);
     onClose();
@@ -157,6 +159,32 @@ const CreateRoleModal = ({ isOpen, onClose, onSuccess, uni_id, uni_name }: Creat
             <p className="text-sm mt-2" style={{ color: homeTheme.text.muted }}>
               Lower numbers appear first (1 = highest priority). Leave empty for default (999).
             </p>
+          </div>
+
+          {/* President flag */}
+          <div
+            className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer"
+            style={{
+              backgroundColor: formData.is_president ? `${homeTheme.accents.primary}11` : homeTheme.background.secondary,
+              borderColor: formData.is_president ? `${homeTheme.accents.primary}66` : `${homeTheme.accents.primary}33`,
+            }}
+            onClick={() => setFormData(f => ({ ...f, is_president: !f.is_president }))}
+          >
+            <input
+              type="checkbox"
+              checked={formData.is_president}
+              onChange={() => setFormData(f => ({ ...f, is_president: !f.is_president }))}
+              className="mt-0.5 h-4 w-4 shrink-0"
+              disabled={isSubmitting}
+            />
+            <div>
+              <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                Mark as President role
+              </p>
+              <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+                Enables auto-assignment when the designated president signs in via Discord. Only one president role per society is allowed.
+              </p>
+            </div>
           </div>
 
           {/* Common Role Examples */}
