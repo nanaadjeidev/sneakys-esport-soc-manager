@@ -906,8 +906,8 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       });
     }
 
-    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
-
+    // Audit log must be written before the DELETE so the FK reference is still valid.
+    // ON DELETE SET NULL will nullify target_user_id once the user row is removed.
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
       actionType: 'delete_user',
@@ -915,6 +915,8 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       actionDetails: { username: targetUser.username, display_name: targetUser.display_name },
       ipAddress: getClientIp(req)
     });
+
+    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
 
     res.json({ success: true });
   } catch (error) {

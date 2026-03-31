@@ -26,7 +26,7 @@ const GameIdParams = z.object({
 const UpdateProfileBody = z.object({
   display_name: z.string().max(100).optional(),
   bio: z.string().max(750).optional().nullable(),
-  social_links: z.record(z.string().nullable()).optional(),
+  social_links: z.record(z.string(), z.string().nullable()).optional(),
   real_name: z.string().max(100).optional().nullable(),
   show_real_name: z.boolean().optional(),
   graduation_year: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
