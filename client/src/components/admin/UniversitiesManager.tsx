@@ -427,10 +427,11 @@ const UniversitiesManager = () => {
         onClose={() => setShowDeleteDialog(false)}
         onConfirm={handleDeleteUniversity}
         title="Delete University"
-        message={`Are you sure you want to delete ${selectedUniversity?.uni_name}? This action cannot be undone and will affect all associated users and teams.`}
+        message={`This will permanently delete ${selectedUniversity?.uni_name} and all associated data including users, teams, and roles. This action cannot be undone.`}
         confirmText="Delete"
         cancelText="Cancel"
         isDangerous={true}
+        confirmPhrase={selectedUniversity?.uni_name}
       />
 
       {/* Assign Role Modal */}

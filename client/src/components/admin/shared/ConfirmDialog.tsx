@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import homeTheme from '../../../config/homeTheme';
 
 interface ConfirmDialogProps {
@@ -9,6 +10,8 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelText?: string;
   isDangerous?: boolean;
+  /** If provided, the user must type this exact phrase before confirming */
+  confirmPhrase?: string;
 }
 
 const ConfirmDialog = ({
@@ -20,10 +23,20 @@ const ConfirmDialog = ({
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   isDangerous = false,
+  confirmPhrase,
 }: ConfirmDialogProps) => {
+  const [phraseInput, setPhraseInput] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) setPhraseInput('');
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
+  const phraseMatches = !confirmPhrase || phraseInput === confirmPhrase;
+
   const handleConfirm = () => {
+    if (!phraseMatches) return;
     onConfirm();
     onClose();
   };
@@ -86,9 +99,35 @@ const ConfirmDialog = ({
         </h3>
 
         {/* Message */}
-        <p className="text-center mb-6" style={{ color: homeTheme.text.secondary }}>
+        <p className="text-center mb-4" style={{ color: homeTheme.text.secondary }}>
           {message}
         </p>
+
+        {/* Confirmation phrase input */}
+        {confirmPhrase && (
+          <div className="mb-6">
+            <p className="text-sm text-center mb-2" style={{ color: homeTheme.text.secondary }}>
+              Type <span className="font-semibold" style={{ color: homeTheme.text.primary }}>{confirmPhrase}</span> to confirm
+            </p>
+            <input
+              type="text"
+              value={phraseInput}
+              onChange={(e) => setPhraseInput(e.target.value)}
+              onPaste={(e) => e.preventDefault()}
+              className="w-full px-3 py-2 rounded-lg border text-sm outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: phraseInput.length > 0 && !phraseMatches
+                  ? '#ef4444'
+                  : `${homeTheme.accents.primary}44`,
+                color: homeTheme.text.primary,
+                fontSize: '16px',
+              }}
+              placeholder={confirmPhrase}
+              autoComplete="off"
+            />
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex gap-3">
@@ -113,15 +152,18 @@ const ConfirmDialog = ({
           </button>
           <button
             onClick={handleConfirm}
-            className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors"
+            disabled={!phraseMatches}
+            className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             style={{
               backgroundColor: isDangerous ? '#ef4444' : homeTheme.accents.primary,
               color: '#ffffff',
             }}
             onMouseEnter={(e) => {
+              if (!phraseMatches) return;
               e.currentTarget.style.opacity = '0.9';
             }}
             onMouseLeave={(e) => {
+              if (!phraseMatches) return;
               e.currentTarget.style.opacity = '1';
             }}
           >
