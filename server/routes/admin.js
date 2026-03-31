@@ -351,6 +351,38 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
 
     const newUniversity = result.rows[0];
 
+    // Always create a President committee role for the new university
+    const presidentRoleResult = await req.db.query(
+      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id, is_president)
+       VALUES ('President', 'Society President', 1, $1, TRUE)
+       RETURNING role_id`,
+      [newUniversity.uni_id]
+    );
+    const presidentRoleId = presidentRoleResult.rows[0].role_id;
+
+    // If a president_discord_id was provided, eagerly assign the role if the user already exists
+    if (president_discord_id) {
+      const presidentUser = await req.db.query(
+        `SELECT user_id, uni_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
+        [president_discord_id, newUniversity.uni_id]
+      );
+      if (presidentUser.rows.length > 0) {
+        const { user_id } = presidentUser.rows[0];
+        await req.db.query(
+          `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+           VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+           ON CONFLICT DO NOTHING`,
+          [user_id, presidentRoleId]
+        );
+        await req.db.query(
+          `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+           VALUES ($1, $2, 'committee_added', 'Welcome, President!', $3, '/committee')`,
+          [user_id, newUniversity.uni_id, `You've been assigned as President of ${newUniversity.uni_name}. Click to access your committee portal.`]
+        );
+        logger.info('admin.president.assigned_on_create', ctx(req, { event: 'admin.president.assigned_on_create', userId: user_id, uniId: newUniversity.uni_id }));
+      }
+    }
+
     // Create audit log
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
