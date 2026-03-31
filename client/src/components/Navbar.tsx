@@ -39,7 +39,7 @@ const Navbar: React.FC = () => {
 
       try {
         const data = await getMyPermissions(activeUniId);
-        const isMember = (data.permissions?.length ?? 0) > 0;
+        const isMember = (data.permissions?.length ?? 0) > 0 || (data as any).is_president === true;
         setIsCommitteeMember(isMember);
 
         // If newly a committee member, look for an unread committee_added notification
