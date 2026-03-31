@@ -240,6 +240,122 @@ router.delete('/roles/:id/permissions/:permission_id', requirePresident(), valid
   }
 });
 
+// ── Quick role setup wizard ───────────────────────────────────────────────────
+
+const BulkRoleEntry = z.object({
+  role_name: z.string().min(1).max(100),
+  role_description: z.string().optional().nullable(),
+  role_order: z.coerce.number().int().optional(),
+  permissions: z.array(z.string().min(1)).optional(),
+});
+
+const BulkRolesBody = z.object({
+  roles: z.array(BulkRoleEntry).min(1).max(30),
+});
+
+/**
+ * GET /api/committee/:uni_id/roles/setup-status
+ * Returns whether the quick setup wizard should be shown.
+ * Shows when: president, ≤1 role exists, and not yet dismissed.
+ */
+router.get('/roles/setup-status', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const presCheck = await req.db.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM usercommitteerole ucr
+         JOIN committeerole cr ON ucr.role_id = cr.role_id
+         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND cr.is_president = TRUE AND ucr.is_active = TRUE
+       ) as is_president`,
+      [req.session.userId, uni_id]
+    );
+    if (!presCheck.rows[0].is_president) return res.json({ show: false });
+
+    const uni = await req.db.query(
+      'SELECT roles_quick_setup_dismissed FROM University WHERE uni_id = $1',
+      [uni_id]
+    );
+    if (!uni.rows[0] || uni.rows[0].roles_quick_setup_dismissed) return res.json({ show: false });
+
+    const roleCount = await req.db.query(
+      'SELECT COUNT(*) as count FROM CommitteeRole WHERE uni_id = $1',
+      [uni_id]
+    );
+    res.json({ show: parseInt(roleCount.rows[0].count) <= 1 });
+  } catch (error) {
+    logger.error('committee.setup_status.failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to check setup status' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/roles/setup-dismiss
+ * Dismisses the quick setup wizard without creating roles.
+ */
+router.post('/roles/setup-dismiss', requirePresident(), async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    await req.db.query(
+      'UPDATE University SET roles_quick_setup_dismissed = TRUE WHERE uni_id = $1',
+      [uni_id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.setup_dismiss.failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to dismiss setup' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/roles/bulk-create
+ * Create multiple committee roles with permissions in one request.
+ * President-only. Skips roles whose names already exist for this university.
+ */
+router.post('/roles/bulk-create', requirePresident(), validate(BulkRolesBody), async (req, res) => {
+  const { uni_id } = req.params;
+  const { roles } = req.body;
+  try {
+    const created = [];
+    for (const role of roles) {
+      // Skip if a role with this name already exists
+      const existing = await req.db.query(
+        'SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND LOWER(role_name) = LOWER($2)',
+        [uni_id, role.role_name]
+      );
+      if (existing.rows.length > 0) continue;
+
+      const result = await req.db.query(
+        `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id, is_president)
+         VALUES ($1, $2, $3, $4, FALSE) RETURNING role_id`,
+        [role.role_name, role.role_description || null, role.role_order ?? 999, uni_id]
+      );
+      const roleId = result.rows[0].role_id;
+
+      if (role.permissions?.length) {
+        for (const perm of role.permissions) {
+          await req.db.query(
+            `INSERT INTO rolepermission (role_id, permission_type) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [roleId, perm]
+          );
+        }
+      }
+      created.push({ role_id: roleId, role_name: role.role_name });
+    }
+
+    await req.db.query(
+      'UPDATE University SET roles_quick_setup_dismissed = TRUE WHERE uni_id = $1',
+      [uni_id]
+    );
+
+    logger.info('committee.roles.bulk_created', ctx(req, { event: 'committee.roles.bulk_created', uniId: uni_id, count: created.length }));
+    res.json({ created });
+  } catch (error) {
+    logger.error('committee.roles.bulk_create_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to create roles' });
+  }
+});
+
 /**
  * GET /api/committee/:uni_id/audit-log
  */
