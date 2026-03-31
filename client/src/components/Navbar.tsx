@@ -581,13 +581,19 @@ const Navbar: React.FC = () => {
       {/* Mobile Menu */}
       {showMobileMenu && (
         <div
-          className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden backdrop-blur-md"
+          className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden"
           style={{
-            backgroundColor: `${homeTheme.background.secondary}f5`,
+            backgroundColor: `${homeTheme.background.secondary}f2`,
             border: `1px solid ${homeTheme.accents.primary}33`,
           }}
         >
-          <div className="flex flex-col p-4 space-y-3">
+          <div
+            className="absolute inset-0 backdrop-blur-md"
+            style={{ backgroundColor: `${homeTheme.background.secondary}cc` }}
+            aria-hidden="true"
+          />
+          <div className="relative max-h-[calc(100svh-7rem)] overflow-y-auto overscroll-contain">
+            <div className="flex flex-col p-4 pb-6 space-y-3">
             {/* Theme toggle row */}
             <div className="flex items-center justify-between px-4 py-2">
               <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
@@ -610,6 +616,46 @@ const Navbar: React.FC = () => {
                 )}
               </button>
             </div>
+            {isAuthenticated && (
+              <>
+                {isPlatformAdmin && (
+                  <button
+                    onClick={() => { navigate('/admin'); setShowMobileMenu(false); }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      backgroundColor: `${homeTheme.accents.secondary}22`,
+                      color: homeTheme.accents.secondary,
+                    }}
+                  >
+                    Admin
+                  </button>
+                )}
+                {isCommitteeMember && (
+                  <button
+                    onClick={() => { navigate('/committee'); setShowMobileMenu(false); }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                      color: 'white',
+                    }}
+                  >
+                    Committee
+                  </button>
+                )}
+                {!isCommitteeMember && (
+                  <button
+                    onClick={() => { navigate('/dashboard'); setShowMobileMenu(false); }}
+                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
+                    style={{
+                      backgroundColor: `${homeTheme.accents.primary}22`,
+                      color: homeTheme.accents.primary,
+                    }}
+                  >
+                    Dashboard
+                  </button>
+                )}
+              </>
+            )}
             <button
               onClick={() => { navigate('/'); setShowMobileMenu(false); }}
               className="text-left px-4 py-3 rounded-lg transition-colors"
@@ -660,42 +706,6 @@ const Navbar: React.FC = () => {
             )}
             {isAuthenticated && (
               <>
-                {isPlatformAdmin && (
-                  <button
-                    onClick={() => { navigate('/admin'); setShowMobileMenu(false); }}
-                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
-                    style={{
-                      backgroundColor: `${homeTheme.accents.secondary}22`,
-                      color: homeTheme.accents.secondary,
-                    }}
-                  >
-                    Admin
-                  </button>
-                )}
-                {isCommitteeMember && (
-                  <button
-                    onClick={() => { navigate('/committee'); setShowMobileMenu(false); }}
-                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
-                    style={{
-                      background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
-                      color: 'white',
-                    }}
-                  >
-                    Committee
-                  </button>
-                )}
-                {!isCommitteeMember && (
-                  <button
-                    onClick={() => { navigate('/dashboard'); setShowMobileMenu(false); }}
-                    className="px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300"
-                    style={{
-                      backgroundColor: `${homeTheme.accents.primary}22`,
-                      color: homeTheme.accents.primary,
-                    }}
-                  >
-                    Dashboard
-                  </button>
-                )}
                 {/* Mobile notification bell row */}
                 <button
                   onClick={() => {
@@ -762,6 +772,7 @@ const Navbar: React.FC = () => {
               </>
             )}
           </div>
+        </div>
         </div>
       )}
     </nav>
