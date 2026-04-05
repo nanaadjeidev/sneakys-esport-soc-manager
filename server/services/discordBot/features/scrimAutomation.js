@@ -409,18 +409,17 @@ export function createScrimAutomationFeature() {
 
         let messageId, channelId;
         try {
-          const res = await (db || pool).query(
-            `SELECT sr.discord_announcement_message_id,
-                    pc.value AS scrims_channel_id
-             FROM scrim_request sr
-             CROSS JOIN LATERAL (
-               SELECT value FROM platform_config WHERE key = 'support_server_scrims_channel_id'
-             ) pc
-             WHERE sr.request_id = $1`,
-            [requestId]
-          );
-          messageId = res.rows[0]?.discord_announcement_message_id;
-          channelId = res.rows[0]?.scrims_channel_id;
+          const [msgRes, chRes] = await Promise.all([
+            (db || pool).query(
+              `SELECT discord_announcement_message_id FROM scrim_request WHERE request_id = $1`,
+              [requestId]
+            ).catch(() => ({ rows: [] })), // degrade if migration 134 not yet applied
+            (db || pool).query(
+              `SELECT value FROM platform_config WHERE key = 'support_server_scrims_channel_id'`
+            ),
+          ]);
+          messageId = msgRes.rows[0]?.discord_announcement_message_id;
+          channelId = chRes.rows[0]?.value;
         } catch (err) {
           console.warn('[scrimAutomation] Failed to fetch announcement info:', err.message);
           return;

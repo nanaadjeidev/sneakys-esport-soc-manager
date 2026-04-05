@@ -3231,7 +3231,7 @@ const UniSupportRoleBody = z.object({
  */
 router.get('/support-server', requirePlatformAdmin, async (req, res) => {
   try {
-    const [configRes, unisRes, gamesRes] = await Promise.all([
+    const [configRes, unisRes] = await Promise.all([
       req.db.query(
         `SELECT key, value FROM platform_config
          WHERE key IN (
@@ -3253,11 +3253,26 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
          WHERE u.is_hidden = FALSE OR u.is_hidden IS NULL
          ORDER BY u.uni_name ASC`
       ),
-      req.db.query(
+    ]);
+
+    // Games query uses migration-134 column — degrade gracefully if not yet applied
+    let gamesRows = [];
+    try {
+      const gamesRes = await req.db.query(
         `SELECT game_id, game_name, image_url, discord_role_id
          FROM game WHERE is_active = TRUE ORDER BY game_name ASC`
-      ),
-    ]);
+      );
+      gamesRows = gamesRes.rows;
+    } catch {
+      // Migration 134 not yet applied — return games without discord_role_id
+      try {
+        const gamesRes = await req.db.query(
+          `SELECT game_id, game_name, image_url, NULL::text AS discord_role_id
+           FROM game WHERE is_active = TRUE ORDER BY game_name ASC`
+        );
+        gamesRows = gamesRes.rows;
+      } catch { /* ignore */ }
+    }
 
     const config = {};
     for (const row of configRes.rows) config[row.key] = row.value;
@@ -3272,7 +3287,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       support_server_scrim_roles_channel_id: config['support_server_scrim_roles_channel_id'] || null,
       support_server_scrims_channel_id: config['support_server_scrims_channel_id'] || null,
       universities: unisRes.rows,
-      games: gamesRes.rows,
+      games: gamesRows,
     });
   } catch (err) {
     logger.error('admin.support-server.get_failed', ctx(req, { error: err.message }));
