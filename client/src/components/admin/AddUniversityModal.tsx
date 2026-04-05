@@ -15,6 +15,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
     logo_url: '',
     logo_file: null as File | null,
     open_enrollment: false,
+    president_discord_id: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +39,11 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
         email_domain: formData.email_domain || undefined,
         logo_url: logoUrl,
         open_enrollment: formData.open_enrollment,
+        president_discord_id: formData.president_discord_id || undefined,
       });
 
       // Reset form and close modal
-      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false });
+      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
       onSuccess();
       onClose();
     } catch (err) {
@@ -244,6 +246,33 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                   File upload takes priority over URL
                 </p>
               )}
+            </div>
+
+            {/* President Discord ID */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                President Discord ID (Optional)
+              </label>
+              <input
+                type="text"
+                name="president_discord_id"
+                value={formData.president_discord_id}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 font-mono text-sm"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., 123456789012345678"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Discord user snowflake ID. If set, this user will immediately receive their university and president roles in the support server.
+              </p>
             </div>
           </div>
 
