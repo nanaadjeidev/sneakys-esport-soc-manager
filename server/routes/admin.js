@@ -3246,7 +3246,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
          )`
       ),
       req.db.query(
-        `SELECT u.uni_id, u.uni_name, u.url_slug, u.support_server_role_id,
+        `SELECT u.uni_id, u.uni_name, u.url_slug, u.logo_url, u.support_server_role_id,
                 upc.accent_color
          FROM university u
          LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id

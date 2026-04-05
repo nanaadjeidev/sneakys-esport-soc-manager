@@ -7,6 +7,7 @@ interface University {
   url_slug: string;
   support_server_role_id: string | null;
   accent_color: string | null;
+  logo_url: string | null;
 }
 
 interface Game {
@@ -549,15 +550,24 @@ export default function SupportServerManager() {
         <div className="space-y-3">
           {(config?.universities || []).map(uni => (
             <div key={uni.uni_id} className="flex items-start gap-3 flex-wrap sm:flex-nowrap">
-              {/* Colour swatch */}
-              <div
-                className="w-8 h-8 rounded-lg shrink-0 mt-0.5 border"
-                style={{
-                  backgroundColor: uni.accent_color || '#6366f1',
-                  borderColor: `${uni.accent_color || '#6366f1'}55`,
-                }}
-                title={uni.accent_color ? `Page accent colour: ${uni.accent_color}` : 'No page accent colour set — using default'}
-              />
+              {/* University logo / colour swatch */}
+              {uni.logo_url ? (
+                <img
+                  src={uni.logo_url}
+                  alt={uni.uni_name}
+                  className="w-8 h-8 rounded-lg shrink-0 mt-0.5 object-contain border"
+                  style={{ borderColor: `${uni.accent_color || '#6366f1'}55`, backgroundColor: homeTheme.background.primary }}
+                />
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-lg shrink-0 mt-0.5 border"
+                  style={{
+                    backgroundColor: uni.accent_color || '#6366f1',
+                    borderColor: `${uni.accent_color || '#6366f1'}55`,
+                  }}
+                  title="No logo set"
+                />
+              )}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
                   {uni.uni_name}
