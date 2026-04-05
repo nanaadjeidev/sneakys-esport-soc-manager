@@ -85,6 +85,10 @@ export default function SupportServerManager() {
   const [postingScrimRoles, setPostingScrimRoles] = useState(false);
   const [scrimRolesResult, setScrimRolesResult] = useState<string | null>(null);
 
+  // Bulk create game roles
+  const [creatingAllGameRoles, setCreatingAllGameRoles] = useState(false);
+  const [createAllGameRolesResult, setCreateAllGameRolesResult] = useState<string | null>(null);
+
   useEffect(() => {
     fetch('/api/admin/support-server', { credentials: 'include' })
       .then(r => r.json())
@@ -214,6 +218,35 @@ export default function SupportServerManager() {
       setScrimRolesResult('Network error. Please try again.');
     } finally {
       setPostingScrimRoles(false);
+    }
+  };
+
+  const handleCreateAllGameRoles = async () => {
+    setCreatingAllGameRoles(true);
+    setCreateAllGameRolesResult(null);
+    try {
+      const res = await fetch('/api/admin/support-server/games/create-all-roles', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCreateAllGameRolesResult(`Error: ${data.error || 'Failed'}`);
+      } else {
+        const msg = `Created ${data.created.length} role(s)${data.failed.length ? `, ${data.failed.length} failed` : ''}`;
+        setCreateAllGameRolesResult(msg);
+        // Refresh to show new role IDs
+        const refreshed = await fetch('/api/admin/support-server', { credentials: 'include' }).then(r => r.json());
+        setConfig(refreshed);
+        const gRoles: Record<number, string> = {};
+        for (const game of refreshed.games || []) gRoles[game.game_id] = game.discord_role_id || '';
+        setGameRoles(gRoles);
+        setTimeout(() => setCreateAllGameRolesResult(null), 5000);
+      }
+    } catch {
+      setCreateAllGameRolesResult('Network error. Please try again.');
+    } finally {
+      setCreatingAllGameRoles(false);
     }
   };
 
@@ -584,12 +617,37 @@ export default function SupportServerManager() {
 
       {/* Game ping roles */}
       <div style={cardStyle}>
-        <h2 className="font-semibold text-sm mb-1" style={{ color: homeTheme.text.primary }}>
-          Game Ping Roles
-        </h2>
-        <p className="text-xs mb-4" style={{ color: homeTheme.text.muted }}>
-          Set a Discord role ID for each game. Members can self-assign these via the scrim roles channel message and will be pinged when a scrim request is posted for that game.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <h2 className="font-semibold text-sm mb-1" style={{ color: homeTheme.text.primary }}>
+              Game Ping Roles
+            </h2>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Set a Discord role ID for each game. Members self-assign these via the scrim roles channel and are pinged when a scrim request is posted.
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <button
+              onClick={handleCreateAllGameRoles}
+              disabled={creatingAllGameRoles}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+              style={{
+                backgroundColor: '#5865f222',
+                color: '#5865f2',
+                opacity: creatingAllGameRoles ? 0.6 : 1,
+              }}
+              title="Auto-create a Discord role in the support server for every game that doesn't have one yet"
+            >
+              <DiscordIcon />
+              {creatingAllGameRoles ? 'Creating...' : 'Auto-create all game roles'}
+            </button>
+            {createAllGameRolesResult && (
+              <span className="text-xs font-medium" style={{ color: createAllGameRolesResult.startsWith('Error') ? '#f87171' : '#10b981' }}>
+                {createAllGameRolesResult}
+              </span>
+            )}
+          </div>
+        </div>
 
         {gameSaveError && (
           <p className="mb-3 text-sm" style={{ color: '#f87171' }}>{gameSaveError}</p>

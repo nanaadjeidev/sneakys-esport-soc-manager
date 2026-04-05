@@ -3260,7 +3260,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
     try {
       const gamesRes = await req.db.query(
         `SELECT game_id, game_name, image_url, discord_role_id
-         FROM game WHERE is_active = TRUE ORDER BY game_name ASC`
+         FROM game ORDER BY game_name ASC`
       );
       gamesRows = gamesRes.rows;
     } catch {
@@ -3268,7 +3268,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       try {
         const gamesRes = await req.db.query(
           `SELECT game_id, game_name, image_url, NULL::text AS discord_role_id
-           FROM game WHERE is_active = TRUE ORDER BY game_name ASC`
+           FROM game ORDER BY game_name ASC`
         );
         gamesRows = gamesRes.rows;
       } catch { /* ignore */ }
@@ -3434,6 +3434,55 @@ router.put(
     }
   }
 );
+
+/**
+ * POST /api/admin/support-server/games/create-all-roles
+ * Auto-create a Discord role in the support server for every game that lacks one.
+ */
+router.post('/support-server/games/create-all-roles', requirePlatformAdmin, async (req, res) => {
+  const bot = req.app.locals.discordBot;
+  if (!bot) return res.status(503).json({ error: 'Discord bot is not available' });
+
+  try {
+    const cfgRes = await req.db.query(
+      `SELECT value FROM platform_config WHERE key = 'support_server_id'`
+    );
+    const supportServerId = cfgRes.rows[0]?.value;
+    if (!supportServerId) return res.status(400).json({ error: 'support_server_id not configured' });
+
+    const guild = await bot.client.guilds.fetch(supportServerId).catch(() => null);
+    if (!guild) return res.status(502).json({ error: 'Support server not found — check bot permissions' });
+
+    const gamesRes = await req.db.query(
+      `SELECT game_id, game_name FROM game WHERE discord_role_id IS NULL ORDER BY game_name ASC`
+    );
+
+    const created = [];
+    const failed = [];
+    for (const game of gamesRes.rows) {
+      try {
+        const role = await guild.roles.create({
+          name: game.game_name,
+          reason: `Auto-created scrim ping role for game: ${game.game_name}`,
+        });
+        await req.db.query(
+          `UPDATE game SET discord_role_id = $1 WHERE game_id = $2`,
+          [role.id, game.game_id]
+        );
+        created.push({ game_id: game.game_id, game_name: game.game_name, role_id: role.id });
+      } catch (err) {
+        failed.push({ game_id: game.game_id, game_name: game.game_name, error: err.message });
+      }
+    }
+
+    await createAuditLog(req, 'game_roles_bulk_created', { created: created.length, failed: failed.length });
+    logger.info('admin.support-server.game-roles-bulk-created', ctx(req, { created: created.length }));
+    res.json({ ok: true, created, failed });
+  } catch (err) {
+    logger.error('admin.support-server.create-all-game-roles_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to create game roles' });
+  }
+});
 
 /**
  * POST /api/admin/support-server/sync-all

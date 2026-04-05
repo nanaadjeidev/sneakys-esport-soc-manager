@@ -71,7 +71,7 @@ export function createScrimRolesFeature() {
           const res = await pool.query(
             `SELECT game_id, game_name, discord_role_id
              FROM game
-             WHERE is_active = TRUE AND discord_role_id IS NOT NULL
+             WHERE discord_role_id IS NOT NULL
              ORDER BY game_name ASC`
           );
           return res.rows;
@@ -181,7 +181,7 @@ export function createScrimRolesFeature() {
         try {
           // Look up the game's role
           const gameRes = await pool.query(
-            `SELECT game_name, discord_role_id FROM game WHERE game_id = $1 AND is_active = TRUE`,
+            `SELECT game_name, discord_role_id FROM game WHERE game_id = $1`,
             [gameId]
           );
           if (!gameRes.rows.length || !gameRes.rows[0].discord_role_id) {
