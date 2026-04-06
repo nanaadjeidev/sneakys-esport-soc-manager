@@ -70,7 +70,8 @@ sneakys-esport-soc-manager/
 | `1.1.2-beta` | Previous documented release | 2026-03-23 | Adds changelog editing and follow-up UI fixes for mobile layouts, sidebar overflow, contact actions, and markdown-editor list styling |
 | `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
 | `1.2.1-beta` | Previous documented release | 2026-03-27 | Adds guided setup and demo trial walkthroughs, committee pre-invites by Discord username, pending invite management, and follow-up trials flow fixes |
-| `1.2.2-beta` | Current documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, and client-side type cleanup |
+| `1.2.2-beta` | Previous documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, and client-side type cleanup |
+| `1.2.3-beta` | Current documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |
 
 ## Getting Started
 
