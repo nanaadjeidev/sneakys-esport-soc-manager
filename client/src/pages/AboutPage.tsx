@@ -802,6 +802,22 @@ const AboutPage = () => {
               <span style={{ color: homeTheme.accents.primary }}><GitHubIcon /></span>
               github.com/Sneakynarnar
             </a>
+            {stats?.support_server_invite && (
+              <a
+                href={stats.support_server_invite}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                style={{
+                  backgroundColor: '#5865F218',
+                  borderColor: '#5865F233',
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <span style={{ color: '#5865F2' }}><DiscordIcon /></span>
+                Join the Discord server
+              </a>
+            )}
           </div>
         </div>
       </div>
