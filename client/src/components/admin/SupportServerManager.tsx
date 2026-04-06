@@ -28,6 +28,7 @@ interface SupportServerConfig {
   support_server_scrims_channel_id: string | null;
   patch_notes_channel_id: string | null;
   patch_notes_format: 'embed' | 'plain';
+  patch_notes_ping: string;
   universities: University[];
   games: Game[];
 }
@@ -70,6 +71,7 @@ export default function SupportServerManager() {
   const [scrimsChannelId, setScrimsChannelId] = useState('');
   const [patchNotesChannelId, setPatchNotesChannelId] = useState('');
   const [patchNotesFormat, setPatchNotesFormat] = useState<'embed' | 'plain'>('embed');
+  const [patchNotesPing, setPatchNotesPing] = useState('everyone');
 
   // Per-university role editing
   const [uniRoles, setUniRoles] = useState<Record<number, string>>({});
@@ -108,6 +110,7 @@ export default function SupportServerManager() {
         setScrimsChannelId(data.support_server_scrims_channel_id || '');
         setPatchNotesChannelId(data.patch_notes_channel_id || '');
         setPatchNotesFormat(data.patch_notes_format === 'plain' ? 'plain' : 'embed');
+        setPatchNotesPing(data.patch_notes_ping || 'everyone');
         const roles: Record<number, string> = {};
         for (const uni of data.universities || []) {
           roles[uni.uni_id] = uni.support_server_role_id || '';
@@ -143,6 +146,7 @@ export default function SupportServerManager() {
           support_server_scrims_channel_id: scrimsChannelId || null,
           patch_notes_channel_id: patchNotesChannelId || null,
           patch_notes_format: patchNotesFormat,
+          patch_notes_ping: patchNotesPing || 'everyone',
         }),
       });
       if (!res.ok) {
@@ -531,6 +535,37 @@ export default function SupportServerManager() {
             </div>
             <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
               Rich Embed formats sections as Discord embed fields. Plain Message sends formatted Markdown text.
+            </p>
+          </div>
+
+          <div>
+            <label style={labelStyle}>Patch Notes Ping</label>
+            <div className="flex gap-2 mt-1 flex-wrap">
+              {([['everyone', '@everyone'], ['none', 'No ping']] as const).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setPatchNotesPing(val)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-all"
+                  style={{
+                    backgroundColor: patchNotesPing === val ? `${homeTheme.accents.primary}22` : 'transparent',
+                    borderColor: patchNotesPing === val ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                    color: patchNotesPing === val ? homeTheme.accents.primary : homeTheme.text.muted,
+                  }}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              style={{ ...inputStyle, marginTop: '0.5rem' }}
+              value={['everyone', 'none'].includes(patchNotesPing) ? '' : patchNotesPing}
+              onChange={e => setPatchNotesPing(e.target.value || 'none')}
+              placeholder="Or enter a role ID to ping that role"
+            />
+            <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+              Enter a Discord role snowflake ID to ping a specific role instead of @everyone
             </p>
           </div>
         </div>

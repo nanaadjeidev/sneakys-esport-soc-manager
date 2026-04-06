@@ -3211,6 +3211,7 @@ const SupportServerBody = z.object({
   support_server_invite: z.string().url().or(z.string().length(0)).optional().nullable(),
   patch_notes_channel_id: z.string().max(30).optional().nullable(),
   patch_notes_format: z.enum(['embed', 'plain']).optional(),
+  patch_notes_ping: z.string().max(30).optional().nullable(),
   support_server_name: z.string().max(100).optional().nullable(),
   support_server_committee_role_id: z.string().optional().nullable(),
   support_server_admin_role_id: z.string().optional().nullable(),
@@ -3246,7 +3247,8 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
            'support_server_scrim_roles_channel_id',
            'support_server_scrims_channel_id',
            'patch_notes_channel_id',
-           'patch_notes_format'
+           'patch_notes_format',
+           'patch_notes_ping'
          )`
       ),
       req.db.query(
@@ -3292,6 +3294,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       support_server_scrims_channel_id: config['support_server_scrims_channel_id'] || null,
       patch_notes_channel_id: config['patch_notes_channel_id'] || null,
       patch_notes_format: config['patch_notes_format'] || 'embed',
+      patch_notes_ping: config['patch_notes_ping'] || 'everyone',
       universities: unisRes.rows,
       games: gamesRows,
     });
@@ -3317,6 +3320,7 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
     'support_server_scrims_channel_id',
     'patch_notes_channel_id',
     'patch_notes_format',
+    'patch_notes_ping',
   ];
 
   try {
@@ -3967,9 +3971,10 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
     // Fire-and-forget: post patch notes embed to configured Discord channel
     (async () => {
       try {
-        const [chanCfg, fmtCfg] = await Promise.all([
+        const [chanCfg, fmtCfg, pingSetting] = await Promise.all([
           req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_channel_id'`),
           req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_format'`),
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_ping'`),
         ]);
         const channelId = chanCfg.rows[0]?.value;
         if (!channelId) return;
@@ -3983,6 +3988,11 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
         const platformUrl = process.env.PLATFORM_URL || 'https://esportsunihub.com';
         const changelogUrl = `${platformUrl}/about?tab=changelog&v=${encodeURIComponent(version)}`;
         const useEmbed = (fmtCfg.rows[0]?.value || 'embed') !== 'plain';
+        const pingValue = pingSetting.rows[0]?.value || 'everyone';
+        // 'everyone' → @everyone, 'none' → no ping, anything else is a role ID
+        const pingStr = pingValue === 'everyone' ? '@everyone'
+          : pingValue === 'none' ? ''
+          : `<@&${pingValue}>`;
 
         if (useEmbed) {
           // Parse Markdown content into embed fields (one per ### heading)
@@ -4003,7 +4013,7 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
           if (current) fields.push(current);
 
           await channel.send({
-            content: '@everyone',
+            content: pingStr || undefined,
             embeds: [{
               title: `${version}: ${title}`,
               url: changelogUrl,
@@ -4021,7 +4031,7 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
         } else {
           // Plain formatted message
           const body = content.slice(0, 1900);
-          await channel.send(`@everyone\n**Platform Update ${version}: ${title}**\n${changelogUrl}\n\n${body}`);
+          await channel.send(`${pingStr ? pingStr + '\n' : ''}**Platform Update ${version}: ${title}**\n${changelogUrl}\n\n${body}`);
         }
       } catch (err) {
         logger.error('admin.changelog.discord_notify_failed', ctx(req, { error: err.message }));
