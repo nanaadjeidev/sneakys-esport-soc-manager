@@ -3209,6 +3209,8 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
 const SupportServerBody = z.object({
   support_server_id: z.string().min(1).optional(),
   support_server_invite: z.string().url().or(z.string().length(0)).optional().nullable(),
+  patch_notes_channel_id: z.string().max(30).optional().nullable(),
+  patch_notes_format: z.enum(['embed', 'plain']).optional(),
   support_server_name: z.string().max(100).optional().nullable(),
   support_server_committee_role_id: z.string().optional().nullable(),
   support_server_admin_role_id: z.string().optional().nullable(),
@@ -3242,7 +3244,9 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
            'support_server_admin_role_id',
            'support_server_president_role_id',
            'support_server_scrim_roles_channel_id',
-           'support_server_scrims_channel_id'
+           'support_server_scrims_channel_id',
+           'patch_notes_channel_id',
+           'patch_notes_format'
          )`
       ),
       req.db.query(
@@ -3286,6 +3290,8 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       support_server_president_role_id: config['support_server_president_role_id'] || null,
       support_server_scrim_roles_channel_id: config['support_server_scrim_roles_channel_id'] || null,
       support_server_scrims_channel_id: config['support_server_scrims_channel_id'] || null,
+      patch_notes_channel_id: config['patch_notes_channel_id'] || null,
+      patch_notes_format: config['patch_notes_format'] || 'embed',
       universities: unisRes.rows,
       games: gamesRows,
     });
@@ -3309,6 +3315,8 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
     'support_server_president_role_id',
     'support_server_scrim_roles_channel_id',
     'support_server_scrims_channel_id',
+    'patch_notes_channel_id',
+    'patch_notes_format',
   ];
 
   try {
@@ -3955,6 +3963,70 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
       actionDetails: { version, title, changelog_id: entry.changelog_id },
       ipAddress: getClientIp(req),
     });
+
+    // Fire-and-forget: post patch notes embed to configured Discord channel
+    (async () => {
+      try {
+        const [chanCfg, fmtCfg] = await Promise.all([
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_channel_id'`),
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_format'`),
+        ]);
+        const channelId = chanCfg.rows[0]?.value;
+        if (!channelId) return;
+
+        const discordClient = req.app.locals.discordBot?.client;
+        if (!discordClient) return;
+
+        const channel = await discordClient.channels.fetch(channelId).catch(() => null);
+        if (!channel?.isTextBased()) return;
+
+        const platformUrl = process.env.PLATFORM_URL || 'https://esportsunihub.com';
+        const changelogUrl = `${platformUrl}/about?tab=changelog&v=${encodeURIComponent(version)}`;
+        const useEmbed = (fmtCfg.rows[0]?.value || 'embed') !== 'plain';
+
+        if (useEmbed) {
+          // Parse Markdown content into embed fields (one per ### heading)
+          const fields = [];
+          let preamble = '';
+          let current = null;
+          for (const line of content.split('\n')) {
+            const h = line.match(/^#{1,3}\s+(.+)/);
+            if (h) {
+              if (current) fields.push(current);
+              current = { name: h[1].trim(), lines: [] };
+            } else if (current) {
+              if (line.trim()) current.lines.push(line);
+            } else if (line.trim()) {
+              preamble += line + '\n';
+            }
+          }
+          if (current) fields.push(current);
+
+          await channel.send({
+            content: '@everyone',
+            embeds: [{
+              title: `${version}: ${title}`,
+              url: changelogUrl,
+              color: 0x6366f1,
+              description: preamble.trim() || undefined,
+              fields: fields.map(f => ({
+                name: f.name,
+                value: f.lines.join('\n').slice(0, 1024) || '\u200b',
+                inline: false,
+              })),
+              footer: { text: "Sneaky's Esports Uni Hub · Platform Update" },
+              timestamp: new Date().toISOString(),
+            }],
+          });
+        } else {
+          // Plain formatted message
+          const body = content.slice(0, 1900);
+          await channel.send(`@everyone\n**Platform Update ${version}: ${title}**\n${changelogUrl}\n\n${body}`);
+        }
+      } catch (err) {
+        logger.error('admin.changelog.discord_notify_failed', ctx(req, { error: err.message }));
+      }
+    })();
 
     res.status(201).json({ entry });
   } catch (error) {

@@ -26,6 +26,8 @@ interface SupportServerConfig {
   support_server_president_role_id: string | null;
   support_server_scrim_roles_channel_id: string | null;
   support_server_scrims_channel_id: string | null;
+  patch_notes_channel_id: string | null;
+  patch_notes_format: 'embed' | 'plain';
   universities: University[];
   games: Game[];
 }
@@ -66,6 +68,8 @@ export default function SupportServerManager() {
   const [presidentRoleId, setPresidentRoleId] = useState('');
   const [scrimRolesChannelId, setScrimRolesChannelId] = useState('');
   const [scrimsChannelId, setScrimsChannelId] = useState('');
+  const [patchNotesChannelId, setPatchNotesChannelId] = useState('');
+  const [patchNotesFormat, setPatchNotesFormat] = useState<'embed' | 'plain'>('embed');
 
   // Per-university role editing
   const [uniRoles, setUniRoles] = useState<Record<number, string>>({});
@@ -102,6 +106,8 @@ export default function SupportServerManager() {
         setPresidentRoleId(data.support_server_president_role_id || '');
         setScrimRolesChannelId(data.support_server_scrim_roles_channel_id || '');
         setScrimsChannelId(data.support_server_scrims_channel_id || '');
+        setPatchNotesChannelId(data.patch_notes_channel_id || '');
+        setPatchNotesFormat(data.patch_notes_format === 'plain' ? 'plain' : 'embed');
         const roles: Record<number, string> = {};
         for (const uni of data.universities || []) {
           roles[uni.uni_id] = uni.support_server_role_id || '';
@@ -135,6 +141,8 @@ export default function SupportServerManager() {
           support_server_president_role_id: presidentRoleId || null,
           support_server_scrim_roles_channel_id: scrimRolesChannelId || null,
           support_server_scrims_channel_id: scrimsChannelId || null,
+          patch_notes_channel_id: patchNotesChannelId || null,
+          patch_notes_format: patchNotesFormat,
         }),
       });
       if (!res.ok) {
@@ -485,6 +493,44 @@ export default function SupportServerManager() {
             />
             <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
               Channel where new scrim requests are announced with role pings
+            </p>
+          </div>
+
+          <div>
+            <label style={labelStyle}>Patch Notes Channel ID</label>
+            <input
+              type="text"
+              style={inputStyle}
+              value={patchNotesChannelId}
+              onChange={e => setPatchNotesChannelId(e.target.value)}
+              placeholder="Discord channel snowflake ID"
+            />
+            <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+              Channel where platform changelog entries are announced with @everyone
+            </p>
+          </div>
+
+          <div>
+            <label style={labelStyle}>Patch Notes Format</label>
+            <div className="flex gap-2 mt-1">
+              {(['embed', 'plain'] as const).map(opt => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setPatchNotesFormat(opt)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border transition-all"
+                  style={{
+                    backgroundColor: patchNotesFormat === opt ? `${homeTheme.accents.primary}22` : 'transparent',
+                    borderColor: patchNotesFormat === opt ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                    color: patchNotesFormat === opt ? homeTheme.accents.primary : homeTheme.text.muted,
+                  }}
+                >
+                  {opt === 'embed' ? 'Rich Embed' : 'Plain Message'}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+              Rich Embed formats sections as Discord embed fields. Plain Message sends formatted Markdown text.
             </p>
           </div>
         </div>
