@@ -22,11 +22,12 @@ BEGIN
     NEW.email_domains := ARRAY(
       SELECT normalized_domain
       FROM (
-        SELECT DISTINCT LOWER(domain)::VARCHAR(100) AS normalized_domain
-        FROM unnest(NEW.email_domains) AS domain
+        SELECT LOWER(domain)::VARCHAR(100) AS normalized_domain, MIN(ord) AS first_ord
+        FROM unnest(NEW.email_domains) WITH ORDINALITY AS domains(domain, ord)
         WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
+        GROUP BY LOWER(domain)::VARCHAR(100)
       ) normalized_domains
-      ORDER BY normalized_domain
+      ORDER BY first_ord
     );
 
     IF NEW.email_domain IS NULL OR BTRIM(NEW.email_domain) = '' THEN

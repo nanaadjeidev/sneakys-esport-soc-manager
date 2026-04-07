@@ -164,6 +164,15 @@ describe('POST /api/auth/send-verification-code', () => {
   });
 
   it('matches a university when the registered domain is only a suffix of the email domain', async () => {
+    await ctx.pool.query(
+      `UPDATE "User"
+       SET email_verification_code = NULL,
+           email_verification_code_expires_at = NULL,
+           pending_university_email = NULL,
+           pending_personal_email = NULL
+       WHERE user_id = $1`,
+      [unverifiedUserId]
+    );
     const authed = await createTestApp({ testSessionUserId: unverifiedUserId });
     const res = await request(authed.app)
       .post('/api/auth/send-verification-code')
@@ -271,7 +280,12 @@ describe('POST /api/auth/verify-code', () => {
   it('verifies a user when the pending email only matches a registered domain suffix', async () => {
     await ctx.pool.query(
       `UPDATE "User"
-       SET pending_university_email = 'player3@subdomain.ox.ac.uk',
+       SET uni_id = NULL,
+           verified = FALSE,
+           university_email = NULL,
+           personal_email = 'player3@example.com',
+           pending_personal_email = NULL,
+           pending_university_email = 'player3@subdomain.ox.ac.uk',
            email_verification_code = 'OXCODE',
            email_verification_code_expires_at = NOW() + INTERVAL '15 minutes'
        WHERE user_id = $1`,

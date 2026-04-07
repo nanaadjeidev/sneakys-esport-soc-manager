@@ -20,7 +20,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!ctx?.pool) return;
-  await ctx.pool.query("DELETE FROM University WHERE url_slug = 'oxford-settings-uni'");
   await ctx.pool.end();
 });
 
