@@ -187,6 +187,55 @@ export function requirePermission(permissionType, gameIdParam = null, teamIdPara
 }
 
 /**
+ * Middleware to require president OR committee admin role.
+ * Sets req.isCommitteeAdmin = true when the user passes via admin (not president),
+ * so route handlers can apply additional hierarchy checks.
+ */
+export function requirePresidentOrCommitteeAdmin() {
+  return async (req, res, next) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    // Platform admins bypass the check
+    const adminCheck = await req.db.query(
+      'SELECT is_platform_admin FROM "User" WHERE user_id = $1',
+      [req.session.userId]
+    );
+    if (adminCheck.rows[0]?.is_platform_admin) return next();
+
+    const uniId = req.body.uni_id || req.params.uni_id || req.query.uni_id;
+    if (!uniId) {
+      return res.status(400).json({ error: 'University context required' });
+    }
+
+    const presidentRole = await isPresident(req.db, req.session.userId, parseInt(uniId));
+    if (presidentRole) return next();
+
+    const adminResult = await req.db.query(
+      `SELECT EXISTS (
+        SELECT 1 FROM usercommitteerole ucr
+        JOIN committeerole cr ON ucr.role_id = cr.role_id
+        JOIN rolepermission rp ON cr.role_id = rp.role_id
+        WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE AND rp.permission_type = 'admin'
+      ) as has_admin`,
+      [req.session.userId, parseInt(uniId)]
+    );
+
+    if (!adminResult.rows[0].has_admin) {
+      return res.status(403).json({
+        error: 'Insufficient permissions',
+        message: 'This action requires president or admin committee role'
+      });
+    }
+
+    // Flag for route handlers to apply hierarchy and permission-type restrictions
+    req.isCommitteeAdmin = true;
+    next();
+  };
+}
+
+/**
  * Middleware to require president role
  */
 export function requirePresident() {

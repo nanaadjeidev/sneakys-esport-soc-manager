@@ -23,9 +23,10 @@ interface Role {
 interface RolesManagementProps {
   uniId: number;
   isPresident: boolean;
+  isAdmin?: boolean;
 }
 
-const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
+const RolesManagement = ({ uniId, isPresident, isAdmin = false }: RolesManagementProps) => {
   const dialog = useDialog();
   const [roles, setRoles] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,7 +125,12 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
       <div className="space-y-4">
         {roles.map((role) => {
           const isCoreRole = coreRoles.includes(role.role_name.toLowerCase());
-          const canEditOrder = role.role_order > userMinRoleOrder;
+          const isPresidentRole = role.role_name.toLowerCase() === 'president';
+          // Admins can only act on roles strictly below their own level; presidents can act on all non-president roles
+          const belowUserLevel = role.role_order > userMinRoleOrder;
+          const canEditOrder = belowUserLevel;
+          const canEditPermissions = !isPresidentRole && (isPresident || (isAdmin && belowUserLevel));
+          const canDelete = !isCoreRole && (isPresident || (isAdmin && belowUserLevel));
           const orderChanged = canEditOrder && orderEdits[role.role_id] !== undefined && parseInt(orderEdits[role.role_id], 10) !== role.role_order;
 
           return (
@@ -192,23 +198,25 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
 
                 {/* Actions */}
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => setEditingRole(role)}
-                    className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-                    style={{
-                      backgroundColor: `${homeTheme.accents.primary}22`,
-                      color: homeTheme.accents.primary,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-                    }}
-                  >
-                    Edit Permissions
-                  </button>
-                  {!isCoreRole && (
+                  {canEditPermissions && (
+                    <button
+                      onClick={() => setEditingRole(role)}
+                      className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                      style={{
+                        backgroundColor: `${homeTheme.accents.primary}22`,
+                        color: homeTheme.accents.primary,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}33`;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                      }}
+                    >
+                      Edit Permissions
+                    </button>
+                  )}
+                  {canDelete && (
                     <button
                       onClick={() => handleDeleteRole(role.role_id, role.role_name)}
                       className="px-3 py-2 rounded-lg text-sm font-medium transition-colors"
@@ -294,6 +302,7 @@ const RolesManagement = ({ uniId, isPresident }: RolesManagementProps) => {
             fetchRoles();
           }}
           isUserPresident={isPresident}
+          isUserAdmin={isAdmin}
         />
       )}
     </div>

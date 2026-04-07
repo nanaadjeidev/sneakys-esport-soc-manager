@@ -8,7 +8,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
-import { requirePresident } from '../../middleware/permissions.js';
+import { requirePresident, requirePresidentOrCommitteeAdmin } from '../../middleware/permissions.js';
 import logger from '../../utils/logger.js';
 import { ctx } from '../../utils/logContext.js';
 import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES } from '../../utils/auditLog.js';
@@ -209,12 +209,28 @@ router.patch('/roles/discord-mappings', requirePresident(), validate(DiscordMapp
 /**
  * POST /api/committee/:uni_id/roles/:id/permissions
  */
-router.post('/roles/:id/permissions', requirePresident(), validate(UniAndIdParams, 'params'), validate(PermissionBody), async (req, res) => {
+router.post('/roles/:id/permissions', requirePresidentOrCommitteeAdmin(), validate(UniAndIdParams, 'params'), validate(PermissionBody), async (req, res) => {
   const { uni_id, id: role_id } = req.params;
   const { permission_type, game_id } = req.body;
   try {
-    const roleCheck = await req.db.query('SELECT role_id FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
+    const roleCheck = await req.db.query('SELECT role_id, role_order, is_president FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
     if (roleCheck.rows.length === 0) return res.status(404).json({ error: 'Role not found' });
+    if (roleCheck.rows[0].is_president) return res.status(400).json({ error: 'Cannot edit president role' });
+
+    // Committee admins (non-presidents) have additional restrictions
+    if (req.isCommitteeAdmin) {
+      if (permission_type === 'admin') {
+        return res.status(403).json({ error: 'Only presidents can grant the admin permission' });
+      }
+      const userOrderResult = await req.db.query(
+        `SELECT MIN(cr.role_order) as min_order FROM usercommitteerole ucr JOIN committeerole cr ON ucr.role_id = cr.role_id WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+        [req.session.userId, uni_id]
+      );
+      const userMinOrder = userOrderResult.rows[0]?.min_order ?? 999;
+      if (roleCheck.rows[0].role_order <= userMinOrder) {
+        return res.status(403).json({ error: 'You can only edit permissions for roles below your own level in the hierarchy' });
+      }
+    }
 
     await req.db.query(`INSERT INTO rolepermission (role_id, permission_type, game_id) VALUES ($1, $2, $3)`, [role_id, permission_type, game_id || null]);
     res.status(201).json({ success: true });
@@ -226,12 +242,28 @@ router.post('/roles/:id/permissions', requirePresident(), validate(UniAndIdParam
 /**
  * DELETE /api/committee/:uni_id/roles/:role_id/permissions/:permission_id
  */
-router.delete('/roles/:id/permissions/:permission_id', requirePresident(), validate(z.object({ uni_id: z.coerce.number().int().positive(), id: z.coerce.number().int().positive(), permission_id: z.coerce.number().int().positive() }), 'params'), async (req, res) => {
+router.delete('/roles/:id/permissions/:permission_id', requirePresidentOrCommitteeAdmin(), validate(z.object({ uni_id: z.coerce.number().int().positive(), id: z.coerce.number().int().positive(), permission_id: z.coerce.number().int().positive() }), 'params'), async (req, res) => {
   const { uni_id, id: role_id, permission_id } = req.params;
   try {
-    const roleCheck = await req.db.query('SELECT is_president FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
+    const roleCheck = await req.db.query('SELECT is_president, role_order FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
     if (roleCheck.rows.length === 0) return res.status(404).json({ error: 'Role not found' });
     if (roleCheck.rows[0].is_president) return res.status(400).json({ error: 'Cannot edit president' });
+
+    // Committee admins (non-presidents) have additional restrictions
+    if (req.isCommitteeAdmin) {
+      const permCheck = await req.db.query('SELECT permission_type FROM rolepermission WHERE permission_id = $1', [permission_id]);
+      if (permCheck.rows[0]?.permission_type === 'admin') {
+        return res.status(403).json({ error: 'Only presidents can remove the admin permission' });
+      }
+      const userOrderResult = await req.db.query(
+        `SELECT MIN(cr.role_order) as min_order FROM usercommitteerole ucr JOIN committeerole cr ON ucr.role_id = cr.role_id WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE`,
+        [req.session.userId, uni_id]
+      );
+      const userMinOrder = userOrderResult.rows[0]?.min_order ?? 999;
+      if (roleCheck.rows[0].role_order <= userMinOrder) {
+        return res.status(403).json({ error: 'You can only edit permissions for roles below your own level in the hierarchy' });
+      }
+    }
 
     await req.db.query('DELETE FROM rolepermission WHERE permission_id = $1 AND role_id = $2', [permission_id, role_id]);
     res.json({ success: true });
