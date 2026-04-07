@@ -5,6 +5,7 @@
  * and building game configuration.
  */
 
+import logger from './logger.js';
 import { calculateRatingUpdates } from './trialRating.js';
 
 /**
@@ -161,7 +162,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
         });
 
       if (mains.length < playerCharIds.length) {
-        console.warn(`Filtered out ${playerCharIds.length - mains.length} invalid character IDs for signup ${signup.signup_id} in trial ${trialSessionId}`);
+        logger.warn('trial.signup.invalid_character_ids', { signupId: signup.signup_id, trialSessionId, filtered: playerCharIds.length - mains.length });
       }
     }
 

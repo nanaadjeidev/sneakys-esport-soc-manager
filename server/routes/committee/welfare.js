@@ -67,8 +67,10 @@ router.patch('/welfare-tickets/:ticket_id', validate(UniTicketParams, 'params'),
       `UPDATE welfare_ticket SET status = COALESCE($1, status), urgency = COALESCE($2, urgency), assigned_to = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END, updated_at = NOW() WHERE ticket_id = $4 AND uni_id = $5 RETURNING *`,
       [status || null, urgency || null, assigned_to || null, ticket_id, uni_id]
     );
+    logger.info('welfare.ticket.updated', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id, status: status || null, urgency: urgency || null, assignedTo: assigned_to || null }));
     res.json({ ticket: result.rows[0] });
   } catch (error) {
+    logger.error('welfare.ticket.update_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -94,8 +96,10 @@ router.post('/welfare-tickets/:ticket_id/notes', validate(UniTicketParams, 'para
   const { ticket_id } = req.params;
   try {
     const result = await req.db.query(`INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content) VALUES ($1, $2, 'note', $3) RETURNING *`, [ticket_id, req.session.userId, sanitizeText(req.body.content)]);
+    logger.info('welfare.ticket.note_added', ctx(req, { category: 'welfare', ticketId: ticket_id }));
     res.json({ activity: result.rows[0] });
   } catch (error) {
+    logger.error('welfare.ticket.note_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });

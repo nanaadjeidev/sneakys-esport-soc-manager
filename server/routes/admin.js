@@ -2451,16 +2451,7 @@ router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), vali
     const character = result.rows[0];
 
     // Log to audit trail
-    await createAuditLog(
-      req.db,
-      req.session.userId,
-      'create',
-      'game_character',
-      character.character_id,
-      null,
-      character,
-      `Added character "${character.character_name}" to ${game.game_name}`
-    );
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'create_game_character', actionDetails: { character_id: character.character_id, character_name: character.character_name, game_name: game.game_name } });
 
     res.status(201).json({
       success: true,
@@ -2562,16 +2553,7 @@ router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.mer
     const updatedCharacter = result.rows[0];
 
     // Log to audit trail
-    await createAuditLog(
-      req.db,
-      req.session.userId,
-      'update',
-      'game_character',
-      character_id,
-      oldData,
-      updatedCharacter,
-      `Updated character "${updatedCharacter.character_name}" in ${oldData.game_name}`
-    );
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'update_game_character', actionDetails: { character_id, character_name: updatedCharacter.character_name, game_name: oldData.game_name } });
 
     res.json({
       success: true,
@@ -2625,16 +2607,7 @@ router.delete('/games/:game_id/characters/:character_id', validate(GameIdParams.
     );
 
     // Log to audit trail
-    await createAuditLog(
-      req.db,
-      req.session.userId,
-      'delete',
-      'game_character',
-      character_id,
-      character,
-      null,
-      `Deactivated character "${character.character_name}" in ${character.game_name}`
-    );
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'delete_game_character', actionDetails: { character_id, character_name: character.character_name, game_name: character.game_name } });
 
     res.json({
       success: true,
@@ -2747,6 +2720,7 @@ router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams,
 router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
   const {
     level,
+    category,
     search,
     start_date,
     end_date,
@@ -2767,6 +2741,11 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
     if (level && VALID_LEVELS.includes(level)) {
       conditions.push(`level = $${p++}`);
       values.push(level);
+    }
+    const VALID_CATEGORIES = ['discord', 'http', 'trial', 'team', 'auth', 'welfare', 'system', 'scrim'];
+    if (category && VALID_CATEGORIES.includes(category)) {
+      conditions.push(`category = $${p++}`);
+      values.push(category);
     }
     if (search) {
       conditions.push(`(message ILIKE $${p} OR meta::text ILIKE $${p})`);
@@ -2792,7 +2771,7 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
 
     values.push(safeLimit, offset);
     const result = await req.db.query(
-      `SELECT id, level, message, meta, created_at
+      `SELECT id, level, category, message, meta, created_at
        FROM server_log
        ${where}
        ORDER BY created_at DESC
@@ -3424,7 +3403,7 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
       // Bot may not be running - non-fatal
     }
 
-    await createAuditLog(req, 'support_server_config_updated', { fields: Object.keys(req.body) });
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'support_server_config_updated', actionDetails: { fields: Object.keys(req.body) } });
     logger.info('admin.support-server.updated', ctx(req, {}));
     res.json({ ok: true });
   } catch (err) {
@@ -3450,7 +3429,7 @@ router.put(
         `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
         [support_server_role_id || null, uni_id]
       );
-      await createAuditLog(req, 'university_support_role_updated', { uni_id, support_server_role_id });
+      await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'university_support_role_updated', targetUniId: Number(uni_id), actionDetails: { support_server_role_id } });
       res.json({ ok: true });
     } catch (err) {
       logger.error('admin.support-server.uni-role-update_failed', ctx(req, { error: err.message }));
@@ -3488,7 +3467,7 @@ router.post(
       const roleId = await sync.createUniversityRole(parseInt(uni_id), uni_name, accent_color);
       if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role - check bot permissions and support server config' });
 
-      await createAuditLog(req, 'university_support_role_created', { uni_id, role_id: roleId });
+      await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'university_support_role_created', targetUniId: Number(uni_id), actionDetails: { role_id: roleId } });
       logger.info('admin.support-server.role-created', ctx(req, { uni_id, role_id: roleId }));
       res.json({ role_id: roleId });
     } catch (err) {
@@ -3515,7 +3494,7 @@ router.put(
         `UPDATE game SET discord_role_id = $1 WHERE game_id = $2`,
         [discord_role_id || null, game_id]
       );
-      await createAuditLog(req, 'game_discord_role_updated', { game_id, discord_role_id });
+      await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'game_discord_role_updated', actionDetails: { game_id, discord_role_id } });
       res.json({ ok: true });
     } catch (err) {
       logger.error('admin.support-server.game-role-update_failed', ctx(req, { error: err.message }));
@@ -3564,7 +3543,7 @@ router.post('/support-server/games/create-all-roles', requirePlatformAdmin, asyn
       }
     }
 
-    await createAuditLog(req, 'game_roles_bulk_created', { created: created.length, failed: failed.length });
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'game_roles_bulk_created', actionDetails: { created: created.length, failed: failed.length } });
     logger.info('admin.support-server.game-roles-bulk-created', ctx(req, { created: created.length }));
     res.json({ ok: true, created, failed });
   } catch (err) {
@@ -3583,7 +3562,7 @@ router.post('/support-server/sync-all', requirePlatformAdmin, async (req, res) =
 
   try {
     const count = await sync.syncAllSupportServerMembers();
-    await createAuditLog(req, 'support_server_sync_all', { members_synced: count });
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'support_server_sync_all', actionDetails: { members_synced: count } });
     logger.info('admin.support-server.sync-all', ctx(req, { members_synced: count }));
     res.json({ ok: true, members_synced: count });
   } catch (err) {
@@ -3603,7 +3582,7 @@ router.post('/support-server/post-scrim-roles', requirePlatformAdmin, async (req
   try {
     const messageId = await scrimRoles.postOrRefreshRolesMessage(req.db);
     if (!messageId) return res.status(502).json({ error: 'Failed to post scrim roles message - check bot permissions and channel config' });
-    await createAuditLog(req, 'scrim_roles_message_posted', { message_id: messageId });
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'scrim_roles_message_posted', actionDetails: { message_id: messageId } });
     logger.info('admin.support-server.post-scrim-roles', ctx(req, { message_id: messageId }));
     res.json({ ok: true, message_id: messageId });
   } catch (err) {
@@ -3685,7 +3664,7 @@ router.put('/scrims/matches/:matchId/override', requirePlatformAdmin, async (req
       [matchId]
     );
 
-    await createAuditLog(req, 'scrim_result_overridden', { matchId, winnerId: winner_team_id, score, notes });
+    await createAuditLog(req.db, { adminUserId: req.session.userId, actionType: 'scrim_result_overridden', actionDetails: { matchId, winnerId: winner_team_id, score, notes } });
     res.json({ success: true });
   } catch (err) {
     logger.error('admin.scrims.override_failed', ctx(req, { matchId, error: err.message }));

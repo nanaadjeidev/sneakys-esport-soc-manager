@@ -31,6 +31,8 @@
  * /task create <title>       - Create a task (manage_tasks)
  */
 
+import logger from '../../../utils/logger.js';
+
 export function createCommitteeCommandsFeature() {
   return {
     name: 'committeeCommands',
@@ -39,7 +41,7 @@ export function createCommitteeCommandsFeature() {
       const clientId = env.DISCORD_CLIENT_ID;
 
       if (!clientId) {
-        console.warn('[committeeCommands] DISCORD_CLIENT_ID not set - slash commands disabled');
+        logger.warn('discord.commands.client_id_missing', { category: 'discord' });
         return {};
       }
 
@@ -53,7 +55,7 @@ export function createCommitteeCommandsFeature() {
           ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder,
         } = await import('discord.js'));
       } catch (err) {
-        console.error('[committeeCommands] Failed to import discord.js:', err.message);
+        logger.error('discord.commands.import_failed', { category: 'discord', error: err.message });
         return {};
       }
 
@@ -572,7 +574,7 @@ export function createCommitteeCommandsFeature() {
             { body: [...commands, ...guildContextMenus] }
           );
         } catch (err) {
-          console.warn(`[committeeCommands] Registration failed for guild ${guildId}:`, err.message);
+          logger.warn('discord.commands.guild_registration_failed', { category: 'discord', guildId, error: err.message });
         }
       };
 
@@ -582,9 +584,9 @@ export function createCommitteeCommandsFeature() {
           await rest.put(Routes.applicationCommands(clientId), {
             body: [viewProfileCtx, showTeamsCtx, profileCommand, meCommand],
           });
-          console.log('[committeeCommands] Global commands registered (View Profile, Show Teams, /profile, /me)');
+          logger.info('discord.commands.global_registered', { category: 'discord' });
         } catch (err) {
-          console.warn('[committeeCommands] Global registration failed:', err.message);
+          logger.warn('discord.commands.global_registration_failed', { category: 'discord', error: err.message });
         }
       };
 
@@ -601,9 +603,9 @@ export function createCommitteeCommandsFeature() {
           }
           await Promise.all([...guildIds].map(id => registerForGuild(id)));
           await registerGlobal();
-          console.log(`[committeeCommands] Commands registered for ${guildIds.size} guild(s)`);
+          logger.info('discord.commands.guilds_registered', { category: 'discord', guildCount: guildIds.size });
         } catch (err) {
-          console.error('[committeeCommands] Registration error:', err.message);
+          logger.error('discord.commands.registration_error', { category: 'discord', error: err.message });
         }
       });
 
@@ -631,7 +633,7 @@ export function createCommitteeCommandsFeature() {
             }
             return interaction.editReply({ embeds: [embed] });
           } catch (err) {
-            console.error('[committeeCommands] /profile error:', err.message);
+            logger.error('discord.commands.profile_error', { category: 'discord', error: err.message });
             return interaction.editReply('An error occurred. Please try again.');
           }
         }
@@ -701,7 +703,7 @@ export function createCommitteeCommandsFeature() {
               return interaction.editReply(`**Your Open Tasks (${tasksRes.rows.length})**\n\n${lines.join('\n')}`);
             }
           } catch (err) {
-            console.error(`[committeeCommands] /me ${sub} error:`, err.message);
+            logger.error('discord.commands.me_error', { category: 'discord', subcommand: sub, error: err.message });
             return interaction.editReply('An error occurred. Please try again.');
           }
         }
@@ -1384,7 +1386,7 @@ export function createCommitteeCommandsFeature() {
             }
           }
         } catch (err) {
-          console.error(`[committeeCommands] Error in /${cmd} ${sub || ''}:`, err.message);
+          logger.error('discord.commands.handler_error', { category: 'discord', command: cmd, subcommand: sub || null, error: err.message });
           return interaction.editReply('An error occurred. Please try again.');
         }
       });
@@ -1410,7 +1412,7 @@ export function createCommitteeCommandsFeature() {
             }
             return interaction.editReply({ embeds: [embed] });
           } catch (err) {
-            console.error('[committeeCommands] View Profile ctx error:', err.message);
+            logger.error('discord.commands.context_menu_error', { category: 'discord', action: 'view_profile', error: err.message });
             return interaction.editReply('An error occurred. Please try again.');
           }
         }
@@ -1473,7 +1475,7 @@ export function createCommitteeCommandsFeature() {
             });
             return interaction.editReply(`**${displayName}'s Teams (${teamsRes.rows.length})**\n\n${lines.join('\n')}`);
           } catch (err) {
-            console.error('[committeeCommands] Show Teams ctx error:', err.message);
+            logger.error('discord.commands.context_menu_error', { category: 'discord', action: 'show_teams', error: err.message });
             return interaction.editReply('An error occurred. Please try again.');
           }
         }
@@ -1576,7 +1578,7 @@ export function createCommitteeCommandsFeature() {
             return interaction.editReply(`Set **${name}** as captain of **${team.team_name}**.`);
           }
         } catch (err) {
-          console.error(`[committeeCommands] Modal ${action} error:`, err.message);
+          logger.error('discord.commands.modal_error', { category: 'discord', action, error: err.message });
           return interaction.editReply('An error occurred. Please try again.');
         }
       });

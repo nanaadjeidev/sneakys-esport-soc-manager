@@ -189,24 +189,24 @@ export async function getScrimTeams(gameId: number, uniId: number): Promise<{ te
   return parseResponse<{ teams: ScrimTeam[] }>(res);
 }
 
-export async function postScrimRequest(payload: PostScrimRequestPayload): Promise<{ request: ScrimRequest }> {
+export async function postScrimRequest(payload: PostScrimRequestPayload): Promise<{ success: boolean; request_id: number }> {
   const res = await fetch('/api/scrims/request', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ request: ScrimRequest }>(res);
+  return parseResponse<{ success: boolean; request_id: number }>(res);
 }
 
-export async function postScrimInvite(payload: PostScrimInvitePayload): Promise<{ request: ScrimRequest }> {
+export async function postScrimInvite(payload: PostScrimInvitePayload): Promise<{ success: boolean; match_id: number }> {
   const res = await fetch('/api/scrims/invite', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ request: ScrimRequest }>(res);
+  return parseResponse<{ success: boolean; match_id: number }>(res);
 }
 
 export async function respondToApplication(applicationId: number, action: 'accept' | 'decline'): Promise<{ success: boolean }> {

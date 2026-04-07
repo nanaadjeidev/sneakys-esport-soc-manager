@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 export function createMemberSyncFeature() {
   return {
     name: 'memberSync',
@@ -20,7 +22,7 @@ export function createMemberSyncFeature() {
           guildUniCache.set(guildId, { uni, fetchedAt: Date.now() });
           return uni;
         } catch (err) {
-          console.warn('[memberSync] DB error resolving guild:', err.message);
+          logger.warn('memberSync.guild_lookup.failed', { guildId, error: err.message });
           return null;
         }
       };
@@ -32,7 +34,7 @@ export function createMemberSyncFeature() {
         try {
           await member.roles.add(roleId, 'Assigned by esports manager');
         } catch (err) {
-          console.warn(`[memberSync] Failed to add role ${roleId} to ${member.id}:`, err.message);
+          logger.warn('memberSync.role.add_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
@@ -42,7 +44,7 @@ export function createMemberSyncFeature() {
         try {
           await member.roles.remove(roleId, 'Removed by esports manager');
         } catch (err) {
-          console.warn(`[memberSync] Failed to remove role ${roleId} from ${member.id}:`, err.message);
+          logger.warn('memberSync.role.remove_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
@@ -67,7 +69,7 @@ export function createMemberSyncFeature() {
           if (userRes.rows.length === 0) return;
           userId = userRes.rows[0].user_id;
         } catch (err) {
-          console.warn('[memberSync] Error looking up user:', err.message);
+          logger.warn('memberSync.user_lookup.failed', { discordUserId, error: err.message });
           return;
         }
 
@@ -88,7 +90,7 @@ export function createMemberSyncFeature() {
             await safeAddRole(member, row.discord_role_id);
           }
         } catch (err) {
-          console.warn('[memberSync] Error syncing committee roles:', err.message);
+          logger.warn('memberSync.committee_roles.sync_failed', { userId, error: err.message });
         }
 
         // Team roles (premium unis only)
@@ -106,7 +108,7 @@ export function createMemberSyncFeature() {
             await safeAddRole(member, row.discord_role_id);
           }
         } catch (err) {
-          console.warn('[memberSync] Error syncing team roles:', err.message);
+          logger.warn('memberSync.team_roles.sync_failed', { userId, error: err.message });
         }
       };
 
@@ -163,7 +165,7 @@ export function createMemberSyncFeature() {
             await safeRemoveRole(member, discordRoleId);
           }
         } catch (err) {
-          console.warn('[memberSync] syncCommitteeRoleToDiscord error:', err.message);
+          logger.warn('memberSync.committee_role_to_discord.failed', { uniId, userId, roleId, action, error: err.message });
         }
       };
 
@@ -172,7 +174,7 @@ export function createMemberSyncFeature() {
         try {
           await syncUserRoles(member.guild.id, member.id);
         } catch (err) {
-          console.warn('[memberSync] guildMemberAdd error:', err.message);
+          logger.warn('memberSync.guildMemberAdd.error', { memberId: member.id, error: err.message });
         }
       });
 
@@ -223,7 +225,7 @@ export function createMemberSyncFeature() {
                  ON CONFLICT DO NOTHING`,
                 [userId, committeeRoleId]
               );
-              console.log(`[memberSync] Added committee role ${committeeRoleId} to user ${userId} via Discord`);
+              logger.info('memberSync.committee_role.added_via_discord', { userId, committeeRoleId });
             }
           }
 
@@ -235,14 +237,14 @@ export function createMemberSyncFeature() {
                WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
               [userId, committeeRoleId]
             );
-            console.log(`[memberSync] Removed committee role ${committeeRoleId} from user ${userId} via Discord`);
+            logger.info('memberSync.committee_role.removed_via_discord', { userId, committeeRoleId });
           }
         } catch (err) {
-          console.warn('[memberSync] guildMemberUpdate error:', err.message);
+          logger.warn('memberSync.guildMemberUpdate.error', { memberId: newMember.id, error: err.message });
         }
       });
 
-      console.log('[memberSync] Listening for guildMemberAdd + guildMemberUpdate');
+      logger.info('memberSync.init', { event: 'memberSync.listening' });
 
       // Sync Discord team role for all active members of a team
       const syncTeamRoles = async (uniId, teamId) => {
@@ -276,7 +278,7 @@ export function createMemberSyncFeature() {
             if (member) await safeAddRole(member, discordRoleId);
           }
         } catch (err) {
-          console.warn('[memberSync] syncTeamRoles error:', err.message);
+          logger.warn('memberSync.team_roles.sync_error', { uniId, teamId, error: err.message });
         }
       };
 
@@ -339,10 +341,10 @@ export function createMemberSyncFeature() {
                `You've been automatically assigned as ${row.role_name} at ${uniName} based on your Discord role.`]
             );
 
-            console.log(`[memberSync] Auto-assigned committee role "${row.role_name}" to user ${userId} from Discord guild role`);
+            logger.info('memberSync.committee_role.auto_assigned', { userId, roleName: row.role_name, uniId });
           }
         } catch (err) {
-          console.warn('[memberSync] syncCommitteeRolesFromDiscord error:', err.message);
+          logger.warn('memberSync.committee_roles_from_discord.failed', { uniId, userId, error: err.message });
         }
       };
 

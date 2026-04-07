@@ -130,7 +130,6 @@ router.put('/notifications', requireAuth, validate(PreferencesBody), async (req,
     }));
     res.json({ success: true });
   } catch (error) {
-    console.error('NOTIFICATIONS UPDATE ERROR:', error);
     logger.error('settings.notifications.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update notification preferences' });
   }

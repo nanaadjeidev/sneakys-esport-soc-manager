@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function createAnnouncementFeedFeature() {
@@ -42,7 +44,7 @@ export function createAnnouncementFeedFeature() {
           cache.set(channelId, { messages, fetchedAt: Date.now() });
           return messages.slice(0, limit);
         } catch (err) {
-          console.warn(`[announcementFeed] Failed to fetch messages for channel ${channelId}:`, err.message);
+          logger.warn('announcementFeed.fetch_failed', { channelId, error: err.message });
           return [];
         }
       };

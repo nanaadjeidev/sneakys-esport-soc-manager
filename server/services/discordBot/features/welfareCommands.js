@@ -9,6 +9,8 @@ const CATEGORY_LABELS = {
 const URGENCY_EMOJI = { high: '🔴', medium: '🟡', low: '🟢' };
 const STATUS_EMOJI  = { open: '🔓', in_progress: '⚙️', resolved: '✅', closed: '🔒' };
 
+import logger from '../../../utils/logger.js';
+
 export function createWelfareCommandsFeature() {
   return {
     name: 'welfareCommands',
@@ -17,7 +19,7 @@ export function createWelfareCommandsFeature() {
       const clientId = env.DISCORD_CLIENT_ID;
 
       if (!clientId) {
-        console.warn('[welfareCommands] DISCORD_CLIENT_ID not set - slash commands disabled');
+        logger.warn('discord.welfare.client_id_missing', { category: 'discord' });
         return {};
       }
 
@@ -25,7 +27,7 @@ export function createWelfareCommandsFeature() {
       try {
         ({ REST, Routes, SlashCommandBuilder } = await import('discord.js'));
       } catch (err) {
-        console.error('[welfareCommands] Failed to import discord.js:', err.message);
+        logger.error('discord.welfare.import_failed', { category: 'discord', error: err.message });
         return {};
       }
 
@@ -162,7 +164,7 @@ export function createWelfareCommandsFeature() {
             { body: [welfareCommand] }
           );
         } catch (err) {
-          console.warn(`[welfareCommands] Registration failed for guild ${guildId}:`, err.message);
+          logger.warn('discord.welfare.guild_registration_failed', { category: 'discord', guildId, error: err.message });
         }
       };
 
@@ -180,9 +182,9 @@ export function createWelfareCommandsFeature() {
             if (row.committee_guild_id) guildIds.add(row.committee_guild_id);
           }
           await Promise.all([...guildIds].map(id => registerForGuild(id)));
-          console.log(`[welfareCommands] Slash commands registered for ${guildIds.size} guild(s)`);
+          logger.info('discord.welfare.guilds_registered', { category: 'discord', guildCount: guildIds.size });
         } catch (err) {
-          console.error('[welfareCommands] Failed to register on ready:', err.message);
+          logger.error('discord.welfare.ready_registration_failed', { category: 'discord', error: err.message });
         }
       });
 
@@ -238,9 +240,9 @@ export function createWelfareCommandsFeature() {
             [ticketRef, uni.uni_id, subject, description, thread.id]
           );
 
-          console.log(`[welfareCommands] Auto-imported forum post "${subject}" as ${ticketRef}`);
+          logger.info('discord.welfare.forum_post_imported', { category: 'discord', subject, ticketRef, uniId: uni.uni_id });
         } catch (err) {
-          console.warn('[welfareCommands] threadCreate auto-import error:', err.message);
+          logger.warn('discord.welfare.forum_import_error', { category: 'discord', error: err.message });
         }
       });
 
@@ -404,7 +406,7 @@ export function createWelfareCommandsFeature() {
             return interaction.editReply(`Assigned **${ref}** to **${name}**.`);
           }
         } catch (err) {
-          console.error(`[welfareCommands] Error handling /${sub}:`, err.message);
+          logger.error('discord.welfare.handler_error', { category: 'discord', subcommand: sub, error: err.message });
           return interaction.editReply('An error occurred. Please try again.');
         }
       });

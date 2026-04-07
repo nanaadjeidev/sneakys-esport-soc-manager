@@ -389,7 +389,6 @@ router.post('/request', requireAuth, validate(PostRequestSchema), async (req, re
     // Fire-and-forget: post announcement to the support server scrims channel
     const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
     if (scrimAutomation) {
-      const teamData = teamResult.rows[0];
       scrimAutomation.postScrimRequestAnnouncement({
         requestId,
         teamId: team_id,

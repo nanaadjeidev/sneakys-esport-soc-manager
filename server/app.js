@@ -92,7 +92,7 @@ const loadCharacterData = (gameName) => {
   const dataPath = path.join(__dirname, '../data', `${dataFile}.json`);
 
   if (!fs.existsSync(dataPath)) {
-    console.warn(`Character data file not found for game: ${gameName}`);
+    logger.warn('app.character_data.file_not_found', { gameName });
     return null;
   }
 

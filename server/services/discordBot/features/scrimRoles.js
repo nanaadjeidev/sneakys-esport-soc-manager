@@ -16,6 +16,8 @@
  * from the admin route POST /api/admin/support-server/post-scrim-roles.
  */
 
+import logger from '../../../utils/logger.js';
+
 const BUTTON_ID_PREFIX = 'scrim_role_toggle_';
 
 export function createScrimRolesFeature() {
@@ -47,7 +49,7 @@ export function createScrimRolesFeature() {
           configFetchedAt = Date.now();
           return map;
         } catch (err) {
-          console.warn('[scrimRoles] Failed to load config:', err.message);
+          logger.warn('scrimRoles.config.load_failed', { error: err.message });
           return {};
         }
       };
@@ -76,7 +78,7 @@ export function createScrimRolesFeature() {
           );
           return res.rows;
         } catch (err) {
-          console.warn('[scrimRoles] Failed to fetch games:', err.message);
+          logger.warn('scrimRoles.games.fetch_failed', { error: err.message });
           return [];
         }
       };
@@ -128,16 +130,19 @@ export function createScrimRolesFeature() {
         const existingMessageId = cfg['support_server_scrim_roles_message_id'];
 
         if (!supportServerId || !channelId) {
-          console.warn('[scrimRoles] support_server_id or scrim_roles_channel_id not configured');
+          logger.warn('scrimRoles.post.missing_config', { hasSupportServerId: !!supportServerId, hasChannelId: !!channelId });
           return null;
         }
 
         const guild = await client.guilds.fetch(supportServerId).catch(() => null);
-        if (!guild) return null;
+        if (!guild) {
+          logger.warn('scrimRoles.post.guild_not_found', { supportServerId });
+          return null;
+        }
 
         const channel = await guild.channels.fetch(channelId).catch(() => null);
         if (!channel) {
-          console.warn(`[scrimRoles] Channel ${channelId} not found`);
+          logger.warn('scrimRoles.post.channel_not_found', { channelId });
           return null;
         }
 
@@ -150,7 +155,7 @@ export function createScrimRolesFeature() {
             const existing = await channel.messages.fetch(existingMessageId).catch(() => null);
             if (existing) {
               await existing.edit(messagePayload);
-              console.log(`[scrimRoles] Updated scrim roles message ${existingMessageId}`);
+              logger.info('scrimRoles.message.updated', { messageId: existingMessageId });
               return existingMessageId;
             }
           }
@@ -158,10 +163,10 @@ export function createScrimRolesFeature() {
           // Post a fresh message
           const msg = await channel.send(messagePayload);
           await setConfigKey('support_server_scrim_roles_message_id', msg.id);
-          console.log(`[scrimRoles] Posted scrim roles message ${msg.id} to channel ${channelId}`);
+          logger.info('scrimRoles.message.posted', { messageId: msg.id, channelId });
           return msg.id;
         } catch (err) {
-          console.warn('[scrimRoles] Failed to post/update roles message:', err.message);
+          logger.warn('scrimRoles.message.post_failed', { error: err.message });
           return null;
         }
       };
@@ -204,12 +209,12 @@ export function createScrimRolesFeature() {
             }).catch(() => null);
           }
         } catch (err) {
-          console.warn(`[scrimRoles] Interaction error for game ${gameId}:`, err.message);
+          logger.warn('scrimRoles.interaction.error', { gameId, error: err.message });
           await interaction.editReply({ content: 'Something went wrong. Please try again.' }).catch(() => null);
         }
       });
 
-      console.log('[scrimRoles] Listening for scrim role button interactions');
+      logger.info('scrimRoles.init', { event: 'scrimRoles.listening' });
 
       return { postOrRefreshRolesMessage };
     },
