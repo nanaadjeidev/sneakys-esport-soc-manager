@@ -178,6 +178,44 @@ CREATE FUNCTION public.validate_university_email_domains(domains character varyi
 $$;
 
 
+--
+-- Name: sync_university_email_domains(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_university_email_domains() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.email_domains IS NULL OR cardinality(NEW.email_domains) = 0 THEN
+    IF NEW.email_domain IS NOT NULL THEN
+      NEW.email_domains := ARRAY[LOWER(NEW.email_domain)::VARCHAR(100)];
+    END IF;
+  ELSE
+    NEW.email_domains := ARRAY(
+      SELECT DISTINCT LOWER(domain)::VARCHAR(100)
+      FROM unnest(NEW.email_domains) AS domain
+      WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
+      ORDER BY LOWER(domain)
+    );
+
+    IF NEW.email_domain IS NULL OR BTRIM(NEW.email_domain) = '' THEN
+      NEW.email_domain := NEW.email_domains[1];
+    END IF;
+  END IF;
+
+  IF NEW.email_domain IS NOT NULL THEN
+    NEW.email_domain := LOWER(NEW.email_domain);
+  END IF;
+
+  IF NEW.email_domains IS NOT NULL AND cardinality(NEW.email_domains) > 0 THEN
+    NEW.email_domain := NEW.email_domains[1];
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -2586,6 +2624,13 @@ COMMENT ON TRIGGER trg_validate_trial_characters ON public.trialsignup IS 'Ensur
 --
 
 CREATE TRIGGER trg_validate_university_email BEFORE INSERT OR UPDATE OF university_email, uni_id ON public."User" FOR EACH ROW EXECUTE FUNCTION public.validate_university_email();
+
+
+--
+-- Name: university trg_sync_university_email_domains; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_sync_university_email_domains BEFORE INSERT OR UPDATE OF email_domain, email_domains ON public.university FOR EACH ROW EXECUTE FUNCTION public.sync_university_email_domains();
 
 
 --

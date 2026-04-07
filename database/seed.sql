@@ -25,8 +25,8 @@ ON CONFLICT (game_name) DO UPDATE SET image_url = EXCLUDED.image_url;
 -- Sample University (Development/Testing)
 -- ============================================================================
 -- Remove or modify this in production
-INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug) VALUES
-    ('University of Portsmouth', 'myport.ac.uk', '/logos/Portsmouth.png', 'University of Portsmouth Esports Society', 'university-of-portsmouth')
+INSERT INTO University (uni_name, email_domain, email_domains, logo_url, society_name, url_slug) VALUES
+    ('University of Portsmouth', 'myport.ac.uk', ARRAY['myport.ac.uk'], '/logos/Portsmouth.png', 'University of Portsmouth Esports Society', 'university-of-portsmouth')
 ON CONFLICT (email_domain) DO NOTHING;
 
 -- ============================================================================

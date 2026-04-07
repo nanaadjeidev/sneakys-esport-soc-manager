@@ -10,6 +10,46 @@ WHERE email_domains IS NULL;
 ALTER TABLE university
   ALTER COLUMN email_domains SET NOT NULL;
 
+CREATE OR REPLACE FUNCTION public.sync_university_email_domains() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.email_domains IS NULL OR cardinality(NEW.email_domains) = 0 THEN
+    IF NEW.email_domain IS NOT NULL THEN
+      NEW.email_domains := ARRAY[LOWER(NEW.email_domain)::VARCHAR(100)];
+    END IF;
+  ELSE
+    NEW.email_domains := ARRAY(
+      SELECT DISTINCT LOWER(domain)::VARCHAR(100)
+      FROM unnest(NEW.email_domains) AS domain
+      WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
+      ORDER BY LOWER(domain)
+    );
+
+    IF NEW.email_domain IS NULL OR BTRIM(NEW.email_domain) = '' THEN
+      NEW.email_domain := NEW.email_domains[1];
+    END IF;
+  END IF;
+
+  IF NEW.email_domain IS NOT NULL THEN
+    NEW.email_domain := LOWER(NEW.email_domain);
+  END IF;
+
+  IF NEW.email_domains IS NOT NULL AND cardinality(NEW.email_domains) > 0 THEN
+    NEW.email_domain := NEW.email_domains[1];
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_university_email_domains ON university;
+
+CREATE TRIGGER trg_sync_university_email_domains
+BEFORE INSERT OR UPDATE OF email_domain, email_domains ON university
+FOR EACH ROW
+EXECUTE FUNCTION public.sync_university_email_domains();
+
 CREATE OR REPLACE FUNCTION validate_university_email_domains(domains VARCHAR(100)[], is_open_enrollment BOOLEAN)
 RETURNS BOOLEAN
 LANGUAGE sql

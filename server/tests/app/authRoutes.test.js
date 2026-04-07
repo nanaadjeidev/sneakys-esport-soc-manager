@@ -25,8 +25,8 @@ beforeAll(async () => {
   }
 
   const openUni = await ctx.pool.query(`
-    INSERT INTO University (uni_name, email_domain, url_slug, open_enrollment)
-    VALUES ('Open Test Uni', 'opentest.ac.uk', 'open-test-uni-auth', TRUE)
+    INSERT INTO University (uni_name, email_domain, email_domains, url_slug, open_enrollment)
+    VALUES ('Open Test Uni', 'opentest.ac.uk', ARRAY['opentest.ac.uk'], 'open-test-uni-auth', TRUE)
     ON CONFLICT (url_slug) DO UPDATE SET open_enrollment = TRUE
     RETURNING uni_id
   `);
