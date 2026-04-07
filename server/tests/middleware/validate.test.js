@@ -107,4 +107,60 @@ describe('validate middleware', () => {
     expect(res.body.error).toBeDefined();
     expect(next).not.toHaveBeenCalled();
   });
+
+  // Regression: Zod v4 changed z.record() to require two arguments.
+  // A single argument is treated as the key schema, leaving valueType
+  // undefined, which causes the JIT compiler to throw at runtime.
+  // These tests ensure the two-argument form is used and works correctly.
+  describe('z.record() with nullable values (Zod v4 regression)', () => {
+    it('parses a record with string values', () => {
+      const schema = z.object({
+        links: z.record(z.string(), z.string().nullable()).optional(),
+      });
+      const req = { body: { links: { twitter: 'https://twitter.com/test', discord: 'https://discord.gg/test' } } };
+      const res = createRes();
+      const next = vi.fn();
+
+      validate(schema)(req, res, next);
+
+      expect(next).toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+    });
+
+    it('parses a record with null values without throwing', () => {
+      const schema = z.object({
+        links: z.record(z.string(), z.string().nullable()).optional(),
+      });
+      const req = { body: { links: { twitter: null, discord: 'https://discord.gg/test' } } };
+      const res = createRes();
+      const next = vi.fn();
+
+      expect(() => validate(schema)(req, res, next)).not.toThrow();
+      expect(next).toHaveBeenCalled();
+    });
+
+    it('parses a record with unknown values without throwing', () => {
+      const schema = z.object({
+        custom_responses: z.record(z.string(), z.unknown()).optional(),
+      });
+      const req = { body: { custom_responses: { q1: 'answer', q2: 42, q3: null } } };
+      const res = createRes();
+      const next = vi.fn();
+
+      expect(() => validate(schema)(req, res, next)).not.toThrow();
+      expect(next).toHaveBeenCalled();
+    });
+
+    it('parses omitted optional record without throwing', () => {
+      const schema = z.object({
+        links: z.record(z.string(), z.string().nullable()).optional(),
+      });
+      const req = { body: {} };
+      const res = createRes();
+      const next = vi.fn();
+
+      expect(() => validate(schema)(req, res, next)).not.toThrow();
+      expect(next).toHaveBeenCalled();
+    });
+  });
 });

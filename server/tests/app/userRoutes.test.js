@@ -105,6 +105,39 @@ describe('PUT /api/users/me/profile', () => {
     expect(res.body.success).toBe(true);
     await authed.pool.end();
   });
+
+  // Regression: z.record(z.string().nullable()) (Zod v4 single-arg form) crashed
+  // the JIT compiler at runtime with "Cannot read properties of undefined (reading '_zod')".
+  // These tests ensure social_links payloads with null values are accepted without throwing.
+  it('accepts social_links with string values', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: 'https://twitter.com/sneaky', discord: 'https://discord.gg/test' } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts social_links with null values (clears a link)', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: null, discord: 'https://discord.gg/test' } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts social_links with all fields nulled', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: null, discord: null, twitch: null } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
 });
 
 describe('PUT /api/users/me/game-profile', () => {
