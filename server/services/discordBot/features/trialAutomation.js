@@ -90,7 +90,7 @@ export function createTrialAutomationFeature() {
             announcementsChannelId: trialOverrides.discord_announcements_channel_id || uni?.discord_announcements_channel_id || null,
           };
         } catch (err) {
-          logger.warn('trialAutomation.config.db_lookup_failed', { error: err.message });
+          logger.warn('trialAutomation.config.db_lookup_failed', { category: 'discord', error: err.message });
           return envConfig;
         }
       };
