@@ -15,7 +15,7 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
 - Includes committee-to-committee society mail for inter-university communication and coordination
 - Stores user profile customization, game profiles, spotlight content, and privacy preferences
-- Integrates with Discord for onboarding, guild linking, committee sync, event import, and operational utilities
+- Integrates with Discord for onboarding, guild linking, bidirectional committee role sync (platform ↔ Discord guild roles, including automatic assignment on login), event import, and operational utilities
 - Includes platform admin tooling for changelog publishing, backups, audit logs, reports, templates, reverification, and moderation
 
 ## Repository Layout
@@ -71,7 +71,8 @@ sneakys-esport-soc-manager/
 | `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
 | `1.2.1-beta` | Previous documented release | 2026-03-27 | Adds guided setup and demo trial walkthroughs, committee pre-invites by Discord username, pending invite management, and follow-up trials flow fixes |
 | `1.2.2-beta` | Previous documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, client-side type cleanup, and internal admin portal fixes |
-| `1.2.3-beta` | Current documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |
+| `1.2.3-beta` | Previous documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |
+| `1.2.4-beta` | Current documented release | 2026-04-07 | Automatically assigns platform committee roles from Discord guild roles on login and email verification; fixes Zod v4 z.record() crash in profile and signup validation |
 
 ## Getting Started
 
