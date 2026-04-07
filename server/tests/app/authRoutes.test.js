@@ -31,10 +31,21 @@ beforeAll(async () => {
     RETURNING uni_id
   `);
   openUniId = openUni.rows[0]?.uni_id;
+
+  await ctx.pool.query(
+    `INSERT INTO University (uni_name, email_domain, email_domains, url_slug, open_enrollment)
+     VALUES ('Oxford Test Uni', 'ox.ac.uk', ARRAY['ox.ac.uk', 'eng.ox.ac.uk'], 'oxford-test-uni-auth', FALSE)
+     ON CONFLICT (url_slug) DO UPDATE
+       SET email_domain = EXCLUDED.email_domain,
+           email_domains = EXCLUDED.email_domains,
+           open_enrollment = EXCLUDED.open_enrollment`
+  );
 });
 
 afterAll(async () => {
+  if (!ctx?.pool) return;
   await ctx.pool.query("DELETE FROM University WHERE url_slug = 'open-test-uni-auth'");
+  await ctx.pool.query("DELETE FROM University WHERE url_slug = 'oxford-test-uni-auth'");
   await ctx.pool.end();
 });
 
@@ -151,6 +162,16 @@ describe('POST /api/auth/send-verification-code', () => {
     expect(res.body.university).toBeDefined();
     await authed.pool.end();
   });
+
+  it('matches a university when the registered domain is only a suffix of the email domain', async () => {
+    const authed = await createTestApp({ testSessionUserId: unverifiedUserId });
+    const res = await request(authed.app)
+      .post('/api/auth/send-verification-code')
+      .send({ universityEmail: 'newstudent@exeter.ox.ac.uk' });
+    expect(res.status).toBe(200);
+    expect(res.body.university).toBe('Oxford Test Uni');
+    await authed.pool.end();
+  });
 });
 
 describe('POST /api/auth/verify-code', () => {
@@ -241,6 +262,30 @@ describe('POST /api/auth/verify-code', () => {
     await authed.pool.end();
 
     // Reset player3 so subsequent tests see them as unverified with no uni
+    await ctx.pool.query(
+      'UPDATE "User" SET uni_id = NULL, verified = FALSE, university_email = NULL WHERE user_id = $1',
+      [unverifiedUserId]
+    );
+  });
+
+  it('verifies a user when the pending email only matches a registered domain suffix', async () => {
+    await ctx.pool.query(
+      `UPDATE "User"
+       SET pending_university_email = 'player3@subdomain.ox.ac.uk',
+           email_verification_code = 'OXCODE',
+           email_verification_code_expires_at = NOW() + INTERVAL '15 minutes'
+       WHERE user_id = $1`,
+      [unverifiedUserId]
+    );
+    const authed = await createTestApp({ testSessionUserId: unverifiedUserId });
+    const res = await request(authed.app)
+      .post('/api/auth/verify-code')
+      .send({ code: 'OXCODE' });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.user.uni_id).toBeDefined();
+    await authed.pool.end();
+
     await ctx.pool.query(
       'UPDATE "User" SET uni_id = NULL, verified = FALSE, university_email = NULL WHERE user_id = $1',
       [unverifiedUserId]

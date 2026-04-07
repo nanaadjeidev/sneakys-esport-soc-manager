@@ -18,6 +18,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (!ctx?.pool) return;
   await ctx.pool.end();
 });
 
@@ -78,9 +79,10 @@ describe('admin routes', () => {
     const authed = await createTestApp({ testSessionUserId: adminUserId });
     const res = await request(authed.app)
       .post('/api/admin/universities')
-      .send({ uni_name: 'Test University CI', email_domain: 'testci.ac.uk', url_slug: 'test-university-ci' });
+      .send({ uni_name: 'Test University CI', email_domains: ['testci.ac.uk', 'students.testci.ac.uk'], url_slug: 'test-university-ci' });
     expect(res.status).toBe(201);
     expect(res.body.university).toBeDefined();
+    expect(res.body.university.email_domains).toEqual(['testci.ac.uk', 'students.testci.ac.uk']);
     await authed.pool.end();
   });
 
@@ -89,7 +91,7 @@ describe('admin routes', () => {
     // UoP should already exist from seed
     const res = await request(authed.app)
       .post('/api/admin/universities')
-      .send({ uni_name: 'Duplicate', email_domain: 'myport.ac.uk', url_slug: 'duplicate-test' });
+      .send({ uni_name: 'Duplicate', email_domains: ['dept.myport.ac.uk', 'myport.ac.uk'], url_slug: 'duplicate-test' });
     expect(res.status).toBe(409);
     await authed.pool.end();
   });
@@ -191,8 +193,8 @@ describe('Backup endpoints', () => {
   });
 
   afterAll(async () => {
-    await authed.pool.end();
-    if (nonAdminAuthed) await nonAdminAuthed.pool.end();
+    if (authed?.pool) await authed.pool.end();
+    if (nonAdminAuthed?.pool) await nonAdminAuthed.pool.end();
   });
 
   it('GET /api/admin/backups - returns 401 without session', async () => {
@@ -632,4 +634,3 @@ describe('Server Stats', () => {
     await authed.pool.end();
   });
 });
-

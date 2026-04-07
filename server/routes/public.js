@@ -26,7 +26,7 @@ const reportLimiter = rateLimit({
  */
 async function resolveUni(db, slug) {
   const r = await db.query(
-    `SELECT uni_id, uni_name, society_name, email_domain, logo_url, url_slug,
+    `SELECT uni_id, uni_name, society_name, email_domain, email_domains, logo_url, url_slug,
             is_premium, is_disabled, discord_guild_id, discord_announcement_channel_ids,
             discord_default_category_id, discord_staging_voice_id,
             discord_announcements_channel_id, discord_verified_role_id,

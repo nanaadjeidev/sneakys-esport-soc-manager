@@ -18,6 +18,11 @@ import { sendEmailIfPreferred, buildReportReceivedEmail } from '../utils/email.j
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 import { runBackup } from '../utils/backup.js';
+import {
+  isAcademicEmailDomain,
+  normalizeEmailDomains,
+  parseEmailDomainsInput,
+} from '../utils/universityEmailDomains.js';
 
 const router = express.Router();
 
@@ -50,6 +55,7 @@ const ChangelogBody = z.object({
 const UniversityBody = z.object({
   uni_name: z.string().min(1),
   email_domain: z.string().optional(),
+  email_domains: z.array(z.string()).optional(),
   logo_url: z.string().optional().nullable(),
   society_name: z.string().optional().nullable(),
   url_slug: z.string().min(3).max(100).optional(),
@@ -190,6 +196,55 @@ const getClientIp = (req) => {
     req.ip;
 };
 
+function resolveUniversityDomains(body, { isUpdate = false, fallbackDomain } = {}) {
+  const hasEmailDomains = body.email_domains !== undefined;
+  const hasEmailDomain = body.email_domain !== undefined;
+
+  if (!hasEmailDomains && !hasEmailDomain) {
+    return isUpdate ? null : normalizeEmailDomains(fallbackDomain ? [fallbackDomain] : []);
+  }
+
+  const parsedDomains = hasEmailDomains
+    ? parseEmailDomainsInput(body.email_domains)
+    : parseEmailDomainsInput(body.email_domain);
+
+  if (parsedDomains.length > 0) {
+    return parsedDomains;
+  }
+
+  if (body.open_enrollment === true && fallbackDomain) {
+    return [fallbackDomain];
+  }
+
+  return [];
+}
+
+async function findConflictingUniversityDomains(db, emailDomains, excludeUniId = null) {
+  if (emailDomains.length === 0) {
+    return null;
+  }
+
+  const result = await db.query(
+    `SELECT uni_id, uni_name,
+            ARRAY(
+              SELECT domain
+              FROM unnest(email_domains) AS domain
+              WHERE domain = ANY($1::varchar[])
+            ) AS conflicting_domains
+     FROM University
+     WHERE ($2::int IS NULL OR uni_id != $2)
+       AND EXISTS (
+         SELECT 1
+         FROM unnest(email_domains) AS domain
+         WHERE domain = ANY($1::varchar[])
+       )
+     LIMIT 1`,
+    [emailDomains, excludeUniId]
+  );
+
+  return result.rows[0] || null;
+}
+
 // ============================================================================
 // FILE UPLOAD
 // ============================================================================
@@ -250,6 +305,7 @@ router.get('/universities', async (req, res) => {
         uni_name,
         society_name,
         email_domain,
+        email_domains,
         logo_url,
         url_slug,
         open_enrollment,
@@ -281,28 +337,28 @@ router.get('/universities', async (req, res) => {
  * Add a new university
  */
 router.post('/universities', validate(UniversityBody), async (req, res) => {
-  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
+  const { uni_name, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
   const isOpenEnrollment = open_enrollment === true;
 
-  // Validation: email_domain not required when open_enrollment is true
-  if (!isOpenEnrollment && !email_domain) {
+  let finalSlug = url_slug;
+  if (!finalSlug) {
+    finalSlug = uni_name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+
+  const placeholderDomain = `open-${finalSlug}`;
+  const emailDomains = resolveUniversityDomains(req.body, { fallbackDomain: placeholderDomain });
+
+  if (!isOpenEnrollment && emailDomains.length === 0) {
     return res.status(400).json({
       error: 'Missing required fields',
-      required: ['email_domain']
+      required: ['email_domains']
     });
   }
 
   try {
-    // Generate url_slug from uni_name if not provided
-    let finalSlug = url_slug;
-    if (!finalSlug) {
-      // Auto-generate slug from university name
-      finalSlug = uni_name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '');
-    }
-
     // Validate url_slug format
     const slug_regex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
     if (!slug_regex.test(finalSlug) || finalSlug.length < 3 || finalSlug.length > 100) {
@@ -313,19 +369,21 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
       });
     }
 
-    // For open-enrollment unis, auto-generate a unique placeholder domain
-    const finalDomain = isOpenEnrollment ? (email_domain || `open-${finalSlug}`) : email_domain;
+    if (!isOpenEnrollment) {
+      const invalidDomain = emailDomains.find((domain) => !isAcademicEmailDomain(domain));
+      if (invalidDomain) {
+        return res.status(400).json({
+          error: 'Invalid email domain format',
+          message: `Domain "${invalidDomain}" is not a recognised academic domain`,
+        });
+      }
+    }
 
-    // Check if email domain already exists
-    const existingDomain = await req.db.query(
-      'SELECT email_domain FROM University WHERE email_domain = $1',
-      [finalDomain]
-    );
-
-    if (existingDomain.rows.length > 0) {
+    const conflictingUniversity = await findConflictingUniversityDomains(req.db, emailDomains);
+    if (conflictingUniversity) {
       return res.status(409).json({
-        error: 'University with this email domain already exists',
-        conflicts: ['email_domain']
+        error: 'University with one or more of these email domains already exists',
+        conflicts: conflictingUniversity.conflicting_domains,
       });
     }
 
@@ -343,12 +401,14 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
       });
     }
 
+    const primaryDomain = emailDomains[0] || placeholderDomain;
+
     // Insert new university
     const result = await req.db.query(
-      `INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO University (uni_name, email_domain, email_domains, logo_url, society_name, url_slug, open_enrollment, president_discord_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [uni_name, finalDomain, logo_url || null, society_name || null, finalSlug, isOpenEnrollment, president_discord_id || null]
+      [uni_name, primaryDomain, emailDomains, logo_url || null, society_name || null, finalSlug, isOpenEnrollment, president_discord_id || null]
     );
 
     const newUniversity = result.rows[0];
@@ -390,7 +450,7 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
       adminUserId: req.adminUser.userId,
       actionType: 'add_university',
       targetUniId: newUniversity.uni_id,
-      actionDetails: { uni_name, email_domain, society_name, url_slug: finalSlug },
+      actionDetails: { uni_name, email_domain: primaryDomain, email_domains: emailDomains, society_name, url_slug: finalSlug },
       ipAddress: getClientIp(req)
     });
 
@@ -415,7 +475,7 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
  */
 router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
   const { uni_id } = req.params;
-  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
+  const { uni_name, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
 
   try {
     // Validate url_slug format if provided
@@ -452,6 +512,49 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       return res.status(404).json({ error: 'University not found' });
     }
 
+    const existingUniversity = existing.rows[0];
+    const emailDomains = resolveUniversityDomains(req.body, {
+      isUpdate: true,
+      fallbackDomain: existingUniversity.email_domain,
+    });
+    const effectiveOpenEnrollment = open_enrollment !== undefined
+      ? (open_enrollment === true || open_enrollment === 'true')
+      : existingUniversity.open_enrollment;
+
+    if (emailDomains !== null) {
+      if (emailDomains.length === 0 && !effectiveOpenEnrollment) {
+        return res.status(400).json({ error: 'At least one email domain is required' });
+      }
+
+      if (!effectiveOpenEnrollment) {
+        const invalidDomain = emailDomains.find((domain) => !isAcademicEmailDomain(domain));
+        if (invalidDomain) {
+          return res.status(400).json({
+            error: 'Invalid email domain format',
+            message: `Domain "${invalidDomain}" is not a recognised academic domain`,
+          });
+        }
+      }
+
+      const conflictingUniversity = await findConflictingUniversityDomains(req.db, emailDomains, Number(uni_id));
+      if (conflictingUniversity) {
+        return res.status(409).json({
+          error: 'University with one or more of these email domains already exists',
+          conflicts: conflictingUniversity.conflicting_domains,
+        });
+      }
+    }
+
+    if (emailDomains === null && !effectiveOpenEnrollment) {
+      const invalidExistingDomain = (existingUniversity.email_domains || []).find((domain) => !isAcademicEmailDomain(domain));
+      if (invalidExistingDomain) {
+        return res.status(400).json({
+          error: 'Email domains required',
+          message: 'Provide at least one academic email domain before disabling open enrollment.',
+        });
+      }
+    }
+
     // Build update query dynamically based on provided fields
     const updates = [];
     const values = [];
@@ -461,9 +564,11 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       updates.push(`uni_name = $${paramCount++}`);
       values.push(uni_name);
     }
-    if (email_domain !== undefined) {
+    if (emailDomains !== null) {
       updates.push(`email_domain = $${paramCount++}`);
-      values.push(email_domain);
+      values.push(emailDomains[0] || existingUniversity.email_domain);
+      updates.push(`email_domains = $${paramCount++}`);
+      values.push(emailDomains);
     }
     if (logo_url !== undefined) {
       updates.push(`logo_url = $${paramCount++}`);
@@ -4158,4 +4263,3 @@ router.delete('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'),
 });
 
 export default router;
-
