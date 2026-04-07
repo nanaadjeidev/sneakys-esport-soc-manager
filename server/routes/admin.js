@@ -2720,6 +2720,7 @@ router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams,
 router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
   const {
     level,
+    category,
     search,
     start_date,
     end_date,
@@ -2740,6 +2741,11 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
     if (level && VALID_LEVELS.includes(level)) {
       conditions.push(`level = $${p++}`);
       values.push(level);
+    }
+    const VALID_CATEGORIES = ['discord', 'http', 'trial', 'team', 'auth', 'welfare', 'system', 'scrim'];
+    if (category && VALID_CATEGORIES.includes(category)) {
+      conditions.push(`category = $${p++}`);
+      values.push(category);
     }
     if (search) {
       conditions.push(`(message ILIKE $${p} OR meta::text ILIKE $${p})`);
@@ -2765,7 +2771,7 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
 
     values.push(safeLimit, offset);
     const result = await req.db.query(
-      `SELECT id, level, message, meta, created_at
+      `SELECT id, level, category, message, meta, created_at
        FROM server_log
        ${where}
        ORDER BY created_at DESC

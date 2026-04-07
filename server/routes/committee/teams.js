@@ -103,8 +103,10 @@ router.post('/teams', validate(TeamBody), async (req, res) => {
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', parseInt(game_id));
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
     const result = await req.db.query(`INSERT INTO team (uni_id, team_name, game_id, team_type, is_active, is_casual) VALUES ($1, $2, $3, $4, TRUE, $5) RETURNING *`, [uni_id, team_name.trim(), game_id, team_type, is_casual]);
+    logger.info('team.created', ctx(req, { category: 'team', teamId: result.rows[0].team_id, teamName: team_name.trim(), gameId: game_id, uniId: uni_id }));
     res.status(201).json({ team: result.rows[0] });
   } catch (error) {
+    logger.error('team.create_failed', ctx(req, { category: 'team', teamName: team_name, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -122,8 +124,10 @@ router.put('/teams/:team_id', validate(UniTeamParams, 'params'), validate(TeamUp
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
     await req.db.query('UPDATE team SET team_name = $1, nse_link = $2, nuel_link = $3 WHERE team_id = $4', [team_name.trim(), nse_link || null, nuel_link || null, team_id]);
+    logger.info('team.updated', ctx(req, { category: 'team', teamId: team_id, teamName: team_name.trim(), uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
+    logger.error('team.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -161,8 +165,10 @@ router.post('/teams/:team_id/players', validate(UniTeamParams, 'params'), valida
     if (!teamRow.rows[0].captain_id) {
       await req.db.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [user_id, team_id]);
     }
+    logger.info('team.player_added', ctx(req, { category: 'team', teamId: team_id, targetUserId: user_id, playerRole: player_role || null, uniId: uni_id }));
     res.status(201).json({ success: true });
   } catch (error) {
+    logger.error('team.player_add_failed', ctx(req, { category: 'team', teamId: team_id, targetUserId: user_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -183,8 +189,10 @@ router.delete('/teams/:team_id/players/:user_id', validate(UniTeamUserParams, 'p
       return res.status(400).json({ error: 'Cannot remove the captain. Assign a new captain first.' });
     }
     await req.db.query(`UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND team_id = $2 AND is_active = TRUE`, [user_id, team_id]);
+    logger.info('team.player_removed', ctx(req, { category: 'team', teamId: team_id, targetUserId: user_id, uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
+    logger.error('team.player_remove_failed', ctx(req, { category: 'team', teamId: team_id, targetUserId: user_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });
@@ -202,8 +210,10 @@ router.put('/teams/:team_id/captain', validate(UniTeamParams, 'params'), validat
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
     await req.db.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [user_id || null, team_id]);
+    logger.info('team.captain_changed', ctx(req, { category: 'team', teamId: team_id, newCaptainId: user_id || null, uniId: uni_id }));
     res.json({ success: true });
   } catch (error) {
+    logger.error('team.captain_change_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed' });
   }
 });

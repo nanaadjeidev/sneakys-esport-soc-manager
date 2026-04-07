@@ -14,15 +14,16 @@ export class DbLogTransport extends Transport {
   log(info, callback) {
     setImmediate(() => this.emit('logged', info));
 
-    const { level, message, stack, timestamp: ts, ...meta } = info;
+    const { level, message, stack, timestamp: ts, category, ...meta } = info;
     const safeMessage = (stack || message || '').slice(0, 2000);
+    const safeCategory = category || null;
     const safeMeta = Object.keys(meta).length ? meta : null;
 
     this.pool
       .query(
-        `INSERT INTO server_log (level, message, meta, created_at)
-         VALUES ($1, $2, $3, NOW())`,
-        [level, safeMessage, safeMeta ? JSON.stringify(safeMeta) : null]
+        `INSERT INTO server_log (level, message, meta, category, created_at)
+         VALUES ($1, $2, $3, $4, NOW())`,
+        [level, safeMessage, safeMeta ? JSON.stringify(safeMeta) : null, safeCategory]
       )
       .catch(() => {}); // never throw from a log transport
 
