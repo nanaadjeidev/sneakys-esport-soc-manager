@@ -482,7 +482,7 @@ const ManualSignupBody = z.object({
   discord_username: z.string().max(100).optional().nullable(),
   rank_id: z.coerce.number().int().positive().optional().nullable(),
   status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).default('pending'),
-  custom_responses: z.record(z.unknown()).optional(),
+  custom_responses: z.record(z.string(), z.unknown()).optional(),
   evaluator_notes: z.string().max(2000).optional().nullable(),
 });
 
