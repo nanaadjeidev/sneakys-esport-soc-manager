@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 const DEFAULT_SYNC_DEBOUNCE_MS = 1500;
 
 function parsePositiveInt(value) {
@@ -88,7 +90,7 @@ export function createTrialAutomationFeature() {
             announcementsChannelId: trialOverrides.discord_announcements_channel_id || uni?.discord_announcements_channel_id || null,
           };
         } catch (err) {
-          console.warn('[DiscordTrialBot] DB config lookup failed, using env:', err.message);
+          logger.warn('trialAutomation.config.db_lookup_failed', { error: err.message });
           return envConfig;
         }
       };
