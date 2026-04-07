@@ -14,6 +14,7 @@ interface University {
   society_name: string | null;
   email_domain: string;
   logo_url: string | null;
+  president_discord_id?: string | null;
   created_at: string;
   member_count?: number;
   team_count?: number;
@@ -161,6 +162,7 @@ const UniversitiesManager = () => {
         society_name: formData.society_name || null,
         email_domain: formData.open_enrollment ? undefined : formData.email_domain,
         logo_url: logoUrl,
+        president_discord_id: formData.president_discord_id || null,
       } as Partial<import('../../services/adminService').AdminUniversity>);
 
       await fetchUniversities();
@@ -203,7 +205,7 @@ const UniversitiesManager = () => {
       email_domain: university.email_domain,
       logo_url: university.logo_url || '',
       open_enrollment: university.open_enrollment ?? false,
-      president_discord_id: '',
+      president_discord_id: university.president_discord_id || '',
     });
     setFormErrors({});
     setShowEditModal(true);
@@ -427,10 +429,11 @@ const UniversitiesManager = () => {
         onClose={() => setShowDeleteDialog(false)}
         onConfirm={handleDeleteUniversity}
         title="Delete University"
-        message={`Are you sure you want to delete ${selectedUniversity?.uni_name}? This action cannot be undone and will affect all associated users and teams.`}
+        message={`This will permanently delete ${selectedUniversity?.uni_name} and all associated data including users, teams, and roles. This action cannot be undone.`}
         confirmText="Delete"
         cancelText="Cancel"
         isDangerous={true}
+        confirmPhrase={selectedUniversity?.uni_name}
       />
 
       {/* Assign Role Modal */}
@@ -919,30 +922,30 @@ const UniversityForm = ({
         )}
       </div>
 
-      {/* President Discord ID — only available on create; use Assign President on the university row to change it */}
-      {!isEdit && (
-        <div>
-          <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
-            President Discord ID (Optional)
-          </label>
-          <input
-            type="text"
-            value={formData.president_discord_id}
-            onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
-            placeholder="e.g., 123456789012345678"
-            className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
-            style={{
-              backgroundColor: homeTheme.background.primary,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-            disabled={isSubmitting}
-          />
-          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-            When this person signs in via Discord, they are automatically assigned the President role.
-          </p>
-        </div>
-      )}
+      {/* President Discord ID */}
+      <div>
+        <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
+          President Discord ID (Optional)
+        </label>
+        <input
+          type="text"
+          value={formData.president_discord_id}
+          onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
+          placeholder="e.g., 123456789012345678"
+          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
+          style={{
+            backgroundColor: homeTheme.background.primary,
+            borderColor: `${homeTheme.accents.primary}33`,
+            color: homeTheme.text.primary,
+          }}
+          disabled={isSubmitting}
+        />
+        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+          {isEdit
+            ? 'Update to assign a new future president. If they already have an account they will be assigned immediately.'
+            : 'When this person signs in via Discord, they are automatically assigned the President role.'}
+        </p>
+      </div>
 
       {/* Actions */}
       <div className="flex gap-3 mt-6">

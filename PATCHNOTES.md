@@ -18,6 +18,7 @@
 ### Internal Changes
 
 - Tightened client TypeScript types and shared service models across trial, public-page, audit-log, welfare, and profile-related code paths.
+- Internal fix for admin portals.
 
 ## v1.2.1-beta - 2026-03-27
 

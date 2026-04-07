@@ -252,6 +252,7 @@ router.get('/universities', async (req, res) => {
         logo_url,
         url_slug,
         open_enrollment,
+        president_discord_id,
         is_premium,
         premium_since,
         is_hidden,
@@ -351,6 +352,38 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
 
     const newUniversity = result.rows[0];
 
+    // Always create a President committee role for the new university
+    const presidentRoleResult = await req.db.query(
+      `INSERT INTO CommitteeRole (role_name, role_description, role_order, uni_id, is_president)
+       VALUES ('President', 'Society President', 1, $1, TRUE)
+       RETURNING role_id`,
+      [newUniversity.uni_id]
+    );
+    const presidentRoleId = presidentRoleResult.rows[0].role_id;
+
+    // If a president_discord_id was provided, eagerly assign the role if the user already exists
+    if (president_discord_id) {
+      const presidentUser = await req.db.query(
+        `SELECT user_id, uni_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
+        [president_discord_id, newUniversity.uni_id]
+      );
+      if (presidentUser.rows.length > 0) {
+        const { user_id } = presidentUser.rows[0];
+        await req.db.query(
+          `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+           VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+           ON CONFLICT DO NOTHING`,
+          [user_id, presidentRoleId]
+        );
+        await req.db.query(
+          `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+           VALUES ($1, $2, 'committee_added', 'Welcome, President!', $3, '/committee')`,
+          [user_id, newUniversity.uni_id, `You've been assigned as President of ${newUniversity.uni_name}. Click to access your committee portal.`]
+        );
+        logger.info('admin.president.assigned_on_create', ctx(req, { event: 'admin.president.assigned_on_create', userId: user_id, uniId: newUniversity.uni_id }));
+      }
+    }
+
     // Create audit log
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
@@ -373,7 +406,7 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
  */
 router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
   const { uni_id } = req.params;
-  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment } = req.body;
+  const { uni_name, email_domain, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
 
   try {
     // Validate url_slug format if provided
@@ -439,6 +472,10 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       updates.push(`open_enrollment = $${paramCount++}`);
       values.push(open_enrollment === true || open_enrollment === 'true');
     }
+    if (president_discord_id !== undefined) {
+      updates.push(`president_discord_id = $${paramCount++}`);
+      values.push(president_discord_id || null);
+    }
 
     if (updates.length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -449,6 +486,44 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       `UPDATE University SET ${updates.join(', ')} WHERE uni_id = $${paramCount} RETURNING *`,
       values
     );
+
+    // If president_discord_id was updated, eagerly assign the role if the user already exists
+    if (president_discord_id) {
+      const presidentRoleResult = await req.db.query(
+        `SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE LIMIT 1`,
+        [uni_id]
+      );
+      if (presidentRoleResult.rows.length > 0) {
+        const presidentRoleId = presidentRoleResult.rows[0].role_id;
+        const presidentUser = await req.db.query(
+          `SELECT user_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
+          [president_discord_id, uni_id]
+        );
+        if (presidentUser.rows.length > 0) {
+          const { user_id } = presidentUser.rows[0];
+          const alreadyAssigned = await req.db.query(
+            `SELECT 1 FROM UserCommitteeRole ucr
+             JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
+             WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
+            [uni_id]
+          );
+          if (alreadyAssigned.rows.length === 0) {
+            await req.db.query(
+              `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+               ON CONFLICT DO NOTHING`,
+              [user_id, presidentRoleId]
+            );
+            await req.db.query(
+              `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+               VALUES ($1, $2, 'committee_added', 'Welcome, President!', $3, '/committee')`,
+              [user_id, uni_id, `You've been assigned as President of ${result.rows[0].uni_name}. Click to access your committee portal.`]
+            );
+            logger.info('admin.president.assigned_on_update', ctx(req, { event: 'admin.president.assigned_on_update', userId: user_id, uniId: uni_id }));
+          }
+        }
+      }
+    }
 
     // Create audit log
     await createAuditLog(req.db, {
@@ -906,8 +981,8 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       });
     }
 
-    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
-
+    // Audit log must be written before the DELETE so the FK reference is still valid.
+    // ON DELETE SET NULL will nullify target_user_id once the user row is removed.
     await createAuditLog(req.db, {
       adminUserId: req.adminUser.userId,
       actionType: 'delete_user',
@@ -915,6 +990,8 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       actionDetails: { username: targetUser.username, display_name: targetUser.display_name },
       ipAddress: getClientIp(req)
     });
+
+    await req.db.query('DELETE FROM "User" WHERE user_id = $1', [user_id]);
 
     res.json({ success: true });
   } catch (error) {

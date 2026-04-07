@@ -1531,3 +1531,35 @@ export async function reviewAlumniApplication(
   });
   return parseResponse(res);
 }
+
+// ─── Quick role setup wizard ──────────────────────────────────────────────────
+
+export async function getRoleSetupStatus(uniId: number): Promise<{ show: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/setup-status`, { credentials: 'include' });
+  return parseResponse(res);
+}
+
+export async function dismissRoleSetup(uniId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/setup-dismiss`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export interface BulkRoleEntry {
+  role_name: string;
+  role_description?: string;
+  role_order?: number;
+  permissions?: string[];
+}
+
+export async function bulkCreateRoles(uniId: number, roles: BulkRoleEntry[]): Promise<{ created: { role_id: number; role_name: string }[] }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/bulk-create`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roles }),
+  });
+  return parseResponse(res);
+}
