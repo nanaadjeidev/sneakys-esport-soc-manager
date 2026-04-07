@@ -59,8 +59,8 @@ const CallbackQuery = z.object({
 });
 
 const SendVerificationCodeBody = z.object({
-  universityEmail: z.string({ required_error: 'university email is required' }).email('invalid email format'),
-  personalEmail: z.string().email('invalid email format').optional().nullable(),
+  universityEmail: z.string({ required_error: 'university email is required' }).trim().toLowerCase().email('invalid email format'),
+  personalEmail: z.string().trim().toLowerCase().email('invalid email format').optional().nullable(),
 });
 
 const VerifyCodeBody = z.object({
@@ -69,7 +69,7 @@ const VerifyCodeBody = z.object({
 
 const JoinOpenUniversityBody = z.object({
   uni_id: z.coerce.number({ required_error: 'uni_id is required' }).int().positive(),
-  personal_email: z.string({ required_error: 'personal_email is required' }).email('invalid email format'),
+  personal_email: z.string({ required_error: 'personal_email is required' }).trim().toLowerCase().email('invalid email format'),
 });
 
 // --- Routes ---

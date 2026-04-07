@@ -10,11 +10,11 @@ const router = express.Router();
 // --- Schemas ---
 
 const PersonalEmailBody = z.object({
-  personal_email: z.string().email().or(z.string().length(0)).optional().nullable(),
+  personal_email: z.string().trim().toLowerCase().email().or(z.string().trim().length(0)).optional().nullable(),
 });
 
 const UniversityEmailBody = z.object({
-  university_email: z.string().email(),
+  university_email: z.string().trim().toLowerCase().email(),
 });
 
 const PreferencesBody = z.object({

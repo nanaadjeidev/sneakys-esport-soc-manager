@@ -52,25 +52,98 @@ const ChangelogBody = z.object({
   content: z.string().min(1),
 });
 
-const UniversityBody = z.object({
-  uni_name: z.string().min(1),
-  email_domain: z.string().optional(),
-  email_domains: z.array(z.string()).optional(),
-  logo_url: z.string().optional().nullable(),
-  society_name: z.string().optional().nullable(),
-  url_slug: z.string().min(3).max(100).optional(),
+const normalisedString = () => z.string().transform((value) => value.trim());
+const optionalNullableTrimmedString = () => z.string().transform((value) => value.trim()).optional().nullable();
+const normalisedDomainSchema = z.string().transform((value) => value.trim().toLowerCase().replace(/^@+/, ''));
+const emailDomainsSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) return value;
+    return parseEmailDomainsInput(value);
+  },
+  z.array(normalisedDomainSchema).min(1, 'At least one email domain is required')
+);
+
+const UniversityBaseBody = z.object({
+  uni_name: normalisedString().pipe(z.string().min(1)),
+  email_domain: normalisedDomainSchema.optional(),
+  email_domains: emailDomainsSchema.optional(),
+  logo_url: optionalNullableTrimmedString(),
+  society_name: optionalNullableTrimmedString(),
+  url_slug: normalisedString().pipe(z.string().min(3).max(100)).optional(),
   open_enrollment: z.boolean().optional(),
-  president_discord_id: z.string().optional().nullable(),
+  president_discord_id: optionalNullableTrimmedString(),
 });
 
-const UniversityUpdateBody = UniversityBody.partial();
+const UniversityBody = UniversityBaseBody.superRefine((body, ctx) => {
+  const domains = body.email_domains ?? (body.email_domain ? [body.email_domain] : []);
+
+  if (!body.open_enrollment && domains.length === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['email_domains'],
+      message: 'At least one email domain is required unless open enrollment is enabled',
+    });
+  }
+
+  if (body.email_domain && body.email_domains && !body.email_domains.includes(body.email_domain)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['email_domain'],
+      message: 'Primary email domain must also be included in email_domains',
+    });
+  }
+
+  if (!body.open_enrollment) {
+    const invalidDomain = domains.find((domain) => !isAcademicEmailDomain(domain));
+    if (invalidDomain) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email_domains'],
+        message: `Invalid academic email domain: ${invalidDomain}`,
+      });
+    }
+  }
+});
+
+const UniversityUpdateBody = UniversityBaseBody.partial().superRefine((body, ctx) => {
+  if (body.email_domain && body.email_domains && !body.email_domains.includes(body.email_domain)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['email_domain'],
+      message: 'Primary email domain must also be included in email_domains',
+    });
+  }
+
+  if (body.open_enrollment === false) {
+    const domains = body.email_domains ?? (body.email_domain ? [body.email_domain] : []);
+    if (domains.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email_domains'],
+        message: 'Provide at least one email domain when disabling open enrollment',
+      });
+    }
+  }
+
+  if (body.open_enrollment !== true) {
+    const domains = body.email_domains ?? (body.email_domain ? [body.email_domain] : []);
+    const invalidDomain = domains.find((domain) => !isAcademicEmailDomain(domain));
+    if (invalidDomain) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email_domains'],
+        message: `Invalid academic email domain: ${invalidDomain}`,
+      });
+    }
+  }
+});
 
 const GrantBody = z.object({ grant: z.boolean() });
 
 const UserAlumniBody = z.object({ is_alumni: z.boolean() });
 
 const SetStudentEmailBody = z.object({
-  university_email: z.string().email('Must be a valid email address').max(255),
+  university_email: z.string().trim().toLowerCase().email('Must be a valid email address').max(255),
   uni_id: z.coerce.number().int().positive(),
 });
 
