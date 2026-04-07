@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 /**
  * scrimAutomation feature
  *
@@ -60,7 +62,7 @@ export function createScrimAutomationFeature() {
           configFetchedAt = Date.now();
           return map;
         } catch (err) {
-          console.warn('[scrimAutomation] Failed to load config:', err.message);
+          logger.warn('scrimAutomation.config.load_failed', { error: err.message });
           return {};
         }
       };
@@ -79,7 +81,7 @@ export function createScrimAutomationFeature() {
           );
           return res.rows.map(r => r.discord_id);
         } catch (err) {
-          console.warn(`[scrimAutomation] Failed to fetch team ${teamId} Discord IDs:`, err.message);
+          logger.warn('scrimAutomation.team_discord_ids.failed', { teamId, error: err.message });
           return [];
         }
       };
@@ -97,7 +99,7 @@ export function createScrimAutomationFeature() {
           for (const row of res.rows) map[row.uni_id] = row.support_server_role_id;
           return map;
         } catch (err) {
-          console.warn('[scrimAutomation] Failed to fetch uni roles:', err.message);
+          logger.warn('scrimAutomation.uni_roles.failed', { uniIds, error: err.message });
           return {};
         }
       };
@@ -152,13 +154,13 @@ export function createScrimAutomationFeature() {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
         if (!supportServerId) {
-          console.warn('[scrimAutomation] No support server configured');
+          logger.warn('scrimAutomation.channels.no_support_server', { matchId });
           return null;
         }
 
         const guild = await client.guilds.fetch(supportServerId).catch(() => null);
         if (!guild) {
-          console.warn(`[scrimAutomation] Support server ${supportServerId} not found`);
+          logger.warn('scrimAutomation.channels.guild_not_found', { matchId, supportServerId });
           return null;
         }
 
@@ -174,7 +176,7 @@ export function createScrimAutomationFeature() {
           const allMemberIds = [...new Set([...team1Ids, ...team2Ids])];
           if (allMemberIds.length > 0) {
             await guild.members.fetch({ user: allMemberIds }).catch(err =>
-              console.warn('[scrimAutomation] Partial member fetch failure:', err.message)
+              logger.warn('scrimAutomation.member_fetch.partial_failure', { matchId, error: err.message })
             );
           }
 
@@ -243,10 +245,10 @@ export function createScrimAutomationFeature() {
             [category.id, matchId]
           );
 
-          console.log(`[scrimAutomation] Created scrim category ${category.id} (${categoryName}) for match ${matchId}`);
+          logger.info('scrimAutomation.channels.created', { matchId, categoryId: category.id, categoryName });
           return category.id;
         } catch (err) {
-          console.warn(`[scrimAutomation] Failed to create channels for match ${matchId}:`, err.message);
+          logger.warn('scrimAutomation.channels.create_failed', { matchId, error: err.message });
           return null;
         }
       };
@@ -274,7 +276,7 @@ export function createScrimAutomationFeature() {
           const childChannels = guild.channels.cache.filter(ch => ch.parentId === categoryId);
           for (const [, ch] of childChannels) {
             await ch.delete(`Scrim match #${matchId} finished`).catch(e =>
-              console.warn(`[scrimAutomation] Failed to delete channel ${ch.id}:`, e.message)
+              logger.warn('scrimAutomation.channel.delete_failed', { matchId, channelId: ch.id, error: e.message })
             );
           }
 
@@ -282,7 +284,7 @@ export function createScrimAutomationFeature() {
           const category = guild.channels.cache.get(categoryId);
           if (category) {
             await category.delete(`Scrim match #${matchId} finished`).catch(e =>
-              console.warn(`[scrimAutomation] Failed to delete category ${categoryId}:`, e.message)
+              logger.warn('scrimAutomation.category.delete_failed', { matchId, categoryId, error: e.message })
             );
           }
 
@@ -291,9 +293,9 @@ export function createScrimAutomationFeature() {
             [matchId]
           );
 
-          console.log(`[scrimAutomation] Deleted scrim category ${categoryId} for match ${matchId}`);
+          logger.info('scrimAutomation.channels.deleted', { matchId, categoryId });
         } catch (err) {
-          console.warn(`[scrimAutomation] Failed to delete channels for match ${matchId}:`, err.message);
+          logger.warn('scrimAutomation.channels.delete_failed', { matchId, error: err.message });
         }
       };
 
@@ -307,7 +309,10 @@ export function createScrimAutomationFeature() {
       }) => {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
-        if (!supportServerId) return;
+        if (!supportServerId) {
+          logger.warn('scrimAutomation.announcement.no_support_server', { requestId });
+          return;
+        }
 
         // Fetch the scrims channel ID from platform_config
         let scrimsChannelId;
@@ -317,12 +322,15 @@ export function createScrimAutomationFeature() {
           );
           scrimsChannelId = chRes.rows[0]?.value;
         } catch (err) {
-          console.warn('[scrimAutomation] Failed to fetch scrims channel config:', err.message);
+          logger.warn('scrimAutomation.announcement.channel_config_failed', { requestId, error: err.message });
           return;
         }
-        if (!scrimsChannelId) return;
+        if (!scrimsChannelId) {
+          logger.warn('scrimAutomation.announcement.no_scrims_channel', { requestId });
+          return;
+        }
 
-        // Fetch team, uni, game details
+        // Fetch team, uni, game details (discord_role_id added in migration 134 — degrade gracefully)
         let details;
         try {
           const detailRes = await (db || pool).query(
@@ -334,22 +342,40 @@ export function createScrimAutomationFeature() {
              JOIN game g ON g.game_id = t.game_id
              WHERE t.team_id = $1`,
             [teamId]
+          ).catch(() =>
+            // Fallback: query without discord_role_id in case migration 134 not yet applied
+            (db || pool).query(
+              `SELECT t.team_name,
+                      u.uni_name, u.url_slug AS uni_slug,
+                      g.game_name, g.image_url AS game_image_url, NULL::text AS game_role_id
+               FROM team t
+               JOIN university u ON u.uni_id = t.uni_id
+               JOIN game g ON g.game_id = t.game_id
+               WHERE t.team_id = $1`,
+              [teamId]
+            )
           );
-          if (!detailRes.rows.length) return;
+          if (!detailRes.rows.length) {
+            logger.warn('scrimAutomation.announcement.team_not_found', { requestId, teamId });
+            return;
+          }
           details = detailRes.rows[0];
         } catch (err) {
-          console.warn('[scrimAutomation] Failed to fetch scrim request details:', err.message);
+          logger.warn('scrimAutomation.announcement.details_failed', { requestId, teamId, error: err.message });
           return;
         }
 
         const { team_name, uni_name, uni_slug, game_name, game_image_url, game_role_id } = details;
 
         const guild = await client.guilds.fetch(supportServerId).catch(() => null);
-        if (!guild) return;
+        if (!guild) {
+          logger.warn('scrimAutomation.announcement.guild_not_found', { requestId, supportServerId });
+          return;
+        }
 
         const channel = await guild.channels.fetch(scrimsChannelId).catch(() => null);
         if (!channel) {
-          console.warn(`[scrimAutomation] Scrims channel ${scrimsChannelId} not found`);
+          logger.warn('scrimAutomation.announcement.channel_not_found', { requestId, scrimsChannelId });
           return;
         }
 
@@ -395,9 +421,9 @@ export function createScrimAutomationFeature() {
             [msg.id, requestId]
           );
 
-          console.log(`[scrimAutomation] Posted scrim announcement ${msg.id} for request ${requestId}`);
+          logger.info('scrimAutomation.announcement.posted', { requestId, messageId: msg.id });
         } catch (err) {
-          console.warn(`[scrimAutomation] Failed to post announcement for request ${requestId}:`, err.message);
+          logger.warn('scrimAutomation.announcement.send_failed', { requestId, error: err.message });
         }
       };
 
@@ -421,7 +447,7 @@ export function createScrimAutomationFeature() {
           messageId = msgRes.rows[0]?.discord_announcement_message_id;
           channelId = chRes.rows[0]?.value;
         } catch (err) {
-          console.warn('[scrimAutomation] Failed to fetch announcement info:', err.message);
+          logger.warn('scrimAutomation.announcement.delete_info_failed', { requestId, error: err.message });
           return;
         }
 
@@ -436,7 +462,7 @@ export function createScrimAutomationFeature() {
         const msg = await channel.messages.fetch(messageId).catch(() => null);
         if (msg) {
           await msg.delete(`Scrim request #${requestId} cancelled`).catch(err =>
-            console.warn(`[scrimAutomation] Failed to delete announcement ${messageId}:`, err.message)
+            logger.warn('scrimAutomation.announcement.message_delete_failed', { requestId, messageId, error: err.message })
           );
         }
 
