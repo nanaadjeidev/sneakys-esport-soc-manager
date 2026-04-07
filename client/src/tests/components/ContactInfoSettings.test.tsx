@@ -26,7 +26,7 @@ afterEach(() => {
 // ─────────────────────────────────────────────────
 // Initial load
 // ─────────────────────────────────────────────────
-describe('ContactInfoSettings — initial load', () => {
+describe('ContactInfoSettings: initial load', () => {
   it('renders form fields after fetch resolves', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -63,7 +63,7 @@ describe('ContactInfoSettings — initial load', () => {
 // ─────────────────────────────────────────────────
 // Warning when no contact set
 // ─────────────────────────────────────────────────
-describe('ContactInfoSettings — empty warning', () => {
+describe('ContactInfoSettings: empty warning', () => {
   it('shows warning when no contact methods are set', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -98,7 +98,7 @@ describe('ContactInfoSettings — empty warning', () => {
 // ─────────────────────────────────────────────────
 // Save flow
 // ─────────────────────────────────────────────────
-describe('ContactInfoSettings — save', () => {
+describe('ContactInfoSettings: save', () => {
   it('calls PUT /page/contact when Save Contact Info is clicked', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ contact_info: {} }) })  // GET
@@ -157,7 +157,7 @@ describe('ContactInfoSettings — save', () => {
 // ─────────────────────────────────────────────────
 // Error handling
 // ─────────────────────────────────────────────────
-describe('ContactInfoSettings — error handling', () => {
+describe('ContactInfoSettings: error handling', () => {
   it('shows error message when PUT returns a non-ok response', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ contact_info: {} }) })

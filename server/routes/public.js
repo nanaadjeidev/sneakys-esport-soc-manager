@@ -53,7 +53,7 @@ function rejectIfDisabled(uni, res) {
 
 /**
  * GET /api/university/twitch-live?channel=channelname
- * Server-side Twitch Helix proxy — keeps client credentials off the client.
+ * Server-side Twitch Helix proxy - keeps client credentials off the client.
  * Requires TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in env.
  * NOTE: must be registered before /:slug to avoid slug wildcard capture.
  */
@@ -122,7 +122,7 @@ router.get('/twitch-live', twitchLiveLimiter, async (req, res) => {
 
 /**
  * GET /api/university/youtube-live?type=handle|channel_id|custom&value=...
- * Server-side YouTube Data API proxy — keeps API key off the client.
+ * Server-side YouTube Data API proxy - keeps API key off the client.
  * Requires YOUTUBE_API_KEY in env.
  * NOTE: must be registered before /:slug to avoid slug wildcard capture.
  */

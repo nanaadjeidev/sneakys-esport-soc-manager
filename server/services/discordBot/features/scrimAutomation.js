@@ -357,7 +357,7 @@ export function createScrimAutomationFeature() {
         const { EmbedBuilder } = discord;
         const matchTypeLabel = matchType === 'exhibition' ? 'Exhibition' : 'Scrim';
         const embed = new EmbedBuilder()
-          .setTitle(`${matchTypeLabel} Request — ${game_name}`)
+          .setTitle(`${matchTypeLabel} Request - ${game_name}`)
           .setDescription(
             `**${team_name}** (${uni_name}) is looking for a ${matchTypeLabel.toLowerCase()} opponent!` +
             (message ? `\n\n${message}` : '')

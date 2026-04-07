@@ -34,7 +34,7 @@ function parseYouTubeChannel(raw: string): { type: string; value: string } | nul
     const customMatch = url.pathname.match(/^\/c\/([a-zA-Z0-9._-]+)$/);
     if (customMatch) return { type: 'custom', value: customMatch[1] };
   } catch {
-    // Not a URL — treat as raw handle
+    // Not a URL - treat as raw handle
   }
   // Bare handle (no URL)
   if (/^@?[a-zA-Z0-9._-]{3,50}$/.test(cleaned)) {

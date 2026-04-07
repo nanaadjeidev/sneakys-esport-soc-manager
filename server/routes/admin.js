@@ -903,7 +903,7 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
     }
 
-    // Check for trial templates created by this user — they use ON DELETE RESTRICT
+    // Check for trial templates created by this user - they use ON DELETE RESTRICT
     // and must be deleted or transferred before the user can be removed.
     const templateCheck = await req.db.query(
       'SELECT COUNT(*) AS count FROM TrialTemplate WHERE created_by = $1',
@@ -3261,7 +3261,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       ),
     ]);
 
-    // Games query uses migration-134 column — degrade gracefully if not yet applied
+    // Games query uses migration-134 column - degrade gracefully if not yet applied
     let gamesRows = [];
     try {
       const gamesRes = await req.db.query(
@@ -3270,7 +3270,7 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       );
       gamesRows = gamesRes.rows;
     } catch {
-      // Migration 134 not yet applied — return games without discord_role_id
+      // Migration 134 not yet applied - return games without discord_role_id
       try {
         const gamesRes = await req.db.query(
           `SELECT game_id, game_name, image_url, NULL::text AS discord_role_id
@@ -3409,7 +3409,7 @@ router.post(
       if (!sync) return res.status(503).json({ error: 'Discord bot is not available' });
 
       const roleId = await sync.createUniversityRole(parseInt(uni_id), uni_name, accent_color);
-      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role — check bot permissions and support server config' });
+      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role - check bot permissions and support server config' });
 
       await createAuditLog(req, 'university_support_role_created', { uni_id, role_id: roleId });
       logger.info('admin.support-server.role-created', ctx(req, { uni_id, role_id: roleId }));
@@ -3463,7 +3463,7 @@ router.post('/support-server/games/create-all-roles', requirePlatformAdmin, asyn
     if (!supportServerId) return res.status(400).json({ error: 'support_server_id not configured' });
 
     const guild = await bot.client.guilds.fetch(supportServerId).catch(() => null);
-    if (!guild) return res.status(502).json({ error: 'Support server not found — check bot permissions' });
+    if (!guild) return res.status(502).json({ error: 'Support server not found - check bot permissions' });
 
     const gamesRes = await req.db.query(
       `SELECT game_id, game_name FROM game WHERE discord_role_id IS NULL ORDER BY game_name ASC`
@@ -3525,7 +3525,7 @@ router.post('/support-server/post-scrim-roles', requirePlatformAdmin, async (req
 
   try {
     const messageId = await scrimRoles.postOrRefreshRolesMessage(req.db);
-    if (!messageId) return res.status(502).json({ error: 'Failed to post scrim roles message — check bot permissions and channel config' });
+    if (!messageId) return res.status(502).json({ error: 'Failed to post scrim roles message - check bot permissions and channel config' });
     await createAuditLog(req, 'scrim_roles_message_posted', { message_id: messageId });
     logger.info('admin.support-server.post-scrim-roles', ctx(req, { message_id: messageId }));
     res.json({ ok: true, message_id: messageId });

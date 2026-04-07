@@ -6,11 +6,11 @@
  * game-specific ping role (add if they don't have it, remove if they do).
  *
  * Config keys (platform_config):
- *   support_server_id                  — guild ID of the support server
- *   support_server_scrim_roles_channel_id — the channel to post/manage the message in
- *   support_server_scrim_roles_message_id — stored after first post so we can update/delete
+ *   support_server_id                  - guild ID of the support server
+ *   support_server_scrim_roles_channel_id - the channel to post/manage the message in
+ *   support_server_scrim_roles_message_id - stored after first post so we can update/delete
  *
- * Per-game config (game.discord_role_id) — the role to toggle.
+ * Per-game config (game.discord_role_id) - the role to toggle.
  *
  * The message is posted or re-posted via postOrRefreshRolesMessage(), which is called
  * from the admin route POST /api/admin/support-server/post-scrim-roles.

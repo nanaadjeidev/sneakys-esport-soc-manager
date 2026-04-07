@@ -375,7 +375,7 @@ router.post('/members/pending', requirePresident(), validate(UniIdParams, 'param
       return res.status(409).json({ error: 'This user is already a committee member' });
     }
 
-    // Insert pending invite (upsert — if already pending for this uni, update the role)
+    // Insert pending invite (upsert - if already pending for this uni, update the role)
     const result = await req.db.query(
       `INSERT INTO pending_committee_member (uni_id, role_id, discord_username, invited_by)
        VALUES ($1, $2, $3, $4)

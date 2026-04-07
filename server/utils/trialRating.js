@@ -24,7 +24,7 @@ export function calculateRatingUpdates({ matchHistory, currentRatings }) {
     ratingMap.set(entry.playerId, structuredClone(entry.roleRatings || {}));
   }
 
-  // Helper: get or initialize a player's rating for a specific role
+  // Helper: get or initialise a player's rating for a specific role
   const getRoleRating = (playerId, role) => {
     const ratings = ratingMap.get(playerId);
     if (!ratings[role]) {

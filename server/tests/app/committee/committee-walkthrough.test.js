@@ -165,7 +165,7 @@ describe('setup walkthrough', () => {
         [uniId, userId]
       );
 
-      if (candidate.rows.length === 0) return; // No eligible user in test DB — skip
+      if (candidate.rows.length === 0) return; // No eligible user in test DB - skip
 
       const targetUserId = candidate.rows[0].user_id;
 

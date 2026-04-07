@@ -25,7 +25,7 @@ export default defineConfig({
     css: false,
     coverage: {
       provider: 'v8',
-      // Only report on files explicitly included below — avoids noise from
+      // Only report on files explicitly included below - avoids noise from
       // untested files being dragged into the report by `all: true`
       all: false,
       include: [
@@ -34,7 +34,7 @@ export default defineConfig({
       ],
       exclude: [
         /*
-         * Excluded from coverage — each exclusion is justified:
+         * Excluded from coverage - each exclusion is justified:
          *
          * src/types/**
          *   Pure static data arrays (agents, champions, heroes, etc.) plus
@@ -47,7 +47,7 @@ export default defineConfig({
          *   Both require: React Router <Link> context, live fetch mocks,
          *   createPortal rendering, hover-delay timers, and viewport-aware
          *   positioning. This combination makes unit testing brittle and
-         *   adds no real safety net — these are covered by manual/e2e testing.
+         *   adds no real safety net - these are covered by manual/e2e testing.
          *
          * src/main.jsx, src/App.jsx
          *   Entry point and routing shell. Testing these requires mounting the

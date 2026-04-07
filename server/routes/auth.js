@@ -12,7 +12,7 @@ const router = express.Router();
 /**
  * Checks for any pending committee invites for the given Discord username and
  * assigns the user to those roles immediately. Safe to call on every session
- * load — it exits quickly when there are no pending invites.
+ * load - it exits quickly when there are no pending invites.
  */
 async function applyPendingCommitteeInvites(db, userId, discordUsername) {
   if (!discordUsername) return;
@@ -80,7 +80,7 @@ const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`;
 const DISCORD_USER_URL = `${DISCORD_API_BASE}/users/@me`;
 
 // Route: GET /api/auth/discord
-// Initiates Discord OAuth flow by redirecting to Discord's authorization page
+// Initiates Discord OAuth flow by redirecting to Discord's authorisation page
 router.get('/discord', (req, res) => {
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
@@ -99,7 +99,7 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   const { code } = req.query;
 
   try {
-    // Exchange authorization code for access token
+    // Exchange authorisation code for access token
     const tokenResponse = await axios.post(
       DISCORD_TOKEN_URL,
       new URLSearchParams({

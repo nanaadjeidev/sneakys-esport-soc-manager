@@ -919,7 +919,7 @@ const UniversityForm = ({
         )}
       </div>
 
-      {/* President Discord ID — only available on create; use Assign President on the university row to change it */}
+      {/* President Discord ID - only available on create; use Assign President on the university row to change it */}
       {!isEdit && (
         <div>
           <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>

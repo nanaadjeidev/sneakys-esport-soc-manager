@@ -271,7 +271,7 @@ router.delete('/page/achievements/:achievement_id', async (req, res) => {
 /**
  * POST /api/committee/:uni_id/page/achievements/import-nse
  * Scrape and preview achievements from an NSE university page.
- * Returns parsed achievements for user review — does NOT write to DB.
+ * Returns parsed achievements for user review - does NOT write to DB.
  */
 router.post('/page/achievements/import-nse', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
@@ -647,7 +647,7 @@ router.get('/page/contact', async (req, res) => {
 
 /**
  * PUT /api/committee/:uni_id/page/contact
- * Updates contact_info — requires manage_teams permission (same as page config).
+ * Updates contact_info - requires manage_teams permission (same as page config).
  */
 router.put('/page/contact', validate(ContactInfoSchema), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });

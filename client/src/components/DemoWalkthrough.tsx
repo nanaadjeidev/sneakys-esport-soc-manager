@@ -12,7 +12,7 @@ interface StepDef {
   clickAdvances?: boolean;
   /** Step advances when demo-advance-phase event fires */
   eventBased?: boolean;
-  /** Show Next button but do NOT apply the page-blocking overlay — allows interaction while reading */
+  /** Show Next button but do NOT apply the page-blocking overlay - allows interaction while reading */
   allowInteraction?: boolean;
 }
 
@@ -20,13 +20,13 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-metrics',
     title: 'Trial metrics',
-    desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance — Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
+    desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance - Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
     hint: "Metrics can be fully customised per trial. The defaults work well for most games. Desktop is strongly recommended for the full demo flow, but the walkthrough will adapt as much as it can on mobile.",
   },
   {
     target: 'demo-discord',
     title: 'Discord integration',
-    desc: "Connect voice channels here and the platform automatically creates lobby voice rooms, moves players between staging and match channels, and posts round announcements — all with one click. Since this is a pretend trial, we'll skip the Discord setup.",
+    desc: "Connect voice channels here and the platform automatically creates lobby voice rooms, moves players between staging and match channels, and posts round announcements, all with one click. Since this is a pretend trial, we'll skip the Discord setup.",
     hint: "Discord integration is optional. Trials work fully without it.",
   },
   {
@@ -78,7 +78,7 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-rate-panel',
     title: 'Score your players',
-    desc: "Use the sliders to score each player on your metrics. Try clicking 'Select character played' on a player row — once you pick a hero, role-specific metrics (like Space Creation for Tanks or Healing Output for Supports) appear automatically. Close the panel when you're done.",
+    desc: "Use the sliders to score each player on your metrics. Try clicking 'Select character played' on a player row - once you pick a hero, role-specific metrics (like Space Creation for Tanks or Healing Output for Supports) appear automatically. Close the panel when you're done.",
     eventBased: true,
   },
   {
@@ -97,13 +97,13 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-dialog',
     title: 'Confirm absence',
-    desc: "A confirmation appears before marking someone absent. Confirm or cancel — the choice is yours. Not-present players stay visible but are flagged and can be re-included at any time.",
+    desc: "A confirmation appears before marking someone absent. Confirm or cancel - the choice is yours. Players not present stay visible but are flagged and can be re-included at any time.",
     allowInteraction: true,
   },
   {
     target: 'demo-lobby',
     title: 'Player history',
-    desc: "Click the blue info button on any player card in the lobby to open their full trial profile — every round's scores, the heroes they played, their running rating, and space for committee notes.",
+    desc: "Click the blue info button on any player card in the lobby to open their full trial profile: every round's scores, the heroes they played, their running rating, and space for committee notes.",
     allowInteraction: true,
   },
   {
@@ -115,7 +115,7 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-round-controls',
     title: 'Round 2',
-    desc: "You're in Round 2. Player ratings have been updated from Round 1 — stronger performers are matched against each other. When this round is done, click Finish Trial to generate team recommendations.",
+    desc: "You're in Round 2. Player ratings have been updated from Round 1 - stronger performers are matched against each other. When this round is done, click Finish Trial to generate team recommendations.",
     eventBased: true,
   },
   {
@@ -205,7 +205,7 @@ const DemoWalkthrough: React.FC = () => {
   const step = (isComplete || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
-  // Click listener for clickAdvances steps — uses document-level delegation so
+  // Click listener for clickAdvances steps - uses document-level delegation so
   // re-rendered/remounted buttons are still captured after modal state changes.
   useEffect(() => {
     if (!step?.clickAdvances) return;
@@ -322,7 +322,7 @@ const DemoWalkthrough: React.FC = () => {
     const rw = clampedRight - clampedLeft;
     const rh = clampedBottom - clampedTop;
     if (rw <= 0 || rh <= 0) return null;
-    // For allowInteraction steps, skip the dark overlay entirely — only render the
+    // For allowInteraction steps, skip the dark overlay entirely - only render the
     // highlight ring so pointer/drag events on the page are never blocked.
     if (step?.allowInteraction) {
       return (
@@ -434,7 +434,7 @@ const DemoWalkthrough: React.FC = () => {
         }
       `}</style>
 
-      {/* Dim backdrop when no rect found — skip for allowInteraction steps so drag/interaction is never blocked */}
+      {/* Dim backdrop when no rect found - skip for allowInteraction steps so drag/interaction is never blocked */}
       {!rect && !step.allowInteraction && (
         <div
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, pointerEvents: 'none' }}

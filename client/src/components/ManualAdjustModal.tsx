@@ -191,7 +191,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     };
   }, [workingMatch]);
 
-  // Auto-assign players to maximize comfort and balance teams
+  // Auto-assign players to maximise comfort and balance teams
   const handleAutoAssign = () => {
     if (workingUnassigned.length === 0) return;
 

@@ -54,7 +54,7 @@ describe('AlumniSection', () => {
 
   it('does not render a link for entries without link_url', () => {
     render(<AlumniSection section={baseSection({ entries })} />);
-    // Alice has no link — her card should not be an anchor element
+    // Alice has no link - her card should not be an anchor element
     const aliceCard = screen.getByText('Alice Smith').closest('a');
     expect(aliceCard).toBeNull();
   });

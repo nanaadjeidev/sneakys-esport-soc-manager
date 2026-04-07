@@ -45,7 +45,7 @@ const RankingsBody = z.object({
 
 /**
  * POST /:uni_id/trials/:trial_session_id/start
- * Move trial from 'open' to 'in_progress' and initialize first lobbies
+ * Move trial from 'open' to 'in_progress' and initialise first lobbies
  */
 router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), validate(TrialStartBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;

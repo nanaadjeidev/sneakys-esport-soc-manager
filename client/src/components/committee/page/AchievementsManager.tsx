@@ -260,7 +260,7 @@ const AchievementsManager = ({ uniId }: Props) => {
                 <>
                   <button
                     onClick={e => { e.stopPropagation(); handleToggleVisibility(ach); }}
-                    title={ach.is_visible ? 'Visible — click to hide' : 'Hidden — click to show'}
+                    title={ach.is_visible ? 'Visible - click to hide' : 'Hidden - click to show'}
                     className="flex-shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full transition-colors"
                     style={ach.is_visible
                       ? { backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }

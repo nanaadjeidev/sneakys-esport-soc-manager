@@ -103,7 +103,7 @@ const App: React.FC = () => {
                   }
                 />
 
-                {/* Demo routes — no auth required, shared provider for persistent walkthrough state */}
+                {/* Demo routes - no auth required, shared provider for persistent walkthrough state */}
                 <Route element={<DemoLayout />}>
                   <Route
                     path="/committee/demo/trials/:trial_session_id/pre-trial"

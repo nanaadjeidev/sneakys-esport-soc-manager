@@ -62,9 +62,9 @@ afterEach(() => {
 });
 
 // ─────────────────────────────────────────────────
-// Initial render — inbox view
+// Initial render - inbox view
 // ─────────────────────────────────────────────────
-describe('SocietyMail — initial render', () => {
+describe('SocietyMail: initial render', () => {
   it('renders inbox, sent, and compose buttons', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -141,7 +141,7 @@ describe('SocietyMail — initial render', () => {
 // ─────────────────────────────────────────────────
 // View switching
 // ─────────────────────────────────────────────────
-describe('SocietyMail — view switching', () => {
+describe('SocietyMail: view switching', () => {
   it('switches to sent view and loads sent mail', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: [] }) }) // inbox
@@ -183,9 +183,9 @@ describe('SocietyMail — view switching', () => {
 });
 
 // ─────────────────────────────────────────────────
-// Read view — open an inbox message
+// Read view - open an inbox message
 // ─────────────────────────────────────────────────
-describe('SocietyMail — read view', () => {
+describe('SocietyMail: read view', () => {
   it('opens a message and displays subject and body', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: mockInbox }) }) // inbox
@@ -265,7 +265,7 @@ describe('SocietyMail — read view', () => {
 // ─────────────────────────────────────────────────
 // Compose & send flow
 // ─────────────────────────────────────────────────
-describe('SocietyMail — compose and send', () => {
+describe('SocietyMail: compose and send', () => {
   it('send button is disabled when recipient, subject or body is empty', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: [] }) })
@@ -339,9 +339,9 @@ describe('SocietyMail — compose and send', () => {
 });
 
 // ─────────────────────────────────────────────────
-// Polling — setInterval is set up for inbox view
+// Polling - setInterval is set up for inbox view
 // ─────────────────────────────────────────────────
-describe('SocietyMail — background polling', () => {
+describe('SocietyMail: background polling', () => {
   it('polls inbox every 30 seconds while in inbox view', async () => {
     // Fake timers must be installed before render so the component's setInterval
     // is intercepted. Promises (microtasks) still resolve normally with fake timers.
@@ -359,7 +359,7 @@ describe('SocietyMail — background polling', () => {
 
     const callsBefore = fetchMock.mock.calls.length;
 
-    // Advance 30s — should trigger the polling interval
+    // Advance 30s - should trigger the polling interval
     await act(async () => { vi.advanceTimersByTime(30_000); });
     await act(async () => { await Promise.resolve(); });
 
