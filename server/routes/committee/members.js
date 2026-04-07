@@ -940,7 +940,16 @@ router.get('/my-permissions', async (req, res) => {
   try {
     const permissions = await getUserPermissions(req.db, req.session.userId, parseInt(uni_id));
 
-    res.json({ permissions });
+    const presidentCheck = await req.db.query(
+      `SELECT EXISTS (
+        SELECT 1 FROM usercommitteerole ucr
+        JOIN committeerole cr ON ucr.role_id = cr.role_id
+        WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND cr.is_president = TRUE AND ucr.is_active = TRUE
+      ) as is_president`,
+      [req.session.userId, uni_id]
+    );
+
+    res.json({ permissions, is_president: presidentCheck.rows[0].is_president });
   } catch (error) {
     logger.error('committee.permissions.fetch_failed', ctx(req, { event: 'committee.permissions.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch permissions' });

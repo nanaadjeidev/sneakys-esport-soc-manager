@@ -21,6 +21,7 @@ import MembersPortal from './MembersPortal';
 import SocietyMail from './SocietyMail';
 import ContactInfoSettings from './ContactInfoSettings';
 import SetupWalkthrough from './SetupWalkthrough';
+import RoleSetupWizard from './RoleSetupWizard';
 
 const CommitteeDashboard = () => {
   const { user, activeUniId } = useAuth();
@@ -55,6 +56,7 @@ const CommitteeDashboard = () => {
   const [hasContactInfo, setHasContactInfo] = useState<boolean | null>(null);
   const [contactBannerDismissed, setContactBannerDismissed] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
+  const [showRoleSetupWizard, setShowRoleSetupWizard] = useState(false);
 
   // Fetch support server invite/membership once on mount
   useEffect(() => {
@@ -168,6 +170,11 @@ const CommitteeDashboard = () => {
         fetch(`/api/committee/${activeUniId}/page/walkthrough-status`, { credentials: 'include' })
           .then(r => r.ok ? r.json() : null)
           .then(d => { if (d && !d.completed) setShowWalkthrough(true); })
+          .catch(() => {});
+
+        // Show role setup wizard if president has no roles set up yet
+        committeeService.getRoleSetupStatus(activeUniId)
+          .then(d => { if (d.show) setShowRoleSetupWizard(true); })
           .catch(() => {});
       }
 
@@ -674,6 +681,14 @@ const CommitteeDashboard = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Role setup wizard — shown to new presidents with no roles yet */}
+        {showRoleSetupWizard && activeUniId && (
+          <RoleSetupWizard
+            uniId={activeUniId}
+            onComplete={() => setShowRoleSetupWizard(false)}
+          />
         )}
 
         {/* Setup walkthrough */}

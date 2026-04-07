@@ -2,7 +2,10 @@ version: '3.8'
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCEMAP: ${SOURCEMAP:-false}
     container_name: esports-app
     restart: unless-stopped
     depends_on:

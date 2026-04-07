@@ -25,6 +25,7 @@ export interface AdminUniversity {
   society_name: string | null;
   logo_url: string | null;
   url_slug: string | null;
+  president_discord_id: string | null;
   is_premium: boolean;
   premium_since: string | null;
   is_hidden: boolean;
@@ -304,9 +305,9 @@ export async function setUniversityDisabled(uniId: number, disable: boolean): Pr
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function getUniversityCommittee(uniId: number): Promise<{ members: UniversityCommitteeMember[] }> {
+export async function getUniversityCommittee(uniId: number): Promise<{ committee: UniversityCommitteeMember[] }> {
   const res = await fetch(`/api/admin/universities/${uniId}/committee`, { credentials: 'include' });
-  return parseResponse<{ members: UniversityCommitteeMember[] }>(res);
+  return parseResponse<{ committee: UniversityCommitteeMember[] }>(res);
 }
 
 export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminRole[] }> {
@@ -314,12 +315,12 @@ export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminR
   return parseResponse<{ roles: AdminRole[] }>(res);
 }
 
-export async function createUniversityRole(uniId: number, roleName: string): Promise<{ role: AdminRole }> {
+export async function createUniversityRole(uniId: number, roleName: string, isPresident = false): Promise<{ role: AdminRole }> {
   const res = await fetch(`/api/admin/universities/${uniId}/roles`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role_name: roleName }),
+    body: JSON.stringify({ role_name: roleName, is_president: isPresident }),
   });
   return parseResponse<{ role: AdminRole }>(res);
 }
@@ -370,7 +371,8 @@ export async function uploadUniversityLogo(file: File): Promise<{ logo_url: stri
     credentials: 'include',
     body: form,
   });
-  return parseResponse<{ logo_url: string }>(res);
+  const data = await parseResponse<{ success: boolean; path: string; filename: string }>(res);
+  return { logo_url: data.path };
 }
 
 export async function addUniversity(payload: {
