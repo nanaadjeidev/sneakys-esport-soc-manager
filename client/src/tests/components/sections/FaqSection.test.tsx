@@ -58,7 +58,7 @@ describe('FaqSection', () => {
     render(<FaqSection section={baseSection({ items })} />);
     fireEvent.click(screen.getByText('How do I join?'));
     expect(screen.getByText('Fill in the form on our website.')).toBeInTheDocument();
-    // Click second item — first should close
+    // Click second item - first should close
     fireEvent.click(screen.getByText('Is it free?'));
     expect(screen.queryByText('Fill in the form on our website.')).not.toBeInTheDocument();
     expect(screen.getByText('Yes, membership is free for students.')).toBeInTheDocument();

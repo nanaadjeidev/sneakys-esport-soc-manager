@@ -1,5 +1,24 @@
 # Patch Notes
 
+## v1.2.3-beta - 2026-04-06
+
+### New Features
+
+- Added stronger support server tooling so admins can configure a president role, manage game ping roles, trigger a full member resync, and post or refresh the scrim role picker message from the dashboard.
+- Scrim requests can now announce themselves in the support server with game-specific role pings, making it easier for interested players to spot new requests quickly.
+- The About page now shows the platform support Discord invite and gives clearer feedback when Twitch live sections are missing configuration.
+
+### Improvements
+
+- Support server management now shows university logos, making role configuration easier to scan when multiple societies are connected.
+- Presidents are now assigned and synced into the support server more reliably when users sign in or are pre-assigned before joining the platform.
+
+### Bug Fixes
+
+- Fixed support-server setup paths so they degrade more safely on databases that do not yet have the latest support-server columns.
+- Fixed game-role setup for databases where the `game` table does not include an `is_active` column.
+- Fixed Docker deployments missing Twitch and YouTube API settings, which could make live content sections appear unconfigured even when values existed in `.env`.
+
 ## v1.2.2-beta - 2026-03-31
 
 ### Improvements

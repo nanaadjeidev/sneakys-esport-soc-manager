@@ -441,7 +441,7 @@ export async function createApp({
       fs.mkdirSync(BACKUPS_DIR, { recursive: true });
     }
   } catch (err) {
-    logger.error('[startup] Failed to initialize backups directory', { error: err.message });
+    logger.error('[startup] Failed to initialise backups directory', { error: err.message });
   }
 
   // Run pending migrations before accepting any traffic

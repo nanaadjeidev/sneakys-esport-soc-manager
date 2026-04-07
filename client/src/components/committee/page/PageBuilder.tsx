@@ -869,7 +869,7 @@ const SortableTile = ({
               <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              Premium only — hidden for non-premium pages.
+              Premium only - hidden for non-premium pages.
             </div>
             <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
               placeholder="Section title (optional)" value={(section.config?.title as string) || ''}
@@ -885,7 +885,7 @@ const SortableTile = ({
                 onChange={e => onConfigChange('height', parseInt(e.target.value, 10) || 300)} />
             </div>
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-              Rendered inside a sandboxed iframe — cannot access cookies, sessions, or the parent page.
+              Rendered inside a sandboxed iframe. Cannot access cookies, sessions, or the parent page.
             </p>
           </div>
         );
@@ -925,7 +925,7 @@ const SortableTile = ({
               />
               {selectedAchievements.length === 0 && (
                 <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                  No achievements selected — all visible achievements will be shown.
+                  No achievements selected - all visible achievements will be shown.
                 </p>
               )}
             </div>

@@ -81,7 +81,7 @@
   }
 }
 
-/* MDEditor preview — restore list styles reset by Tailwind base */
+/* MDEditor preview - restore list styles reset by Tailwind base */
 .wmde-markdown ul,
 .wmde-markdown-var ul {
   list-style: disc;

@@ -130,7 +130,7 @@ const NseImportModal = ({ uniId, games, onImported, onClose }: Props) => {
             </p>
             <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
               {skippedCount > 0 && `${skippedCount} duplicate${skippedCount !== 1 ? 's' : ''} skipped. `}
-              All imported achievements are hidden — enable them from the achievements list.
+              All imported achievements are hidden. Enable them from the achievements list.
             </p>
             <button
               onClick={onClose}
@@ -143,7 +143,7 @@ const NseImportModal = ({ uniId, games, onImported, onClose }: Props) => {
         ) : (
           <>
             <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
-              Paste your university's NSE page URL to preview and import achievements. Review before confirming — unmatched games can be mapped below.
+              Paste your university's NSE page URL to preview and import achievements. Review before confirming - unmatched games can be mapped below.
             </p>
 
             <div className="flex gap-2 mb-4">
@@ -225,7 +225,7 @@ const NseImportModal = ({ uniId, games, onImported, onClose }: Props) => {
                           <div className="mt-2 ml-6 flex items-center gap-2">
                             {needsMapping && (
                               <span className="text-xs text-amber-400 flex-shrink-0">
-                                "{item.game_name}" not matched —
+                                "{item.game_name}" not matched -
                               </span>
                             )}
                             <select

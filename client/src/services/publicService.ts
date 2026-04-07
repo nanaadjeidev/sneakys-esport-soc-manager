@@ -36,6 +36,7 @@ export interface PlatformStats {
   total_teams: number;
   total_trials_run: number;
   total_matches_played: number;
+  support_server_invite: string | null;
 }
 
 export interface Game {

@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 // ─────────────────────────────────────────────────
-// Auth boundaries — all endpoints require session
+// Auth boundaries - all endpoints require session
 // ─────────────────────────────────────────────────
 describe('committee-mail', () => {
   describe('auth boundaries', () => {
@@ -180,7 +180,7 @@ describe('committee-mail', () => {
         .post(`/api/committee/${uniId}/mail`)
         .send({ to_uni_id: otherUniId, subject, body: 'Inbox check body' });
 
-      // Verify directly in the DB — avoids needing a second committee member session
+      // Verify directly in the DB - avoids needing a second committee member session
       const row = await ctx.pool.query(
         'SELECT mail_id, is_read FROM society_mail WHERE to_uni_id = $1 AND subject = $2',
         [otherUniId, subject],
@@ -409,7 +409,7 @@ describe('committee-mail', () => {
         `INSERT INTO society_mail (from_uni_id, to_uni_id, sent_by_user_id, subject, body)
          VALUES ($1, $1, NULL, 'Unrelated', 'Body') RETURNING mail_id`,
         // self-referencing via otherUniId is blocked, so use a manual direct insert workaround:
-        // Actually just set from=other, to=other — this violates the self-send check if
+        // Actually just set from=other, to=other - this violates the self-send check if
         // done via the API, so insert directly and try to reference it
         [otherUniId, otherUniId],
       ).catch(() => null);

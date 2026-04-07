@@ -16,7 +16,7 @@ vi.mock('../../config/homeTheme', () => ({
   },
 }));
 
-// MDEditor is a heavy package — stub it with a simple textarea so tests stay fast
+// MDEditor is a heavy package - stub it with a simple textarea so tests stay fast
 vi.mock('@uiw/react-md-editor', () => ({
   default: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
     <textarea
@@ -55,7 +55,7 @@ afterEach(() => {
 
 // ─── Initial load ─────────────────────────────────────────────────────────────
 
-describe('ChangelogManager — initial load', () => {
+describe('ChangelogManager: initial load', () => {
   it('renders the heading and New Entry button', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -109,7 +109,7 @@ describe('ChangelogManager — initial load', () => {
 
 // ─── Publish form ─────────────────────────────────────────────────────────────
 
-describe('ChangelogManager — publish form', () => {
+describe('ChangelogManager: publish form', () => {
   it('shows form when New Entry button is clicked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -204,7 +204,7 @@ describe('ChangelogManager — publish form', () => {
 
 // ─── Edit flow ────────────────────────────────────────────────────────────────
 
-describe('ChangelogManager — edit flow', () => {
+describe('ChangelogManager: edit flow', () => {
   it('opens edit modal with pre-filled fields when edit button is clicked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
@@ -340,7 +340,7 @@ describe('ChangelogManager — edit flow', () => {
 
 // ─── Delete flow ──────────────────────────────────────────────────────────────
 
-describe('ChangelogManager — delete flow', () => {
+describe('ChangelogManager: delete flow', () => {
   it('shows delete confirmation modal when delete button is clicked', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

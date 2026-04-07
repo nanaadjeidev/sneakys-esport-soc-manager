@@ -445,7 +445,7 @@ const TrialsPage: React.FC = () => {
     });
   };
 
-  // Lobbies with matches - initialized empty, populated from API
+  // Lobbies with matches - initialised empty, populated from API
   const [lobbies, setLobbies] = useState<Lobby[]>([]);
 
   // Derived: auth gating & history mode

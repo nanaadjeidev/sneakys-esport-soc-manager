@@ -216,7 +216,7 @@ export function discordAuditEmbed(action, { detail, actorName } = {}) {
 /**
  * Post a rich embed to the recipient university's configured mail notification channel
  * when a new society mail arrives.
- * Fire-and-forget — never throws.
+ * Fire-and-forget - never throws.
  *
  * @param {Object} pool         pg Pool
  * @param {Object} botClient    discord.js Client (may be null)

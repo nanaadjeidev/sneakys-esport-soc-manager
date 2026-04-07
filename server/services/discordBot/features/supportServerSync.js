@@ -36,7 +36,8 @@ export function createSupportServerSyncFeature() {
              WHERE key IN (
                'support_server_id',
                'support_server_committee_role_id',
-               'support_server_admin_role_id'
+               'support_server_admin_role_id',
+               'support_server_president_role_id'
              )`
           );
           const map = {};
@@ -115,21 +116,44 @@ export function createSupportServerSyncFeature() {
         const { user_id, uni_id, is_platform_admin, correct_uni_role_id } = userRow;
         const committeeRoleId = cfg['support_server_committee_role_id'];
         const adminRoleId     = cfg['support_server_admin_role_id'];
+        const presidentRoleId = cfg['support_server_president_role_id'];
 
         // ── Determine what the user SHOULD have ────────────────────────────
         const shouldHaveUniRole      = uni_id && correct_uni_role_id ? correct_uni_role_id : null;
         let shouldHaveCommitteeRole  = false;
         let shouldHaveAdminRole      = !!is_platform_admin;
+        let shouldHavePresidentRole  = false;
 
-        if (committeeRoleId && user_id) {
+        if (user_id) {
           try {
-            const res = await pool.query(
-              `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND is_active = TRUE LIMIT 1`,
+            const commiteeRes = await pool.query(
+              `SELECT ucr.is_active,
+                      cr.is_president
+               FROM usercommitteerole ucr
+               JOIN committeerole cr ON cr.role_id = ucr.role_id
+               WHERE ucr.user_id = $1 AND ucr.is_active = TRUE`,
               [user_id]
             );
-            shouldHaveCommitteeRole = res.rows.length > 0;
+            if (commiteeRes.rows.length > 0) {
+              shouldHaveCommitteeRole = true;
+              shouldHavePresidentRole = commiteeRes.rows.some(r => r.is_president);
+            }
           } catch (err) {
             console.warn('[supportServerSync] Committee check error:', err.message);
+          }
+        }
+
+        // Also grant president role if this discord_id is pre-assigned as president
+        // on any university (covers the case before the user exists in the platform DB)
+        if (presidentRoleId && !shouldHavePresidentRole) {
+          try {
+            const presRes = await pool.query(
+              `SELECT 1 FROM university WHERE president_discord_id = $1 LIMIT 1`,
+              [discordId]
+            );
+            shouldHavePresidentRole = presRes.rows.length > 0;
+          } catch (err) {
+            console.warn('[supportServerSync] President check error:', err.message);
           }
         }
 
@@ -148,6 +172,15 @@ export function createSupportServerSyncFeature() {
             await safeAddRole(member, committeeRoleId);
           } else {
             await safeRemoveRole(member, committeeRoleId);
+          }
+        }
+
+        // ── President role ──────────────────────────────────────────────────
+        if (presidentRoleId) {
+          if (shouldHavePresidentRole) {
+            await safeAddRole(member, presidentRoleId);
+          } else {
+            await safeRemoveRole(member, presidentRoleId);
           }
         }
 
@@ -171,6 +204,30 @@ export function createSupportServerSyncFeature() {
         } catch (err) {
           console.warn('[supportServerSync] Failed to record membership:', err.message);
         }
+      };
+
+      // ── Sync every current member of the support server (manual trigger) ───
+      const syncAllSupportServerMembers = async () => {
+        const cfg = await getConfig();
+        const supportServerId = cfg['support_server_id'];
+        if (!supportServerId) return 0;
+
+        const guild = client.guilds.cache.get(supportServerId);
+        if (!guild) return 0;
+
+        const members = await guild.members.fetch();
+        let count = 0;
+        for (const member of members.values()) {
+          if (member.user.bot) continue;
+          try {
+            await syncMember(member);
+            count++;
+          } catch (err) {
+            console.warn(`[supportServerSync] syncAll error for ${member.id}:`, err.message);
+          }
+        }
+        console.log(`[supportServerSync] Manual sync-all complete: ${count} members processed`);
+        return count;
       };
 
       // ── Re-sync by discord_id (called externally when platform state changes)
@@ -316,6 +373,7 @@ export function createSupportServerSyncFeature() {
       return {
         syncUserInSupportServer,
         syncUserByPlatformId,
+        syncAllSupportServerMembers,
         invalidateConfig,
         createUniversityRole,
         deleteUniversityRole,

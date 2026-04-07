@@ -23,8 +23,8 @@ const STEPS: Step[] = [
     tab: 'roles',
     target: 'roles-create-btn',
     title: 'Add your committee positions',
-    description: 'Define the roles that make up your committee — President, Treasurer, Game Reps, and more. Create as many as you need, then click Next when you\'re done.',
-    hint: 'Each role can have its own permissions — controlling who can manage trials, teams, events, and more.',
+    description: 'Define the roles that make up your committee: President, Treasurer, Game Reps, and more. Create as many as you need, then click Next when you\'re done.',
+    hint: 'Each role can have its own permissions, controlling who can manage trials, teams, events, and more.',
   },
   {
     tab: 'members',
@@ -46,13 +46,13 @@ const STEPS: Step[] = [
     title: 'Edit your public page',
     description: 'Customise what students see when they visit your society page. Add a hero image, list your teams, post achievements, and more.',
     optional: true,
-    hint: "You can skip this and come back later — your page will be visible once you're ready.",
+    hint: "You can skip this and come back later. Your page will be visible once you're ready.",
   },
   {
     tab: 'teams',
     target: 'teams-create-btn',
     title: 'Add your teams',
-    description: 'Create the teams students can sign up for trials to join. Each team is linked to a game — when players sign up for trials, they sign up per team.',
+    description: 'Create the teams students can sign up for trials to join. Each team is linked to a game, and when players sign up for trials, they sign up per team.',
     optional: true,
     hint: 'Add teams now so they\'re ready when you create your first trial.',
   },
@@ -60,7 +60,7 @@ const STEPS: Step[] = [
     tab: 'events',
     target: 'events-create-btn',
     title: 'Any events coming up?',
-    description: 'Create events for your society here — socials, tournaments, watch parties, and more. You can also import events directly from your Discord server.',
+    description: 'Create events for your society here: socials, tournaments, watch parties, and more. You can also import events directly from your Discord server.',
     optional: true,
     hint: 'Events can be imported from Discord or created manually at any time.',
   },
@@ -307,7 +307,7 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
     };
   };
 
-  // SVG spotlight overlay — skipped for large targets that fill the viewport
+  // SVG spotlight overlay - skipped for large targets that fill the viewport
   // (spotlighting them would black out the entire screen, defeating the purpose)
   const renderOverlay = () => {
     if (!rect) return null;

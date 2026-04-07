@@ -657,7 +657,7 @@ const CommitteeDashboard = () => {
                   Set up your contact information
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                  Your university page has no contact methods — other societies and visitors cannot reach you. Add at least one contact method in Settings.
+                  Your university page has no contact methods. Other societies and visitors cannot reach you - add at least one contact method in Settings.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">

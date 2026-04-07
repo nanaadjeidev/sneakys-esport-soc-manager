@@ -54,6 +54,7 @@ const UniversityBody = z.object({
   society_name: z.string().optional().nullable(),
   url_slug: z.string().min(3).max(100).optional(),
   open_enrollment: z.boolean().optional(),
+  president_discord_id: z.string().optional().nullable(),
 });
 
 const UniversityUpdateBody = UniversityBody.partial();
@@ -392,6 +393,14 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
       actionDetails: { uni_name, email_domain, society_name, url_slug: finalSlug },
       ipAddress: getClientIp(req)
     });
+
+    // If a president was pre-assigned, sync their support server roles now so they
+    // immediately receive their university role and president role without needing
+    // to rejoin the server or wait for the next backfill.
+    if (president_discord_id) {
+      req.app.locals.discordBot?.getFeature?.('supportServerSync')
+        ?.syncUserInSupportServer(president_discord_id);
+    }
 
     res.status(201).json({ university: newUniversity });
   } catch (error) {
@@ -969,7 +978,7 @@ router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, r
       return res.status(400).json({ error: 'Cannot delete a platform admin. Demote them first.' });
     }
 
-    // Check for trial templates created by this user — they use ON DELETE RESTRICT
+    // Check for trial templates created by this user - they use ON DELETE RESTRICT
     // and must be deleted or transferred before the user can be removed.
     const templateCheck = await req.db.query(
       'SELECT COUNT(*) AS count FROM TrialTemplate WHERE created_by = $1',
@@ -3277,9 +3286,19 @@ router.get('/server-stats', requirePlatformAdmin, async (req, res) => {
 const SupportServerBody = z.object({
   support_server_id: z.string().min(1).optional(),
   support_server_invite: z.string().url().or(z.string().length(0)).optional().nullable(),
+  patch_notes_channel_id: z.string().max(30).optional().nullable(),
+  patch_notes_format: z.enum(['embed', 'plain']).optional(),
+  patch_notes_ping: z.string().max(30).optional().nullable(),
   support_server_name: z.string().max(100).optional().nullable(),
   support_server_committee_role_id: z.string().optional().nullable(),
   support_server_admin_role_id: z.string().optional().nullable(),
+  support_server_president_role_id: z.string().optional().nullable(),
+  support_server_scrim_roles_channel_id: z.string().optional().nullable(),
+  support_server_scrims_channel_id: z.string().optional().nullable(),
+});
+
+const GameDiscordRoleBody = z.object({
+  discord_role_id: z.string().optional().nullable(),
 });
 
 const UniSupportRoleBody = z.object({
@@ -3300,11 +3319,17 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
            'support_server_invite',
            'support_server_name',
            'support_server_committee_role_id',
-           'support_server_admin_role_id'
+           'support_server_admin_role_id',
+           'support_server_president_role_id',
+           'support_server_scrim_roles_channel_id',
+           'support_server_scrims_channel_id',
+           'patch_notes_channel_id',
+           'patch_notes_format',
+           'patch_notes_ping'
          )`
       ),
       req.db.query(
-        `SELECT u.uni_id, u.uni_name, u.url_slug, u.support_server_role_id,
+        `SELECT u.uni_id, u.uni_name, u.url_slug, u.logo_url, u.support_server_role_id,
                 upc.accent_color
          FROM university u
          LEFT JOIN universitypageconfig upc ON upc.uni_id = u.uni_id
@@ -3312,6 +3337,25 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
          ORDER BY u.uni_name ASC`
       ),
     ]);
+
+    // Games query uses migration-134 column - degrade gracefully if not yet applied
+    let gamesRows = [];
+    try {
+      const gamesRes = await req.db.query(
+        `SELECT game_id, game_name, image_url, discord_role_id
+         FROM game ORDER BY game_name ASC`
+      );
+      gamesRows = gamesRes.rows;
+    } catch {
+      // Migration 134 not yet applied - return games without discord_role_id
+      try {
+        const gamesRes = await req.db.query(
+          `SELECT game_id, game_name, image_url, NULL::text AS discord_role_id
+           FROM game ORDER BY game_name ASC`
+        );
+        gamesRows = gamesRes.rows;
+      } catch { /* ignore */ }
+    }
 
     const config = {};
     for (const row of configRes.rows) config[row.key] = row.value;
@@ -3322,7 +3366,14 @@ router.get('/support-server', requirePlatformAdmin, async (req, res) => {
       support_server_name: config['support_server_name'] || null,
       support_server_committee_role_id: config['support_server_committee_role_id'] || null,
       support_server_admin_role_id: config['support_server_admin_role_id'] || null,
+      support_server_president_role_id: config['support_server_president_role_id'] || null,
+      support_server_scrim_roles_channel_id: config['support_server_scrim_roles_channel_id'] || null,
+      support_server_scrims_channel_id: config['support_server_scrims_channel_id'] || null,
+      patch_notes_channel_id: config['patch_notes_channel_id'] || null,
+      patch_notes_format: config['patch_notes_format'] || 'embed',
+      patch_notes_ping: config['patch_notes_ping'] || 'everyone',
       universities: unisRes.rows,
+      games: gamesRows,
     });
   } catch (err) {
     logger.error('admin.support-server.get_failed', ctx(req, { error: err.message }));
@@ -3341,6 +3392,12 @@ router.put('/support-server', requirePlatformAdmin, validate(SupportServerBody),
     'support_server_name',
     'support_server_committee_role_id',
     'support_server_admin_role_id',
+    'support_server_president_role_id',
+    'support_server_scrim_roles_channel_id',
+    'support_server_scrims_channel_id',
+    'patch_notes_channel_id',
+    'patch_notes_format',
+    'patch_notes_ping',
   ];
 
   try {
@@ -3429,7 +3486,7 @@ router.post(
       if (!sync) return res.status(503).json({ error: 'Discord bot is not available' });
 
       const roleId = await sync.createUniversityRole(parseInt(uni_id), uni_name, accent_color);
-      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role — check bot permissions and support server config' });
+      if (!roleId) return res.status(502).json({ error: 'Failed to create Discord role - check bot permissions and support server config' });
 
       await createAuditLog(req, 'university_support_role_created', { uni_id, role_id: roleId });
       logger.info('admin.support-server.role-created', ctx(req, { uni_id, role_id: roleId }));
@@ -3440,6 +3497,120 @@ router.post(
     }
   }
 );
+
+/**
+ * PUT /api/admin/support-server/game/:game_id/role
+ * Set the Discord ping role ID for a specific game (used in the scrim roles channel).
+ */
+router.put(
+  '/support-server/game/:game_id/role',
+  requirePlatformAdmin,
+  validate(GameIdParams, 'params'),
+  validate(GameDiscordRoleBody),
+  async (req, res) => {
+    const { game_id } = req.params;
+    const { discord_role_id } = req.body;
+    try {
+      await req.db.query(
+        `UPDATE game SET discord_role_id = $1 WHERE game_id = $2`,
+        [discord_role_id || null, game_id]
+      );
+      await createAuditLog(req, 'game_discord_role_updated', { game_id, discord_role_id });
+      res.json({ ok: true });
+    } catch (err) {
+      logger.error('admin.support-server.game-role-update_failed', ctx(req, { error: err.message }));
+      res.status(500).json({ error: 'Failed to update game Discord role' });
+    }
+  }
+);
+
+/**
+ * POST /api/admin/support-server/games/create-all-roles
+ * Auto-create a Discord role in the support server for every game that lacks one.
+ */
+router.post('/support-server/games/create-all-roles', requirePlatformAdmin, async (req, res) => {
+  const bot = req.app.locals.discordBot;
+  if (!bot) return res.status(503).json({ error: 'Discord bot is not available' });
+
+  try {
+    const cfgRes = await req.db.query(
+      `SELECT value FROM platform_config WHERE key = 'support_server_id'`
+    );
+    const supportServerId = cfgRes.rows[0]?.value;
+    if (!supportServerId) return res.status(400).json({ error: 'support_server_id not configured' });
+
+    const guild = await bot.client.guilds.fetch(supportServerId).catch(() => null);
+    if (!guild) return res.status(502).json({ error: 'Support server not found - check bot permissions' });
+
+    const gamesRes = await req.db.query(
+      `SELECT game_id, game_name FROM game WHERE discord_role_id IS NULL ORDER BY game_name ASC`
+    );
+
+    const created = [];
+    const failed = [];
+    for (const game of gamesRes.rows) {
+      try {
+        const role = await guild.roles.create({
+          name: game.game_name,
+          reason: `Auto-created scrim ping role for game: ${game.game_name}`,
+        });
+        await req.db.query(
+          `UPDATE game SET discord_role_id = $1 WHERE game_id = $2`,
+          [role.id, game.game_id]
+        );
+        created.push({ game_id: game.game_id, game_name: game.game_name, role_id: role.id });
+      } catch (err) {
+        failed.push({ game_id: game.game_id, game_name: game.game_name, error: err.message });
+      }
+    }
+
+    await createAuditLog(req, 'game_roles_bulk_created', { created: created.length, failed: failed.length });
+    logger.info('admin.support-server.game-roles-bulk-created', ctx(req, { created: created.length }));
+    res.json({ ok: true, created, failed });
+  } catch (err) {
+    logger.error('admin.support-server.create-all-game-roles_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to create game roles' });
+  }
+});
+
+/**
+ * POST /api/admin/support-server/sync-all
+ * Manually trigger a full role sync for all current support server members.
+ */
+router.post('/support-server/sync-all', requirePlatformAdmin, async (req, res) => {
+  const sync = req.app.locals.discordBot?.getFeature?.('supportServerSync');
+  if (!sync) return res.status(503).json({ error: 'Discord bot is not available' });
+
+  try {
+    const count = await sync.syncAllSupportServerMembers();
+    await createAuditLog(req, 'support_server_sync_all', { members_synced: count });
+    logger.info('admin.support-server.sync-all', ctx(req, { members_synced: count }));
+    res.json({ ok: true, members_synced: count });
+  } catch (err) {
+    logger.error('admin.support-server.sync-all_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to sync support server members' });
+  }
+});
+
+/**
+ * POST /api/admin/support-server/post-scrim-roles
+ * Post (or refresh) the scrim ping roles message in the configured channel.
+ */
+router.post('/support-server/post-scrim-roles', requirePlatformAdmin, async (req, res) => {
+  const scrimRoles = req.app.locals.discordBot?.getFeature?.('scrimRoles');
+  if (!scrimRoles) return res.status(503).json({ error: 'Discord bot is not available' });
+
+  try {
+    const messageId = await scrimRoles.postOrRefreshRolesMessage(req.db);
+    if (!messageId) return res.status(502).json({ error: 'Failed to post scrim roles message - check bot permissions and channel config' });
+    await createAuditLog(req, 'scrim_roles_message_posted', { message_id: messageId });
+    logger.info('admin.support-server.post-scrim-roles', ctx(req, { message_id: messageId }));
+    res.json({ ok: true, message_id: messageId });
+  } catch (err) {
+    logger.error('admin.support-server.post-scrim-roles_failed', ctx(req, { error: err.message }));
+    res.status(500).json({ error: 'Failed to post scrim roles message' });
+  }
+});
 
 // ─── Scrims Admin ─────────────────────────────────────────────────────────────
 
@@ -3873,6 +4044,76 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
       actionDetails: { version, title, changelog_id: entry.changelog_id },
       ipAddress: getClientIp(req),
     });
+
+    // Fire-and-forget: post patch notes embed to configured Discord channel
+    (async () => {
+      try {
+        const [chanCfg, fmtCfg, pingSetting] = await Promise.all([
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_channel_id'`),
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_format'`),
+          req.db.query(`SELECT value FROM platform_config WHERE key = 'patch_notes_ping'`),
+        ]);
+        const channelId = chanCfg.rows[0]?.value;
+        if (!channelId) return;
+
+        const discordClient = req.app.locals.discordBot?.client;
+        if (!discordClient) return;
+
+        const channel = await discordClient.channels.fetch(channelId).catch(() => null);
+        if (!channel?.isTextBased()) return;
+
+        const platformUrl = process.env.PLATFORM_URL || 'https://esportsunihub.com';
+        const changelogUrl = `${platformUrl}/about?tab=changelog&v=${encodeURIComponent(version)}`;
+        const useEmbed = (fmtCfg.rows[0]?.value || 'embed') !== 'plain';
+        const pingValue = pingSetting.rows[0]?.value || 'everyone';
+        // 'everyone' → @everyone, 'none' → no ping, anything else is a role ID
+        const pingStr = pingValue === 'everyone' ? '@everyone'
+          : pingValue === 'none' ? ''
+          : `<@&${pingValue}>`;
+
+        if (useEmbed) {
+          // Parse Markdown content into embed fields (one per ### heading)
+          const fields = [];
+          let preamble = '';
+          let current = null;
+          for (const line of content.split('\n')) {
+            const h = line.match(/^#{1,3}\s+(.+)/);
+            if (h) {
+              if (current) fields.push(current);
+              current = { name: h[1].trim(), lines: [] };
+            } else if (current) {
+              if (line.trim()) current.lines.push(line);
+            } else if (line.trim()) {
+              preamble += line + '\n';
+            }
+          }
+          if (current) fields.push(current);
+
+          await channel.send({
+            content: pingStr || undefined,
+            embeds: [{
+              title: `${version}: ${title}`,
+              url: changelogUrl,
+              color: 0x6366f1,
+              description: preamble.trim() || undefined,
+              fields: fields.map(f => ({
+                name: f.name,
+                value: f.lines.join('\n').slice(0, 1024) || '\u200b',
+                inline: false,
+              })),
+              footer: { text: "Sneaky's Esports Uni Hub · Platform Update" },
+              timestamp: new Date().toISOString(),
+            }],
+          });
+        } else {
+          // Plain formatted message
+          const body = content.slice(0, 1900);
+          await channel.send(`${pingStr ? pingStr + '\n' : ''}**Platform Update ${version}: ${title}**\n${changelogUrl}\n\n${body}`);
+        }
+      } catch (err) {
+        logger.error('admin.changelog.discord_notify_failed', ctx(req, { error: err.message }));
+      }
+    })();
 
     res.status(201).json({ entry });
   } catch (error) {

@@ -22,7 +22,7 @@ const LAYOUTS = [
   {
     value: 'list',
     label: 'List',
-    desc: 'Horizontal rows — avatar on the left, name and description on the right.',
+    desc: 'Horizontal rows: avatar on the left, name and description on the right.',
     preview: (accent: string) => (
       <div className="space-y-1 w-full">
         {[0, 1, 2].map(i => (
@@ -37,7 +37,7 @@ const LAYOUTS = [
   {
     value: 'cards_with_role',
     label: 'Role cards',
-    desc: 'Flat grid — role shown as a badge inside each card, no separate role headers.',
+    desc: 'Flat grid: role shown as a badge inside each card, no separate role headers.',
     preview: (accent: string) => (
       <div className="flex flex-wrap gap-1 justify-center">
         {[0, 1, 2].map(i => (

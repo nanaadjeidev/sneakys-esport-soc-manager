@@ -124,7 +124,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
   useEffect(() => {
     if (view === 'inbox' || view === 'read') {
       pollRef.current = setInterval(() => {
-        // Silent background refresh — don't show the loading spinner
+        // Silent background refresh - don't show the loading spinner
         fetch(`/api/committee/${uniId}/mail/inbox`, { credentials: 'include' })
           .then(r => r.ok ? r.json() : null)
           .then(data => { if (data) setInbox(data.mail || []); })

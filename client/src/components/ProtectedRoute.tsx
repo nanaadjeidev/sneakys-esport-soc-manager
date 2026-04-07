@@ -11,7 +11,7 @@ interface ProtectedRouteProps {
  * ProtectedRoute Component
  * Wraps routes that require authentication or admin access
  *
- * @param children - Components to render if authorized
+ * @param children - Components to render if authorised
  * @param requireAdmin - If true, requires platform admin access
  */
 export const ProtectedRoute = ({ children, requireAdmin = false }: ProtectedRouteProps) => {
@@ -40,11 +40,11 @@ export const ProtectedRoute = ({ children, requireAdmin = false }: ProtectedRout
     return <Navigate to="/" replace />;
   }
 
-  // Redirect to unauthorized page if admin access required but user is not admin
+  // Redirect to unauthorised page if admin access required but user is not admin
   if (requireAdmin && !isPlatformAdmin) {
     return <Navigate to="/unauthorized" replace />;
   }
 
-  // User is authorized, render children
+  // User is authorised, render children
   return <>{children}</>;
 };

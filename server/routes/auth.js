@@ -12,7 +12,7 @@ const router = express.Router();
 /**
  * Checks for any pending committee invites for the given Discord username and
  * assigns the user to those roles immediately. Safe to call on every session
- * load — it exits quickly when there are no pending invites.
+ * load - it exits quickly when there are no pending invites.
  */
 async function applyPendingCommitteeInvites(db, userId, discordUsername) {
   if (!discordUsername) return;
@@ -80,7 +80,7 @@ const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`;
 const DISCORD_USER_URL = `${DISCORD_API_BASE}/users/@me`;
 
 // Route: GET /api/auth/discord
-// Initiates Discord OAuth flow by redirecting to Discord's authorization page
+// Initiates Discord OAuth flow by redirecting to Discord's authorisation page
 router.get('/discord', (req, res) => {
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
@@ -99,7 +99,7 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   const { code } = req.query;
 
   try {
-    // Exchange authorization code for access token
+    // Exchange authorisation code for access token
     const tokenResponse = await axios.post(
       DISCORD_TOKEN_URL,
       new URLSearchParams({
@@ -206,41 +206,65 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
-    // Fire-and-forget: auto-assign president role if this Discord ID was pre-registered on a university
-    if (user.discord_id && user.uni_id) {
+    // Fire-and-forget: auto-assign president role if this Discord ID was pre-registered on a university.
+    //
+    // Two cases handled:
+    //   1. New user with no uni_id: we look up by discord_id alone, set their uni_id,
+    //      assign the president committee role, then sync support server roles.
+    //   2. Returning user whose uni_id already matches: same role assignment + sync.
+    if (user.discord_id) {
       (async () => {
         try {
+          // Look up any university that has this discord_id pre-registered as president.
+          // If the user already has a uni_id, restrict to that university only.
           const presidentMatch = await req.db.query(
             `SELECT u.uni_id, cr.role_id, cr.role_name, u.uni_name
              FROM University u
              JOIN CommitteeRole cr ON cr.uni_id = u.uni_id AND cr.is_president = TRUE
-             WHERE u.president_discord_id = $1 AND u.uni_id = $2`,
-            [user.discord_id, user.uni_id]
+             WHERE u.president_discord_id = $1
+               AND ($2::int IS NULL OR u.uni_id = $2)`,
+            [user.discord_id, user.uni_id || null]
           );
-          if (presidentMatch.rows.length > 0) {
-            const match = presidentMatch.rows[0];
-            // Only assign if no active president already
-            const existing = await req.db.query(
-              `SELECT ucr.user_id FROM UserCommitteeRole ucr
-               JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
-               WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
-              [match.uni_id]
+          if (presidentMatch.rows.length === 0) return;
+
+          const match = presidentMatch.rows[0];
+
+          // Only assign if no active president already exists for that university
+          const existing = await req.db.query(
+            `SELECT ucr.user_id FROM UserCommitteeRole ucr
+             JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
+             WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
+            [match.uni_id]
+          );
+          if (existing.rows.length > 0) return;
+
+          // If the user has no uni_id yet, set it now so they land in the right university
+          if (!user.uni_id) {
+            await req.db.query(
+              `UPDATE "User" SET uni_id = $1 WHERE user_id = $2`,
+              [match.uni_id, user.user_id]
             );
-            if (existing.rows.length === 0) {
-              await req.db.query(
-                `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
-                 VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
-                 ON CONFLICT DO NOTHING`,
-                [user.user_id, match.role_id]
-              );
-              await req.db.query(
-                `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
-                 VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
-                [user.user_id, match.uni_id, `Welcome, President!`, `You've been automatically assigned as President of ${match.uni_name}. Click to access your committee portal.`]
-              );
-              logger.info('auth.president.auto_assigned', { event: 'auth.president.auto_assigned', userId: user.user_id, uniId: match.uni_id });
-            }
+            user = { ...user, uni_id: match.uni_id };
+            logger.info('auth.president.uni_set', { event: 'auth.president.uni_set', userId: user.user_id, uniId: match.uni_id });
           }
+
+          await req.db.query(
+            `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+             VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+             ON CONFLICT DO NOTHING`,
+            [user.user_id, match.role_id]
+          );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+            [user.user_id, match.uni_id, `Welcome, President!`, `You've been automatically assigned as President of ${match.uni_name}. Click to access your committee portal.`]
+          );
+
+          logger.info('auth.president.auto_assigned', { event: 'auth.president.auto_assigned', userId: user.user_id, uniId: match.uni_id });
+
+          // Sync support server roles so the president role is assigned immediately
+          req.app.locals.discordBot?.getFeature?.('supportServerSync')
+            ?.syncUserInSupportServer(user.discord_id);
         } catch (err) {
           logger.warn('auth.president.auto_assign_failed', { event: 'auth.president.auto_assign_failed', userId: user.user_id, error: err.message });
         }

@@ -385,6 +385,23 @@ router.post('/request', requireAuth, validate(PostRequestSchema), async (req, re
       gameId: game_id,
       matchType: match_type,
     }));
+
+    // Fire-and-forget: post announcement to the support server scrims channel
+    const scrimAutomation = req.app.locals.discordBot?.getFeature?.('scrimAutomation');
+    if (scrimAutomation) {
+      const teamData = teamResult.rows[0];
+      scrimAutomation.postScrimRequestAnnouncement({
+        requestId,
+        teamId: team_id,
+        uniId: uni_id,
+        gameId: game_id,
+        matchType: match_type,
+        message: message || null,
+        scheduledAt: scheduled_at || null,
+        db: req.db,
+      }).catch(err => logger.warn('scrim.announcement.failed', { requestId, error: err.message }));
+    }
+
     res.json({ success: true, request_id: requestId });
   } catch (error) {
     logger.error('scrim.request.post_failed', ctx(req, { teamId: team_id, error: error.message }));
@@ -424,6 +441,12 @@ router.delete('/request/:id', validate(IdParams, 'params'), async (req, res) => 
       "UPDATE scrim_request SET status = 'cancelled' WHERE request_id = $1",
       [requestId]
     );
+
+    // Delete the support server announcement if one was posted
+    req.app.locals.discordBot?.getFeature?.('scrimAutomation')
+      ?.deleteScrimRequestAnnouncement(requestId, req.db)
+      ?.catch(err => logger.warn('scrim.announcement.delete_failed', { requestId, error: err.message }));
+
     logger.info('scrim.request.cancelled', ctx(req, { event: 'scrim.request.cancelled', requestId }));
     res.json({ success: true });
   } catch (error) {

@@ -35,7 +35,7 @@ const CustomHtmlSection = ({ section, accentColor = '#6366f1', subtitleStyle, is
         height={height}
         className="rounded-xl border w-full"
         style={{ borderColor: `${accentColor}22` }}
-        // Intentionally no 'allow-same-origin' — prevents frame from reading cookies/localStorage
+        // Intentionally no 'allow-same-origin' - prevents frame from reading cookies/localStorage
         sandbox="allow-scripts allow-popups allow-forms"
         loading="lazy"
       />

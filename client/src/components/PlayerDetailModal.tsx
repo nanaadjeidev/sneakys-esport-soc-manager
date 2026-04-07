@@ -124,7 +124,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
     if (allEntries.length === 0) return null;
 
-    // Weighted average across all matches, normalized to 0-100
+    // Weighted average across all matches, normalised to 0-100
     const totalWeight = allEntries.reduce((sum, e) => sum + e.weight, 0);
     const weightedSum = allEntries.reduce((sum, e) => sum + e.score * e.weight, 0);
     const weightedAvg100 = totalWeight > 0 ? (weightedSum / totalWeight / 10) * 100 : 0;

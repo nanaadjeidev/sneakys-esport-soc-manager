@@ -32,20 +32,23 @@ router.get('/', async (req, res) => {
       teamsRes,
       trialsRes,
       matchesRes,
+      inviteRes,
     ] = await Promise.all([
       db.query('SELECT COUNT(*) FROM "User" WHERE is_deleted = FALSE'),
       db.query('SELECT COUNT(*) FROM University'),
       db.query('SELECT COUNT(*) FROM Team'),
       db.query("SELECT COUNT(*) FROM TrialSession WHERE status = 'closed'"),
       db.query("SELECT COUNT(*) FROM scrim_match WHERE status = 'completed'"),
+      db.query("SELECT value FROM platform_config WHERE key = 'support_server_invite'"),
     ]);
 
     const data = {
-      total_users:          parseInt(usersRes.rows[0].count),
-      total_universities:   parseInt(unisRes.rows[0].count),
-      total_teams:          parseInt(teamsRes.rows[0].count),
-      total_trials_run:     parseInt(trialsRes.rows[0].count),
-      total_matches_played: parseInt(matchesRes.rows[0].count),
+      total_users:           parseInt(usersRes.rows[0].count),
+      total_universities:    parseInt(unisRes.rows[0].count),
+      total_teams:           parseInt(teamsRes.rows[0].count),
+      total_trials_run:      parseInt(trialsRes.rows[0].count),
+      total_matches_played:  parseInt(matchesRes.rows[0].count),
+      support_server_invite: inviteRes.rows[0]?.value || null,
     };
 
     cache = { data, expiresAt: Date.now() + TTL_MS };
