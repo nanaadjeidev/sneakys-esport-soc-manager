@@ -280,11 +280,78 @@ export function createMemberSyncFeature() {
         }
       };
 
+      // Auto-assign committee roles on the platform when a user signs in or
+      // verifies their email, based on Discord roles they already hold in the
+      // university guild. Only inserts roles not already held — idempotent.
+      const syncCommitteeRolesFromDiscord = async (uniId, userId, discordId) => {
+        try {
+          const uniRes = await pool.query(
+            'SELECT discord_guild_id, uni_name FROM university WHERE uni_id = $1',
+            [uniId]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          const uniName = uniRes.rows[0]?.uni_name;
+          if (!guildId) return;
+
+          const guild = client.guilds.cache.get(guildId);
+          if (!guild) return;
+
+          const member = await guild.members.fetch(discordId).catch(() => null);
+          if (!member) return;
+
+          const mappedRolesRes = await pool.query(
+            `SELECT role_id, role_name, discord_role_id
+             FROM committeerole
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL AND discord_role_id != ''`,
+            [uniId]
+          );
+          if (mappedRolesRes.rows.length === 0) return;
+
+          const yearRes = await pool.query(
+            'SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE',
+            [uniId]
+          );
+          const yearId = yearRes.rows[0]?.year_id ?? null;
+
+          const memberRoleIds = new Set(member.roles.cache.keys());
+
+          for (const row of mappedRolesRes.rows) {
+            if (!memberRoleIds.has(row.discord_role_id)) continue;
+
+            const existing = await pool.query(
+              'SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE',
+              [userId, row.role_id]
+            );
+            if (existing.rows.length > 0) continue;
+
+            await pool.query(
+              `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)
+               ON CONFLICT DO NOTHING`,
+              [userId, row.role_id, yearId]
+            );
+
+            await pool.query(
+              `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+               VALUES ($1, $2, 'committee_position', $3, $4, '/committee')`,
+              [userId, uniId,
+               'Committee role assigned',
+               `You've been automatically assigned as ${row.role_name} at ${uniName} based on your Discord role.`]
+            );
+
+            console.log(`[memberSync] Auto-assigned committee role "${row.role_name}" to user ${userId} from Discord guild role`);
+          }
+        } catch (err) {
+          console.warn('[memberSync] syncCommitteeRolesFromDiscord error:', err.message);
+        }
+      };
+
       return {
         assignVerifiedRole,
         syncUserRoles,
         syncCommitteeRoleToDiscord,
         syncTeamRoles,
+        syncCommitteeRolesFromDiscord,
       };
     },
   };

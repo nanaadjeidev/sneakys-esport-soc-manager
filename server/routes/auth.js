@@ -300,6 +300,27 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
       })();
     }
 
+    // Fire-and-forget: auto-assign committee roles based on Discord guild roles the
+    // user already holds. Covers returning members who gained Discord roles before
+    // or between logins. Only runs when the user is linked to a university so the
+    // correct guild can be resolved.
+    if (user.discord_id && user.uni_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync?.syncCommitteeRolesFromDiscord) return;
+          await memberSync.syncCommitteeRolesFromDiscord(user.uni_id, user.user_id, user.discord_id);
+        } catch (err) {
+          logger.warn('auth.discord_committee_sync.failed', {
+            event: 'auth.discord_committee_sync.failed',
+            userId: user.user_id,
+            uniId: user.uni_id,
+            error: err.message,
+          });
+        }
+      })();
+    }
+
     // Always redirect to success - unverified users access the app in restricted mode
     // and can verify their university email from Settings.
     const baseUrl = process.env.DISCORD_REDIRECT_URI.replace('/api/auth/callback', '');
@@ -655,6 +676,28 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
             userId: verifiedUser.user_id,
             uniId: verifiedUser.uni_id,
             discordId: verifiedUser.discord_id,
+            trigger: 'email_verification',
+            error: err.message,
+          });
+        }
+      })();
+    }
+
+    // Fire-and-forget: auto-assign committee roles based on Discord guild roles.
+    // This is the primary trigger point for new users — they get uni_id here for
+    // the first time after email verification, so their guild roles can now be
+    // checked against the committee role mappings.
+    if (verifiedUser.discord_id && verifiedUser.uni_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync?.syncCommitteeRolesFromDiscord) return;
+          await memberSync.syncCommitteeRolesFromDiscord(verifiedUser.uni_id, verifiedUser.user_id, verifiedUser.discord_id);
+        } catch (err) {
+          logger.warn('auth.discord_committee_sync.failed', {
+            event: 'auth.discord_committee_sync.failed',
+            userId: verifiedUser.user_id,
+            uniId: verifiedUser.uni_id,
             trigger: 'email_verification',
             error: err.message,
           });
