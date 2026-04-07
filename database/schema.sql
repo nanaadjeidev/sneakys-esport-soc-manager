@@ -192,10 +192,13 @@ BEGIN
     END IF;
   ELSE
     NEW.email_domains := ARRAY(
-      SELECT DISTINCT LOWER(domain)::VARCHAR(100)
-      FROM unnest(NEW.email_domains) AS domain
-      WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
-      ORDER BY LOWER(domain)
+      SELECT normalized_domain
+      FROM (
+        SELECT DISTINCT LOWER(domain)::VARCHAR(100) AS normalized_domain
+        FROM unnest(NEW.email_domains) AS domain
+        WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
+      ) normalized_domains
+      ORDER BY normalized_domain
     );
 
     IF NEW.email_domain IS NULL OR BTRIM(NEW.email_domain) = '' THEN
