@@ -1,5 +1,19 @@
 # Patch Notes
 
+## v1.2.4-beta - 2026-04-07
+
+### New Features
+
+- Committee roles are now automatically assigned on the web platform when a user signs in or completes email verification, based on Discord roles they already hold in the university guild. Users who were given a Discord committee role before joining the platform — or between logins — no longer need to wait for a manual assignment from a president.
+
+### Internal Changes
+
+- Added `syncCommitteeRolesFromDiscord` to the `memberSync` Discord bot feature, exposed alongside the existing `syncUserRoles` and `syncCommitteeRoleToDiscord` methods.
+- Discord committee sync is fired from two points in the auth flow: the OAuth callback (for returning members) and the email verification completion (for new members receiving their `uni_id` for the first time).
+- Sync is fire-and-forget, fully idempotent, and degrades silently when the bot is offline or the user is not in the guild.
+- Added unit tests covering assignment, idempotency, no-match, guild-not-found, and user-not-in-guild cases.
+- Fixed a crash in `z.record()` Zod v4 usage in the manual signup schema (`trials-signups.js`) and added regression tests covering all `UpdateProfileBody` fields.
+
 ## v1.2.3-beta - 2026-04-06
 
 ### New Features

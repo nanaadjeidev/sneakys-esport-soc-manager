@@ -41,6 +41,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-03-18` to `2026-03-23` | Product expansion resumed: pre-trials, premium university pages, meetings, support server sync, scrim disputes/managers, alumni flows, society mail, changelog system |
 | `2026-03-25` to `2026-03-31` | Public page system expansion, NSE achievement import, guided onboarding and demo walkthroughs, mobile fixes, TypeScript cleanup, `v1.2.2-beta` |
 | `2026-04-01` to `2026-04-06` | Support server admin expansion, president-role syncing, scrim role announcements, About-page support links, and `v1.2.3-beta` release prep |
+| `2026-04-07` | Bidirectional Discord ↔ platform committee role sync completed: roles now auto-assign on login and email verification from guild roles; Zod v4 regression fixes and expanded validation test coverage; `v1.2.4-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -95,6 +96,7 @@ This section is useful if you need to explain not just "what phase happened when
 | NSE achievement import | `2026-03-25` | External content import tooling added |
 | Guided setup walkthrough | `2026-03-25` | Onboarding became productised |
 | Guided demo trial walkthrough | `2026-03-26` | Trial training and learnability improved |
+| Bidirectional Discord committee role sync on login | `2026-04-07` | Platform auto-assigns committee roles from Discord guild roles at login and email verification, closing the gap where Discord-role holders had to wait for manual assignment |
 
 ## Detailed Storyboard
 
