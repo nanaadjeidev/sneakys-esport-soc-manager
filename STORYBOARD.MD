@@ -42,7 +42,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-03-25` to `2026-03-31` | Public page system expansion, NSE achievement import, guided onboarding and demo walkthroughs, mobile fixes, TypeScript cleanup, `v1.2.2-beta` |
 | `2026-04-01` to `2026-04-06` | Support server admin expansion, president-role syncing, scrim role announcements, About-page support links, and `v1.2.3-beta` release prep |
 | `2026-04-07` | Bidirectional Discord ↔ platform committee role sync completed: roles now auto-assign on login and email verification from guild roles; Zod v4 regression fixes and expanded validation test coverage; `v1.2.4-beta` |
-| `2026-04-08` | Multi-domain university email support landed, email-notification links now jump users straight to the relevant settings section, email deliverability was hardened, and several dashboard/navigation UX fixes were shipped ahead of `v1.2.5-beta` |
+| `2026-04-08` | Multi-domain university email support landed, committee role management gained drag-and-drop ordering and hierarchy-aware admin controls, email-notification links now jump users straight to the relevant settings section, email deliverability was hardened, and several dashboard/navigation UX fixes were shipped ahead of `v1.2.5-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -98,6 +98,7 @@ This section is useful if you need to explain not just "what phase happened when
 | Guided setup walkthrough | `2026-03-25` | Onboarding became productised |
 | Guided demo trial walkthrough | `2026-03-26` | Trial training and learnability improved |
 | Bidirectional Discord committee role sync on login | `2026-04-07` | Platform auto-assigns committee roles from Discord guild roles at login and email verification, closing the gap where Discord-role holders had to wait for manual assignment |
+| Drag-and-drop committee role ordering | `2026-04-08` | Committee role management moved from manual order inputs to drag-and-drop reordering, with hierarchy-aware access for delegated admins |
 | Multi-domain university email support | `2026-04-08` | University verification and joining can now recognise more than one allowed email domain, reducing friction for students on alternate campus addresses |
 
 ## Detailed Storyboard

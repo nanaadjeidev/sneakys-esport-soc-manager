@@ -5,10 +5,12 @@
 ### New Features
 
 - Universities can now support multiple email domains for verification and joining, so members using alternative or legacy campus addresses can still connect to the correct society without manual intervention.
+- Committee role ordering can now be managed with drag-and-drop controls instead of manual number inputs, making role setup faster and easier to adjust.
 - Notification emails can now link directly into the email-notification settings area and automatically scroll to the relevant controls.
 
 ### Improvements
 
+- Committee admins can now manage role ordering and edit permissions for roles below their own level, making delegated society management more practical without giving away president-only control.
 - Platform emails were adjusted to improve deliverability, helping verification and notification messages land more reliably outside spam folders.
 
 ### Bug Fixes

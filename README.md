@@ -73,7 +73,7 @@ sneakys-esport-soc-manager/
 | `1.2.2-beta` | Previous documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, client-side type cleanup, and internal admin portal fixes |
 | `1.2.3-beta` | Previous documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |
 | `1.2.4-beta` | Previous documented release | 2026-04-07 | Automatically assigns platform committee roles from Discord guild roles on login and email verification; fixes Zod v4 `z.record()` crash in profile and signup validation |
-| `1.2.5-beta` | Current documented release | 2026-04-08 | Adds multi-domain university email support, notification-email deep links into settings, stronger email deliverability, and fixes the unverified dashboard banner and scrolling navbar transparency |
+| `1.2.5-beta` | Current documented release | 2026-04-08 | Adds multi-domain university email support, drag-and-drop committee role ordering, hierarchy-aware committee role management, notification-email deep links into settings, stronger email deliverability, and fixes the unverified dashboard banner and scrolling navbar transparency |
 
 ## Getting Started
 
