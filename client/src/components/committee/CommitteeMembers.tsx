@@ -33,6 +33,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const dialog = useDialog();
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
+  const [copiedInviteId, setCopiedInviteId] = useState<number | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -443,14 +444,32 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                     </p>
                   </div>
                 </div>
-                <button
-                  onClick={() => handleCancelInvite(invite.id)}
-                  disabled={cancellingInvite === invite.id}
-                  className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
-                  style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
-                >
-                  {cancellingInvite === invite.id ? '...' : 'Cancel'}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {user?.university?.url_slug && (
+                    <button
+                      onClick={() => {
+                        const url = `${window.location.origin}/login?uni=${user.university!.url_slug}&type=committee&by=${user.user_id}`;
+                        navigator.clipboard.writeText(url).then(() => {
+                          setCopiedInviteId(invite.id);
+                          setTimeout(() => setCopiedInviteId(null), 2000);
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}
+                      title="Copy login link to share"
+                    >
+                      {copiedInviteId === invite.id ? 'Copied!' : 'Copy link'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleCancelInvite(invite.id)}
+                    disabled={cancellingInvite === invite.id}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
+                  >
+                    {cancellingInvite === invite.id ? '...' : 'Cancel'}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -461,6 +480,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       {showAddModal && (
         <AddMemberModal
           uniId={uniId}
+          inviteLink={user?.university?.url_slug ? `${window.location.origin}/login?uni=${user.university.url_slug}&type=committee&by=${user.user_id}` : undefined}
           onClose={() => setShowAddModal(false)}
           onSuccess={() => {
             setShowAddModal(false);

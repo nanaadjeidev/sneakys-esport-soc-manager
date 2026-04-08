@@ -18,13 +18,14 @@ interface User {
 
 interface AddMemberModalProps {
   uniId: number;
+  inviteLink?: string;
   onClose: () => void;
   onSuccess: () => void;
 }
 
 type ActiveTab = 'existing' | 'pending';
 
-const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
+const AddMemberModal = ({ uniId, inviteLink, onClose, onSuccess }: AddMemberModalProps) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('existing');
   const [roles, setRoles] = useState<Role[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -41,6 +42,8 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
   const [isLoading, setIsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingSuccessName, setPendingSuccessName] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -96,7 +99,7 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
     setSubmitting(true);
     try {
       await committeeService.addPendingInvite(uniId, trimmed, pendingRole);
-      onSuccess();
+      setPendingSuccessName(trimmed);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send invite');
     } finally {
@@ -150,10 +153,10 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
 
         {/* Tabs */}
         <div className="flex gap-2 mb-6">
-          <button style={tabStyle('existing')} onClick={() => { setActiveTab('existing'); setError(null); }}>
+          <button style={tabStyle('existing')} onClick={() => { setActiveTab('existing'); setError(null); setPendingSuccessName(null); }}>
             Existing User
           </button>
-          <button style={tabStyle('pending')} onClick={() => { setActiveTab('pending'); setError(null); }}>
+          <button style={tabStyle('pending')} onClick={() => { setActiveTab('pending'); setError(null); setPendingSuccessName(null); }}>
             Pre-invite by Discord
           </button>
         </div>
@@ -254,6 +257,65 @@ const AddMemberModal = ({ uniId, onClose, onSuccess }: AddMemberModalProps) => {
               </button>
             </div>
           </form>
+        ) : pendingSuccessName ? (
+          <div className="space-y-5">
+            {/* Success banner */}
+            <div
+              className="rounded-lg px-4 py-3 flex items-center gap-3"
+              style={{ backgroundColor: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)' }}
+            >
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#22c55e' }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              <p className="text-sm font-medium" style={{ color: '#22c55e' }}>
+                Invite created for @{pendingSuccessName}
+              </p>
+            </div>
+
+            {inviteLink && (
+              <div>
+                <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
+                  Share this login link with them so they can sign in and get their role automatically:
+                </p>
+                <div
+                  className="flex items-center gap-2 rounded-lg border px-3 py-2"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33` }}
+                >
+                  <p
+                    className="flex-1 text-xs truncate font-mono"
+                    style={{ color: homeTheme.text.muted }}
+                  >
+                    {inviteLink}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(inviteLink).then(() => {
+                        setLinkCopied(true);
+                        setTimeout(() => setLinkCopied(false), 2000);
+                      });
+                    }}
+                    className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                    style={{
+                      background: linkCopied ? 'rgba(34,197,94,0.15)' : `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                      color: linkCopied ? '#22c55e' : 'white',
+                    }}
+                  >
+                    {linkCopied ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onSuccess}
+              className="w-full px-4 py-3 rounded-lg font-medium text-white transition-all duration-300"
+              style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+            >
+              Done
+            </button>
+          </div>
         ) : (
           <form onSubmit={handleSubmitPending} className="space-y-6">
             <div
