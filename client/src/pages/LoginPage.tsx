@@ -69,20 +69,40 @@ const LoginPage: React.FC = () => {
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden" style={{ backgroundColor: '#0a0a14' }}>
       <ParticleBackground particleCount={60} particleSpeed={0.25} />
 
+      {/* Grid pattern */}
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ background: 'radial-gradient(ellipse at center, rgba(10,10,20,0.55) 0%, rgba(10,10,20,0.85) 100%)', zIndex: 2 }}
+        style={{
+          backgroundImage: `
+            linear-gradient(rgba(99,102,241,0.07) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(99,102,241,0.07) 1px, transparent 1px)
+          `,
+          backgroundSize: '48px 48px',
+          zIndex: 1,
+        }}
+      />
+
+      {/* Radial vignette */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ background: 'radial-gradient(ellipse at center, rgba(10,10,20,0.35) 0%, rgba(10,10,20,0.92) 100%)', zIndex: 2 }}
       />
 
       <div
         className="relative z-10 w-full max-w-md mx-4 rounded-2xl px-8 py-10 flex flex-col items-center text-center"
         style={{
-          background: 'rgba(255,255,255,0.05)',
-          backdropFilter: 'blur(18px)',
-          border: '1px solid rgba(255,255,255,0.1)',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+          background: 'rgba(255,255,255,0.04)',
+          backdropFilter: 'blur(28px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+          border: '1px solid rgba(255,255,255,0.12)',
+          boxShadow: '0 0 0 1px rgba(99,102,241,0.15), 0 30px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08)',
         }}
       >
+        {/* Top shimmer line */}
+        <div
+          className="absolute top-0 left-8 right-8 h-px rounded-full"
+          style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent)' }}
+        />
         {/* Inviter row — only shown when ?by= is present */}
         {inviter && (
           <div className="flex items-center gap-2 mb-5">
