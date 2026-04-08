@@ -32,6 +32,7 @@ interface CommitteeMembersProps {
 const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const dialog = useDialog();
   const { user } = useAuth();
+  const [copied, setCopied] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -154,8 +155,25 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
             {members.length} active {members.length === 1 ? 'member' : 'members'}
           </p>
         </div>
-        {isPresident && (
-          <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap justify-end">
+          {user?.university?.url_slug && (
+            <button
+              onClick={() => {
+                const slug = user.university!.url_slug;
+                const url = `${window.location.origin}/login?uni=${slug}&type=committee&by=${user.user_id}`;
+                navigator.clipboard.writeText(url).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                });
+              }}
+              className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
+              style={{ border: `1px solid ${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+            >
+              {copied ? 'Copied!' : 'Copy committee invite link'}
+            </button>
+          )}
+          {isPresident && (
+            <>
             <button
               onClick={() => setShowHandoverModal(true)}
               className="px-4 py-2 rounded-lg font-medium transition-all duration-300"
@@ -176,8 +194,9 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
             >
               + Add Member
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Members by Role */}

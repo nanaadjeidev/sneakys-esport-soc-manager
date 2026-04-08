@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import ParticleBackground from '../components/ParticleBackground';
 
@@ -9,9 +9,28 @@ const DiscordIcon = () => (
   </svg>
 );
 
+interface InviterInfo {
+  display_name: string;
+  avatar_url: string | null;
+}
+
+interface UniInfo {
+  uni_name: string;
+  society_name: string | null;
+  logo_url: string | null;
+}
+
 const LoginPage: React.FC = () => {
   const { isAuthenticated, login, isLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const uniSlug = searchParams.get('uni');
+  const type = searchParams.get('type'); // 'committee' | null
+  const byUserId = searchParams.get('by');
+
+  const [inviter, setInviter] = useState<InviterInfo | null>(null);
+  const [uni, setUni] = useState<UniInfo | null>(null);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -19,20 +38,42 @@ const LoginPage: React.FC = () => {
     }
   }, [isAuthenticated, isLoading, navigate]);
 
+  useEffect(() => {
+    if (uniSlug) {
+      fetch(`/api/university/${encodeURIComponent(uniSlug)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data?.uni_name) setUni(data);
+        })
+        .catch(() => {});
+    }
+  }, [uniSlug]);
+
+  useEffect(() => {
+    if (byUserId) {
+      fetch(`/api/users/mini/${encodeURIComponent(byUserId)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { if (data) setInviter(data); })
+        .catch(() => {});
+    }
+  }, [byUserId]);
+
   if (isLoading) return null;
+
+  const uniDisplay = uni?.society_name || uni?.uni_name;
+  const destination = type === 'committee'
+    ? `${uniDisplay} committee`
+    : uniDisplay || null;
 
   return (
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden" style={{ backgroundColor: '#0a0a14' }}>
-      {/* Particle canvas */}
       <ParticleBackground particleCount={60} particleSpeed={0.25} />
 
-      {/* Dark gradient overlay so the card reads clearly */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{ background: 'radial-gradient(ellipse at center, rgba(10,10,20,0.55) 0%, rgba(10,10,20,0.85) 100%)', zIndex: 2 }}
       />
 
-      {/* Card */}
       <div
         className="relative z-10 w-full max-w-md mx-4 rounded-2xl px-8 py-10 flex flex-col items-center text-center"
         style={{
@@ -42,20 +83,41 @@ const LoginPage: React.FC = () => {
           boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
         }}
       >
-        {/* Logo mark */}
-        <div
-          className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
-          style={{ background: 'linear-gradient(135deg, #667eea, #764ba2)' }}
-        >
-          <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-              d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064" />
-          </svg>
-        </div>
+        {/* Inviter row — only shown when ?by= is present */}
+        {inviter && (
+          <div className="flex items-center gap-2 mb-5">
+            {inviter.avatar_url ? (
+              <img src={inviter.avatar_url} alt="" className="w-8 h-8 rounded-full flex-shrink-0" />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-indigo-500/40 flex-shrink-0" />
+            )}
+            <span className="text-sm font-medium" style={{ color: 'rgba(255,255,255,0.7)' }}>
+              {inviter.display_name}
+            </span>
+          </div>
+        )}
+
+        {/* Logo mark — shown when no inviter avatar */}
+        {!inviter && (
+          <div
+            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
+            style={{ background: 'linear-gradient(135deg, #667eea, #764ba2)' }}
+          >
+            <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064" />
+            </svg>
+          </div>
+        )}
 
         <h1 className="text-2xl font-bold text-white mb-2">
-          We're so happy to have you here!
+          {destination
+            ? inviter
+              ? `${inviter.display_name} invited you to join ${destination}`
+              : `You've been invited to join ${destination}`
+            : "We're so happy to have you here!"}
         </h1>
+
         <p className="text-sm mb-8" style={{ color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 }}>
           Sign in with Discord to get started. You'll be asked to verify your
           university email afterwards — but that can wait until you're ready.
