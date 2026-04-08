@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -19,6 +19,20 @@ const Navbar: React.FC = () => {
   const [showNotifDropdown, setShowNotifDropdown] = useState<boolean>(false);
   const [recentNotifs, setRecentNotifs] = useState<Notification[]>([]);
   const [committeeAddedNotif, setCommitteeAddedNotif] = useState<Notification | null>(null);
+  const navRef = useRef<HTMLElement>(null);
+
+  // Track navbar height (including unverified banner) as a CSS variable so pages
+  // can use padding-top: var(--navbar-height) instead of hardcoded values.
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const update = () =>
+      document.documentElement.style.setProperty('--navbar-height', `${el.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Add scroll effect
   useEffect(() => {
@@ -132,6 +146,7 @@ const Navbar: React.FC = () => {
 
   return (
     <nav
+      ref={navRef}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled ? 'backdrop-blur-md' : ''
       }`}

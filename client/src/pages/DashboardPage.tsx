@@ -310,7 +310,7 @@ const DashboardPage: React.FC = () => {
     return (
       <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
         <Navbar />
-        <div className="max-w-6xl mx-auto px-4 pt-24 pb-12 space-y-6">
+        <div className="max-w-6xl mx-auto px-4 pb-12 space-y-6" style={{ paddingTop: 'var(--navbar-height, 96px)' }}>
           <SkeletonLine w="w-48" h="h-8" />
           <div className="grid grid-cols-3 gap-4">
             <SkeletonLine h="h-20" />
@@ -400,7 +400,7 @@ const DashboardPage: React.FC = () => {
           borderColor: `${homeTheme.accents.primary}22`,
         }}
       >
-        <div className="max-w-6xl mx-auto px-4 pt-24 pb-8">
+        <div className="max-w-6xl mx-auto px-4 pb-8" style={{ paddingTop: 'var(--navbar-height, 96px)' }}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-3xl font-bold" style={{ color: homeTheme.text.primary }}>Dashboard</h1>
