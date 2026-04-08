@@ -92,10 +92,11 @@ const Toggle = ({ checked, onChange, disabled = false, 'aria-label': ariaLabel }
   </button>
 );
 
-interface CardProps { title: string; children: React.ReactNode; }
+interface CardProps { title: string; children: React.ReactNode; id?: string; }
 
-const Card = ({ title, children }: CardProps) => (
+const Card = ({ title, children, id }: CardProps) => (
   <div
+    id={id}
     className="rounded-2xl p-6 space-y-4"
     style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
   >
@@ -254,6 +255,18 @@ const SettingsPage = () => {
   const [deleteError, setDeleteError] = useState('');
 
   const uniSectionRef = useRef<HTMLDivElement>(null);
+
+  // Scroll to + briefly highlight the notifications section when arriving via email link
+  useEffect(() => {
+    if (window.location.hash !== '#email-notifications') return;
+    const el = document.getElementById('email-notifications');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.style.transition = 'box-shadow 0.3s ease';
+    el.style.boxShadow = `0 0 0 2px ${homeTheme.accents.primary}88`;
+    const t = setTimeout(() => { el.style.boxShadow = ''; }, 2000);
+    return () => clearTimeout(t);
+  }, []);
   const emailSaveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushSaveTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const discordSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -619,7 +632,7 @@ const SettingsPage = () => {
         </Card>
 
         {/* ── Notifications ── */}
-        <Card title="Notifications">
+        <Card title="Notifications" id="email-notifications">
           <p className="text-xs" style={{ color: homeTheme.text.muted }}>
             Choose how you want to be notified for each event type. Changes save automatically.
           </p>

@@ -4,7 +4,7 @@ import logger from './logger.js';
 
 const PLATFORM_NAME = "Sneaky's Esports Uni Hub";
 const PLATFORM_URL = process.env.PLATFORM_URL || 'https://sneakyunihub.com';
-const SETTINGS_URL = `${PLATFORM_URL}/settings`;
+const SETTINGS_URL = `${PLATFORM_URL}/settings#email-notifications`;
 
 /**
  * Strip HTML tags and decode common entities to produce a plain-text fallback.
