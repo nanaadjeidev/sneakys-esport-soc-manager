@@ -217,8 +217,12 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const fetchDiscordGuilds = async (): Promise<Guild[] | null> => {
     const data = await authService.getDiscordGuilds();
     const MANAGE_GUILD = 0x20;
+    const ADMINISTRATOR = 0x8;
     return ((data as unknown as { guilds?: Guild[] }).guilds || []).filter(
-      (g: Guild) => (parseInt(g.permissions) & MANAGE_GUILD) !== 0
+      (g: Guild) => {
+        const perms = parseInt(g.permissions);
+        return (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
+      }
     );
   };
 

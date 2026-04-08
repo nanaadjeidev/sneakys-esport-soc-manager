@@ -175,7 +175,8 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
 
     const permissions = parseInt(userGuild.permissions);
     const MANAGE_GUILD = 0x20;
-    if ((permissions & MANAGE_GUILD) === 0) {
+    const ADMINISTRATOR = 0x8;
+    if ((permissions & MANAGE_GUILD) === 0 && (permissions & ADMINISTRATOR) === 0) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 
@@ -267,7 +268,9 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     const userGuild = guilds.find(g => g.id === guild_id);
     if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
     const MANAGE_GUILD = 0x20;
-    if ((parseInt(userGuild.permissions) & MANAGE_GUILD) === 0) {
+    const ADMINISTRATOR = 0x8;
+    const guildPerms = parseInt(userGuild.permissions);
+    if ((guildPerms & MANAGE_GUILD) === 0 && (guildPerms & ADMINISTRATOR) === 0) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 
