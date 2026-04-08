@@ -60,8 +60,8 @@ const LoginPage: React.FC = () => {
 
   if (isLoading) return null;
 
-  const uniDisplay = uni?.society_name || uni?.uni_name;
-  const destination = type === 'committee'
+  const uniDisplay = uni?.society_name || uni?.uni_name || null;
+  const destination = type === 'committee' && uniDisplay
     ? `${uniDisplay} committee`
     : uniDisplay || null;
 
