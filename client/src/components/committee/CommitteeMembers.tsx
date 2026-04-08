@@ -157,11 +157,10 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
           </p>
         </div>
         <div className="flex gap-2 flex-wrap justify-end">
-          {user?.university?.url_slug && (
+          {user?.uni_slug && (
             <button
               onClick={() => {
-                const slug = user.university!.url_slug;
-                const url = `${window.location.origin}/login?uni=${slug}&type=committee&by=${user.user_id}`;
+                const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
                 navigator.clipboard.writeText(url).then(() => {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
@@ -445,10 +444,10 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {user?.university?.url_slug && (
+                  {user?.uni_slug && (
                     <button
                       onClick={() => {
-                        const url = `${window.location.origin}/login?uni=${user.university!.url_slug}&type=committee&by=${user.user_id}`;
+                        const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
                         navigator.clipboard.writeText(url).then(() => {
                           setCopiedInviteId(invite.id);
                           setTimeout(() => setCopiedInviteId(null), 2000);
@@ -480,7 +479,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       {showAddModal && (
         <AddMemberModal
           uniId={uniId}
-          inviteLink={user?.university?.url_slug ? `${window.location.origin}/login?uni=${user.university.url_slug}&type=committee&by=${user.user_id}` : undefined}
+          inviteLink={user?.uni_slug ? `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}` : undefined}
           onClose={() => setShowAddModal(false)}
           onSuccess={() => {
             setShowAddModal(false);
