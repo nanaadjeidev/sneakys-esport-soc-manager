@@ -707,8 +707,8 @@ const CommitteeDashboard = () => {
           {activeTab === 'members-portal' && <MembersPortal uniId={activeUniId!} />}
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} isAdmin={permissions.some((p: any) => p.permission_type === 'admin')} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
-          {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
-          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
+          {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
+          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
           {activeTab === 'templates' && <TemplatesManagement />}
           {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
