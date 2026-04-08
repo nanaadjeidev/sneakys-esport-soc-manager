@@ -1,5 +1,21 @@
 # Patch Notes
 
+## v1.2.5-beta - 2026-04-08
+
+### New Features
+
+- Universities can now support multiple email domains for verification and joining, so members using alternative or legacy campus addresses can still connect to the correct society without manual intervention.
+- Notification emails can now link directly into the email-notification settings area and automatically scroll to the relevant controls.
+
+### Improvements
+
+- Platform emails were adjusted to improve deliverability, helping verification and notification messages land more reliably outside spam folders.
+
+### Bug Fixes
+
+- Fixed the unverified-account banner so it no longer covers dashboard content or blocks clicks.
+- Fixed the site navbar and mobile menu turning transparent while scrolling.
+
 ## v1.2.4-beta - 2026-04-07
 
 ### New Features
@@ -51,7 +67,6 @@
 ### Internal Changes
 
 - Tightened client TypeScript types and shared service models across trial, public-page, audit-log, welfare, and profile-related code paths.
-- Internal fix for admin portals.
 
 ## v1.2.1-beta - 2026-03-27
 
