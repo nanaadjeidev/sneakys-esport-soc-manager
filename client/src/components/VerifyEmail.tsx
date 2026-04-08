@@ -176,6 +176,11 @@ const VerifyEmail: React.FC = () => {
               ? 'Enter your university email to join your university\'s esports community'
               : `We sent a verification code to ${universityEmail}`}
           </p>
+          {step === 2 && (
+            <p className="text-yellow-300/80 text-xs mt-2">
+              Can't find it? Check your junk or spam folder.
+            </p>
+          )}
         </div>
 
         {step === 1 ? (
