@@ -173,10 +173,11 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
       return res.status(400).json({ error: 'You are not a member of that server' });
     }
 
-    const permissions = parseInt(userGuild.permissions);
-    const MANAGE_GUILD = 0x20;
-    const ADMINISTRATOR = 0x8;
-    if ((permissions & MANAGE_GUILD) === 0 && (permissions & ADMINISTRATOR) === 0) {
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
+    const guildPerms = BigInt(userGuild.permissions || '0');
+    const hasGuildPerms = userGuild.owner || (guildPerms & MANAGE_GUILD) !== 0n || (guildPerms & ADMINISTRATOR) !== 0n;
+    if (!hasGuildPerms) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 
@@ -267,10 +268,11 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     const guilds = await getUserGuilds(token);
     const userGuild = guilds.find(g => g.id === guild_id);
     if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
-    const MANAGE_GUILD = 0x20;
-    const ADMINISTRATOR = 0x8;
-    const guildPerms = parseInt(userGuild.permissions);
-    if ((guildPerms & MANAGE_GUILD) === 0 && (guildPerms & ADMINISTRATOR) === 0) {
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
+    const committeeGuildPerms = BigInt(userGuild.permissions || '0');
+    const hasCommitteePerms = userGuild.owner || (committeeGuildPerms & MANAGE_GUILD) !== 0n || (committeeGuildPerms & ADMINISTRATOR) !== 0n;
+    if (!hasCommitteePerms) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 

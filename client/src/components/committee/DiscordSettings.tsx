@@ -11,6 +11,7 @@ interface Guild {
   name: string;
   icon: string | null;
   permissions: string;
+  owner?: boolean;
 }
 
 interface ChannelOption {
@@ -219,12 +220,13 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   // Fetch the user's Discord guilds - uses authService, special reconnect handling
   const fetchDiscordGuilds = async (): Promise<{ manageable: Guild[]; all: Guild[] } | null> => {
     const data = await authService.getDiscordGuilds();
-    const MANAGE_GUILD = 0x20;
-    const ADMINISTRATOR = 0x8;
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
     const all: Guild[] = (data as unknown as { guilds?: Guild[] }).guilds || [];
     const manageable = all.filter((g: Guild) => {
-      const perms = parseInt(g.permissions);
-      return (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
+      if (g.owner) return true;
+      const perms = BigInt(g.permissions);
+      return (perms & MANAGE_GUILD) !== 0n || (perms & ADMINISTRATOR) !== 0n;
     });
     return { manageable, all };
   };
@@ -538,8 +540,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 </label>
 
                 {(() => {
-                  const MANAGE_GUILD = 0x20;
-                  const ADMINISTRATOR = 0x8;
+                  const MANAGE_GUILD = BigInt(0x20);
+                  const ADMINISTRATOR = BigInt(0x8);
                   const pool = showAllServers ? allGuilds : guilds;
                   const filtered = guildSearch.trim()
                     ? pool.filter(g => g.name.toLowerCase().includes(guildSearch.toLowerCase()))
@@ -556,8 +558,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   return (
                     <div className="space-y-2 max-h-60 overflow-y-auto">
                       {filtered.map((guild) => {
-                        const perms = parseInt(guild.permissions);
-                        const hasPerms = (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
+                        const hasPerms = guild.owner || (() => { const p = BigInt(guild.permissions); return (p & MANAGE_GUILD) !== 0n || (p & ADMINISTRATOR) !== 0n; })();
                         return (
                           <button
                             key={guild.id}
