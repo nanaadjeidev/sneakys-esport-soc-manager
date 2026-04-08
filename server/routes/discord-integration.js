@@ -156,7 +156,7 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
 
     if (!botInGuild) {
       const clientId = process.env.DISCORD_CLIENT_ID;
-      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot&guild_id=${guild_id}`;
       return res.status(400).json({
         error: 'bot_not_in_guild',
         message: 'The bot is not in that server. Add it first.',
@@ -258,7 +258,7 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     const botInGuild = botClient?.guilds?.cache?.has(guild_id);
     if (!botInGuild) {
       const clientId = process.env.DISCORD_CLIENT_ID;
-      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot&guild_id=${guild_id}`;
       return res.status(400).json({ error: 'bot_not_in_guild', message: 'The bot is not in that server.', inviteUrl });
     }
 
