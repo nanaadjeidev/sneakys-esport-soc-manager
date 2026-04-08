@@ -11,7 +11,7 @@ interface AddUniversityModalProps {
 const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalProps) => {
   const [formData, setFormData] = useState({
     uni_name: '',
-    email_domain: '',
+    email_domains: '',
     logo_url: '',
     logo_file: null as File | null,
     open_enrollment: false,
@@ -19,6 +19,11 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const parsedEmailDomains = formData.email_domains
+    .split(/[\n,]+/)
+    .map((domain) => domain.trim().toLowerCase().replace(/^@+/, ''))
+    .filter(Boolean);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,14 +41,15 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
 
       await adminService.addUniversity({
         uni_name: formData.uni_name,
-        email_domain: formData.email_domain || undefined,
+        email_domain: parsedEmailDomains[0] || undefined,
+        email_domains: formData.open_enrollment ? undefined : parsedEmailDomains,
         logo_url: logoUrl,
         open_enrollment: formData.open_enrollment,
         president_discord_id: formData.president_discord_id || undefined,
       });
 
       // Reset form and close modal
-      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
+      setFormData({ uni_name: '', email_domains: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
       onSuccess();
       onClose();
     } catch (err) {
@@ -163,8 +169,8 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               </label>
               <input
                 type="text"
-                name="email_domain"
-                value={formData.email_domain}
+                name="email_domains"
+                value={formData.email_domains}
                 onChange={handleChange}
                 required={!formData.open_enrollment}
                 className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
@@ -173,10 +179,10 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                   borderColor: `${homeTheme.accents.primary}33`,
                   color: homeTheme.text.primary
                 }}
-                placeholder="e.g., myport.ac.uk"
+                placeholder="e.g., myport.ac.uk, port.ac.uk"
               />
               <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
-                The academic email domain (e.g., myport.ac.uk, ox.ac.uk)
+                Enter one or more academic domains, separated by commas or new lines
               </p>
             </div>
             )}

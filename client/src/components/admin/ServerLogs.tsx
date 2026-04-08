@@ -2,6 +2,23 @@ import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as adminService from '../../services/adminService';
 
+const LS_KEY = 'admin_server_logs_filters';
+
+function loadPersistedFilters() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistFilters(filters: Record<string, string>) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(filters));
+  } catch { /* ignore quota errors */ }
+}
+
 interface ServerLog {
   id: number;
   level: 'error' | 'warn' | 'info' | 'http' | 'debug';
@@ -54,17 +71,25 @@ const ServerLogs = () => {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  // Filters
-  const [level, setLevel] = useState('');
-  const [category, setCategory] = useState('');
-  const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  // Filters — initialised from localStorage so they survive navigation
+  const saved = loadPersistedFilters();
+  const [level, setLevel] = useState(saved.level ?? '');
+  const [category, setCategory] = useState(saved.category ?? '');
+  const [search, setSearch] = useState(saved.search ?? '');
+  const [startDate, setStartDate] = useState(saved.startDate ?? '');
+  const [endDate, setEndDate] = useState(saved.endDate ?? '');
+  const [statusCode, setStatusCode] = useState(saved.statusCode ?? '');
+  const [method, setMethod] = useState(saved.method ?? '');
   const [page, setPage] = useState(1);
 
   // Clear confirmation
   const [clearConfirm, setClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
+
+  // Persist filters to localStorage whenever they change
+  useEffect(() => {
+    persistFilters({ level, category, search, startDate, endDate, statusCode, method });
+  }, [level, category, search, startDate, endDate, statusCode, method]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -76,6 +101,8 @@ const ServerLogs = () => {
       if (search) params.set('search', search);
       if (startDate) params.set('start_date', startDate);
       if (endDate) params.set('end_date', endDate);
+      if (statusCode) params.set('status_code', statusCode);
+      if (method) params.set('method', method);
 
       const data = await adminService.getServerLogs(params);
       setLogs(data.logs as unknown as ServerLog[]);
@@ -85,7 +112,7 @@ const ServerLogs = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, level, category, search, startDate, endDate]);
+  }, [page, level, category, search, startDate, endDate, statusCode, method]);
 
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
 
@@ -223,6 +250,49 @@ const ServerLogs = () => {
           </select>
         </div>
 
+        {/* Status code */}
+        <div className="flex flex-col gap-1 min-w-[110px]">
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Status</label>
+          <select
+            value={statusCode}
+            onChange={e => setStatusCode(e.target.value)}
+            className="px-3 py-2 rounded-lg border text-sm outline-none"
+            style={selectStyle}
+          >
+            <option value="">All</option>
+            <option value="2xx">2xx</option>
+            <option value="3xx">3xx</option>
+            <option value="4xx">4xx</option>
+            <option value="5xx">5xx</option>
+            <option value="400">400</option>
+            <option value="401">401</option>
+            <option value="403">403</option>
+            <option value="404">404</option>
+            <option value="429">429</option>
+            <option value="500">500</option>
+            <option value="502">502</option>
+            <option value="503">503</option>
+          </select>
+        </div>
+
+        {/* Method */}
+        <div className="flex flex-col gap-1 min-w-[100px]">
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Method</label>
+          <select
+            value={method}
+            onChange={e => setMethod(e.target.value)}
+            className="px-3 py-2 rounded-lg border text-sm outline-none"
+            style={selectStyle}
+          >
+            <option value="">All</option>
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+        </div>
+
         {/* Search */}
         <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
           <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Search message or content</label>
@@ -268,7 +338,7 @@ const ServerLogs = () => {
           </button>
           <button
             type="button"
-            onClick={() => { setLevel(''); setCategory(''); setSearch(''); setStartDate(''); setEndDate(''); setPage(1); }}
+            onClick={() => { setLevel(''); setCategory(''); setSearch(''); setStartDate(''); setEndDate(''); setStatusCode(''); setMethod(''); setPage(1); }}
             className="px-4 py-2 rounded-lg text-sm border"
             style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
           >

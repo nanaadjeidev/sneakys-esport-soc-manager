@@ -135,23 +135,87 @@ CREATE FUNCTION public.validate_university_email() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 DECLARE
-    uni_domain TEXT;
+    uni_domains TEXT[];
 BEGIN
-    -- Only validate if both university_email and uni_id are provided
     IF NEW.university_email IS NOT NULL AND NEW.uni_id IS NOT NULL THEN
-        -- Get the email domain for the user's university
-        SELECT email_domain INTO uni_domain
+        SELECT email_domains::TEXT[] INTO uni_domains
         FROM University
         WHERE uni_id = NEW.uni_id;
 
-        -- Check if the university email ends with the university's domain
-        IF NOT (NEW.university_email LIKE '%@' || uni_domain OR
-                NEW.university_email LIKE '%@%.' || uni_domain) THEN
-            RAISE EXCEPTION 'University email must end with university domain: %', uni_domain;
+        IF uni_domains IS NULL OR NOT EXISTS (
+            SELECT 1
+            FROM unnest(uni_domains) AS uni_domain
+            WHERE NEW.university_email LIKE '%@' || uni_domain
+               OR NEW.university_email LIKE '%@%.' || uni_domain
+        ) THEN
+            RAISE EXCEPTION 'University email must end with one of the university domains: %', array_to_string(uni_domains, ', ');
         END IF;
     END IF;
 
     RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: validate_university_email_domains(character varying[], boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_university_email_domains(domains character varying[], is_open_enrollment boolean) RETURNS boolean
+    LANGUAGE sql
+    IMMUTABLE
+    AS $$
+  SELECT
+    cardinality(domains) > 0
+    AND (
+      is_open_enrollment = TRUE
+      OR NOT EXISTS (
+        SELECT 1
+        FROM unnest(domains) AS domain
+        WHERE domain !~ '\.(edu|ac\.uk|edu\.au|ac\.nz|ac\.za|edu\.sg|ac\.jp|edu\.cn|ac\.in|edu\.my|ac\.th|edu\.hk|ac\.kr|edu\.tw|ac\.at|edu\.br|ac\.il|edu\.tr|ac\.id|edu\.ph|ac\.ae|edu\.sa|edu\.eg|ac\.ir|edu\.pk|ac\.lk|edu\.bd|ac\.np|edu\.vn|ac\.mw|edu\.ng|ac\.ug|edu\.gh|ac\.ke|edu\.et|ac\.tz|edu\.zm|ac\.zw|edu\.bw|ac\.mz|ac\.ma|edu\.dz|ac\.tn|edu\.jo|ac\.lb|edu\.sy|ac\.iq|edu\.ye|ac\.om|edu\.kw|ac\.qa|edu\.bh|ac\.cy|edu\.mt|ac\.is|edu\.ee|ac\.lv|edu\.lt|ac\.by|edu\.ua|ac\.md|edu\.ge|ac\.am|edu\.az|ac\.kz|edu\.uz|ac\.tm|edu\.kg|ac\.tj|edu\.mn|ac\.fj|edu\.pg|ac\.ws|edu\.to|ac\.vu|edu\.sb|ac\.ki|edu\.tv|ac\.pw|edu\.mh|ac\.fm|edu\.gu|ac\.mp|edu\.as|ac\.vi|edu\.pr|ac\.do|edu\.jm|ac\.tt|edu\.bb|ac\.gd|edu\.lc|ac\.vc|edu\.ag|ac\.kn|edu\.dm|ac\.ms|edu\.vg|ac\.ky|edu\.bz|ac\.gt|edu\.hn|ac\.sv|edu\.ni|ac\.cr|edu\.pa|ac\.co|edu\.ve|ac\.gy|edu\.sr|ac\.gf|edu\.ec|ac\.pe|edu\.bo|ac\.py|edu\.uy|ac\.ar|edu\.cl|ac\.fk|edu\.gs|ac\.sh|edu\.tc|ac\.bm|edu\.gl|ac\.fo|edu\.ax|edu\.fi|ac\.se|edu\.no|ac\.dk|edu\.de|ac\.pl|edu\.cz|ac\.sk|edu\.hu|ac\.ro|edu\.bg|ac\.gr|edu\.mk|edu\.al|ac\.rs|edu\.hr|ac\.si|edu\.ba|edu\.me|ac\.xk)$'
+      )
+    );
+$$;
+
+
+--
+-- Name: sync_university_email_domains(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_university_email_domains() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.email_domains IS NULL OR cardinality(NEW.email_domains) = 0 THEN
+    IF NEW.email_domain IS NOT NULL THEN
+      NEW.email_domains := ARRAY[LOWER(NEW.email_domain)::VARCHAR(100)];
+    END IF;
+  ELSE
+    NEW.email_domains := ARRAY(
+      SELECT normalized_domain
+      FROM (
+        SELECT LOWER(domain)::VARCHAR(100) AS normalized_domain, MIN(ord) AS first_ord
+        FROM unnest(NEW.email_domains) WITH ORDINALITY AS domains(domain, ord)
+        WHERE domain IS NOT NULL AND BTRIM(domain) <> ''
+        GROUP BY LOWER(domain)::VARCHAR(100)
+      ) normalized_domains
+      ORDER BY first_ord
+    );
+
+    IF NEW.email_domain IS NULL OR BTRIM(NEW.email_domain) = '' THEN
+      NEW.email_domain := NEW.email_domains[1];
+    END IF;
+  END IF;
+
+  IF NEW.email_domain IS NOT NULL THEN
+    NEW.email_domain := LOWER(NEW.email_domain);
+  END IF;
+
+  IF NEW.email_domains IS NOT NULL AND cardinality(NEW.email_domains) > 0 THEN
+    NEW.email_domain := NEW.email_domains[1];
+  END IF;
+
+  RETURN NEW;
 END;
 $$;
 
@@ -1364,6 +1428,7 @@ CREATE TABLE public.university (
     uni_id integer NOT NULL,
     uni_name character varying(255) NOT NULL,
     email_domain character varying(100) NOT NULL,
+    email_domains character varying(100)[] NOT NULL,
     logo_url character varying(500),
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     society_name character varying(255),
@@ -1377,7 +1442,7 @@ CREATE TABLE public.university (
     discord_verified_role_id character varying(30),
     discord_announcement_channel_ids jsonb DEFAULT '[]'::jsonb,
     open_enrollment boolean DEFAULT false NOT NULL,
-    CONSTRAINT chk_email_domain_academic CHECK ((open_enrollment = TRUE OR ((email_domain)::text ~ '\.(edu|ac\.uk|edu\.au|ac\.nz|ac\.za|edu\.sg|ac\.jp|edu\.cn|ac\.in|edu\.my|ac\.th|edu\.hk|ac\.kr|edu\.tw|ac\.at|edu\.br|ac\.il|edu\.tr|ac\.id|edu\.ph|ac\.ae|edu\.sa|edu\.eg|ac\.ir|edu\.pk|ac\.lk|edu\.bd|ac\.np|edu\.vn|ac\.mw|edu\.ng|ac\.ug|edu\.gh|ac\.ke|edu\.et|ac\.tz|edu\.zm|ac\.zw|edu\.bw|ac\.mz|ac\.ma|edu\.dz|ac\.tn|edu\.jo|ac\.lb|edu\.sy|ac\.iq|edu\.ye|ac\.om|edu\.kw|ac\.qa|edu\.bh|ac\.cy|edu\.mt|ac\.is|edu\.ee|ac\.lv|edu\.lt|ac\.by|edu\.ua|ac\.md|edu\.ge|ac\.am|edu\.az|ac\.kz|edu\.uz|ac\.tm|edu\.kg|ac\.tj|edu\.mn|ac\.fj|edu\.pg|ac\.ws|edu\.to|ac\.vu|edu\.sb|ac\.ki|edu\.tv|ac\.pw|edu\.mh|ac\.fm|edu\.gu|ac\.mp|edu\.as|ac\.vi|edu\.pr|ac\.do|edu\.jm|ac\.tt|edu\.bb|ac\.gd|edu\.lc|ac\.vc|edu\.ag|ac\.kn|edu\.dm|ac\.ms|edu\.vg|ac\.ky|edu\.bz|ac\.gt|edu\.hn|ac\.sv|edu\.ni|ac\.cr|edu\.pa|ac\.co|edu\.ve|ac\.gy|edu\.sr|ac\.gf|edu\.ec|ac\.pe|edu\.bo|ac\.py|edu\.uy|ac\.ar|edu\.cl|ac\.fk|edu\.gs|ac\.sh|edu\.tc|ac\.bm|edu\.gl|ac\.fo|edu\.ax|edu\.fi|ac\.se|edu\.no|ac\.dk|edu\.de|ac\.pl|edu\.cz|ac\.sk|edu\.hu|ac\.ro|edu\.bg|ac\.gr|edu\.mk|edu\.al|ac\.rs|edu\.hr|ac\.si|edu\.ba|edu\.me|ac\.xk)$'::text))),
+    CONSTRAINT chk_email_domains_academic CHECK (public.validate_university_email_domains(email_domains, open_enrollment)),
     CONSTRAINT chk_url_slug_format CHECK ((((url_slug)::text ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'::text) AND (length((url_slug)::text) >= 3) AND (length((url_slug)::text) <= 100)))
 );
 
@@ -1394,6 +1459,13 @@ COMMENT ON TABLE public.university IS 'Universities participating in the esports
 --
 
 COMMENT ON COLUMN public.university.email_domain IS 'Academic email domain for student verification (must end with .edu, .ac.uk, .edu.au, etc.)';
+
+
+--
+-- Name: COLUMN university.email_domains; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.university.email_domains IS 'All accepted academic email domains for student verification. Emails may match any full domain or subdomain suffix.';
 
 
 --
@@ -2559,6 +2631,13 @@ CREATE TRIGGER trg_validate_university_email BEFORE INSERT OR UPDATE OF universi
 
 
 --
+-- Name: university trg_sync_university_email_domains; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_sync_university_email_domains BEFORE INSERT OR UPDATE OF email_domain, email_domains ON public.university FOR EACH ROW EXECUTE FUNCTION public.sync_university_email_domains();
+
+
+--
 -- Name: committeetask committeetask_assigned_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3139,4 +3218,3 @@ CREATE INDEX IF NOT EXISTS idx_scrim_result_match    ON public.scrim_result(matc
 --
 
 \unrestrict DyTNfiHiTa57IdlT8lYsMwfiV4t0MMKExFd3CXy5EdqByjMmQFRuwB81PhhW9io
-

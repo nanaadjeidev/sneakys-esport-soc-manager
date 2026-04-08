@@ -28,6 +28,7 @@ interface EditPermissionsModalProps {
   onClose: () => void;
   onSuccess: () => void;
   isUserPresident: boolean;
+  isUserAdmin?: boolean;
 }
 
 const AVAILABLE_PERMISSIONS = [
@@ -40,7 +41,7 @@ const AVAILABLE_PERMISSIONS = [
   { type: 'manage_tasks', label: 'Manage Tasks', description: 'Create and assign tasks', game_specific: false, president_only: false },
 ];
 
-const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident }: EditPermissionsModalProps) => {
+const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident, isUserAdmin = false }: EditPermissionsModalProps) => {
   const dialog = useDialog();
   const [games, setGames] = useState<Game[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -287,7 +288,7 @@ const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident
                             </p>
                           )}
                         </div>
-                        {perm.permission_id && (
+                        {perm.permission_id && !(perm.permission_type === 'admin' && !isUserPresident) && (
                           <button
                             onClick={() => handleRemovePermission(perm.permission_id!)}
                             disabled={removingPermId === perm.permission_id}

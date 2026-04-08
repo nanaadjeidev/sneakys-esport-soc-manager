@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -19,6 +19,20 @@ const Navbar: React.FC = () => {
   const [showNotifDropdown, setShowNotifDropdown] = useState<boolean>(false);
   const [recentNotifs, setRecentNotifs] = useState<Notification[]>([]);
   const [committeeAddedNotif, setCommitteeAddedNotif] = useState<Notification | null>(null);
+  const navRef = useRef<HTMLElement>(null);
+
+  // Track navbar height (including unverified banner) as a CSS variable so pages
+  // can use padding-top: var(--navbar-height) instead of hardcoded values.
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const update = () =>
+      document.documentElement.style.setProperty('--navbar-height', `${el.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Add scroll effect
   useEffect(() => {
@@ -132,13 +146,12 @@ const Navbar: React.FC = () => {
 
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        scrolled ? 'backdrop-blur-md' : ''
-      }`}
+      ref={navRef}
+      className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md transition-all duration-300"
       style={{
         backgroundColor: scrolled
-          ? `${homeTheme.background.primary}dd`
-          : 'transparent',
+          ? `${homeTheme.background.primary}ee`
+          : `${homeTheme.background.primary}99`,
         borderBottom: scrolled ? `1px solid ${homeTheme.accents.primary}22` : 'none',
       }}
     >
@@ -581,17 +594,12 @@ const Navbar: React.FC = () => {
       {/* Mobile Menu */}
       {showMobileMenu && (
         <div
-          className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden"
+          className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden backdrop-blur-md"
           style={{
-            backgroundColor: `${homeTheme.background.secondary}f2`,
+            backgroundColor: `${homeTheme.background.secondary}f0`,
             border: `1px solid ${homeTheme.accents.primary}33`,
           }}
         >
-          <div
-            className="absolute inset-0 backdrop-blur-md"
-            style={{ backgroundColor: `${homeTheme.background.secondary}cc` }}
-            aria-hidden="true"
-          />
           <div className="relative max-h-[calc(100svh-7rem)] overflow-y-auto overscroll-contain">
             <div className="flex flex-col p-4 pb-6 space-y-3">
             {/* Theme toggle row */}

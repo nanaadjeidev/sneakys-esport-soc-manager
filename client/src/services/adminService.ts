@@ -22,6 +22,8 @@ export interface AdminUser {
 export interface AdminUniversity {
   uni_id: number;
   uni_name: string;
+  email_domain: string;
+  email_domains: string[];
   society_name: string | null;
   logo_url: string | null;
   url_slug: string | null;
@@ -378,6 +380,7 @@ export async function uploadUniversityLogo(file: File): Promise<{ logo_url: stri
 export async function addUniversity(payload: {
   uni_name: string;
   email_domain?: string;
+  email_domains?: string[];
   logo_url?: string;
   society_name?: string | null;
   open_enrollment?: boolean;

@@ -705,7 +705,7 @@ const CommitteeDashboard = () => {
         <div className="px-4 sm:px-8 py-4 sm:py-8 max-w-7xl mx-auto">
           {activeTab === 'members' && <CommitteeMembers uniId={activeUniId!} isPresident={isPresident} />}
           {activeTab === 'members-portal' && <MembersPortal uniId={activeUniId!} />}
-          {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} />}
+          {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} isAdmin={permissions.some((p: any) => p.permission_type === 'admin')} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}
           {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={selectedRoleId} />}

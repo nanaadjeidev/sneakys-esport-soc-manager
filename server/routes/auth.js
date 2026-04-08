@@ -6,6 +6,7 @@ import { getValidDiscordToken, getUserGuilds, getUserProfile } from '../utils/di
 import { generateVerificationCode, sendVerificationEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx, getIp } from '../utils/logContext.js';
+import { findUniversityByEmail } from '../utils/universityEmailDomains.js';
 
 const router = express.Router();
 
@@ -58,8 +59,8 @@ const CallbackQuery = z.object({
 });
 
 const SendVerificationCodeBody = z.object({
-  universityEmail: z.string({ required_error: 'university email is required' }).email('invalid email format'),
-  personalEmail: z.string().email('invalid email format').optional().nullable(),
+  universityEmail: z.string({ required_error: 'university email is required' }).trim().toLowerCase().email('invalid email format'),
+  personalEmail: z.string().trim().toLowerCase().email('invalid email format').optional().nullable(),
 });
 
 const VerifyCodeBody = z.object({
@@ -68,7 +69,7 @@ const VerifyCodeBody = z.object({
 
 const JoinOpenUniversityBody = z.object({
   uni_id: z.coerce.number({ required_error: 'uni_id is required' }).int().positive(),
-  personal_email: z.string({ required_error: 'personal_email is required' }).email('invalid email format'),
+  personal_email: z.string({ required_error: 'personal_email is required' }).trim().toLowerCase().email('invalid email format'),
 });
 
 // --- Routes ---
@@ -498,16 +499,10 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
       return res.status(400).json({ error: 'This university email is already registered' });
     }
 
-    // Extract domain from university email
     const domain = universityEmail.split('@')[1];
+    const university = await findUniversityByEmail(req.db, universityEmail);
 
-    // Find university by email domain
-    const universityResult = await req.db.query(
-      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
-      [domain]
-    );
-
-    if (universityResult.rows.length === 0) {
+    if (!university) {
       return res.status(404).json({
         error: 'University not registered',
         errorType: 'UNIVERSITY_NOT_FOUND',
@@ -515,8 +510,6 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
         message: 'Your university is not yet registered on our platform.'
       });
     }
-
-    const university = universityResult.rows[0];
 
     // Generate verification code
     const verificationCode = generateVerificationCode();
@@ -540,7 +533,7 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
       event: 'auth.verification_code.sent',
       uniId: university.uni_id,
       uniName: university.uni_name,
-      emailDomain: domain,
+      emailDomain: university.matched_domain,
     }));
 
     res.json({
@@ -595,18 +588,11 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
       return res.status(400).json({ error: 'Invalid verification code' });
     }
 
-    // Extract domain and find university
-    const domain = user.pending_university_email.split('@')[1];
-    const universityResult = await req.db.query(
-      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
-      [domain]
-    );
+    const university = await findUniversityByEmail(req.db, user.pending_university_email);
 
-    if (universityResult.rows.length === 0) {
+    if (!university) {
       return res.status(400).json({ error: 'University not found' });
     }
-
-    const university = universityResult.rows[0];
 
     // If switching universities, mark the user inactive on their old university's active teams
     if (user.current_uni_id && user.current_uni_id !== university.uni_id) {
@@ -807,7 +793,7 @@ const GetUniversitiesQuery = z.object({
 router.get('/universities-list', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT uni_id, uni_name, email_domain, logo_url
+      `SELECT uni_id, uni_name, email_domain, email_domains, logo_url
        FROM university
        WHERE is_disabled = FALSE
        ORDER BY uni_name ASC`
@@ -877,4 +863,3 @@ router.post('/alumni-apply', validate(AlumniApplicationBody), async (req, res) =
 });
 
 export default router;
-
