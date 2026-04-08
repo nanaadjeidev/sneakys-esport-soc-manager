@@ -11,6 +11,8 @@ interface AddUniversityModalProps {
 const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalProps) => {
   const [formData, setFormData] = useState({
     uni_name: '',
+    society_name: '',
+    url_slug: '',
     email_domains: '',
     logo_url: '',
     logo_file: null as File | null,
@@ -41,6 +43,8 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
 
       await adminService.addUniversity({
         uni_name: formData.uni_name,
+        society_name: formData.society_name || null,
+        url_slug: formData.url_slug || undefined,
         email_domain: parsedEmailDomains[0] || undefined,
         email_domains: formData.open_enrollment ? undefined : parsedEmailDomains,
         logo_url: logoUrl,
@@ -49,7 +53,7 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
       });
 
       // Reset form and close modal
-      setFormData({ uni_name: '', email_domains: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
+      setFormData({ uni_name: '', society_name: '', url_slug: '', email_domains: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
       onSuccess();
       onClose();
     } catch (err) {
@@ -133,6 +137,60 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                 }}
                 placeholder="e.g., University of Portsmouth"
               />
+            </div>
+
+            {/* Society Name */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                Esports Society Name (Optional)
+              </label>
+              <input
+                type="text"
+                name="society_name"
+                value={formData.society_name}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., Portsmouth Esports Society"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Shown publicly on the university card instead of the email domain
+              </p>
+            </div>
+
+            {/* URL Slug */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                URL Slug (Optional)
+              </label>
+              <input
+                type="text"
+                name="url_slug"
+                value={formData.url_slug}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 font-mono text-sm"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., university-of-portsmouth"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Used in the public profile URL. Auto-generated from the university name if left blank.
+              </p>
             </div>
 
             {/* Open Enrollment Toggle */}
