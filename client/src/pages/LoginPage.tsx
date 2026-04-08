@@ -69,39 +69,62 @@ const LoginPage: React.FC = () => {
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden" style={{ backgroundColor: '#0a0a14' }}>
       <ParticleBackground particleCount={60} particleSpeed={0.25} />
 
+      {/* Glow orbs — give the backdrop-filter something vivid to blur through */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 1 }}>
+        <div style={{
+          position: 'absolute', top: '15%', left: '50%', transform: 'translateX(-60%)',
+          width: 520, height: 520, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(109,40,217,0.45) 0%, transparent 70%)',
+          filter: 'blur(40px)',
+        }} />
+        <div style={{
+          position: 'absolute', bottom: '10%', right: '20%',
+          width: 380, height: 380, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(59,130,246,0.35) 0%, transparent 70%)',
+          filter: 'blur(50px)',
+        }} />
+        <div style={{
+          position: 'absolute', top: '50%', left: '15%',
+          width: 280, height: 280, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(236,72,153,0.2) 0%, transparent 70%)',
+          filter: 'blur(40px)',
+        }} />
+      </div>
+
       {/* Grid pattern */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage: `
-            linear-gradient(rgba(99,102,241,0.07) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(99,102,241,0.07) 1px, transparent 1px)
+            linear-gradient(rgba(99,102,241,0.08) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(99,102,241,0.08) 1px, transparent 1px)
           `,
           backgroundSize: '48px 48px',
-          zIndex: 1,
+          zIndex: 2,
         }}
       />
 
-      {/* Radial vignette */}
+      {/* Soft vignette — lighter so orbs bleed through at edges */}
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ background: 'radial-gradient(ellipse at center, rgba(10,10,20,0.35) 0%, rgba(10,10,20,0.92) 100%)', zIndex: 2 }}
+        style={{ background: 'radial-gradient(ellipse at center, transparent 30%, rgba(10,10,20,0.75) 100%)', zIndex: 3 }}
       />
 
       <div
-        className="relative z-10 w-full max-w-md mx-4 rounded-2xl px-8 py-10 flex flex-col items-center text-center"
+        className="relative w-full max-w-md mx-4 rounded-2xl px-8 py-10 flex flex-col items-center text-center"
         style={{
-          background: 'rgba(255,255,255,0.04)',
-          backdropFilter: 'blur(28px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(180%)',
-          border: '1px solid rgba(255,255,255,0.12)',
-          boxShadow: '0 0 0 1px rgba(99,102,241,0.15), 0 30px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08)',
+          zIndex: 10,
+          background: 'rgba(12, 10, 28, 0.55)',
+          backdropFilter: 'blur(24px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+          border: '1px solid rgba(255,255,255,0.13)',
+          boxShadow: '0 0 0 1px rgba(139,92,246,0.2), 0 32px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.1)',
         }}
       >
         {/* Top shimmer line */}
         <div
-          className="absolute top-0 left-8 right-8 h-px rounded-full"
-          style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent)' }}
+          className="absolute top-0 left-8 right-8 h-px rounded-full pointer-events-none"
+          style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)' }}
         />
         {/* Inviter row — only shown when ?by= is present */}
         {inviter && (
