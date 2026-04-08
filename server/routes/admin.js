@@ -495,14 +495,23 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
     );
     const presidentRoleId = presidentRoleResult.rows[0].role_id;
 
-    // If a president_discord_id was provided, eagerly assign the role if the user already exists
+    // If a president_discord_id was provided, eagerly assign the role if the user already exists.
+    // Search by discord_id alone — the user's uni_id won't match a brand-new university yet.
     if (president_discord_id) {
       const presidentUser = await req.db.query(
-        `SELECT user_id, uni_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
-        [president_discord_id, newUniversity.uni_id]
+        `SELECT user_id, uni_id FROM "User" WHERE discord_id = $1 LIMIT 1`,
+        [president_discord_id]
       );
       if (presidentUser.rows.length > 0) {
-        const { user_id } = presidentUser.rows[0];
+        const { user_id, uni_id: currentUniId } = presidentUser.rows[0];
+        // If the user has no university association yet, set it now
+        if (!currentUniId) {
+          await req.db.query(
+            `UPDATE "User" SET uni_id = $1 WHERE user_id = $2`,
+            [newUniversity.uni_id, user_id]
+          );
+          logger.info('admin.president.uni_set_on_create', ctx(req, { event: 'admin.president.uni_set_on_create', userId: user_id, uniId: newUniversity.uni_id }));
+        }
         await req.db.query(
           `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
            VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
@@ -682,12 +691,20 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       );
       if (presidentRoleResult.rows.length > 0) {
         const presidentRoleId = presidentRoleResult.rows[0].role_id;
+        // Search by discord_id alone — the user's uni_id may not match this university yet
         const presidentUser = await req.db.query(
-          `SELECT user_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
-          [president_discord_id, uni_id]
+          `SELECT user_id, uni_id as current_uni_id FROM "User" WHERE discord_id = $1 LIMIT 1`,
+          [president_discord_id]
         );
         if (presidentUser.rows.length > 0) {
-          const { user_id } = presidentUser.rows[0];
+          const { user_id, current_uni_id } = presidentUser.rows[0];
+          if (!current_uni_id) {
+            await req.db.query(
+              `UPDATE "User" SET uni_id = $1 WHERE user_id = $2`,
+              [uni_id, user_id]
+            );
+            logger.info('admin.president.uni_set_on_update', ctx(req, { event: 'admin.president.uni_set_on_update', userId: user_id, uniId: uni_id }));
+          }
           const alreadyAssigned = await req.db.query(
             `SELECT 1 FROM UserCommitteeRole ucr
              JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
