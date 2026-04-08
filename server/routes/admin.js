@@ -536,6 +536,48 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
       ipAddress: getClientIp(req)
     });
 
+    // Create a university role in the support Discord server (fire-and-forget)
+    (async () => {
+      try {
+        const botClient = req.app.locals.discordBot?.client;
+        if (!botClient) return;
+
+        const cfgRes = await req.db.query(
+          `SELECT value FROM platform_config WHERE key = 'support_server_id' LIMIT 1`
+        );
+        const supportServerId = cfgRes.rows[0]?.value;
+        if (!supportServerId) return;
+
+        const guild = botClient.guilds.cache.get(supportServerId)
+          || await botClient.guilds.fetch(supportServerId).catch(() => null);
+        if (!guild) return;
+
+        const roleName = society_name || uni_name;
+        const role = await guild.roles.create({
+          name: roleName,
+          mentionable: true,
+          reason: `Auto-created for new university: ${uni_name}`,
+        });
+
+        await req.db.query(
+          `UPDATE University SET support_server_role_id = $1 WHERE uni_id = $2`,
+          [role.id, newUniversity.uni_id]
+        );
+        logger.info('admin.university.support_role_created', {
+          event: 'admin.university.support_role_created',
+          uniId: newUniversity.uni_id,
+          roleId: role.id,
+          roleName: role.name,
+        });
+      } catch (err) {
+        logger.warn('admin.university.support_role_create_failed', {
+          event: 'admin.university.support_role_create_failed',
+          uniId: newUniversity.uni_id,
+          error: err.message,
+        });
+      }
+    })();
+
     // If a president was pre-assigned, sync their support server roles now so they
     // immediately receive their university role and president role without needing
     // to rejoin the server or wait for the next backfill.
