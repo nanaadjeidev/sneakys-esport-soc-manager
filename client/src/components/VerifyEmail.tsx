@@ -625,7 +625,9 @@ const VerifyEmail: React.FC = () => {
             {/* Body */}
             <div className="space-y-4 mb-6">
               <p className="text-gray-300">
-                Your university is not yet registered on our platform. To get it added, email us from your esports society president or committee account with the following details:
+                Your university is not yet registered on our platform. To get it added, email{' '}
+                <span className="font-semibold text-white">admin@esportsunihub.com</span> with the subject{' '}
+                <span className="font-mono text-white">New University Request (your university)</span> and include the following:
               </p>
 
               <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
@@ -668,7 +670,7 @@ const VerifyEmail: React.FC = () => {
                 Try Different Email
               </button>
               <a
-                href={`mailto:admin@esportsunihub.com?subject=University%20Registration%20Request&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%20${universityDomain}%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A`}
+                href={`mailto:admin@esportsunihub.com?subject=New%20University%20Request%20(${encodeURIComponent(universityDomain)})&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%20${universityDomain}%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A`}
                 className="flex-1 px-4 py-3 rounded-lg font-medium text-white transition-all duration-300 text-center border border-white/20 hover:bg-white/10"
               >
                 Send Email

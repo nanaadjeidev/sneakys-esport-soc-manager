@@ -773,11 +773,11 @@ const AboutPage = () => {
             Register your university
           </h2>
           <p className="text-sm sm:text-base leading-relaxed mb-4" style={{ color: homeTheme.text.secondary }}>
-            To get your university added to the platform, email us at{' '}
+            To get your university added to the platform, email{' '}
             <a href="mailto:admin@esportsunihub.com" className="underline" style={{ color: homeTheme.accents.primary }}>
               admin@esportsunihub.com
             </a>{' '}
-            with the following details:
+            with the subject <span style={{ color: homeTheme.text.primary, fontFamily: 'monospace' }}>New University Request (your university)</span> and include:
           </p>
           <ul className="text-sm sm:text-base space-y-1.5 mb-5 list-disc list-inside" style={{ color: homeTheme.text.secondary }}>
             <li>University official name</li>
@@ -786,7 +786,7 @@ const AboutPage = () => {
             <li>President's Discord username or ID</li>
           </ul>
           <a
-            href="mailto:admin@esportsunihub.com?subject=University%20Registration%20Request&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A"
+            href="mailto:admin@esportsunihub.com?subject=New%20University%20Request%20(University%20Name)&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A"
             className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
             style={{
               backgroundColor: `${homeTheme.accents.primary}12`,
