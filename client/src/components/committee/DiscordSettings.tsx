@@ -77,6 +77,9 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
 
   // Link flow
   const [guilds, setGuilds] = useState<Guild[]>([]);
+  const [allGuilds, setAllGuilds] = useState<Guild[]>([]);
+  const [showAllServers, setShowAllServers] = useState(false);
+  const [guildSearch, setGuildSearch] = useState('');
   const [loadingGuilds, setLoadingGuilds] = useState(false);
   const [showGuildPicker, setShowGuildPicker] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -214,16 +217,16 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   };
 
   // Fetch the user's Discord guilds - uses authService, special reconnect handling
-  const fetchDiscordGuilds = async (): Promise<Guild[] | null> => {
+  const fetchDiscordGuilds = async (): Promise<{ manageable: Guild[]; all: Guild[] } | null> => {
     const data = await authService.getDiscordGuilds();
     const MANAGE_GUILD = 0x20;
     const ADMINISTRATOR = 0x8;
-    return ((data as unknown as { guilds?: Guild[] }).guilds || []).filter(
-      (g: Guild) => {
-        const perms = parseInt(g.permissions);
-        return (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
-      }
-    );
+    const all: Guild[] = (data as unknown as { guilds?: Guild[] }).guilds || [];
+    const manageable = all.filter((g: Guild) => {
+      const perms = parseInt(g.permissions);
+      return (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
+    });
+    return { manageable, all };
   };
 
   // ---- Link flow ----
@@ -231,9 +234,12 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     setLoadingGuilds(true);
     setLinkError(null);
     setInviteUrl(null);
+    setShowAllServers(false);
+    setGuildSearch('');
     try {
-      const manageable = await fetchDiscordGuilds();
-      setGuilds(manageable ?? []);
+      const result = await fetchDiscordGuilds();
+      setGuilds(result?.manageable ?? []);
+      setAllGuilds(result?.all ?? []);
       setShowGuildPicker(true);
     } catch (err) {
       setLinkError(err instanceof Error ? err.message : 'Failed to load servers');
@@ -507,32 +513,84 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                 <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
                   Select a server you manage:
                 </p>
-                {guilds.length === 0 ? (
-                  <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-                    No servers found where you have Manage Server permission.
-                  </p>
-                ) : (
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {guilds.map((guild) => (
-                      <button
-                        key={guild.id}
-                        onClick={() => handleLinkGuild(guild.id)}
-                        className="w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left"
-                        style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}22`, color: homeTheme.text.primary }}
-                      >
-                        {guild.icon ? (
-                          <img src={`https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=32`} alt="" className="w-8 h-8 rounded-full" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" style={{ backgroundColor: '#5865F2', color: '#fff' }}>
-                            {guild.name.charAt(0)}
-                          </div>
-                        )}
-                        <span className="font-medium">{guild.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button onClick={() => setShowGuildPicker(false)} className="text-sm underline" style={{ color: homeTheme.text.muted }}>
+
+                {/* Search */}
+                <input
+                  type="text"
+                  placeholder="Search servers..."
+                  value={guildSearch}
+                  onChange={e => setGuildSearch(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg text-sm border"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: 16 }}
+                />
+
+                {/* Show all toggle */}
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showAllServers}
+                    onChange={e => setShowAllServers(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    Show servers without Manage Server permission
+                  </span>
+                </label>
+
+                {(() => {
+                  const MANAGE_GUILD = 0x20;
+                  const ADMINISTRATOR = 0x8;
+                  const pool = showAllServers ? allGuilds : guilds;
+                  const filtered = guildSearch.trim()
+                    ? pool.filter(g => g.name.toLowerCase().includes(guildSearch.toLowerCase()))
+                    : pool;
+
+                  if (filtered.length === 0) {
+                    return (
+                      <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                        {guildSearch.trim() ? 'No servers match your search.' : 'No servers found.'}
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                      {filtered.map((guild) => {
+                        const perms = parseInt(guild.permissions);
+                        const hasPerms = (perms & MANAGE_GUILD) !== 0 || (perms & ADMINISTRATOR) !== 0;
+                        return (
+                          <button
+                            key={guild.id}
+                            onClick={() => hasPerms ? handleLinkGuild(guild.id) : undefined}
+                            disabled={!hasPerms}
+                            className="w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left"
+                            style={{
+                              backgroundColor: homeTheme.background.primary,
+                              borderColor: `${homeTheme.accents.primary}22`,
+                              color: hasPerms ? homeTheme.text.primary : homeTheme.text.muted,
+                              opacity: hasPerms ? 1 : 0.55,
+                              cursor: hasPerms ? 'pointer' : 'not-allowed',
+                            }}
+                          >
+                            {guild.icon ? (
+                              <img src={`https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=32`} alt="" className="w-8 h-8 rounded-full flex-shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ backgroundColor: '#5865F2', color: '#fff' }}>
+                                {guild.name.charAt(0)}
+                              </div>
+                            )}
+                            <span className="font-medium flex-1 truncate">{guild.name}</span>
+                            {!hasPerms && (
+                              <span className="text-xs flex-shrink-0" style={{ color: homeTheme.text.muted }}>No permission</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                <button onClick={() => { setShowGuildPicker(false); setGuildSearch(''); setShowAllServers(false); }} className="text-sm underline" style={{ color: homeTheme.text.muted }}>
                   Cancel
                 </button>
               </div>
