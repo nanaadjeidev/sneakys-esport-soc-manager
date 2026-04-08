@@ -379,6 +379,16 @@ export async function cancelPendingInvite(uniId: number, inviteId: number): Prom
   return parseResponse<void>(res);
 }
 
+export async function updatePendingInvite(uniId: number, inviteId: number, roleId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending/${inviteId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role_id: roleId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 export async function updateMemberDescription(uniId: number, userId: number, roleId: number, custom_description: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/members/${userId}/${roleId}/description`, {
     method: 'PATCH',
