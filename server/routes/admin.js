@@ -2910,7 +2910,7 @@ router.put('/reports/:report_id', requirePlatformAdmin, validate(ReportIdParams,
 /**
  * GET /api/admin/server-logs
  * View application-level server logs (warn/error) captured by Winston.
- * Query params: level, search, start_date, end_date, page, limit
+ * Query params: level, category, search, start_date, end_date, status_code, method, page, limit
  */
 router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
   const {
@@ -2919,6 +2919,8 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
     search,
     start_date,
     end_date,
+    status_code,
+    method,
     page = 1,
     limit = 50,
   } = req.query;
@@ -2954,6 +2956,26 @@ router.get('/server-logs', requirePlatformAdmin, async (req, res) => {
     if (end_date) {
       conditions.push(`created_at <= $${p++}`);
       values.push(end_date);
+    }
+    // status_code: exact match ("404") or range prefix ("4xx", "5xx")
+    if (status_code) {
+      const exact = parseInt(status_code);
+      const rangeMatch = /^([2-5])xx$/i.exec(status_code);
+      if (!isNaN(exact) && exact >= 100 && exact <= 599) {
+        conditions.push(`(meta->>'status')::int = $${p++}`);
+        values.push(exact);
+      } else if (rangeMatch) {
+        const base = parseInt(rangeMatch[1]) * 100;
+        conditions.push(`(meta->>'status')::int BETWEEN $${p} AND $${p + 1}`);
+        p += 2;
+        values.push(base, base + 99);
+      }
+    }
+    // method: exact HTTP verb filter (uppercase enforced)
+    const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+    if (method && HTTP_METHODS.includes(method.toUpperCase())) {
+      conditions.push(`meta->>'method' = $${p++}`);
+      values.push(method.toUpperCase());
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
