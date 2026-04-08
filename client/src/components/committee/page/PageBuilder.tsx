@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useBlocker } from 'react-router-dom';
 import {
   DndContext,
   closestCenter,
@@ -34,7 +35,7 @@ import { getUniversityTeams } from '../../../services/publicService';
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
 
-interface Props { uniId: number; }
+interface Props { uniId: number; onDirtyChange?: (dirty: boolean) => void; }
 
 interface SectionItem extends PageSection {
   tempId: string;
@@ -1174,7 +1175,7 @@ const SortableTile = ({
 };
 
 // ---- Main PageBuilder ----
-const PageBuilder = ({ uniId }: Props) => {
+const PageBuilder = ({ uniId, onDirtyChange }: Props) => {
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [config, setConfig] = useState<Partial<PageConfig>>({});
   const [loading, setLoading] = useState(true);
@@ -1186,6 +1187,8 @@ const PageBuilder = ({ uniId }: Props) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
   const [uniIsPremium, setUniIsPremium] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const initialLoadDone = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -1201,8 +1204,33 @@ const PageBuilder = ({ uniId }: Props) => {
       setSections(s as SectionItem[]);
       setConfig((cfg as any).config || {});
       setUniIsPremium((cfg as any).is_premium || false);
-    }).finally(() => setLoading(false));
+    }).finally(() => {
+      setLoading(false);
+      initialLoadDone.current = true;
+    });
   }, [uniId]);
+
+  // Mark dirty whenever sections or config change after initial load
+  useEffect(() => {
+    if (!initialLoadDone.current) return;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  }, [sections, config]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Browser close / refresh guard
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
+  // React Router navigation guard
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    isDirty && currentLocation.pathname !== nextLocation.pathname
+  );
 
   const handleDragStart = () => {
     setExpandedId(null);
@@ -1274,6 +1302,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedSections(true);
       setTimeout(() => setSavedSections(false), 2000);
     } catch (err) {
@@ -1304,6 +1333,7 @@ const PageBuilder = ({ uniId }: Props) => {
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
       await updatePageConfig(uniId, configToSave as any);
+      markClean();
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -1352,6 +1382,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedAll(true);
       setTimeout(() => setSavedAll(false), 2000);
     } catch (err) {
@@ -1373,6 +1404,8 @@ const PageBuilder = ({ uniId }: Props) => {
     window.open(`/university-preview/${uniId}`, '_blank');
   };
 
+  const markClean = () => { setIsDirty(false); onDirtyChange?.(false); };
+
   if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
   const inputStyle = {
@@ -1386,6 +1419,38 @@ const PageBuilder = ({ uniId }: Props) => {
 
   return (
     <>
+    {/* React Router navigation blocker confirm */}
+    {blocker.state === 'blocked' && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="rounded-xl p-6 max-w-sm w-full shadow-2xl" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
+          <div className="flex items-start gap-3 mb-4">
+            <svg className="w-6 h-6 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#f59e0b' }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            <div>
+              <h3 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Unsaved changes</h3>
+              <p className="text-sm" style={{ color: homeTheme.text.secondary }}>You have unsaved changes to the page editor. If you leave now they will be lost.</p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <button
+              onClick={() => blocker.reset()}
+              className="flex-1 py-2 rounded-lg text-sm font-medium border"
+              style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.text.primary }}
+            >
+              Stay and save
+            </button>
+            <button
+              onClick={() => blocker.proceed()}
+              className="flex-1 py-2 rounded-lg text-sm font-medium"
+              style={{ backgroundColor: '#dc2626', color: '#fff' }}
+            >
+              Leave anyway
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     <Modal isOpen={!!errorMsg} onClose={() => setErrorMsg(null)} title="Save Error" maxWidth="max-w-md">
       <div className="flex items-start gap-3">
         <svg className="w-6 h-6 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#f87171' }}>

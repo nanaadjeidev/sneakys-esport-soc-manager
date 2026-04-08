@@ -293,8 +293,9 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     setCommitteeGuildLinkError(null);
     setCommitteeGuildInviteUrl(null);
     try {
-      const manageable = await fetchDiscordGuilds();
-      setGuilds(manageable ?? []);
+      const result = await fetchDiscordGuilds();
+      setGuilds(result?.manageable ?? []);
+      setAllGuilds(result?.all ?? []);
       setShowCommitteeGuildPicker(true);
     } catch (err) {
       setCommitteeGuildLinkError(err instanceof Error ? err.message : 'Failed to load servers');
