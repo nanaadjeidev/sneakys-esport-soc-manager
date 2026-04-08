@@ -140,17 +140,26 @@ const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {/* Logo mark — shown when no inviter avatar */}
-        {!inviter && (
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
-            style={{ background: 'linear-gradient(135deg, #667eea, #764ba2)' }}
-          >
-            <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064" />
-            </svg>
-          </div>
+        {/* Logo mark — always shown; university logo takes priority over generic icon */}
+        {uni?.logo_url ? (
+            <img
+              src={uni.logo_url}
+              alt={uni.uni_name}
+              className="w-16 h-16 rounded-2xl object-contain mb-6"
+              style={{ background: 'rgba(255,255,255,0.08)', padding: 6 }}
+            />
+          ) : (
+            <div
+              className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6"
+              style={{ background: 'linear-gradient(135deg, #667eea, #764ba2)' }}
+            >
+              <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                  d="M3 12h18M12 3c-2.5 3-4 5.5-4 9s1.5 6 4 9M12 3c2.5 3 4 5.5 4 9s-1.5 6-4 9" />
+              </svg>
+            </div>
+          )
         )}
 
         <h1 className="text-2xl font-bold text-white mb-2">
