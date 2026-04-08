@@ -37,7 +37,8 @@ interface CommitteeMembersProps {
 const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const dialog = useDialog();
   const { user } = useAuth();
-  const [copied, setCopied] = useState(false);
+  const [copiedMember, setCopiedMember] = useState(false);
+  const [copiedCommittee, setCopiedCommittee] = useState(false);
   const [copiedInviteId, setCopiedInviteId] = useState<number | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
   const [editingInviteId, setEditingInviteId] = useState<number | null>(null);
@@ -189,19 +190,37 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
         </div>
         <div className="flex gap-2 flex-wrap justify-end">
           {user?.uni_slug && (
-            <button
-              onClick={() => {
-                const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
-                navigator.clipboard.writeText(url).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                });
-              }}
-              className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
-              style={{ border: `1px solid ${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
-            >
-              {copied ? 'Copied!' : 'Copy committee invite link'}
-            </button>
+            <>
+              {/* Member invite link — for sharing with students */}
+              <button
+                data-walkthrough="members-copy-member-link"
+                onClick={() => {
+                  const url = `${window.location.origin}/login?uni=${user.uni_slug}`;
+                  navigator.clipboard.writeText(url).then(() => {
+                    setCopiedMember(true);
+                    setTimeout(() => setCopiedMember(false), 2000);
+                  });
+                }}
+                className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
+                style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}22, ${homeTheme.accents.secondary}22)`, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+              >
+                {copiedMember ? 'Copied!' : 'Copy member invite link'}
+              </button>
+              {/* Committee invite link — for onboarding committee */}
+              <button
+                onClick={() => {
+                  const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
+                  navigator.clipboard.writeText(url).then(() => {
+                    setCopiedCommittee(true);
+                    setTimeout(() => setCopiedCommittee(false), 2000);
+                  });
+                }}
+                className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
+                style={{ border: `1px solid ${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+              >
+                {copiedCommittee ? 'Copied!' : 'Copy committee invite link'}
+              </button>
+            </>
           )}
           {isPresident && (
             <>

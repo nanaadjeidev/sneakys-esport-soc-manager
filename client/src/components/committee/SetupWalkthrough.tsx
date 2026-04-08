@@ -31,7 +31,7 @@ const STEPS: Step[] = [
     target: 'members-add-btn',
     title: 'Add your committee',
     description: 'Ask your committee members to sign up to the platform first, then come back here to assign them their roles. Hit the button to add your first member.',
-    hint: 'Share your sign-up page link with your committee before adding them here.',
+    hint: 'Share the committee invite link below with your committee. It takes them straight to a personalised sign-in page.',
   },
   {
     tab: 'members',
@@ -64,6 +64,13 @@ const STEPS: Step[] = [
     optional: true,
     hint: 'Events can be imported from Discord or created manually at any time.',
   },
+  {
+    tab: 'members',
+    target: 'members-copy-member-link',
+    title: 'Invite your members',
+    description: 'Everything is set up. Now share this link with your students on Discord, in your group chat, or pin it in your server so everyone can join.',
+    hint: 'Post it in your #welcome or #general channel and tag @everyone so no one misses it.',
+  },
 ];
 
 interface Props {
@@ -71,6 +78,8 @@ interface Props {
   onTabChange: (tab: string) => void;
   onComplete: () => void;
   onDismiss: () => void;
+  uniSlug?: string | null;
+  userId?: number | null;
 }
 
 const PADDING = 12;
@@ -132,10 +141,11 @@ function useTargetRect(target: string, activeTab: string) {
   return rect;
 }
 
-// Index of the "Add your committee" step (used to show sign-up link + modal follow)
-const COMMITTEE_STEP = 2;
+// Indices of steps that show invite links (0-based)
+const COMMITTEE_STEP = 2;  // "Add your committee"
+const MEMBER_INVITE_STEP = 7; // "Invite your members" — last step
 
-const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Props) => {
+const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss, uniSlug, userId }: Props) => {
   const [step, setStep] = useState(0);
   const current = STEPS[step];
 
@@ -166,26 +176,33 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
   const spotlightTarget =
     MODAL_MAP[current.target] === activeModal ? activeModal! : current.target;
   const [copied, setCopied] = useState(false);
+  const [memberCopied, setMemberCopied] = useState(false);
 
-  const signupUrl = 'https://www.esportsunihub.com';
+  const committeeInviteUrl = uniSlug && userId
+    ? `${window.location.origin}/login?uni=${uniSlug}&type=committee&by=${userId}`
+    : `${window.location.origin}/login`;
 
-  const handleCopySignupLink = useCallback(async () => {
+  const memberInviteUrl = uniSlug
+    ? `${window.location.origin}/login?uni=${uniSlug}`
+    : `${window.location.origin}/login`;
+
+  const handleCopyLink = useCallback(async (url: string, setCopiedFn: (v: boolean) => void) => {
     try {
-      await navigator.clipboard.writeText(signupUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(url);
     } catch {
-      // Fallback for browsers without clipboard API
       const el = document.createElement('textarea');
-      el.value = signupUrl;
+      el.value = url;
       document.body.appendChild(el);
       el.select();
       document.execCommand('copy');
       document.body.removeChild(el);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     }
-  }, [signupUrl]);
+    setCopiedFn(true);
+    setTimeout(() => setCopiedFn(false), 2000);
+  }, []);
+
+  const handleCopySignupLink = useCallback(() => handleCopyLink(committeeInviteUrl, setCopied), [handleCopyLink, committeeInviteUrl]);
+  const handleCopyMemberLink = useCallback(() => handleCopyLink(memberInviteUrl, setMemberCopied), [handleCopyLink, memberInviteUrl]);
 
   const rect = useTargetRect(spotlightTarget, activeTab);
 
@@ -453,41 +470,47 @@ const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss }: Pro
           </p>
         )}
 
-        {/* Committee step: sign-up link */}
-        {step === COMMITTEE_STEP && (
-          <div className="mb-4 rounded-lg overflow-hidden" style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
-            <div className="flex items-center gap-2 px-3 py-2" style={{ backgroundColor: `${homeTheme.accents.primary}0d` }}>
-              <span className="flex-1 text-xs truncate font-mono" style={{ color: homeTheme.text.secondary }}>
-                {signupUrl}
-              </span>
-              <button
-                onClick={handleCopySignupLink}
-                className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1 rounded-md transition-all font-medium"
-                style={{
-                  color: copied ? homeTheme.accents.secondary : homeTheme.accents.primary,
-                  backgroundColor: copied ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}22`,
-                }}
-                aria-label="Copy sign-up link"
-              >
-                {copied ? (
-                  <>
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                    </svg>
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                    </svg>
-                    Copy
-                  </>
-                )}
-              </button>
+        {/* Invite link boxes */}
+        {(step === COMMITTEE_STEP || step === MEMBER_INVITE_STEP) && (() => {
+          const isCommittee = step === COMMITTEE_STEP;
+          const url = isCommittee ? committeeInviteUrl : memberInviteUrl;
+          const isCopied = isCommittee ? copied : memberCopied;
+          const onCopy = isCommittee ? handleCopySignupLink : handleCopyMemberLink;
+          return (
+            <div className="mb-4 rounded-lg overflow-hidden" style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
+              <div className="flex items-center gap-2 px-3 py-2" style={{ backgroundColor: `${homeTheme.accents.primary}0d` }}>
+                <span className="flex-1 text-xs truncate font-mono" style={{ color: homeTheme.text.secondary }}>
+                  {url}
+                </span>
+                <button
+                  onClick={onCopy}
+                  className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1 rounded-md transition-all font-medium"
+                  style={{
+                    color: isCopied ? homeTheme.accents.secondary : homeTheme.accents.primary,
+                    backgroundColor: isCopied ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}22`,
+                  }}
+                  aria-label="Copy link"
+                >
+                  {isCopied ? (
+                    <>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                      </svg>
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Actions */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4">

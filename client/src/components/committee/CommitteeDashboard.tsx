@@ -698,6 +698,8 @@ const CommitteeDashboard = () => {
             onTabChange={handleTabChange}
             onComplete={completeWalkthrough}
             onDismiss={() => setShowWalkthrough(false)}
+            uniSlug={user?.uni_slug}
+            userId={user?.user_id}
           />
         )}
 

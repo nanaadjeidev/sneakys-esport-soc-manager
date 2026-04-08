@@ -161,9 +161,13 @@ const LoginPage: React.FC = () => {
             : "We're so happy to have you here!"}
         </h1>
 
+        <p className="text-sm mb-1" style={{ color: 'rgba(255,255,255,0.35)', lineHeight: 1.6 }}>
+          Sneaky's Esports Uni Hub
+        </p>
+
         <p className="text-sm mb-8" style={{ color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 }}>
           Sign in with Discord to get started. You'll be asked to verify your
-          university email afterwards — but that can wait until you're ready.
+          university email afterwards, but that can wait until you're ready.
         </p>
 
         <button
