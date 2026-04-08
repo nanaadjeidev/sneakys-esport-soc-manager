@@ -178,6 +178,7 @@ const UniversitiesManager = () => {
         email_domain: formData.open_enrollment ? undefined : parsedDomains[0],
         email_domains: formData.open_enrollment ? undefined : parsedDomains,
         logo_url: logoUrl,
+        open_enrollment: formData.open_enrollment,
         president_discord_id: formData.president_discord_id || null,
       } as Partial<import('../../services/adminService').AdminUniversity>);
 
