@@ -876,7 +876,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       Team Roles
                     </label>
                     <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                      Team size: {selectedGameConfig.teamSize} players. Slots with a count of <strong>0</strong> are preference-only — players can declare that role, but it doesn't fill a dedicated spot. For example: give Flex {selectedGameConfig.teamSize} slots, then add other roles at 0 so players can express a preference without restricting who gets picked.
+                      Each role's slot count is how many of that role you are recruiting. Set count to 0 to let players express a preference for that role without reserving spots. Example for Overwatch 2: Tank at 1, DPS at 2, Support at 2, and Flex at 0 for players willing to fill any role.
                     </p>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -998,7 +998,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           </div>
                           {isFlex ? (
                             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                              Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
+                              Flex means the player is comfortable in any role. Set count to 0 if you have no dedicated Flex spots but still want players to declare it. This role cannot be deleted.
                             </p>
                           ) : (
                           <input
@@ -1012,14 +1012,14 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               borderColor: `${homeTheme.accents.primary}22`,
                               color: homeTheme.text.secondary,
                             }}
-                            placeholder="Role description shown to applicants (optional) - e.g. 'Entry fraggers who open up sites'"
+                            placeholder="Role description shown to applicants (optional) - e.g. 'Frontline tank who creates space and soaks damage for the team'"
                           />
                           )}
                         </div>
                         );
                       })}
                       <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
-                        Set count to 0 to make a role selectable as a preference without requiring team slots. Descriptions appear as a tooltip on the signup form.
+                        Descriptions appear as a tooltip on the signup form when players choose their role.
                       </p>
                     </div>
                   )}

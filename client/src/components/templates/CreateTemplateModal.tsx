@@ -372,7 +372,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                         value={role.name}
                         onChange={(e) => handleRoleChange(index, 'name', e.target.value)}
                         className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                        placeholder="Role name (e.g., Duelist)"
+                        placeholder="Role name (e.g., Tank)"
                       />
                       <input
                         type="text"
