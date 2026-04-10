@@ -6,6 +6,7 @@ import homeTheme from '../config/homeTheme';
 import { getPlatformStats, type PlatformStats } from '../services/publicService';
 import { getChangelog, type ChangelogEntry } from '../services/changelogService';
 import ParticleBackground from '../components/ParticleBackground';
+import GridBackground from '../components/GridBackground';
 
 const useCountUp = (target: number | null) => {
   const [count, setCount] = useState(0);
@@ -478,6 +479,13 @@ const AboutPage = () => {
 
   return (
     <div className="relative min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+      <GridBackground
+        gridSize={homeTheme.grid.size}
+        lineWidth={homeTheme.grid.lineWidth}
+        opacity={homeTheme.grid.opacity}
+        showDots={homeTheme.grid.showDots}
+        parallaxSpeed={homeTheme.parallax.grid}
+      />
       <ParticleBackground
         particleCount={80}
         particleSpeed={0.2}
