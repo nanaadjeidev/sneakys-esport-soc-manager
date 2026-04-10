@@ -42,7 +42,7 @@ const Homepage: React.FC = () => {
 
       {/* Particle Background */}
       <ParticleBackground
-        particleCount={60}
+        particleCount={120}
         particleSpeed={0.2}
         connectionDistance={120}
         particleSize={2.5}
