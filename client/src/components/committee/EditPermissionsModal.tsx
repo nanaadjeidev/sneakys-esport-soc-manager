@@ -39,6 +39,7 @@ const AVAILABLE_PERMISSIONS = [
   { type: 'edit_public_page', label: 'Edit Public Page', description: 'Edit society\'s public page', game_specific: false, president_only: false },
   { type: 'view_analytics', label: 'View Analytics', description: 'Access analytics and reports', game_specific: false, president_only: false },
   { type: 'manage_tasks', label: 'Manage Tasks', description: 'Create and assign tasks', game_specific: false, president_only: false },
+  { type: 'manage_welfare', label: 'Manage Welfare', description: 'View and manage welfare tickets', game_specific: false, president_only: false },
 ];
 
 const EditPermissionsModal = ({ uniId, role, onClose, onSuccess, isUserPresident, isUserAdmin = false }: EditPermissionsModalProps) => {

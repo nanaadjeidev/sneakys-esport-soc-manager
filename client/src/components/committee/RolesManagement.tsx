@@ -95,7 +95,7 @@ const SortableRoleRow = ({
       className="rounded-xl border p-6"
     >
       {/* Role Header */}
-      <div className="flex items-start justify-between mb-4">
+      <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3 flex-1 min-w-0">
           {/* Drag handle */}
           {isDraggable ? (
@@ -149,7 +149,7 @@ const SortableRoleRow = ({
         </div>
 
         {/* Actions */}
-        <div className="flex gap-2 shrink-0">
+        <div className="flex gap-2 shrink-0 pl-9 sm:pl-0">
           {canEditPermissions && (
             <button
               onClick={() => onEditPermissions(role)}

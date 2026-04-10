@@ -21,6 +21,14 @@ interface MousePosition {
   y: number | null;
 }
 
+interface Ripple {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  opacity: number;
+}
+
 const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
   particleCount = 80,
   particleSpeed = 0.3,
@@ -32,6 +40,10 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particlesRef = useRef<Particle[]>([]);
   const mouseRef = useRef<MousePosition>({ x: null, y: null });
+  const ripplesRef = useRef<Ripple[]>([]);
+  // Keep scroll position in a ref so event handlers always read the latest
+  // value without needing to be re-registered on every scroll event.
+  const scrollYRef = useRef(0);
   const themeColorsRef = useRef<ThemeColors>({
     particleColor: '#6366f1',
     glowColor: '#6366f1',
@@ -61,6 +73,17 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     }
 
     update() {
+      // Gradually damp excess speed from ripple impulses back toward natural speed
+      const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+      const maxSpeed = particleSpeed * 6;
+      if (speed > maxSpeed) {
+        this.vx = (this.vx / speed) * maxSpeed;
+        this.vy = (this.vy / speed) * maxSpeed;
+      } else if (speed > particleSpeed) {
+        this.vx *= 0.97;
+        this.vy *= 0.97;
+      }
+
       this.x += this.vx;
       this.y += this.vy;
 
@@ -104,9 +127,10 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     }
   }, [mode]);
 
-  // Scroll effect
+  // Scroll effect — update both state (for CSS parallax) and ref (for event handlers)
   useEffect(() => {
     const handleScroll = () => {
+      scrollYRef.current = window.scrollY;
       setScrollY(window.scrollY);
     };
 
@@ -127,9 +151,9 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      initParticles(); // Re-init on resize to ensure particles are within bounds
+      initParticles();
     };
-    
+
     // Initialize particles
     const initParticles = () => {
       particlesRef.current = [];
@@ -183,29 +207,65 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       }
     };
 
+    // Draw and update ripples, applying outward impulses to nearby particles
+    const updateRipples = () => {
+      const { lineColor } = themeColorsRef.current;
+      const waveThickness = 35;
+
+      ripplesRef.current = ripplesRef.current.filter(r => r.opacity > 0.01);
+
+      ripplesRef.current.forEach(ripple => {
+        // Apply outward velocity to particles near the wave front
+        particlesRef.current.forEach(p => {
+          const dx = p.x - ripple.x;
+          const dy = p.y - ripple.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const distFromWave = Math.abs(dist - ripple.radius);
+
+          if (distFromWave < waveThickness && dist > 0) {
+            const force = (1 - distFromWave / waveThickness) * 1.8 * ripple.opacity;
+            p.vx += (dx / dist) * force;
+            p.vy += (dy / dist) * force;
+          }
+        });
+
+        // Draw the ripple ring
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = `${lineColor}${Math.floor(ripple.opacity * 180).toString(16).padStart(2, '0')}`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Expand and fade
+        ripple.radius += 5;
+        ripple.opacity -= 0.018;
+      });
+    };
+
     // Animation loop
     const animate = () => {
-      // Clear canvas
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.shadowBlur = 0;
 
-      // Update and draw particles
       particlesRef.current.forEach(particle => {
         particle.update();
         particle.draw(ctx);
       });
 
-      // Draw connections
       drawConnections();
+      updateRipples();
 
       animationFrameId = requestAnimationFrame(animate);
     };
     animate();
 
-    // Mouse move handler
+    // Mouse move handler — correct for parallax offset so mouse coordinates
+    // map to canvas-space rather than viewport-space.
     const handleMouseMove = (e: MouseEvent) => {
+      const parallaxOffset = -scrollYRef.current * parallaxSpeed;
       mouseRef.current.x = e.clientX;
-      mouseRef.current.y = e.clientY;
+      mouseRef.current.y = e.clientY - parallaxOffset;
     };
 
     const handleMouseLeave = () => {
@@ -213,19 +273,32 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       mouseRef.current.y = null;
     };
 
-    canvas.addEventListener('mousemove', handleMouseMove);
-    canvas.addEventListener('mouseleave', handleMouseLeave);
+    // Click handler — spawn a ripple at the corrected canvas coordinate
+    const handleClick = (e: MouseEvent) => {
+      const parallaxOffset = -scrollYRef.current * parallaxSpeed;
+      ripplesRef.current.push({
+        x: e.clientX,
+        y: e.clientY - parallaxOffset,
+        radius: 0,
+        maxRadius: 180,
+        opacity: 0.7,
+      });
+    };
 
-    // Cleanup
+    window.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseleave', handleMouseLeave);
+    window.addEventListener('click', handleClick);
+
     return () => {
       window.removeEventListener('resize', resizeCanvas);
-      canvas.removeEventListener('mousemove', handleMouseMove);
-      canvas.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('click', handleClick);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [particleCount, particleSpeed, connectionDistance, particleSize]);
+  }, [particleCount, particleSpeed, connectionDistance, particleSize, parallaxSpeed]);
 
-  const parallaxOffset = -scrollY * parallaxSpeed; // Negative for natural scrolling
+  const parallaxOffset = -scrollY * parallaxSpeed;
 
   return (
     <div

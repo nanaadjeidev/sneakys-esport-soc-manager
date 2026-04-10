@@ -4,6 +4,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 import EditPermissionsModal from './EditPermissionsModal';
+import AssignRoleModal from './AssignRoleModal';
 import * as adminService from '../../services/adminService';
 
 interface University {
@@ -63,6 +64,7 @@ const CommitteeManager = () => {
   // Modal states
   const [showEndDialog, setShowEndDialog] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
   const [selectedRole, setSelectedRole] = useState<CommitteeMember | null>(null);
   const [roleHistory, setRoleHistory] = useState<RoleHistory[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -108,7 +110,7 @@ const CommitteeManager = () => {
     setError(null);
     try {
       const data = await adminService.getUniversityCommittee(uniId);
-      setCommitteeMembers((data.members ?? []) as unknown as CommitteeMember[]);
+      setCommitteeMembers((data.committee ?? []) as unknown as CommitteeMember[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load committee members');
     } finally {
@@ -178,13 +180,27 @@ const CommitteeManager = () => {
   return (
     <div>
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
-          Committee Management
-        </h1>
-        <p style={{ color: homeTheme.text.secondary }}>
-          End committee terms and manage roles
-        </p>
+      <div className="mb-8 flex items-start justify-between flex-wrap gap-4">
+        <div>
+          <h1 className="text-3xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+            Committee Management
+          </h1>
+          <p style={{ color: homeTheme.text.secondary }}>
+            Assign and remove committee members, manage roles and permissions
+          </p>
+        </div>
+        {selectedUniversity && (
+          <button
+            onClick={() => setShowAssignModal(true)}
+            className="px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 transition-all hover:opacity-90"
+            style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
+            Assign Member
+          </button>
+        )}
       </div>
 
       {/* University Selector */}
@@ -390,6 +406,20 @@ const CommitteeManager = () => {
               fetchRoles(selectedUniversity);
             }
           }}
+        />
+      )}
+
+      {/* Assign Member Modal */}
+      {selectedUniversity && (
+        <AssignRoleModal
+          isOpen={showAssignModal}
+          onClose={() => setShowAssignModal(false)}
+          onSuccess={() => {
+            setShowAssignModal(false);
+            fetchCommitteeMembers(selectedUniversity);
+          }}
+          uni_id={selectedUniversity}
+          uni_name={universities.find(u => u.uni_id === selectedUniversity)?.uni_name ?? ''}
         />
       )}
 

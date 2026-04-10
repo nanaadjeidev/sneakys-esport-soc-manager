@@ -88,6 +88,28 @@ const profileImageUpload = multer({
 });
 
 /**
+ * GET /api/users/mini/:userId
+ * Public minimal profile — display_name and avatar_url only.
+ * Used by the /login page to show who sent an invite link.
+ */
+router.get('/mini/:userId', async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  if (!Number.isInteger(userId) || userId < 1) {
+    return res.status(400).json({ error: 'Invalid user ID' });
+  }
+  try {
+    const result = await req.db.query(
+      `SELECT display_name, avatar_url FROM "User" WHERE user_id = $1 LIMIT 1`,
+      [userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'User not found' });
+    res.json(result.rows[0]);
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch user' });
+  }
+});
+
+/**
  * GET /api/users/me
  * Return basic profile for the authenticated user (used by AuthSuccess nudge etc.)
  */

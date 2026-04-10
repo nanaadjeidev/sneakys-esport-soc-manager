@@ -383,6 +383,7 @@ export async function addUniversity(payload: {
   email_domains?: string[];
   logo_url?: string;
   society_name?: string | null;
+  url_slug?: string;
   open_enrollment?: boolean;
   president_discord_id?: string;
 }): Promise<{ university: AdminUniversity }> {

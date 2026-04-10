@@ -18,6 +18,7 @@ interface User {
   needs_reverification: boolean;
   is_platform_admin: boolean;
   created_at: string;
+  uni_slug: string | null;
 }
 
 interface AuthContextType {

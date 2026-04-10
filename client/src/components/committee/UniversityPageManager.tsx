@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import PageBuilder from './page/PageBuilder';
 import TeamVisibilityManager from './page/TeamVisibilityManager';
 import ArticlesManager from './page/ArticlesManager';
@@ -62,7 +63,21 @@ const SUB_TABS: { id: SubTab; label: string; icon: JSX.Element }[] = [
 ];
 
 const UniversityPageManager = ({ uniId }: Props) => {
+  const dialog = useDialog();
   const [activeTab, setActiveTab] = useState<SubTab>('builder');
+  const [isBuilderDirty, setIsBuilderDirty] = useState(false);
+
+  const handleTabChange = async (tab: SubTab) => {
+    if (tab === activeTab) return;
+    if (activeTab === 'builder' && isBuilderDirty) {
+      const confirmed = await dialog.confirm({
+        message: 'You have unsaved changes in the page editor. Leave without saving?',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
+    }
+    setActiveTab(tab);
+  };
 
   return (
     <div>
@@ -71,7 +86,7 @@ const UniversityPageManager = ({ uniId }: Props) => {
         {SUB_TABS.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => handleTabChange(tab.id)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200"
             style={activeTab === tab.id
               ? { backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }
@@ -86,7 +101,7 @@ const UniversityPageManager = ({ uniId }: Props) => {
 
       {/* Sub-tab content - kept mounted to preserve unsaved state */}
       <div style={{ display: activeTab === 'builder' ? undefined : 'none' }}>
-        <PageBuilder uniId={uniId} />
+        <PageBuilder uniId={uniId} onDirtyChange={setIsBuilderDirty} />
       </div>
       <div style={{ display: activeTab === 'achievements' ? undefined : 'none' }}>
         <AchievementsManager uniId={uniId} />

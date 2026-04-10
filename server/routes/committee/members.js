@@ -442,6 +442,39 @@ router.delete('/members/pending/:invite_id', requirePresident(), validate(Pendin
 });
 
 /**
+ * PATCH /api/committee/:uni_id/members/pending/:invite_id
+ * Update the role on a pending committee invite (President only)
+ */
+const PendingInviteRoleBody = z.object({ role_id: z.coerce.number().int().positive() });
+
+router.patch('/members/pending/:invite_id', requirePresident(), validate(PendingInviteParams, 'params'), validate(PendingInviteRoleBody), async (req, res) => {
+  const { uni_id, invite_id } = req.params;
+  const { role_id } = req.body;
+  try {
+    // Verify the role belongs to this university
+    const roleCheck = await req.db.query(
+      'SELECT role_id FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      [role_id, uni_id]
+    );
+    if (roleCheck.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid role for this university' });
+    }
+    const result = await req.db.query(
+      'UPDATE pending_committee_member SET role_id = $1 WHERE id = $2 AND uni_id = $3 RETURNING id',
+      [role_id, invite_id, uni_id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Pending invite not found' });
+    }
+    logger.info('committee.pending.updated', ctx(req, { event: 'committee.pending.updated', uniId: uni_id, inviteId: invite_id, roleId: role_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('committee.pending.update_failed', ctx(req, { event: 'committee.pending.update_failed', uniId: uni_id, inviteId: invite_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update pending invite' });
+  }
+});
+
+/**
  * DELETE /api/committee/:uni_id/members/:user_id/:role_id
  * Remove a user from a committee role (President only)
  */

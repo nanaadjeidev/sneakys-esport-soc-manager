@@ -357,10 +357,14 @@ router.get('/user', async (req, res) => {
 
   try {
     const result = await req.db.query(
-      `SELECT user_id, username, display_name, discord_id, avatar_url,
-              university_email, personal_email, uni_id, secondary_uni_id, active_uni_id,
-              verified, is_alumni, needs_reverification, is_platform_admin, created_at
-       FROM "User" WHERE user_id = $1`,
+      `SELECT u.user_id, u.username, u.display_name, u.discord_id, u.avatar_url,
+              u.university_email, u.personal_email, u.uni_id, u.secondary_uni_id, u.active_uni_id,
+              u.verified, u.is_alumni, u.needs_reverification, u.is_platform_admin, u.created_at,
+              COALESCE(auni.url_slug, uni.url_slug) AS uni_slug
+       FROM "User" u
+       LEFT JOIN university uni ON u.uni_id = uni.uni_id
+       LEFT JOIN university auni ON u.active_uni_id = auni.uni_id
+       WHERE u.user_id = $1`,
       [req.session.userId]
     );
 

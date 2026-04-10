@@ -156,7 +156,7 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
 
     if (!botInGuild) {
       const clientId = process.env.DISCORD_CLIENT_ID;
-      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot&guild_id=${guild_id}`;
       return res.status(400).json({
         error: 'bot_not_in_guild',
         message: 'The bot is not in that server. Add it first.',
@@ -173,9 +173,11 @@ router.post('/link', requireCommitteeMember, requirePresidentRole, async (req, r
       return res.status(400).json({ error: 'You are not a member of that server' });
     }
 
-    const permissions = parseInt(userGuild.permissions);
-    const MANAGE_GUILD = 0x20;
-    if ((permissions & MANAGE_GUILD) === 0) {
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
+    const guildPerms = BigInt(userGuild.permissions || '0');
+    const hasGuildPerms = userGuild.owner || (guildPerms & MANAGE_GUILD) !== 0n || (guildPerms & ADMINISTRATOR) !== 0n;
+    if (!hasGuildPerms) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 
@@ -258,7 +260,7 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     const botInGuild = botClient?.guilds?.cache?.has(guild_id);
     if (!botInGuild) {
       const clientId = process.env.DISCORD_CLIENT_ID;
-      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot`;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot&guild_id=${guild_id}`;
       return res.status(400).json({ error: 'bot_not_in_guild', message: 'The bot is not in that server.', inviteUrl });
     }
 
@@ -266,8 +268,11 @@ router.post('/committee-link', requireCommitteeMember, requirePresidentOrAdmin, 
     const guilds = await getUserGuilds(token);
     const userGuild = guilds.find(g => g.id === guild_id);
     if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
-    const MANAGE_GUILD = 0x20;
-    if ((parseInt(userGuild.permissions) & MANAGE_GUILD) === 0) {
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
+    const committeeGuildPerms = BigInt(userGuild.permissions || '0');
+    const hasCommitteePerms = userGuild.owner || (committeeGuildPerms & MANAGE_GUILD) !== 0n || (committeeGuildPerms & ADMINISTRATOR) !== 0n;
+    if (!hasCommitteePerms) {
       return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
     }
 

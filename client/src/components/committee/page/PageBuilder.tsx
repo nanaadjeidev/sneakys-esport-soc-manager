@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -34,7 +34,7 @@ import { getUniversityTeams } from '../../../services/publicService';
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
 
-interface Props { uniId: number; }
+interface Props { uniId: number; onDirtyChange?: (dirty: boolean) => void; }
 
 interface SectionItem extends PageSection {
   tempId: string;
@@ -1174,7 +1174,7 @@ const SortableTile = ({
 };
 
 // ---- Main PageBuilder ----
-const PageBuilder = ({ uniId }: Props) => {
+const PageBuilder = ({ uniId, onDirtyChange }: Props) => {
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [config, setConfig] = useState<Partial<PageConfig>>({});
   const [loading, setLoading] = useState(true);
@@ -1186,6 +1186,8 @@ const PageBuilder = ({ uniId }: Props) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
   const [uniIsPremium, setUniIsPremium] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const initialLoadDone = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -1201,8 +1203,29 @@ const PageBuilder = ({ uniId }: Props) => {
       setSections(s as SectionItem[]);
       setConfig((cfg as any).config || {});
       setUniIsPremium((cfg as any).is_premium || false);
-    }).finally(() => setLoading(false));
+    }).finally(() => {
+      setLoading(false);
+      initialLoadDone.current = true;
+    });
   }, [uniId]);
+
+  // Mark dirty whenever sections or config change after initial load
+  useEffect(() => {
+    if (!initialLoadDone.current) return;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  }, [sections, config]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Browser close / refresh guard
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
 
   const handleDragStart = () => {
     setExpandedId(null);
@@ -1274,6 +1297,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedSections(true);
       setTimeout(() => setSavedSections(false), 2000);
     } catch (err) {
@@ -1304,6 +1328,7 @@ const PageBuilder = ({ uniId }: Props) => {
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
       await updatePageConfig(uniId, configToSave as any);
+      markClean();
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -1352,6 +1377,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedAll(true);
       setTimeout(() => setSavedAll(false), 2000);
     } catch (err) {
@@ -1372,6 +1398,8 @@ const PageBuilder = ({ uniId }: Props) => {
     localStorage.setItem(`uni_preview_${uniId}`, JSON.stringify(previewData));
     window.open(`/university-preview/${uniId}`, '_blank');
   };
+
+  const markClean = () => { setIsDirty(false); onDirtyChange?.(false); };
 
   if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 

@@ -596,7 +596,7 @@ const Navbar: React.FC = () => {
         <div
           className="md:hidden absolute top-full left-0 right-0 mt-2 mx-4 rounded-lg shadow-lg overflow-hidden backdrop-blur-md"
           style={{
-            backgroundColor: `${homeTheme.background.secondary}f0`,
+            backgroundColor: homeTheme.background.secondary,
             border: `1px solid ${homeTheme.accents.primary}33`,
           }}
         >

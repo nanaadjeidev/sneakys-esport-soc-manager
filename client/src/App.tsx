@@ -23,6 +23,7 @@ import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
 import ErrorPage from './pages/ErrorPage';
+import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -75,6 +76,7 @@ const App: React.FC = () => {
                 <Route path="/scrims" element={<ScrimsPage />} />
                 <Route path="/scrims/match/:matchId" element={<ScrimDashboardPage />} />
                 <Route path="/team/:team_id" element={<TeamPage />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/auth/verify-email" element={<VerifyEmail />} />
                 <Route path="/auth/success" element={<AuthSuccess />} />
                 <Route path="/auth/error" element={<AuthError />} />

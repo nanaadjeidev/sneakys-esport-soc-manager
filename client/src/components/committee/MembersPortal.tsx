@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   getPortalMembers,
   removePortalMember,
@@ -572,8 +573,10 @@ const ApplicationsTab: React.FC<ApplicationsTabProps> = ({ uniId }) => {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 const MembersPortal: React.FC<MembersPortalProps> = ({ uniId }) => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<PortalTab>('members');
   const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [copiedMemberLink, setCopiedMemberLink] = useState(false);
 
   // Poll pending application count for badge
   useEffect(() => {
@@ -591,11 +594,28 @@ const MembersPortal: React.FC<MembersPortalProps> = ({ uniId }) => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div>
-        <h2 className="text-xl font-bold text-white">Members Portal</h2>
-        <p className="text-gray-400 text-sm mt-0.5">
-          Manage university members and review alumni applications
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-xl font-bold text-white">Members Portal</h2>
+          <p className="text-gray-400 text-sm mt-0.5">
+            Manage university members and review alumni applications
+          </p>
+        </div>
+        {user?.university?.url_slug && (
+          <button
+            onClick={() => {
+              const url = `${window.location.origin}/login?uni=${user.university!.url_slug}`;
+              navigator.clipboard.writeText(url).then(() => {
+                setCopiedMemberLink(true);
+                setTimeout(() => setCopiedMemberLink(false), 2000);
+              });
+            }}
+            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 flex-shrink-0"
+            style={{ border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(255,255,255,0.6)' }}
+          >
+            {copiedMemberLink ? 'Copied!' : 'Copy member join link'}
+          </button>
+        )}
       </div>
 
       {/* Tab Navigation */}
