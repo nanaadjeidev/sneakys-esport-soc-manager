@@ -67,4 +67,26 @@ describe('getAssetsByIds', () => {
   it('filters unrecognised splatoon ids', () => {
     expect(getAssetsByIds(['not-a-weapon'], 'splatoon')).toEqual([]);
   });
+
+  // marvel_rivals - use real hero ids from types/marvelrivals.ts
+  it('returns matching marvel_rivals heroes by real id', () => {
+    const results = getAssetsByIds(['iron_man', 'doctor_strange'], 'marvel_rivals');
+    expect(results.length).toBe(2);
+    results.forEach(r => {
+      expect(r).toHaveProperty('id');
+      expect(r).toHaveProperty('name');
+      expect(r).toHaveProperty('icon');
+    });
+  });
+
+  it('returns correct hero for marvel_rivals', () => {
+    const results = getAssetsByIds(['luna_snow'], 'marvel_rivals');
+    expect(results.length).toBe(1);
+    expect(results[0].id).toBe('luna_snow');
+    expect(results[0].name).toBe('Luna Snow');
+  });
+
+  it('filters unrecognised marvel_rivals ids', () => {
+    expect(getAssetsByIds(['not-a-hero'], 'marvel_rivals')).toEqual([]);
+  });
 });

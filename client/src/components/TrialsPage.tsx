@@ -3323,7 +3323,8 @@ const TrialsPage: React.FC = () => {
                        currentGame === 'valorant' ? 'Agents' :
                        currentGame === 'overwatch' ? 'Heroes' :
                        currentGame === 'siege' ? 'Operators' :
-                       currentGame === 'league' ? 'Champions' : 'Characters'}
+                       currentGame === 'league' ? 'Champions' :
+                       currentGame === 'Marvel Rivals' ? 'Heroes' : 'Characters'}
                       {playerFilterMains.length > 0 && (
                         <span className="ml-2 px-2 py-0.5 bg-blue-500/30 text-blue-300 rounded-full text-xs font-semibold">
                           {playerFilterMains.length}

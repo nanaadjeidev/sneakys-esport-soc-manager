@@ -18,7 +18,8 @@ INSERT INTO Game (game_name, image_url) VALUES
     ('League of Legends', '/public/gameicons/league-of-legends.png'),
     ('Counter-Strike 2',  '/public/gameicons/counter-strike-2.webp'),
     ('Rainbow Six Siege', '/public/gameicons/rainbow-six-siege.png'),
-    ('Rocket League',     '/public/gameicons/rocket-league.png')
+    ('Rocket League',     '/public/gameicons/rocket-league.png'),
+    ('Marvel Rivals',     '/public/gameicons/marvel-rivals.png')
 ON CONFLICT (game_name) DO UPDATE SET image_url = EXCLUDED.image_url;
 
 -- ============================================================================
