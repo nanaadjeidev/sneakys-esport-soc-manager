@@ -487,11 +487,11 @@ const AboutPage = () => {
         parallaxSpeed={homeTheme.parallax.grid}
       />
       <ParticleBackground
-        particleCount={80}
+        particleCount={120}
         particleSpeed={0.2}
-        connectionDistance={140}
-        particleSize={2}
-        parallaxSpeed={0.15}
+        connectionDistance={150}
+        particleSize={2.5}
+        parallaxSpeed={homeTheme.parallax.particles}
       />
 
       <div className="relative z-[2]">
