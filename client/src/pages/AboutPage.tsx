@@ -482,16 +482,16 @@ const AboutPage = () => {
       <GridBackground
         gridSize={homeTheme.grid.size}
         lineWidth={homeTheme.grid.lineWidth}
-        opacity={homeTheme.grid.opacity}
+        opacity={homeTheme.grid.opacity * 0.5}
         showDots={homeTheme.grid.showDots}
-        parallaxSpeed={homeTheme.parallax.grid}
+        parallaxSpeed={0}
       />
       <ParticleBackground
         particleCount={120}
         particleSpeed={0.2}
         connectionDistance={150}
         particleSize={2.5}
-        parallaxSpeed={homeTheme.parallax.particles}
+        parallaxSpeed={0}
       />
 
       <div className="relative z-[2]">
@@ -531,7 +531,7 @@ const AboutPage = () => {
                 About Sneaky&apos;s Esports Uni Hub
               </h1>
 
-              <div className="space-y-4 text-base sm:text-xl leading-relaxed max-w-3xl" style={{ color: homeTheme.text.secondary }}>
+              <div className="rounded-2xl border p-5 sm:p-6 space-y-4 text-base sm:text-lg leading-relaxed" style={{ ...cardStyle, color: homeTheme.text.secondary }}>
                 <p>
                   This platform is built to help university esports societies run properly: teams, trials, events, welfare,
                   public pages, Discord integration, society mail, handovers, and day-to-day committee work in one place.
