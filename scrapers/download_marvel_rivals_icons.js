@@ -10,7 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const OUTPUT_DIR = path.join(__dirname, '../server/public/images/icons/marvel_rivals');
+const OUTPUT_DIR = path.join(__dirname, '../images/icons/marvel_rivals');
 
 const HEROES = [
   { id: 'white_fox',        url: 'https://r.res.easebar.com/pic/20260320/fee6b610-5bc8-4a73-92e0-5d56d983c260.png' },
