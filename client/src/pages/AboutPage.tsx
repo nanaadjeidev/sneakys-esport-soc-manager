@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import homeTheme from '../config/homeTheme';
 import { getPlatformStats, type PlatformStats } from '../services/publicService';
 import { getChangelog, type ChangelogEntry } from '../services/changelogService';
+import ParticleBackground from '../components/ParticleBackground';
 
 const useCountUp = (target: number | null) => {
   const [count, setCount] = useState(0);
@@ -358,8 +359,10 @@ const iconMap = {
 } as const;
 
 const cardStyle = {
-  backgroundColor: `${homeTheme.background.secondary}cc`,
-  borderColor: `${homeTheme.accents.primary}22`,
+  backgroundColor: `${homeTheme.background.secondary}99`,
+  borderColor: `${homeTheme.accents.primary}33`,
+  backdropFilter: 'blur(12px)',
+  WebkitBackdropFilter: 'blur(12px)',
 };
 
 const CountUpStatCell = ({ target, label }: { target: number | null; label: string }) => {
@@ -474,8 +477,17 @@ const AboutPage = () => {
   };
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
-      <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+    <div className="relative min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
+      <ParticleBackground
+        particleCount={80}
+        particleSpeed={0.2}
+        connectionDistance={140}
+        particleSize={2}
+        parallaxSpeed={0.15}
+      />
+
+      <div className="relative z-[2]">
+      <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', backgroundColor: `${homeTheme.background.primary}cc` }}>
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4">
           <button
             onClick={() => navigate('/')}
@@ -546,7 +558,7 @@ const AboutPage = () => {
           </div>
         </section>
 
-        <div className="mb-12 sm:mb-16 rounded-2xl p-6 sm:p-8 border" style={cardStyle}>
+        <div className="mb-12 sm:mb-16 rounded-2xl p-6 sm:p-8 border backdrop-blur-md" style={cardStyle}>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] mb-6" style={{ color: homeTheme.text.muted }}>
             Platform at a glance
           </p>
@@ -891,11 +903,12 @@ const AboutPage = () => {
         </div>
       </div>
 
-      <footer className="border-t py-8 px-6 text-center" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+      <footer className="border-t py-8 px-6 text-center" style={{ borderColor: `${homeTheme.accents.primary}22`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', backgroundColor: `${homeTheme.background.primary}aa` }}>
         <p className="text-sm" style={{ color: homeTheme.text.muted }}>
           © 2025 Sneaky&apos;s Esports Uni Hub. Built for university esports communities.
         </p>
       </footer>
+      </div>
     </div>
   );
 };
