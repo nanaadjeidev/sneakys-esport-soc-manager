@@ -54,39 +54,39 @@ const UniversitiesPage: React.FC = () => {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-6 pt-24 pb-12">
-        {/* Header */}
-        <div className="mb-8 animate-fade-in-up">
-          <h1 className="text-4xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
-            Registered Universities
-          </h1>
-          <p className="text-lg" style={{ color: homeTheme.text.secondary }}>
-            Browse esports societies from universities across the UK
-          </p>
-        </div>
-
-        {/* Search Bar */}
-        <div className="mb-8 animate-fade-in-up-delay">
-          <input
-            type="text"
-            placeholder="Search universities..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full max-w-md px-4 py-3 rounded-lg border-2 transition-all duration-300 focus:outline-none focus:ring-2"
-            style={{
-              backgroundColor: homeTheme.background.secondary,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-            onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
-              e.target.style.borderColor = homeTheme.accents.primary;
-            }}
-            onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
-              e.target.style.borderColor = `${homeTheme.accents.primary}33`;
-            }}
-          />
-          <p className="mt-2 text-sm" style={{ color: homeTheme.text.muted }}>
-            {filteredUniversities.length} {filteredUniversities.length === 1 ? 'university' : 'universities'} found
-          </p>
+        {/* Header + Search */}
+        <div className="mb-8 animate-fade-in-up flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+          <div>
+            <h1 className="text-4xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>
+              Registered Universities
+            </h1>
+            <p className="text-lg" style={{ color: homeTheme.text.secondary }}>
+              Browse esports societies from universities across the UK
+            </p>
+          </div>
+          <div className="animate-fade-in-up-delay shrink-0">
+            <input
+              type="text"
+              placeholder="Search universities..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full lg:w-72 px-4 py-3 rounded-lg border-2 transition-all duration-300 focus:outline-none focus:ring-2"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+              onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
+                e.target.style.borderColor = homeTheme.accents.primary;
+              }}
+              onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
+                e.target.style.borderColor = `${homeTheme.accents.primary}33`;
+              }}
+            />
+            <p className="mt-2 text-sm" style={{ color: homeTheme.text.muted }}>
+              {filteredUniversities.length} {filteredUniversities.length === 1 ? 'university' : 'universities'} found
+            </p>
+          </div>
         </div>
 
         {/* Loading State */}
@@ -106,7 +106,7 @@ const UniversitiesPage: React.FC = () => {
 
         {/* Universities Grid */}
         {!isLoading && !error && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {filteredUniversities.length > 0 ? (
               filteredUniversities.map((uni, index) => (
                 <UniversityCard

@@ -13,6 +13,33 @@ const router = express.Router();
 let cache = null;
 const TTL_MS = 15 * 60 * 1000; // 15 minutes
 
+const OWNER_DISCORD_ID = process.env.OWNER_DISCORD_ID || null;
+const BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
+
+/**
+ * Fetch the platform owner's current Discord display name via bot token.
+ * Returns null if not configured or the API call fails.
+ */
+const OWNER_DISCORD_USERNAME_FALLBACK = 'sneakyonnightmode';
+
+/**
+ * Fetch the platform owner's current Discord display name via bot token.
+ * Falls back to the hardcoded username if the API call fails or is not configured.
+ */
+async function fetchOwnerDiscordUsername() {
+  if (!OWNER_DISCORD_ID || !BOT_TOKEN) return OWNER_DISCORD_USERNAME_FALLBACK;
+  try {
+    const res = await fetch(`https://discord.com/api/v10/users/${OWNER_DISCORD_ID}`, {
+      headers: { Authorization: `Bot ${BOT_TOKEN}` },
+    });
+    if (!res.ok) return OWNER_DISCORD_USERNAME_FALLBACK;
+    const data = await res.json();
+    return data.global_name || data.username || OWNER_DISCORD_USERNAME_FALLBACK;
+  } catch {
+    return OWNER_DISCORD_USERNAME_FALLBACK;
+  }
+}
+
 /**
  * GET /api/stats
  * Public endpoint - no auth required
@@ -33,6 +60,7 @@ router.get('/', async (req, res) => {
       trialsRes,
       matchesRes,
       inviteRes,
+      ownerDiscordUsername,
     ] = await Promise.all([
       db.query('SELECT COUNT(*) FROM "User" WHERE is_deleted = FALSE'),
       db.query('SELECT COUNT(*) FROM University'),
@@ -40,15 +68,18 @@ router.get('/', async (req, res) => {
       db.query("SELECT COUNT(*) FROM TrialSession WHERE status = 'closed'"),
       db.query("SELECT COUNT(*) FROM scrim_match WHERE status = 'completed'"),
       db.query("SELECT value FROM platform_config WHERE key = 'support_server_invite'"),
+      fetchOwnerDiscordUsername(),
     ]);
 
     const data = {
-      total_users:           parseInt(usersRes.rows[0].count),
-      total_universities:    parseInt(unisRes.rows[0].count),
-      total_teams:           parseInt(teamsRes.rows[0].count),
-      total_trials_run:      parseInt(trialsRes.rows[0].count),
-      total_matches_played:  parseInt(matchesRes.rows[0].count),
-      support_server_invite: inviteRes.rows[0]?.value || null,
+      total_users:             parseInt(usersRes.rows[0].count),
+      total_universities:      parseInt(unisRes.rows[0].count),
+      total_teams:             parseInt(teamsRes.rows[0].count),
+      total_trials_run:        parseInt(trialsRes.rows[0].count),
+      total_matches_played:    parseInt(matchesRes.rows[0].count),
+      support_server_invite:   inviteRes.rows[0]?.value || null,
+      owner_discord_id:        OWNER_DISCORD_ID,
+      owner_discord_username:  ownerDiscordUsername,
     };
 
     cache = { data, expiresAt: Date.now() + TTL_MS };

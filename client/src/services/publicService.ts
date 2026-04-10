@@ -37,6 +37,8 @@ export interface PlatformStats {
   total_trials_run: number;
   total_matches_played: number;
   support_server_invite: string | null;
+  owner_discord_id: string | null;
+  owner_discord_username: string | null;
 }
 
 export interface Game {

@@ -768,87 +768,125 @@ const AboutPage = () => {
           </section>
         )}
 
-        <div className="rounded-2xl p-6 sm:p-8 border mt-14 sm:mt-16" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
-          <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
-            Register your university
-          </h2>
-          <p className="text-sm sm:text-base leading-relaxed mb-4" style={{ color: homeTheme.text.secondary }}>
-            To get your university added to the platform, email{' '}
-            <a href="mailto:admin@esportsunihub.com" className="underline" style={{ color: homeTheme.accents.primary }}>
-              admin@esportsunihub.com
-            </a>{' '}
-            with the subject <span style={{ color: homeTheme.text.primary, fontFamily: 'monospace' }}>New University Request (your university)</span> and include:
-          </p>
-          <ul className="text-sm sm:text-base space-y-1.5 mb-5 list-disc list-inside" style={{ color: homeTheme.text.secondary }}>
-            <li>University official name</li>
-            <li>Society name</li>
-            <li>University email domain (e.g. <span style={{ color: homeTheme.text.primary, fontFamily: 'monospace' }}>port.ac.uk</span>)</li>
-            <li>President's Discord username or ID</li>
-          </ul>
-          <a
-            href="mailto:admin@esportsunihub.com?subject=New%20University%20Request%20(University%20Name)&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A"
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
-            style={{
-              backgroundColor: `${homeTheme.accents.primary}12`,
-              borderColor: `${homeTheme.accents.primary}33`,
-              color: homeTheme.text.primary,
-            }}
-          >
-            <EmailIcon />
-            admin@esportsunihub.com
-          </a>
-        </div>
-
-        <div className="rounded-2xl p-6 sm:p-8 border mt-6" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
-          <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
-            Get in touch
-          </h2>
-          <p className="text-sm sm:text-base leading-relaxed mb-5" style={{ color: homeTheme.text.secondary }}>
-            If your society wants to try the platform, give feedback, or report rough edges, contact me directly.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <a
-              href="mailto:nanaadjei6981@gmail.com"
-              className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
-              style={{
-                backgroundColor: `${homeTheme.accents.primary}12`,
-                borderColor: `${homeTheme.accents.primary}33`,
-                color: homeTheme.text.primary,
-              }}
-            >
-              <span style={{ color: homeTheme.accents.primary }}><EmailIcon /></span>
-              nanaadjei6981@gmail.com
-            </a>
-            <a
-              href="https://github.com/Sneakynarnar"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
-              style={{
-                backgroundColor: `${homeTheme.accents.primary}12`,
-                borderColor: `${homeTheme.accents.primary}33`,
-                color: homeTheme.text.primary,
-              }}
-            >
-              <span style={{ color: homeTheme.accents.primary }}><GitHubIcon /></span>
-              github.com/Sneakynarnar
-            </a>
-            {stats?.support_server_invite && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-14 sm:mt-16">
+          {/* Register your university */}
+          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
+            <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+              Register your university
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed mb-4" style={{ color: homeTheme.text.secondary }}>
+              To get your university added, email{' '}
+              <a href="mailto:admin@esportsunihub.com" className="underline" style={{ color: homeTheme.accents.primary }}>
+                admin@esportsunihub.com
+              </a>{' '}
+              with the subject <span style={{ color: homeTheme.text.primary, fontFamily: 'monospace' }}>New University Request (your university)</span> or DM me directly on Discord. Include:
+            </p>
+            <ul className="text-sm sm:text-base space-y-1.5 mb-5 list-disc list-inside" style={{ color: homeTheme.text.secondary }}>
+              <li>University official name</li>
+              <li>Society name</li>
+              <li>University email domain (e.g. <span style={{ color: homeTheme.text.primary, fontFamily: 'monospace' }}>port.ac.uk</span>)</li>
+              <li>President's Discord username or ID</li>
+            </ul>
+            <div className="flex flex-wrap gap-3">
               <a
-                href={stats.support_server_invite}
+                href="mailto:admin@esportsunihub.com?subject=New%20University%20Request%20(University%20Name)&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                style={{
+                  backgroundColor: `${homeTheme.accents.primary}12`,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <EmailIcon />
+                Email us
+              </a>
+              {stats?.owner_discord_id && (
+                <a
+                  href={`https://discord.com/users/${stats.owner_discord_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                  style={{
+                    backgroundColor: '#5865F218',
+                    borderColor: '#5865F233',
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  <span style={{ color: '#5865F2' }}><DiscordIcon /></span>
+                  @{stats.owner_discord_username ?? 'sneakyonnightmode'}
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Get in touch */}
+          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
+            <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
+              Get in touch
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed mb-5" style={{ color: homeTheme.text.secondary }}>
+              If your society wants to try the platform, give feedback, or report rough edges, contact me directly.
+            </p>
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+              <a
+                href="mailto:nanaadjei6981@gmail.com"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                style={{
+                  backgroundColor: `${homeTheme.accents.primary}12`,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <span style={{ color: homeTheme.accents.primary }}><EmailIcon /></span>
+                nanaadjei6981@gmail.com
+              </a>
+              <a
+                href="https://github.com/Sneakynarnar"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
                 style={{
-                  backgroundColor: '#5865F218',
-                  borderColor: '#5865F233',
+                  backgroundColor: `${homeTheme.accents.primary}12`,
+                  borderColor: `${homeTheme.accents.primary}33`,
                   color: homeTheme.text.primary,
                 }}
               >
-                <span style={{ color: '#5865F2' }}><DiscordIcon /></span>
-                Join the Discord server
+                <span style={{ color: homeTheme.accents.primary }}><GitHubIcon /></span>
+                github.com/Sneakynarnar
               </a>
-            )}
+              {stats?.owner_discord_id && (
+                <a
+                  href={`https://discord.com/users/${stats.owner_discord_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                  style={{
+                    backgroundColor: '#5865F218',
+                    borderColor: '#5865F233',
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  <span style={{ color: '#5865F2' }}><DiscordIcon /></span>
+                  @{stats.owner_discord_username ?? 'sneakyonnightmode'}
+                </a>
+              )}
+              {stats?.support_server_invite && (
+                <a
+                  href={stats.support_server_invite}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all hover:opacity-80 text-sm font-medium"
+                  style={{
+                    backgroundColor: '#5865F218',
+                    borderColor: '#5865F233',
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  <span style={{ color: '#5865F2' }}><DiscordIcon /></span>
+                  Join the Discord server
+                </a>
+              )}
+            </div>
           </div>
         </div>
       </div>
