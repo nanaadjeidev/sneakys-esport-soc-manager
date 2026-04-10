@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 import * as committeePageService from '../../services/committeePageService';
+import * as templatesService from '../../services/templatesService';
 import CreateTrialModal from './CreateTrialModal';
 import EditTrialModal from './EditTrialModal';
 import TrialSignupsList from './TrialSignupsList';
+import { CreateTemplateModal } from '../templates';
 
 interface TrialsManagementProps {
   uniId: number;
@@ -38,6 +40,8 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false);
+  const [templateGames, setTemplateGames] = useState<any[]>([]);
   const [editingTrialId, setEditingTrialId] = useState<number | null>(null);
   const [copiedTrialId, setCopiedTrialId] = useState<number | null>(null);
   const [viewingTrialId, setViewingTrialId] = useState<number | null>(null);
@@ -186,6 +190,18 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
             style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary, border: `1px solid ${homeTheme.accents.secondary}44` }}
           >
             Try Demo Trial
+          </button>
+          <button
+            onClick={async () => {
+              if (templateGames.length === 0) {
+                try { const d = await templatesService.getTemplateGames(); setTemplateGames(d.games || []); } catch {}
+              }
+              setShowCreateTemplateModal(true);
+            }}
+            className="flex-1 sm:flex-none px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+            style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary, border: `1px solid ${homeTheme.accents.primary}44` }}
+          >
+            + Create Template
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
@@ -429,6 +445,17 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
           </button>
         </div>
       )}
+
+      {/* Create Template Modal */}
+      <CreateTemplateModal
+        isOpen={showCreateTemplateModal}
+        onClose={() => setShowCreateTemplateModal(false)}
+        onSubmit={async (data) => {
+          await templatesService.createTemplate(data as any);
+          setShowCreateTemplateModal(false);
+        }}
+        games={templateGames}
+      />
 
       {/* Create Trial Modal */}
       <CreateTrialModal

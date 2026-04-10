@@ -114,23 +114,28 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     {
       field_id: 'current_rank',
       label: 'Current Rank',
-      type: 'text',
+      type: 'rank_selector',
       required: false,
-      options: []
+      options: [],
+      isPrimaryRank: true,
+      showOnCard: true,
+      cardOrder: 2
     },
     {
       field_id: 'peak_rank',
       label: 'Peak Rank',
-      type: 'text',
+      type: 'rank_selector',
       required: false,
       options: []
     },
     {
       field_id: 'roles_positions',
       label: 'Preferred Role',
-      type: 'text',
+      type: 'role_selector',
       required: false,
-      options: []
+      options: [],
+      showOnCard: true,
+      cardOrder: 3
     },
     {
       field_id: 'main_characters',
@@ -871,7 +876,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       Team Roles
                     </label>
                     <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                      Configure the roles for each team (default: {selectedGameConfig.teamSize}, max: {selectedGameConfig.maxTeamSize})
+                      Team size: {selectedGameConfig.teamSize} players. Slots with a count of <strong>0</strong> are preference-only — players can declare that role, but it doesn't fill a dedicated spot. For example: give Flex {selectedGameConfig.teamSize} slots, then add other roles at 0 so players can express a preference without restricting who gets picked.
                     </p>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">

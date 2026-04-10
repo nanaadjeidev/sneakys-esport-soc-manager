@@ -202,7 +202,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
       return;
     }
 
-    // Check total slots don't exceed game's max team size
+    // Check total slots don't exceed game's max team size (zero-count roles are preference-only, skip them)
     const selectedGame = games.find(g => g.game_id === selectedGameId);
     const totalSlots = validRoles.reduce((sum, r) => sum + r.count, 0);
     if (selectedGame && totalSlots > selectedGame.max_team_size) {
@@ -385,9 +385,9 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       <input
                         type="number"
                         value={role.count}
-                        onChange={(e) => handleRoleChange(index, 'count', Math.max(1, parseInt(e.target.value) || 1))}
+                        onChange={(e) => handleRoleChange(index, 'count', Math.max(0, parseInt(e.target.value) || 0))}
                         className="w-16 px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:outline-none focus:border-blue-500 text-center"
-                        min={1}
+                        min={0}
                         max={10}
                       />
                       <button
