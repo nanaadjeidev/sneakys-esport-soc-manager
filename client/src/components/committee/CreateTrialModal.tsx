@@ -4,7 +4,6 @@ import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
 import * as committeeService from '../../services/committeeService';
 import * as publicService from '../../services/publicService';
-import * as adminService from '../../services/adminService';
 import * as templatesService from '../../services/templatesService';
 
 interface CharacterRoleMappings {
@@ -21,9 +20,10 @@ interface CreateTrialModalProps {
 interface Game {
   game_id: number;
   game_name: string;
-  image_url?: string | null;
-  team_size?: number;
-  role_config?: Record<string, number>;
+  game_image_url: string | null;
+  team_size?: number | null;
+  role_config?: Record<string, number> | null;
+  supports_characters?: boolean | null;
 }
 
 interface RoleConfig {
@@ -245,20 +245,17 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     ));
   };
 
-  // Fetch game configuration (team size, default roles)
-  const fetchGameConfig = async (gameId: number) => {
-    try {
-      const data = await adminService.getAdminGame(gameId);
-      const config = {
-        teamSize: data.game.team_size || 5,
-        maxTeamSize: data.game.team_size || 6,
-        roleConfig: (data.game.role_config as RoleConfig) || {}
-      };
-      setSelectedGameConfig(config);
-      setRoleEntries(roleConfigToEntries(config.roleConfig));
-    } catch {
-      // Non-critical - role config defaults will be used
-    }
+  // Load game configuration from the already-fetched games list (no admin route needed)
+  const fetchGameConfig = (gameId: number) => {
+    const game = games.find(g => g.game_id === gameId);
+    if (!game) return;
+    const config = {
+      teamSize: game.team_size || 5,
+      maxTeamSize: game.team_size || 6,
+      roleConfig: (game.role_config as RoleConfig) || {}
+    };
+    setSelectedGameConfig(config);
+    setRoleEntries(roleConfigToEntries(config.roleConfig));
   };
 
   const fetchManagedGames = async () => {

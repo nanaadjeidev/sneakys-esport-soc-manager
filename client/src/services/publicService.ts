@@ -43,6 +43,9 @@ export interface Game {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  team_size?: number | null;
+  role_config?: Record<string, number> | null;
+  supports_characters?: boolean | null;
 }
 
 // InternalSection is a subset of PageSection (used for members-only sections)
