@@ -15,6 +15,7 @@ interface University {
   email_domain: string;
   email_domains: string[];
   logo_url: string | null;
+  url_slug: string | null;
   president_discord_id?: string | null;
   created_at: string;
   member_count?: number;
@@ -501,6 +502,17 @@ interface UniversityCardProps {
 }
 
 const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole, onTogglePremium, onToggleHidden, onToggleDisabled }: UniversityCardProps) => {
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const handleCopyInviteLink = () => {
+    if (!university.url_slug) return;
+    const link = `${window.location.origin}/login?uni=${university.url_slug}&type=president`;
+    navigator.clipboard.writeText(link).then(() => {
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
+    });
+  };
+
   const borderColor = university.is_disabled
     ? 'rgba(239,68,68,0.35)'
     : university.is_hidden
@@ -740,6 +752,33 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
             Delete
           </button>
         </div>
+        {university.url_slug && (
+          <button
+            onClick={handleCopyInviteLink}
+            className="w-full px-4 py-2 rounded-lg font-medium text-sm transition-colors flex items-center justify-center gap-2"
+            style={{
+              backgroundColor: copiedInvite ? 'rgba(34,197,94,0.15)' : `${homeTheme.accents.primary}11`,
+              color: copiedInvite ? '#22c55e' : homeTheme.text.secondary,
+              border: `1px solid ${copiedInvite ? 'rgba(34,197,94,0.3)' : `${homeTheme.accents.primary}22`}`,
+            }}
+          >
+            {copiedInvite ? (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Invite Link Copied
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                Copy President Invite Link
+              </>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

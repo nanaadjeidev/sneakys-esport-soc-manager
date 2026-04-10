@@ -26,7 +26,7 @@ const LoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const uniSlug = searchParams.get('uni');
-  const type = searchParams.get('type'); // 'committee' | null
+  const type = searchParams.get('type'); // 'committee' | 'president' | null
   const byUserId = searchParams.get('by');
 
   const [inviter, setInviter] = useState<InviterInfo | null>(null);
@@ -63,6 +63,8 @@ const LoginPage: React.FC = () => {
   const uniDisplay = uni?.society_name || uni?.uni_name || null;
   const destination = type === 'committee' && uniDisplay
     ? `${uniDisplay} committee`
+    : type === 'president' && uniDisplay
+    ? `${uniDisplay} as president`
     : uniDisplay || null;
 
   return (
