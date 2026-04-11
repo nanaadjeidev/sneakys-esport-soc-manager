@@ -189,7 +189,7 @@ function useSpotlightRect(target: string, step: number) {
 }
 
 const DemoWalkthrough: React.FC = () => {
-  const { walkthroughStep, advanceWalkthrough, resetWalkthrough } = useDemoTrialContext();
+  const { walkthroughStep, advanceWalkthrough, resetWalkthrough, setSkipWalkthrough, markDemoCompleted } = useDemoTrialContext();
   const isComplete = walkthroughStep >= STEPS.length;
 
   // Track completion via local state so the "Trial complete!" screen stays visible
@@ -198,9 +198,10 @@ const DemoWalkthrough: React.FC = () => {
   useEffect(() => {
     if (isComplete && !showComplete) {
       setShowComplete(true);
+      markDemoCompleted();
       resetWalkthrough();
     }
-  }, [isComplete, showComplete, resetWalkthrough]);
+  }, [isComplete, showComplete, resetWalkthrough, markDemoCompleted]);
 
   const step = (isComplete || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
@@ -526,12 +527,21 @@ const DemoWalkthrough: React.FC = () => {
             ))}
           </div>
 
-          {isInteractive ? (
-            <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-              {window.innerWidth < MOBILE_BREAKPOINT ? 'Tap the highlighted area' : 'Click the highlighted element'}
-            </span>
-          ) : (
-            <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-4">
+            {walkthroughStep === 0 && (
+              <button
+                onClick={() => setSkipWalkthrough(true)}
+                className="text-xs underline underline-offset-2"
+                style={{ color: homeTheme.text.muted }}
+              >
+                Skip walkthrough
+              </button>
+            )}
+            {isInteractive ? (
+              <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                {window.innerWidth < MOBILE_BREAKPOINT ? 'Tap the highlighted area' : 'Click the highlighted element'}
+              </span>
+            ) : (
               <button
                 onClick={advanceWalkthrough}
                 className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
@@ -539,8 +549,8 @@ const DemoWalkthrough: React.FC = () => {
               >
                 {walkthroughStep === STEPS.length - 1 ? 'Done' : 'Next'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </>,

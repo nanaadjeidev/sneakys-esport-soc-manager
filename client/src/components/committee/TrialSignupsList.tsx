@@ -107,6 +107,7 @@ const getRatingColor = (rating: number): string => {
 const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSessionId, onBack, uniIsPremium = false }) => {
   const navigate = useNavigate();
   const dialog = useDialog();
+  const [showDemoModal, setShowDemoModal] = useState(false);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -511,7 +512,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     Copy Public URL
                   </button>
                   <button
-                    onClick={() => navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`)}
+                    onClick={() => {
+                      if (!localStorage.getItem('demo_completed')) {
+                        setShowDemoModal(true);
+                        return;
+                      }
+                      navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`);
+                    }}
                     className="px-4 py-2 rounded-lg font-medium transition-colors"
                     style={{
                       backgroundColor: homeTheme.accents.primary,
@@ -1267,6 +1274,85 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           signupId={selectedSignup}
           onSignupUpdated={fetchSignups}
         />
+      )}
+
+      {/* Try-demo-first modal */}
+      {showDemoModal && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 1000,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            backgroundColor: 'rgba(0,0,0,0.65)',
+          }}
+          onClick={() => setShowDemoModal(false)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              backgroundColor: homeTheme.background.secondary,
+              border: `1px solid ${homeTheme.accents.primary}33`,
+              borderRadius: 20,
+              padding: '36px 40px',
+              maxWidth: 440,
+              width: '90%',
+              textAlign: 'center',
+              boxShadow: `0 12px 48px rgba(0,0,0,0.55), 0 0 0 1px ${homeTheme.accents.primary}18`,
+            }}
+          >
+            <div style={{
+              width: 56, height: 56, borderRadius: '50%', margin: '0 auto 20px',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: `linear-gradient(135deg, ${homeTheme.accents.primary}33, ${homeTheme.accents.secondary}33)`,
+              border: `1.5px solid ${homeTheme.accents.primary}55`,
+            }}>
+              <svg width="28" height="28" fill="none" stroke={homeTheme.accents.primary} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                  d="M5 3l14 9-14 9V3z" />
+              </svg>
+            </div>
+            <h2 style={{ color: homeTheme.text.primary, fontSize: 20, fontWeight: 700, marginBottom: 10 }}>
+              Try the demo first?
+            </h2>
+            <p style={{ color: homeTheme.text.secondary, fontSize: 14, lineHeight: 1.6, marginBottom: 28 }}>
+              The interactive demo walks you through the full trial flow in about 5 minutes. It's the fastest way to get comfortable before running your first real trial.
+            </p>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => navigate('/committee/demo/trials/1/pre-trial')}
+                style={{
+                  padding: '10px 24px',
+                  borderRadius: 12,
+                  fontWeight: 600,
+                  fontSize: 14,
+                  color: 'white',
+                  background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})`,
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                Try Demo
+              </button>
+              <button
+                onClick={() => {
+                  setShowDemoModal(false);
+                  navigate(`/committee/${uniId}/trials/${trialSessionId}/pre-trial`);
+                }}
+                style={{
+                  padding: '10px 24px',
+                  borderRadius: 12,
+                  fontWeight: 600,
+                  fontSize: 14,
+                  color: homeTheme.text.secondary,
+                  background: 'transparent',
+                  border: `1px solid ${homeTheme.accents.primary}44`,
+                  cursor: 'pointer',
+                }}
+              >
+                Continue Anyway
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

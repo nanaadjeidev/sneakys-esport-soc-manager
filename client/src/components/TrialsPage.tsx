@@ -269,7 +269,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage, walkthroughStep } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -762,7 +762,7 @@ const TrialsPage: React.FC = () => {
       setMetricsConfig(DEMO_METRICS_CFG);
       setMetricWeight(50);
       setLobbyMode(false);
-      setMaxRounds(2);
+      setMaxRounds(demoMaxRounds);
       setTrialStartedBy(null);
       setIsLoading(false);
       return;
@@ -2726,6 +2726,7 @@ const TrialsPage: React.FC = () => {
                   data-demo="demo-save"
                   onClick={() => {
                     if (isDemoMode) {
+                      markDemoCompleted();
                       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
                       return;
                     }

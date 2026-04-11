@@ -211,7 +211,7 @@ const DEMO_METRICS_PRETRIAL = [
 
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoMaxRounds, setDemoMaxRounds } = useDemoTrialContext();
   const navigate = useNavigate();
   const dialog = useDialog();
 
@@ -588,6 +588,49 @@ const PreTrialPage: React.FC = () => {
                     : '1 operator manages 1 team in a lobby'}
                 </span>
               </div>
+
+              {/* Demo-only: rounds stepper */}
+              {isDemoMode && (
+                <>
+                  <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Rounds</span>
+                    <div className="flex items-center rounded-lg overflow-hidden"
+                      style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds - 1)}
+                        disabled={demoMaxRounds <= 1}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: demoMaxRounds <= 1 ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#8722;
+                      </button>
+                      <span
+                        className="w-6 text-center text-sm font-semibold"
+                        style={{ color: homeTheme.text.primary, backgroundColor: homeTheme.background.primary }}
+                      >
+                        {demoMaxRounds}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds + 1)}
+                        disabled={demoMaxRounds >= 5}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: demoMaxRounds >= 5 ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#43;
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
