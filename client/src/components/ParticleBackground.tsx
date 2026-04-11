@@ -157,14 +157,34 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       initParticles();
     };
 
-    // Scale particle count and size down for small screens and reduced mode.
+    // ── Hardware capability tier (computed once, doesn't change mid-session) ──
+    // hardwareConcurrency: logical CPU cores — universally supported.
+    // deviceMemory: bucketed RAM in GB (Chrome/Edge only; fall back to 4 if absent).
+    // We take the lower of the two multipliers so a low-RAM high-core device (common
+    // on Android) isn't overloaded.
+    const getHardwareMultiplier = (): number => {
+      const cores  = navigator.hardwareConcurrency ?? 4;
+      const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+
+      const coreMult   = cores  <= 2 ? 0.25 : cores  <= 4 ? 0.55 : cores  <= 8 ? 0.80 : 1.0;
+      const memoryMult = memory <= 1 ? 0.25 : memory <= 2 ? 0.55 : memory <= 4 ? 0.80 : 1.0;
+
+      return Math.min(coreMult, memoryMult);
+    };
+    const hardwareMult = getHardwareMultiplier();
+
+    // Scale particle count and size down for small screens, hardware tier, and reduced mode.
     const getResponsiveParticleCount = () => {
-      if (reducedMode) return Math.min(20, Math.floor(particleCount * 0.2));
+      if (reducedMode) return Math.min(20, Math.floor(particleCount * 0.15));
+
       const w = window.innerWidth;
-      if (w < 480) return Math.floor(particleCount * 0.35);
-      if (w < 768) return Math.floor(particleCount * 0.55);
-      if (w < 1024) return Math.floor(particleCount * 0.75);
-      return particleCount;
+      const viewportMult =
+        w < 480  ? 0.25 :
+        w < 768  ? 0.45 :
+        w < 1024 ? 0.65 :
+        w < 1440 ? 0.85 : 1.0;
+
+      return Math.max(5, Math.floor(particleCount * viewportMult * hardwareMult));
     };
 
     const getResponsiveParticleSize = () => {
