@@ -2748,6 +2748,8 @@ const TrialsPage: React.FC = () => {
                       </svg>
                       Teams Saved
                     </>
+                  ) : isDemoMode ? (
+                    'Save teams / End demo'
                   ) : (
                     'Save as Official Teams'
                   )}

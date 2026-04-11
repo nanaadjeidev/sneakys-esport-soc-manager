@@ -189,21 +189,24 @@ function useSpotlightRect(target: string, step: number) {
 }
 
 const DemoWalkthrough: React.FC = () => {
-  const { walkthroughStep, advanceWalkthrough, resetWalkthrough, setSkipWalkthrough, markDemoCompleted } = useDemoTrialContext();
-  const isComplete = walkthroughStep >= STEPS.length;
+  const { walkthroughStep, advanceWalkthrough, resetWalkthrough, setSkipWalkthrough, markDemoCompleted, skipWalkthrough, demoComplete } = useDemoTrialContext();
+  const isWalkthroughComplete = !skipWalkthrough && walkthroughStep >= STEPS.length;
 
   // Track completion via local state so the "Trial complete!" screen stays visible
   // even after resetWalkthrough() clears the persisted step back to 0.
   const [showComplete, setShowComplete] = useState(false);
   useEffect(() => {
-    if (isComplete && !showComplete) {
+    if ((isWalkthroughComplete || demoComplete) && !showComplete) {
       setShowComplete(true);
-      markDemoCompleted();
-      resetWalkthrough();
+      if (isWalkthroughComplete) {
+        markDemoCompleted();
+        resetWalkthrough();
+      }
     }
-  }, [isComplete, showComplete, resetWalkthrough, markDemoCompleted]);
+  }, [isWalkthroughComplete, demoComplete, showComplete, resetWalkthrough, markDemoCompleted]);
 
-  const step = (isComplete || showComplete) ? null : STEPS[walkthroughStep];
+  // In free-play mode (skipWalkthrough), never show step overlays — only the completion screen.
+  const step = (skipWalkthrough || walkthroughStep >= STEPS.length || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
   // Click listener for clickAdvances steps - uses document-level delegation so

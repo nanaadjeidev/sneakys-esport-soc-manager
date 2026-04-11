@@ -12,7 +12,9 @@ interface DemoTrialContextValue {
   setSkipWalkthrough: (skip: boolean) => void;
   demoMaxRounds: number;
   setDemoMaxRounds: (rounds: number) => void;
+  demoComplete: boolean;
   markDemoCompleted: () => void;
+  resetDemoStageForNewRun: () => void;
   advanceWalkthrough: () => void;
   resetWalkthrough: () => void;
 }
@@ -25,7 +27,9 @@ const DemoTrialContext = createContext<DemoTrialContextValue>({
   setSkipWalkthrough: () => {},
   demoMaxRounds: 2,
   setDemoMaxRounds: () => {},
+  demoComplete: false,
   markDemoCompleted: () => {},
+  resetDemoStageForNewRun: () => {},
   advanceWalkthrough: () => {},
   resetWalkthrough: () => {},
 });
@@ -65,8 +69,21 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(STORAGE_KEY_MAX_ROUNDS, clamped.toString());
   }, []);
 
+  const [demoComplete, setDemoComplete] = useState(false);
+
   const markDemoCompleted = useCallback(() => {
     localStorage.setItem('demo_completed', 'true');
+    setDemoComplete(true);
+  }, []);
+
+  // Resets only the stage + completion flag for a fresh run without touching
+  // walkthroughStep (which the click handler advances independently via capture phase)
+  // or skipWalkthrough (user's explicit choice).
+  const resetDemoStageForNewRun = useCallback(() => {
+    setDemoStage('trial-round1');
+    setDemoComplete(false);
+    localStorage.setItem(STORAGE_KEY_STAGE, 'trial-round1');
+    localStorage.removeItem('demo_completed');
   }, []);
 
   const advanceWalkthrough = useCallback(() => {
@@ -121,7 +138,7 @@ export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
       isDemo: true, demoStage, walkthroughStep,
       skipWalkthrough, setSkipWalkthrough,
       demoMaxRounds, setDemoMaxRounds,
-      markDemoCompleted,
+      demoComplete, markDemoCompleted, resetDemoStageForNewRun,
       advanceWalkthrough, resetWalkthrough,
     }}>
       {children}

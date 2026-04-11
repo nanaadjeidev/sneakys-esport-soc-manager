@@ -27,18 +27,18 @@ import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
-import { DemoTrialProvider, useDemoTrialContext } from './contexts/DemoTrialContext';
+import { DemoTrialProvider } from './contexts/DemoTrialContext';
 import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
 
 /** Inner layout that can read from the DemoTrialProvider above it. */
 function DemoLayoutContent() {
-  const { skipWalkthrough } = useDemoTrialContext();
   return (
     <>
       <Outlet />
-      {!skipWalkthrough && <DemoWalkthrough />}
+      {/* Always mounted so the completion screen can show in both walkthrough and free-play modes */}
+      <DemoWalkthrough />
     </>
   );
 }
