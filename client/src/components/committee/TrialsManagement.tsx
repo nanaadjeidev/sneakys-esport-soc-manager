@@ -194,7 +194,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
           <button
             onClick={async () => {
               if (templateGames.length === 0) {
-                try { const d = await templatesService.getTemplateGames(); setTemplateGames(d.games || []); } catch {}
+                try { const d = await templatesService.getTemplateGames(); setTemplateGames((d.games || []).map(g => ({ ...g, image_url: g.game_image_url }))); } catch {}
               }
               setShowCreateTemplateModal(true);
             }}
