@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import CharacterRoleMappingModal from './CharacterRoleMappingModal';
+import { GameSelect } from '../shared/GameBadge';
 import homeTheme from '../../config/homeTheme';
 
 interface CharacterRoleMappings {
@@ -15,7 +16,6 @@ interface Game {
 
 interface RoleConfig {
   name: string;
-  displayName: string;
   count: number;
   description?: string;
 }
@@ -27,8 +27,6 @@ interface MetricConfig {
   roles: string[];
   weight: number;
   type: 'number';
-  min_value: number;
-  max_value: number;
 }
 
 interface EditableTemplate {
@@ -70,7 +68,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   const [templateName, setTemplateName] = useState('');
   const [templateDescription, setTemplateDescription] = useState('');
   const [selectedGameId, setSelectedGameId] = useState<number>(initialGameId || 0);
-  const [roles, setRoles] = useState<RoleConfig[]>([{ name: '', displayName: '', count: 1 }]);
+  const [roles, setRoles] = useState<RoleConfig[]>([{ name: '', count: 1 }]);
   const [metrics, setMetrics] = useState<MetricConfig[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,21 +94,20 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         const existingRoles = Object.entries(editingTemplate.custom_role_config).map(
           ([name, config]) => ({
             name,
-            displayName: config.displayName || '',
             count: config.count,
             description: config.description || '',
           })
         );
-        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', displayName: '', count: 1, description: '' }]);
+        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', count: 1, description: '' }]);
 
         setCharacterMappings(editingTemplate.character_role_mappings || {});
         setMetrics((editingTemplate.settings?.metrics || []).map(m => ({
-          ...m,
+          id: m.id,
+          name: m.name,
           description: m.description || '',
           roles: m.roles || [],
           weight: m.weight ?? 1,
-          min_value: m.min_value ?? 1,
-          max_value: m.max_value ?? 10,
+          type: 'number' as const,
         })));
         setError(null);
       } else {
@@ -118,7 +115,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         setTemplateName('');
         setTemplateDescription('');
         setSelectedGameId(initialGameId || 0);
-        setRoles([{ name: '', displayName: '', count: 1, description: '' }]);
+        setRoles([{ name: '', count: 1, description: '' }]);
         setMetrics([]);
         setError(null);
         setCharacterMappings({});
@@ -127,7 +124,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   }, [isOpen, initialGameId, editingTemplate]);
 
   const handleAddRole = () => {
-    setRoles([...roles, { name: '', displayName: '', count: 1, description: '' }]);
+    setRoles([...roles, { name: '', count: 1, description: '' }]);
   };
 
   const handleRemoveRole = (index: number) => {
@@ -150,8 +147,6 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
       roles: [],
       weight: 1,
       type: 'number',
-      min_value: 1,
-      max_value: 10,
     }]);
   };
 
@@ -211,22 +206,14 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
       return;
     }
 
-    // Validate metrics
     const validMetrics = metrics.filter(m => m.name.trim());
-    for (const metric of validMetrics) {
-      if (metric.min_value >= metric.max_value) {
-        setError(`Metric "${metric.name}": min value must be less than max value`);
-        return;
-      }
-    }
 
     // Build role config
-    const customRoleConfig: { [key: string]: { count: number; displayName?: string; description?: string } } = {};
+    const customRoleConfig: { [key: string]: { count: number; description?: string } } = {};
     for (const role of validRoles) {
       const roleName = role.name.trim();
       customRoleConfig[roleName] = {
         count: role.count,
-        ...(role.displayName.trim() && { displayName: role.displayName.trim() }),
         ...(role.description?.trim() && { description: role.description.trim() }),
       };
     }
@@ -242,9 +229,12 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         settings: {
           version: 1,
           metrics: validMetrics.map(m => ({
-            ...m,
+            id: m.id,
             name: m.name.trim(),
             description: m.description.trim(),
+            roles: m.roles,
+            weight: m.weight,
+            type: m.type,
           })),
         },
       });
@@ -258,12 +248,9 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
 
   // Get role config object for the mapping modal
   const getRoleConfigForModal = () => {
-    const config: { [key: string]: { count: number; displayName?: string } } = {};
+    const config: { [key: string]: { count: number } } = {};
     roles.filter(r => r.name.trim()).forEach(role => {
-      config[role.name.trim()] = {
-        count: role.count,
-        ...(role.displayName.trim() && { displayName: role.displayName.trim() }),
-      };
+      config[role.name.trim()] = { count: role.count };
     });
     return config;
   };
@@ -345,19 +332,18 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               <label className="block text-sm font-medium mb-1" style={labelStyle}>
                 Game *
               </label>
-              <select
-                value={selectedGameId}
-                onChange={(e) => setSelectedGameId(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                style={inputStyle}
-              >
-                <option value={0}>Select a game</option>
-                {games.map((game) => (
-                  <option key={game.game_id} value={game.game_id}>
-                    {game.game_name}
-                  </option>
-                ))}
-              </select>
+              <GameSelect
+                games={games}
+                value={selectedGameId || ''}
+                onChange={(id) => setSelectedGameId(id ? Number(id) : 0)}
+                placeholder="Select a game…"
+                style={{
+                  '--gs-bg': 'var(--bg-tertiary)',
+                  '--gs-border': 'var(--border)',
+                  '--gs-text': 'var(--text-primary)',
+                  '--gs-muted': 'var(--text-muted)',
+                } as React.CSSProperties}
+              />
             </div>
 
             {/* Role Configuration */}
@@ -385,7 +371,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               <div className="space-y-3">
                 {roles.map((role, index) => (
                   <div key={index} className="rounded-lg p-3 space-y-2" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
-                    {/* Row 1: role name + slot count + delete — wraps naturally on mobile */}
+                    {/* Row 1: role name + +/- slot counter + delete */}
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="text"
@@ -395,18 +381,32 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                         style={inputStyle}
                         placeholder="Role name (e.g., Tank)"
                       />
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs shrink-0" style={mutedStyle}>Slots</span>
-                        <input
-                          type="number"
-                          value={role.count}
-                          onChange={(e) => handleRoleChange(index, 'count', Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-14 px-2 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-center text-sm"
-                          style={inputStyle}
-                          min={0}
-                          max={10}
-                          title="Number of players in this role"
-                        />
+                      {/* Slot counter */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleRoleChange(index, 'count', Math.max(0, role.count - 1))}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-base transition-colors"
+                          style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                          aria-label="Decrease slot count"
+                        >
+                          −
+                        </button>
+                        <span
+                          className="w-7 text-center text-sm font-medium tabular-nums"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {role.count}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRoleChange(index, 'count', Math.min(10, role.count + 1))}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-base transition-colors"
+                          style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                          aria-label="Increase slot count"
+                        >
+                          +
+                        </button>
                       </div>
                       <button
                         type="button"
@@ -423,16 +423,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                         </svg>
                       </button>
                     </div>
-                    {/* Row 2: optional display name */}
-                    <input
-                      type="text"
-                      value={role.displayName}
-                      onChange={(e) => handleRoleChange(index, 'displayName', e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
-                      style={inputStyle}
-                      placeholder="Display name override (optional — shown instead of role name)"
-                    />
-                    {/* Row 3: description */}
+                    {/* Row 2: description */}
                     <input
                       type="text"
                       value={role.description || ''}
@@ -554,45 +545,25 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                           placeholder="Hint shown to committee while scoring (optional)"
                         />
 
-                        {/* Score range + weight */}
-                        <div className="flex flex-wrap gap-3">
-                          <div className="flex flex-col gap-1">
-                            <span className="text-xs" style={mutedStyle}>Score range</span>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                value={metric.min_value}
-                                onChange={(e) => handleMetricChange(index, 'min_value', Number(e.target.value))}
-                                className="w-16 px-2 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-center text-sm"
-                                style={inputStyle}
-                                placeholder="Min"
-                              />
-                              <span className="text-xs" style={mutedStyle}>to</span>
-                              <input
-                                type="number"
-                                value={metric.max_value}
-                                onChange={(e) => handleMetricChange(index, 'max_value', Number(e.target.value))}
-                                className="w-16 px-2 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-center text-sm"
-                                style={inputStyle}
-                                placeholder="Max"
-                              />
-                            </div>
+                        {/* Weight */}
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs" style={mutedStyle}>Weight</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleMetricChange(index, 'weight', Math.max(1, metric.weight - 1))}
+                              className="w-6 h-6 rounded flex items-center justify-center text-sm transition-colors"
+                              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                            >−</button>
+                            <span className="w-5 text-center text-sm tabular-nums" style={{ color: 'var(--text-primary)' }}>{metric.weight}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleMetricChange(index, 'weight', Math.min(10, metric.weight + 1))}
+                              className="w-6 h-6 rounded flex items-center justify-center text-sm transition-colors"
+                              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                            >+</button>
                           </div>
-                          <div className="flex flex-col gap-1">
-                            <span className="text-xs" style={mutedStyle}>
-                              Weight
-                              <span className="ml-1" title="Higher weight = counts more toward the overall score">(?)</span>
-                            </span>
-                            <input
-                              type="number"
-                              value={metric.weight}
-                              onChange={(e) => handleMetricChange(index, 'weight', Math.max(1, parseInt(e.target.value) || 1))}
-                              className="w-16 px-2 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-center text-sm"
-                              style={inputStyle}
-                              min={1}
-                              max={10}
-                            />
-                          </div>
+                          <span className="text-xs" style={mutedStyle} title="Higher weight means this metric counts more toward the final score">(higher = more important)</span>
                         </div>
 
                         {/* Role applicability */}
