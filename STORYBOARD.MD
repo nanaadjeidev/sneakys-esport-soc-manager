@@ -2,7 +2,7 @@
 
 ## Scope
 
-This storyboard reconstructs the development history recorded in Git on the current local branch, `feat/multi-university-email-domains`, from the first commit on `2025-11-07` through `HEAD` on `2026-04-08` at commit `c33ab6a56bf89defbfdf82f02151078707763521`.
+This storyboard reconstructs the development history recorded in Git on the current local branch, `feat/marvel-rivals-game`, from the first commit on `2025-11-07` through `HEAD` on `2026-04-12` at commit `732f86c`.
 
 It is based on:
 
@@ -44,6 +44,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-07` | Bidirectional Discord ↔ platform committee role sync completed: roles now auto-assign on login and email verification from guild roles; Zod v4 regression fixes and expanded validation test coverage; `v1.2.4-beta` |
 | `2026-04-08` | Multi-domain university email support landed, email-notification links now jump users straight to the relevant settings section, email deliverability was hardened, and several dashboard/navigation UX fixes were shipped ahead of `v1.2.5-beta` |
 | `2026-04-11` | Performance and UX polish: particle system now scales by viewport width and hardware tier (CPU cores + RAM), reduced graphics mode added to homepage, template editor redesigned for clarity and mobile compatibility, email settings hash-scroll bug fixed; `v1.2.6-beta` |
+| `2026-04-12` | Demo trial mode expanded into a free-play option: users can now skip the guided walkthrough and explore the organiser freely, choose the number of rounds (1–5) from the pre-trial page, and receive a completion screen either way; a "Try demo first" prompt was added to the Pre-Trial Setup entry point for first-time committee users; continued under `v1.2.6-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -101,6 +102,7 @@ This section is useful if you need to explain not just "what phase happened when
 | Bidirectional Discord committee role sync on login | `2026-04-07` | Platform auto-assigns committee roles from Discord guild roles at login and email verification, closing the gap where Discord-role holders had to wait for manual assignment |
 | Multi-domain university email support | `2026-04-08` | University verification and joining can now recognise more than one allowed email domain, reducing friction for students on alternate campus addresses |
 | Hardware-aware particle scaling and reduced graphics mode | `2026-04-11` | Particle count now adjusts automatically based on viewport width and detected CPU/RAM tier; a user-controlled reduced graphics toggle was added to the homepage with localStorage persistence |
+| Free-play demo mode and onboarding prompt | `2026-04-12` | Demo trial can now be run in free-play (no walkthrough overlay), with a persistent walkthrough toggle and configurable round count on the pre-trial page; new users are prompted to try the demo before accessing Pre-Trial Setup on a real trial |
 
 ## Detailed Storyboard
 
@@ -660,6 +662,37 @@ Report angle:
 
 - "Development continued with a performance and usability polish pass: the homepage particle animation now adapts to the user's hardware and screen, committee template editing was made clearer and mobile-safe, and a timing bug in the settings deep-link flow was resolved."
 
+### 9. Demo Mode Expanded: Free-Play and Onboarding Prompt
+
+**Dates:** `2026-04-12`
+
+This short phase extends the guided demo trial into a configurable free-play mode and adds a first-time user prompt at the Pre-Trial Setup entry point.
+
+Direct Git evidence:
+
+- `4f270b0` - `feat: free-play demo mode + try-demo-first modal`
+- `0343b97` - `fix: demo free-play round progression and match completion gate`
+- `732f86c` - `fix: demo walkthrough visibility, stale stage on reload, free-play completion`
+
+What this phase includes:
+
+- `DemoTrialContext` gains `skipWalkthrough`, `demoMaxRounds`, `demoComplete`, `markDemoCompleted`, and `resetDemoStageForNewRun` — all new context values with localStorage persistence
+- A walkthrough on/off toggle and a rounds stepper (1–5) appear on the demo pre-trial page; the toggle is disabled while the walkthrough is active to prevent conflicting state
+- `DemoWalkthrough` is always mounted so the completion screen can display in both guided and free-play modes; the step overlay is gated inside the component rather than at the layout level
+- `TrialSignupsList` checks for a completed demo before allowing access to Pre-Trial Setup; first-time users see a modal offering to try the demo or continue anyway
+- The "Save as Official Teams" button reads "Save teams / End demo" in demo mode and triggers the completion screen regardless of walkthrough state
+- The desktop-recommendation hint in step 1 is now suppressed on desktop viewports
+- A stale `demoStage` bug from a previous completed session no longer loads into the final-teams view; `resetDemoStageForNewRun()` clears it on each fresh run
+
+Meaning:
+
+- The demo system has matured from a single-path walkthrough into a two-mode experience: guided for first-time learners, free-play for users who want to explore the organiser on their own terms.
+- The "Try demo first" modal is the first explicit onboarding gate in the committee flow — it signals that the product is confident enough to present structured learning as the recommended path before real operations.
+
+Report angle:
+
+- "The demo trial was extended into a self-directed mode where users control pacing, round count, and overlay visibility, and new committee users are now nudged toward the demo before running their first real trial. These changes shipped as part of v1.2.6-beta."
+
 ## Release and Merge Milestones
 
 ### Version milestones visible in this branch
@@ -675,7 +708,7 @@ Report angle:
 - `2026-04-06` - `v1.2.3-beta`
 - `2026-04-07` - `v1.2.4-beta`
 - `2026-04-08` - `v1.2.5-beta`
-- `2026-04-11` - `v1.2.6-beta`
+- `2026-04-11` to `2026-04-12` - `v1.2.6-beta`
 
 ### Major merged branches
 
@@ -743,7 +776,7 @@ If you want to turn this into a development-process report, a defensible structu
 
 ## Final State on This Branch
 
-By `2026-04-11`, the branch includes:
+By `2026-04-12`, the branch includes:
 
 - public university pages with rich section types
 - committee/admin dashboards
@@ -752,7 +785,8 @@ By `2026-04-11`, the branch includes:
 - meetings, welfare, reports, notifications, and society mail
 - Discord integration across onboarding and operations
 - test suites, CI, Docker support, backups, SEO, and a service-layered frontend
-- guided onboarding and demo trial walkthroughs
+- guided onboarding and demo trial walkthroughs with free-play mode and configurable rounds
+- first-time committee user onboarding prompt before Pre-Trial Setup
 - support-server sync, president-role, and scrim announcement tooling
 - hardware-aware and viewport-responsive particle animation with a user-controlled reduced graphics mode
 - redesigned template editor with clear metrics labelling and working mobile layout

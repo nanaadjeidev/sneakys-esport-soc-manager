@@ -8,6 +8,8 @@ interface StepDef {
   title: string;
   desc: string;
   hint?: string;
+  /** Only show the hint on mobile viewports (< MOBILE_BREAKPOINT) */
+  hintMobileOnly?: boolean;
   /** Step advances when user clicks the highlighted element */
   clickAdvances?: boolean;
   /** Step advances when demo-advance-phase event fires */
@@ -21,7 +23,8 @@ const STEPS: StepDef[] = [
     target: 'demo-metrics',
     title: 'Trial metrics',
     desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance - Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
-    hint: "Metrics can be fully customised per trial. The defaults work well for most games. Desktop is strongly recommended for the full demo flow, but the walkthrough will adapt as much as it can on mobile.",
+    hint: "Desktop is strongly recommended for the full demo flow. The walkthrough will adapt as much as it can, but some interactions work better with a mouse.",
+    hintMobileOnly: true,
   },
   {
     target: 'demo-discord',
@@ -498,8 +501,8 @@ const DemoWalkthrough: React.FC = () => {
           {step.desc}
         </p>
 
-        {/* Hint */}
-        {step.hint && (
+        {/* Hint — optionally mobile-only */}
+        {step.hint && (!step.hintMobileOnly || window.innerWidth < MOBILE_BREAKPOINT) && (
           <p
             className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg"
             style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
