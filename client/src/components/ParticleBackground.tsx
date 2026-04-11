@@ -151,9 +151,16 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
 
     // Set canvas size — extend to 3× viewport height so particles populate
     // the areas revealed as parallax scrolling pulls the canvas upward.
+    // We set both the bitmap dimensions AND the CSS display size explicitly
+    // so they always match 1:1 (CSS percentage resolution on canvas inside
+    // overflow:hidden fixed containers is unreliable).
     const resizeCanvas = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight * 3;
+      const w = window.innerWidth;
+      const h = window.innerHeight * 3;
+      canvas.width = w;
+      canvas.height = h;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
       initParticles();
     };
 
@@ -366,14 +373,12 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
         }}
       />
 
-      {/* Canvas - viewport sized for sharp rendering */}
+      {/* Canvas - dimensions set directly via JS in resizeCanvas, no CSS sizing needed */}
       <div
         style={{
           position: 'absolute',
           top: 0,
           left: 0,
-          width: '100vw',
-          height: '100vh',
           transform: `translateY(${parallaxOffset}px)`,
           willChange: 'transform',
         }}
@@ -385,8 +390,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
             position: 'absolute',
             top: 0,
             left: 0,
-            width: '100%',
-            height: '100%',
+            display: 'block',
           }}
         />
       </div>

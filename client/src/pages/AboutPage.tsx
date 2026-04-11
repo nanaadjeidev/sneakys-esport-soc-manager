@@ -491,7 +491,7 @@ const AboutPage = () => {
         particleSpeed={0.2}
         connectionDistance={150}
         particleSize={2.5}
-        parallaxSpeed={0}
+        parallaxSpeed={0.3}
       />
 
       <div className="relative z-[2]">

@@ -458,11 +458,15 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       className="text-sm px-3 py-1.5 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                       style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
                     >
-                      <span>🎮</span>
-                      Character → Role mapping
+                      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+                      </svg>
+                      Character &rarr; Role mapping
                       {Object.keys(characterMappings).length > 0 && (
-                        <span className="text-xs px-1.5 py-0.5 rounded" style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}>
-                          ✓
+                        <span className="flex items-center justify-center w-4 h-4 rounded" style={{ backgroundColor: homeTheme.accents.primary }}>
+                          <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                          </svg>
                         </span>
                       )}
                     </button>
