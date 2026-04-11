@@ -10,6 +10,7 @@ interface CharacterRoleMappings {
 interface Game {
   game_id: number;
   game_name: string;
+  image_url?: string | null;
   default_team_size: number;
   max_team_size: number;
 }
@@ -446,22 +447,27 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                 </button>
 
                 {/* Character Mapping Button */}
-                {selectedGameId > 0 && roles.some(r => r.name.trim()) && (
-                  <button
-                    type="button"
-                    onClick={() => setShowMappingModal(true)}
-                    className="text-sm px-3 py-1.5 rounded-lg transition-colors flex items-center gap-2"
-                    style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
-                  >
-                    <span>🎮</span>
-                    Character → Role mapping
-                    {Object.keys(characterMappings).length > 0 && (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}>
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                )}
+                {selectedGameId > 0 && (() => {
+                  const hasNamedRoles = roles.some(r => r.name.trim());
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => hasNamedRoles && setShowMappingModal(true)}
+                      disabled={!hasNamedRoles}
+                      title={!hasNamedRoles ? 'Add at least one role name first' : 'Configure which characters can play each role'}
+                      className="text-sm px-3 py-1.5 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                    >
+                      <span>🎮</span>
+                      Character → Role mapping
+                      {Object.keys(characterMappings).length > 0 && (
+                        <span className="text-xs px-1.5 py-0.5 rounded" style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}>
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
               </div>
 
               {/* Character mapping summary */}
