@@ -43,6 +43,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-01` to `2026-04-06` | Support server admin expansion, president-role syncing, scrim role announcements, About-page support links, and `v1.2.3-beta` release prep |
 | `2026-04-07` | Bidirectional Discord ↔ platform committee role sync completed: roles now auto-assign on login and email verification from guild roles; Zod v4 regression fixes and expanded validation test coverage; `v1.2.4-beta` |
 | `2026-04-08` | Multi-domain university email support landed, email-notification links now jump users straight to the relevant settings section, email deliverability was hardened, and several dashboard/navigation UX fixes were shipped ahead of `v1.2.5-beta` |
+| `2026-04-11` | Performance and UX polish: particle system now scales by viewport width and hardware tier (CPU cores + RAM), reduced graphics mode added to homepage, template editor redesigned for clarity and mobile compatibility, email settings hash-scroll bug fixed; `v1.2.6-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -99,6 +100,7 @@ This section is useful if you need to explain not just "what phase happened when
 | Guided demo trial walkthrough | `2026-03-26` | Trial training and learnability improved |
 | Bidirectional Discord committee role sync on login | `2026-04-07` | Platform auto-assigns committee roles from Discord guild roles at login and email verification, closing the gap where Discord-role holders had to wait for manual assignment |
 | Multi-domain university email support | `2026-04-08` | University verification and joining can now recognise more than one allowed email domain, reducing friction for students on alternate campus addresses |
+| Hardware-aware particle scaling and reduced graphics mode | `2026-04-11` | Particle count now adjusts automatically based on viewport width and detected CPU/RAM tier; a user-controlled reduced graphics toggle was added to the homepage with localStorage persistence |
 
 ## Detailed Storyboard
 
@@ -632,6 +634,32 @@ Report angle:
 
 - "The branch closed by deepening the support-server integration into a practical admin tool, while also tightening deployment configuration and user-facing support/discovery around public live-content features."
 
+### 8. Performance Polish and UX Refinement
+
+**Dates:** `2026-04-09` to `2026-04-11`
+
+This short phase focuses on runtime performance and usability detail rather than new features.
+
+Direct Git evidence:
+
+- `2026-04-11` - responsive particle scaling by viewport width
+- `2026-04-11` - hardware-aware particle count using `navigator.hardwareConcurrency` and `navigator.deviceMemory`
+- `2026-04-11` - reduced graphics toggle with `localStorage` persistence, floating homepage button
+- `2026-04-11` - `CreateTemplateModal` redesign: CSS variable styling, mobile flex-wrap roles, metrics section with explicit score-range and weight labels, role applicability checkboxes
+- `2026-04-11` - hash-scroll bug fix in settings page (`#email-notifications` effect now depends on `isLoading`)
+- `2026-04-11` - `v1.2.6-beta`
+
+Meaning:
+
+- The particle system went from a fixed configuration to a tiered responsive system that degrades gracefully across device classes without requiring user action.
+- The reduced graphics toggle gives users on older hardware an explicit escape hatch, with the preference surviving navigation and revisits.
+- The template editor was the first committee-facing form to be meaningfully redesigned post-release: the metrics fields were opaque and the mobile layout was broken, so this was a correctness fix as much as a polish pass.
+- The email settings scroll bug is a good example of an SPA-specific timing hazard: the effect ran before the loading state had resolved, so the target DOM element did not yet exist.
+
+Report angle:
+
+- "Development continued with a performance and usability polish pass: the homepage particle animation now adapts to the user's hardware and screen, committee template editing was made clearer and mobile-safe, and a timing bug in the settings deep-link flow was resolved."
+
 ## Release and Merge Milestones
 
 ### Version milestones visible in this branch
@@ -645,6 +673,9 @@ Report angle:
 - `2026-03-27` - `v1.2.1-beta`
 - `2026-03-31` - `v1.2.2-beta`
 - `2026-04-06` - `v1.2.3-beta`
+- `2026-04-07` - `v1.2.4-beta`
+- `2026-04-08` - `v1.2.5-beta`
+- `2026-04-11` - `v1.2.6-beta`
 
 ### Major merged branches
 
@@ -712,7 +743,7 @@ If you want to turn this into a development-process report, a defensible structu
 
 ## Final State on This Branch
 
-By `2026-04-06`, the branch ends with a platform that includes:
+By `2026-04-11`, the branch includes:
 
 - public university pages with rich section types
 - committee/admin dashboards
@@ -723,5 +754,7 @@ By `2026-04-06`, the branch ends with a platform that includes:
 - test suites, CI, Docker support, backups, SEO, and a service-layered frontend
 - guided onboarding and demo trial walkthroughs
 - support-server sync, president-role, and scrim announcement tooling
+- hardware-aware and viewport-responsive particle animation with a user-controlled reduced graphics mode
+- redesigned template editor with clear metrics labelling and working mobile layout
 
 That is the recorded end of the project timeline on this local branch.

@@ -1,5 +1,21 @@
 # Patch Notes
 
+## v1.2.6-beta - 2026-04-11
+
+### New Features
+
+- A reduced graphics toggle is now available on the homepage. Enabling it removes the animated grid and drops particle effects to a minimal level, which noticeably improves scrolling performance on older or lower-powered devices. The preference is saved and remembered between visits.
+
+### Improvements
+
+- The homepage particle animation now automatically scales to your screen size and device capability. Phones and tablets see significantly fewer particles, and devices with fewer CPU cores or less RAM will also see a reduced count, keeping the page responsive without needing to enable reduced graphics manually.
+- The trial template editor has been redesigned to match the rest of the platform's look and feel. The scoring metrics section has been reorganised with clearly labelled fields for score range (minimum and maximum values), weight (how much this metric contributes to the overall score), and role applicability (which roles the metric applies to — leave all unchecked to apply to every role).
+- Team role rows in the template editor now wrap properly on narrow screens instead of overflowing outside the panel.
+
+### Bug Fixes
+
+- Fixed a bug where clicking "Manage email preferences" in a notification email would open the settings page but not scroll to the notifications section.
+
 ## v1.2.5-beta - 2026-04-08
 
 ### New Features
