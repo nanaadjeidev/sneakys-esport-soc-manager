@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import CharacterRoleMappingModal from './CharacterRoleMappingModal';
 import { GameSelect } from '../shared/GameBadge';
 import homeTheme from '../../config/homeTheme';
+import type { CustomField } from '../../services/templatesService';
 
 interface CharacterRoleMappings {
   [roleName: string]: number[];
@@ -19,6 +20,7 @@ interface RoleConfig {
   name: string;
   count: number;
   description?: string;
+  strictness: number;
 }
 
 interface MetricConfig {
@@ -53,7 +55,8 @@ interface TemplateFormData {
   template_name: string;
   template_description: string;
   game_id: number;
-  custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string } };
+  custom_role_config: { [key: string]: { count: number; displayName?: string; description?: string; strictness?: number } };
+  custom_fields?: CustomField[];
   character_role_mappings?: CharacterRoleMappings;
   settings?: { version: number; metrics: MetricConfig[] };
 }
@@ -69,8 +72,9 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
   const [templateName, setTemplateName] = useState('');
   const [templateDescription, setTemplateDescription] = useState('');
   const [selectedGameId, setSelectedGameId] = useState<number>(initialGameId || 0);
-  const [roles, setRoles] = useState<RoleConfig[]>([{ name: '', count: 1 }]);
+  const [roles, setRoles] = useState<RoleConfig[]>([{ name: '', count: 1, strictness: 0 }]);
   const [metrics, setMetrics] = useState<MetricConfig[]>([]);
+  const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [characterMappings, setCharacterMappings] = useState<CharacterRoleMappings>({});
@@ -97,11 +101,13 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
             name,
             count: config.count,
             description: config.description || '',
+            strictness: (config as { count: number; description?: string; strictness?: number }).strictness ?? 0,
           })
         );
-        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', count: 1, description: '' }]);
+        setRoles(existingRoles.length > 0 ? existingRoles : [{ name: '', count: 1, description: '', strictness: 0 }]);
 
         setCharacterMappings(editingTemplate.character_role_mappings || {});
+        setCustomFields((editingTemplate as unknown as { custom_fields?: CustomField[] }).custom_fields || []);
         setMetrics((editingTemplate.settings?.metrics || []).map(m => ({
           id: m.id,
           name: m.name,
@@ -116,16 +122,17 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         setTemplateName('');
         setTemplateDescription('');
         setSelectedGameId(initialGameId || 0);
-        setRoles([{ name: '', count: 1, description: '' }]);
+        setRoles([{ name: '', count: 1, description: '', strictness: 0 }]);
         setMetrics([]);
         setError(null);
         setCharacterMappings({});
+        setCustomFields([]);
       }
     }
   }, [isOpen, initialGameId, editingTemplate]);
 
   const handleAddRole = () => {
-    setRoles([...roles, { name: '', count: 1, description: '' }]);
+    setRoles([...roles, { name: '', count: 1, description: '', strictness: 0 }]);
   };
 
   const handleRemoveRole = (index: number) => {
@@ -173,6 +180,50 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     setMetrics(updated);
   };
 
+  // Question handlers
+  const handleAddQuestion = () => {
+    setCustomFields([...customFields, {
+      field_id: `field_${Date.now()}`,
+      label: '',
+      type: 'text',
+      required: false,
+      options: [],
+    }]);
+  };
+
+  const handleUpdateQuestion = (index: number, updates: Partial<CustomField>) => {
+    const updated = [...customFields];
+    updated[index] = { ...updated[index], ...updates };
+    if (updates.type && updates.type !== 'select') {
+      updated[index].options = [];
+    }
+    setCustomFields(updated);
+  };
+
+  const handleRemoveQuestion = (index: number) => {
+    setCustomFields(customFields.filter((_, i) => i !== index));
+  };
+
+  const handleAddOption = (fieldIndex: number) => {
+    const updated = [...customFields];
+    updated[fieldIndex] = { ...updated[fieldIndex], options: [...(updated[fieldIndex].options || []), ''] };
+    setCustomFields(updated);
+  };
+
+  const handleUpdateOption = (fieldIndex: number, optionIndex: number, value: string) => {
+    const updated = [...customFields];
+    const opts = [...(updated[fieldIndex].options || [])];
+    opts[optionIndex] = value;
+    updated[fieldIndex] = { ...updated[fieldIndex], options: opts };
+    setCustomFields(updated);
+  };
+
+  const handleRemoveOption = (fieldIndex: number, optionIndex: number) => {
+    const updated = [...customFields];
+    updated[fieldIndex] = { ...updated[fieldIndex], options: (updated[fieldIndex].options || []).filter((_, i) => i !== optionIndex) };
+    setCustomFields(updated);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -210,11 +261,12 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     const validMetrics = metrics.filter(m => m.name.trim());
 
     // Build role config
-    const customRoleConfig: { [key: string]: { count: number; description?: string } } = {};
+    const customRoleConfig: { [key: string]: { count: number; description?: string; strictness?: number } } = {};
     for (const role of validRoles) {
       const roleName = role.name.trim();
       customRoleConfig[roleName] = {
         count: role.count,
+        strictness: role.strictness,
         ...(role.description?.trim() && { description: role.description.trim() }),
       };
     }
@@ -226,6 +278,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
         template_description: templateDescription.trim(),
         game_id: selectedGameId,
         custom_role_config: customRoleConfig,
+        custom_fields: customFields.length > 0 ? customFields : undefined,
         character_role_mappings: Object.keys(characterMappings).length > 0 ? characterMappings : undefined,
         settings: {
           version: 1,
@@ -433,6 +486,31 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       style={inputStyle}
                       placeholder="Description shown to applicants (optional)"
                     />
+                    {/* Row 3: strictness slider (not shown for Flex) */}
+                    {role.name.trim().toLowerCase() !== 'flex' && (
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs w-16 flex-shrink-0" style={mutedStyle}>Strictness</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={role.strictness}
+                          onChange={(e) => handleRoleChange(index, 'strictness', Number(e.target.value))}
+                          className="flex-1 h-1.5 rounded appearance-none cursor-pointer"
+                          style={{ accentColor: homeTheme.accents.primary }}
+                        />
+                        <span
+                          className="text-xs font-mono w-8 text-right"
+                          style={{ color: role.strictness === 0 ? 'var(--text-muted)' : role.strictness >= 80 ? '#f87171' : homeTheme.accents.primary }}
+                        >
+                          {role.strictness}%
+                        </span>
+                        <span className="text-xs w-20 flex-shrink-0" style={mutedStyle}>
+                          {role.strictness === 0 ? 'Overall only' : role.strictness >= 80 ? 'Strict' : 'Preferred'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -473,6 +551,13 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                   );
                 })()}
               </div>
+
+              {/* Strictness hint */}
+              {roles.some(r => r.name.trim() && r.name.trim().toLowerCase() !== 'flex') && (
+                <p className="mt-2 text-xs" style={mutedStyle}>
+                  Strictness controls how much a player's role-specific skill matters when auto-assigning teams. 0% = overall skill only, 100% = role skill only.
+                </p>
+              )}
 
               {/* Character mapping summary */}
               {Object.keys(characterMappings).length > 0 && (
@@ -602,6 +687,142 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Signup Questions */}
+            <div>
+              <div className="flex items-start justify-between mb-2">
+                <div>
+                  <label className="text-sm font-medium" style={labelStyle}>
+                    Signup Questions
+                  </label>
+                  <p className="text-xs mt-0.5" style={mutedStyle}>
+                    Extra questions shown to applicants during sign-up (e.g. rank, availability). Core fields like in-game name are always included.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddQuestion}
+                  className="text-sm shrink-0 ml-3 transition-colors"
+                  style={{ color: homeTheme.accents.primary }}
+                >
+                  + Add
+                </button>
+              </div>
+
+              {customFields.length === 0 ? (
+                <div className="rounded-lg p-4 text-center text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--text-muted)' }}>
+                  No custom questions — applicants will only fill in the core fields.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {customFields.map((field, index) => (
+                    <div key={field.field_id} className="rounded-lg p-3 space-y-2" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium" style={labelStyle}>Question {index + 1}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveQuestion(index)}
+                          className="ml-auto px-2 py-1 transition-colors"
+                          style={mutedStyle}
+                          onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
+                          onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
+                          aria-label="Remove question"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={field.label}
+                        onChange={(e) => handleUpdateQuestion(index, { label: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                        style={inputStyle}
+                        placeholder="Question text (e.g. What rank are you?)"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <select
+                          value={field.type}
+                          onChange={(e) => handleUpdateQuestion(index, { type: e.target.value })}
+                          className="px-3 py-1.5 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          style={inputStyle}
+                        >
+                          <option value="text">Short Text</option>
+                          <option value="textarea">Long Text</option>
+                          <option value="select">Multiple Choice</option>
+                          <option value="rank_selector">Rank Selector</option>
+                          <option value="role_selector">Role Selector</option>
+                        </select>
+
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={field.required}
+                            onChange={(e) => handleUpdateQuestion(index, { required: e.target.checked })}
+                            className="w-3.5 h-3.5 rounded"
+                            style={{ accentColor: homeTheme.accents.primary }}
+                          />
+                          <span className="text-xs" style={labelStyle}>Required</span>
+                        </label>
+
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={field.showOnCard || false}
+                            onChange={(e) => handleUpdateQuestion(index, { showOnCard: e.target.checked })}
+                            className="w-3.5 h-3.5 rounded"
+                            style={{ accentColor: homeTheme.accents.primary }}
+                          />
+                          <span className="text-xs" style={labelStyle}>Show on card</span>
+                        </label>
+                      </div>
+
+                      {/* Options for Multiple Choice */}
+                      {field.type === 'select' && (
+                        <div className="space-y-1.5 pt-1">
+                          {(field.options || []).map((opt, optIdx) => (
+                            <div key={optIdx} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={opt}
+                                onChange={(e) => handleUpdateOption(index, optIdx, e.target.value)}
+                                className="flex-1 px-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                                style={inputStyle}
+                                placeholder={`Option ${optIdx + 1}`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveOption(index, optIdx)}
+                                className="transition-colors"
+                                style={mutedStyle}
+                                onMouseEnter={e => (e.currentTarget.style.color = '#f87171')}
+                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
+                                aria-label="Remove option"
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                              </button>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => handleAddOption(index)}
+                            className="text-xs transition-colors"
+                            style={{ color: homeTheme.accents.primary }}
+                          >
+                            + Add option
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

@@ -63,10 +63,10 @@ router.get('/', async (req, res) => {
       ownerDiscordUsername,
     ] = await Promise.all([
       db.query('SELECT COUNT(*) FROM "User" WHERE is_deleted = FALSE'),
-      db.query('SELECT COUNT(*) FROM University'),
-      db.query('SELECT COUNT(*) FROM Team'),
-      db.query("SELECT COUNT(*) FROM TrialSession WHERE status = 'closed'"),
-      db.query("SELECT COUNT(*) FROM scrim_match WHERE status = 'completed'"),
+      db.query('SELECT COUNT(*) FROM University WHERE is_hidden = FALSE'),
+      db.query('SELECT COUNT(*) FROM Team t JOIN University u ON u.uni_id = t.uni_id WHERE u.is_hidden = FALSE'),
+      db.query("SELECT COUNT(*) FROM TrialSession ts JOIN University u ON u.uni_id = ts.uni_id WHERE ts.status = 'closed' AND u.is_hidden = FALSE"),
+      db.query("SELECT COUNT(*) FROM scrim_match sm JOIN Team tc ON tc.team_id = sm.challenger_team_id JOIN University uc ON uc.uni_id = tc.uni_id JOIN Team td ON td.team_id = sm.challenged_team_id JOIN University ud ON ud.uni_id = td.uni_id WHERE sm.status = 'completed' AND uc.is_hidden = FALSE AND ud.is_hidden = FALSE"),
       db.query("SELECT value FROM platform_config WHERE key = 'support_server_invite'"),
       fetchOwnerDiscordUsername(),
     ]);
