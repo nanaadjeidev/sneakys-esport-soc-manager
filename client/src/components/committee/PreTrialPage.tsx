@@ -211,7 +211,7 @@ const DEMO_METRICS_PRETRIAL = [
 
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoMaxRounds, setDemoMaxRounds } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoMaxRounds, setDemoMaxRounds, skipWalkthrough } = useDemoTrialContext();
   const navigate = useNavigate();
   const dialog = useDialog();
 
@@ -600,11 +600,11 @@ const PreTrialPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setDemoMaxRounds(demoMaxRounds - 1)}
-                        disabled={demoMaxRounds <= 1}
+                        disabled={demoMaxRounds <= 1 || !skipWalkthrough}
                         className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
                         style={{
                           backgroundColor: homeTheme.background.secondary,
-                          color: demoMaxRounds <= 1 ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                          color: (demoMaxRounds <= 1 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
                         }}
                       >
                         &#8722;
@@ -618,11 +618,11 @@ const PreTrialPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setDemoMaxRounds(demoMaxRounds + 1)}
-                        disabled={demoMaxRounds >= 5}
+                        disabled={demoMaxRounds >= 5 || !skipWalkthrough}
                         className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
                         style={{
                           backgroundColor: homeTheme.background.secondary,
-                          color: demoMaxRounds >= 5 ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                          color: (demoMaxRounds >= 5 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
                         }}
                       >
                         &#43;

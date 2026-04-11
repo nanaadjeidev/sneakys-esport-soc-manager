@@ -269,7 +269,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted, skipWalkthrough } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -2095,7 +2095,9 @@ const TrialsPage: React.FC = () => {
 
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
-      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      // Use demo-advance-walkthrough (not demo-advance-phase) so the stage does NOT
+      // jump to 'trial-results' — only handleFinishTrial should trigger that transition.
+      window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
       const newRound = currentRound + 1;
       setCurrentRound(newRound);
       setViewingRound(newRound);
@@ -2635,7 +2637,7 @@ const TrialsPage: React.FC = () => {
                     <button
                       data-demo="demo-next-round"
                       onClick={isFinalRound ? () => handleFinishTrial(false) : handleNextRound}
-                      disabled={(!isDemoMode && !allMatchesCompleted) || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
+                      disabled={(!(isDemoMode && !skipWalkthrough) && !allMatchesCompleted) || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                       className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
                         isFinalRound || (allMatchesCompleted && !isProcessingNextRound && Object.keys(rateModalUsers).length === 0)
                           ? 'bg-gradient-to-r from-green-600/80 to-emerald-600/80 hover:from-green-500/80 hover:to-emerald-500/80 border-green-400/30'
