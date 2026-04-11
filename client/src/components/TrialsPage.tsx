@@ -2013,6 +2013,9 @@ const TrialsPage: React.FC = () => {
   const handleFinishTrial = async (isEarlyEnd = false): Promise<void> => {
     if (isDemoMode) {
       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      setIsShowingFinalTeams(true);
+      setEditableFinalTeams(buildEditableTeams(DEMO_FINAL_TEAMS_TRIAL));
+      setUnassignedFromTeams([]);
       return;
     }
     const managingUsers = Object.values(rateModalUsers);
@@ -2093,9 +2096,9 @@ const TrialsPage: React.FC = () => {
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
-      // Also actually advance the round so the UI reflects Round 2
       const newRound = currentRound + 1;
       setCurrentRound(newRound);
+      setViewingRound(newRound);
       setLobbies(prevLobbies => {
         const updated = prevLobbies.map(lobby => ({
           ...lobby,
