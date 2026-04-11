@@ -2093,6 +2093,21 @@ const TrialsPage: React.FC = () => {
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      // Also actually advance the round so the UI reflects Round 2
+      const newRound = currentRound + 1;
+      setCurrentRound(newRound);
+      setLobbies(prevLobbies => {
+        const updated = prevLobbies.map(lobby => ({
+          ...lobby,
+          matches: lobby.matches.map(match => ({
+            ...match,
+            status: 'pending' as const,
+            winner: undefined,
+          })),
+        }));
+        if (isConnected) emitRoundUpdate(newRound, updated);
+        return updated;
+      });
       return;
     }
     if (metricsModal) {
