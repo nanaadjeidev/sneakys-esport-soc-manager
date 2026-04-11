@@ -360,7 +360,7 @@ const iconMap = {
 } as const;
 
 const cardStyle = {
-  backgroundColor: `${homeTheme.background.secondary}99`,
+  backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 62%, transparent)',
   borderColor: `${homeTheme.accents.primary}33`,
   backdropFilter: 'blur(12px)',
   WebkitBackdropFilter: 'blur(12px)',
@@ -547,7 +547,7 @@ const AboutPage = () => {
               </div>
             </div>
 
-            <div className="rounded-3xl border p-6 sm:p-7" style={{ ...cardStyle, backgroundColor: `${homeTheme.background.secondary}ee` }}>
+            <div className="rounded-3xl border p-6 sm:p-7" style={{ ...cardStyle, backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 90%, transparent)' }}>
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-11 h-11 rounded-2xl flex items-center justify-center" style={{ backgroundColor: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary }}>
                   <SparkIcon />
@@ -592,7 +592,7 @@ const AboutPage = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className="px-4 py-2.5 rounded-full text-sm font-semibold border transition-all"
                 style={{
-                  backgroundColor: isActive ? `${homeTheme.accents.primary}18` : `${homeTheme.background.secondary}aa`,
+                  backgroundColor: isActive ? `${homeTheme.accents.primary}18` : 'color-mix(in srgb, var(--bg-secondary) 67%, transparent)',
                   borderColor: isActive ? `${homeTheme.accents.primary}55` : `${homeTheme.accents.primary}22`,
                   color: isActive ? homeTheme.text.primary : homeTheme.text.secondary,
                 }}
@@ -790,7 +790,7 @@ const AboutPage = () => {
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-14 sm:mt-16">
           {/* Register your university */}
-          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
+          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 65%, transparent)', borderColor: `${homeTheme.accents.primary}33`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}>
             <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
               Register your university
             </h2>
@@ -840,7 +840,7 @@ const AboutPage = () => {
           </div>
 
           {/* Get in touch */}
-          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: `${homeTheme.background.secondary}cc`, borderColor: `${homeTheme.accents.primary}33` }}>
+          <div className="rounded-2xl p-6 sm:p-8 border" style={{ backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 65%, transparent)', borderColor: `${homeTheme.accents.primary}33`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}>
             <h2 className="text-lg font-bold mb-3" style={{ color: homeTheme.text.primary }}>
               Get in touch
             </h2>

@@ -127,7 +127,7 @@ const Homepage: React.FC = () => {
                   onClick={() => navigate('/universities')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
-                    backgroundColor: `${homeTheme.background.secondary}99`,
+                    backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                     borderColor: homeTheme.accents.primary,
                     color: homeTheme.text.primary,
                   }}
@@ -144,7 +144,7 @@ const Homepage: React.FC = () => {
                     rel="noopener noreferrer"
                     className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm text-center"
                     style={{
-                      backgroundColor: `${homeTheme.background.secondary}99`,
+                      backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                       borderColor: homeTheme.accents.primary,
                       color: homeTheme.text.primary,
                     }}
@@ -156,7 +156,7 @@ const Homepage: React.FC = () => {
                   onClick={() => navigate('/dashboard')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
-                    backgroundColor: `${homeTheme.background.secondary}99`,
+                    backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                     borderColor: homeTheme.accents.primary,
                     color: homeTheme.text.primary,
                   }}
@@ -237,7 +237,7 @@ const Homepage: React.FC = () => {
           <div
             className="p-12 rounded-2xl backdrop-blur-md border"
             style={{
-              backgroundColor: `${homeTheme.background.secondary}cc`,
+              backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 65%, transparent)',
               borderColor: `${homeTheme.accents.primary}22`,
             }}
           >
@@ -392,16 +392,16 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, description }) =
     <div
       className="group p-8 rounded-2xl backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:shadow-xl border cursor-pointer"
       style={{
-        backgroundColor: `${homeTheme.background.secondary}99`,
+        backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
         borderColor: `${homeTheme.accents.primary}22`,
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.borderColor = `${homeTheme.accents.primary}66`;
-        e.currentTarget.style.backgroundColor = `${homeTheme.background.secondary}dd`;
+        e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--bg-secondary) 85%, transparent)';
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.borderColor = `${homeTheme.accents.primary}22`;
-        e.currentTarget.style.backgroundColor = `${homeTheme.background.secondary}99`;
+        e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)';
       }}
     >
       <div className="mb-4 transition-transform group-hover:scale-110" style={{ color: homeTheme.accents.primary }}>{icon}</div>

@@ -189,7 +189,8 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
         w < 480  ? 0.25 :
         w < 768  ? 0.45 :
         w < 1024 ? 0.65 :
-        w < 1440 ? 0.85 : 1.0;
+        w < 1440 ? 0.85 :
+        w < 1920 ? 1.0  : 1.3;
 
       return Math.max(5, Math.floor(particleCount * viewportMult * hardwareMult));
     };
