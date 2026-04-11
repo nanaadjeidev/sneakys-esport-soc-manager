@@ -7,6 +7,7 @@ interface ParticleBackgroundProps {
   connectionDistance?: number;
   particleSize?: number;
   parallaxSpeed?: number;
+  reducedMode?: boolean;
 }
 
 interface ThemeColors {
@@ -35,6 +36,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
   connectionDistance = 150,
   particleSize = 2,
   parallaxSpeed = 0.3,
+  reducedMode = false,
 }) => {
   const { mode } = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -96,9 +98,9 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       this.y = Math.max(0, Math.min(this.canvasHeight, this.y));
     }
 
-    draw(ctx: CanvasRenderingContext2D) {
+    draw(ctx: CanvasRenderingContext2D, noGlow = false) {
       const { particleColor, glowColor } = themeColorsRef.current;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = noGlow ? 0 : 20;
       ctx.shadowColor = glowColor;
       ctx.fillStyle = particleColor;
       ctx.beginPath();
@@ -147,18 +149,41 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
 
     let animationFrameId: number;
 
-    // Set canvas size
+    // Set canvas size — extend to 3× viewport height so particles populate
+    // the areas revealed as parallax scrolling pulls the canvas upward.
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      canvas.height = window.innerHeight * 3;
       initParticles();
+    };
+
+    // Scale particle count and size down for small screens and reduced mode.
+    const getResponsiveParticleCount = () => {
+      if (reducedMode) return Math.min(20, Math.floor(particleCount * 0.2));
+      const w = window.innerWidth;
+      if (w < 480) return Math.floor(particleCount * 0.35);
+      if (w < 768) return Math.floor(particleCount * 0.55);
+      if (w < 1024) return Math.floor(particleCount * 0.75);
+      return particleCount;
+    };
+
+    const getResponsiveParticleSize = () => {
+      if (reducedMode) return Math.max(1, particleSize * 0.6);
+      const w = window.innerWidth;
+      if (w < 480) return Math.max(1, particleSize * 0.65);
+      if (w < 768) return Math.max(1, particleSize * 0.8);
+      return particleSize;
     };
 
     // Initialize particles
     const initParticles = () => {
+      const count = getResponsiveParticleCount();
+      const size  = getResponsiveParticleSize();
       particlesRef.current = [];
-      for (let i = 0; i < particleCount; i++) {
-        particlesRef.current.push(new Particle(canvas.width, canvas.height));
+      for (let i = 0; i < count; i++) {
+        const p = new Particle(canvas.width, canvas.height);
+        p.size = size;
+        particlesRef.current.push(p);
       }
     };
 
@@ -250,7 +275,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
 
       particlesRef.current.forEach(particle => {
         particle.update();
-        particle.draw(ctx);
+        particle.draw(ctx, reducedMode);
       });
 
       drawConnections();
@@ -296,7 +321,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       window.removeEventListener('click', handleClick);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [particleCount, particleSpeed, connectionDistance, particleSize, parallaxSpeed]);
+  }, [particleCount, particleSpeed, connectionDistance, particleSize, parallaxSpeed, reducedMode]);
 
   const parallaxOffset = -scrollY * parallaxSpeed;
 
