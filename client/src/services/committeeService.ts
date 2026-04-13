@@ -899,11 +899,6 @@ export async function getDiscordCommitteeChannels(uniId: number): Promise<Discor
   return parseResponse<DiscordChannelMap>(res);
 }
 
-export async function getDiscordRoles(uniId: number): Promise<{ roles: { id: string; name: string }[] }> {
-  const res = await fetch(`/api/committee/${uniId}/discord/roles`, { credentials: 'include' });
-  return parseResponse<{ roles: { id: string; name: string }[] }>(res);
-}
-
 export async function getDiscordEvents(uniId: number): Promise<{ events: DiscordEvent[] }> {
   const res = await fetch(`/api/committee/${uniId}/discord/events`, { credentials: 'include' });
   return parseResponse<{ events: DiscordEvent[] }>(res);
