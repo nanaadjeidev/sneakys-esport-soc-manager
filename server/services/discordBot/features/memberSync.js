@@ -178,7 +178,7 @@ export function createMemberSyncFeature() {
         }
       });
 
-      // ---- guildMemberUpdate: Discord role → app committee role sync ----
+      // ---- guildMemberUpdate: Discord role → app committee + team role sync ----
       client.on('guildMemberUpdate', async (oldMember, newMember) => {
         try {
           const uni = await getUniForGuild(newMember.guild.id);
@@ -192,15 +192,14 @@ export function createMemberSyncFeature() {
 
           if (added.length === 0 && removed.length === 0) return;
 
-          // Look up all committeeroles with discord_role_id for this uni
+          // ── Committee role sync ──────────────────────────────────────────
           const mappedRolesRes = await pool.query(
             `SELECT role_id, discord_role_id FROM committeerole
              WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
             [uni.uni_id]
           );
-          if (mappedRolesRes.rows.length === 0) return;
 
-          const roleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
+          const committeeRoleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
 
           // Find user by discord_id in this uni
           const userRes = await pool.query(
@@ -211,9 +210,8 @@ export function createMemberSyncFeature() {
           const userId = userRes.rows[0].user_id;
 
           for (const role of added) {
-            const committeeRoleId = roleMap.get(role.id);
+            const committeeRoleId = committeeRoleMap.get(role.id);
             if (!committeeRoleId) continue;
-            // Check if user already has it
             const existing = await pool.query(
               `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
               [userId, committeeRoleId]
@@ -230,7 +228,7 @@ export function createMemberSyncFeature() {
           }
 
           for (const role of removed) {
-            const committeeRoleId = roleMap.get(role.id);
+            const committeeRoleId = committeeRoleMap.get(role.id);
             if (!committeeRoleId) continue;
             await pool.query(
               `UPDATE usercommitteerole SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
@@ -238,6 +236,54 @@ export function createMemberSyncFeature() {
               [userId, committeeRoleId]
             );
             logger.info('memberSync.committee_role.removed_via_discord', { userId, committeeRoleId });
+          }
+
+          // ── Team role sync ────────────────────────────────────────────────
+          const teamRolesRes = await pool.query(
+            `SELECT team_id, discord_role_id FROM team
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
+            [uni.uni_id]
+          );
+          if (teamRolesRes.rows.length === 0) return;
+
+          const teamRoleMap = new Map(teamRolesRes.rows.map(r => [r.discord_role_id, r.team_id]));
+
+          for (const role of added) {
+            const teamId = teamRoleMap.get(role.id);
+            if (!teamId) continue;
+            await pool.query(
+              `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+               ON CONFLICT DO NOTHING`,
+              [userId, teamId]
+            );
+            // Re-activate if previously left
+            await pool.query(
+              `UPDATE teamuser SET is_active = TRUE, left_at = NULL
+               WHERE user_id = $1 AND team_id = $2 AND is_active = FALSE`,
+              [userId, teamId]
+            );
+            logger.info('memberSync.team.added_via_discord_role', { userId, teamId, discordRoleId: role.id });
+          }
+
+          for (const role of removed) {
+            const teamId = teamRoleMap.get(role.id);
+            if (!teamId) continue;
+            // Don't remove the captain
+            const captainCheck = await pool.query(
+              'SELECT captain_id FROM team WHERE team_id = $1',
+              [teamId]
+            );
+            if (captainCheck.rows[0]?.captain_id === userId) {
+              logger.info('memberSync.team.skip_remove_captain', { userId, teamId });
+              continue;
+            }
+            await pool.query(
+              `UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP
+               WHERE user_id = $1 AND team_id = $2 AND is_active = TRUE`,
+              [userId, teamId]
+            );
+            logger.info('memberSync.team.removed_via_discord_role', { userId, teamId, discordRoleId: role.id });
           }
         } catch (err) {
           logger.warn('memberSync.guildMemberUpdate.error', { memberId: newMember.id, error: err.message });

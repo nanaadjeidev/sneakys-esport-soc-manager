@@ -52,6 +52,20 @@ export interface CommitteeTeamPlayer {
   joined_at: string;
 }
 
+export interface TeamPendingInvite {
+  id: number;
+  discord_username: string;
+  invited_at: string;
+  invited_by_name: string | null;
+}
+
+export interface DiscordRole {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+}
+
 export interface TeamCategory {
   category_id: number;
   uni_id: number;
@@ -521,6 +535,44 @@ export async function setTeamCaptain(uniId: number, teamId: number, userId: numb
     body: JSON.stringify({ user_id: userId }),
   });
   return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setTeamDiscordRole(uniId: number, teamId: number, discordRoleId: string | null): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/discord-role`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_role_id: discordRoleId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function getTeamPendingInvites(uniId: number, teamId: number): Promise<{ invites: TeamPendingInvite[] }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites`, { credentials: 'include' });
+  return parseResponse<{ invites: TeamPendingInvite[] }>(res);
+}
+
+export async function addTeamPendingInvite(uniId: number, teamId: number, discordUsername: string): Promise<{ success: boolean; direct_add: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_username: discordUsername }),
+  });
+  return parseResponse<{ success: boolean; direct_add: boolean }>(res);
+}
+
+export async function removeTeamPendingInvite(uniId: number, teamId: number, inviteId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites/${inviteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getDiscordRoles(uniId: number): Promise<{ roles: DiscordRole[] }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/roles`, { credentials: 'include' });
+  return parseResponse<{ roles: DiscordRole[] }>(res);
 }
 
 export async function assignTeamCategory(uniId: number, teamId: number, categoryId: number | null, categoryRank?: number | null): Promise<{ success: boolean }> {

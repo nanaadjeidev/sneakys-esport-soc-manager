@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
 import TeamCategoriesManager from './TeamCategoriesManager';
 import * as committeeService from '../../services/committeeService';
+import type { TeamPendingInvite, DiscordRole } from '../../services/committeeService';
 import * as publicService from '../../services/publicService';
 
 interface Team {
@@ -21,6 +22,7 @@ interface Team {
   nse_link: string | null;
   nuel_link: string | null;
   is_casual: boolean;
+  discord_role_id: string | null;
 }
 
 interface TeamManagementProps {
@@ -233,6 +235,24 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   const [editingRoleFor, setEditingRoleFor] = useState<number | null>(null);
   const [newRole, setNewRole] = useState('');
 
+  // Discord role
+  const [discordRoles, setDiscordRoles] = useState<DiscordRole[]>([]);
+  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [selectedDiscordRoleId, setSelectedDiscordRoleId] = useState<string | null>(team.discord_role_id);
+  const [savingDiscordRole, setSavingDiscordRole] = useState(false);
+
+  // Pending invites
+  const [pendingInvites, setPendingInvites] = useState<TeamPendingInvite[]>([]);
+  const [loadingInvites, setLoadingInvites] = useState(false);
+  const [newInviteUsername, setNewInviteUsername] = useState('');
+  const [addingInvite, setAddingInvite] = useState(false);
+  const [showInviteInput, setShowInviteInput] = useState(false);
+  const [showInviteTooltip, setShowInviteTooltip] = useState(false);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+
+  // Invite copy
+  const [copied, setCopied] = useState(false);
+
   const fetchPlayers = async () => {
     setLoadingPlayers(true);
     try {
@@ -248,6 +268,8 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   const handleExpand = () => {
     if (!isExpanded) {
       fetchPlayers();
+      fetchPendingInvites();
+      fetchDiscordRoles();
     }
     setIsExpanded(!isExpanded);
   };
@@ -307,6 +329,86 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update player role', variant: 'danger' });
     }
+  };
+
+  const fetchDiscordRoles = async () => {
+    if (discordRoles.length > 0) return;
+    setLoadingRoles(true);
+    try {
+      const data = await committeeService.getDiscordRoles(uniId);
+      setDiscordRoles(data.roles);
+    } catch {
+      // Discord not linked or bot unavailable — roles list stays empty
+    } finally {
+      setLoadingRoles(false);
+    }
+  };
+
+  const handleSaveDiscordRole = async (roleId: string | null) => {
+    setSavingDiscordRole(true);
+    try {
+      await committeeService.setTeamDiscordRole(uniId, team.team_id, roleId);
+      setSelectedDiscordRoleId(roleId);
+      onUpdate();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update Discord role', variant: 'danger' });
+    } finally {
+      setSavingDiscordRole(false);
+    }
+  };
+
+  const fetchPendingInvites = async () => {
+    setLoadingInvites(true);
+    try {
+      const data = await committeeService.getTeamPendingInvites(uniId, team.team_id);
+      setPendingInvites(data.invites);
+    } catch {
+      // Non-critical
+    } finally {
+      setLoadingInvites(false);
+    }
+  };
+
+  const handleAddInvite = async () => {
+    const username = newInviteUsername.trim();
+    if (!username) return;
+    setAddingInvite(true);
+    try {
+      const result = await committeeService.addTeamPendingInvite(uniId, team.team_id, username);
+      setNewInviteUsername('');
+      setShowInviteInput(false);
+      if (result.direct_add) {
+        await dialog.alert({ message: `${username} already has an account and has been added directly to the team.`, variant: 'info' });
+        fetchPlayers();
+        onUpdate();
+      } else {
+        fetchPendingInvites();
+      }
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to add invite', variant: 'danger' });
+    } finally {
+      setAddingInvite(false);
+    }
+  };
+
+  const handleRemoveInvite = async (inviteId: number) => {
+    const ok = await dialog.confirm({ message: 'Remove this pending invite?', variant: 'warning' });
+    if (!ok) return;
+    try {
+      await committeeService.removeTeamPendingInvite(uniId, team.team_id, inviteId);
+      setPendingInvites(prev => prev.filter(i => i.id !== inviteId));
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to remove invite', variant: 'danger' });
+    }
+  };
+
+  const handleCopyInviteLink = () => {
+    const url = `${window.location.origin}/team/${team.team_id}`;
+    const msg = `Join our team — ${team.team_name}!\nSign up at ${url} with your Discord account. If you're pre-invited, you'll be added automatically.`;
+    navigator.clipboard.writeText(msg).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   return (
@@ -530,23 +632,48 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
         </div>
       )}
 
-      {/* Expand/Collapse Button */}
-      <button
-        onClick={handleExpand}
-        className="w-full py-2 rounded-lg text-sm font-medium transition-colors"
-        style={{
-          backgroundColor: `${homeTheme.accents.primary}11`,
-          color: homeTheme.accents.primary,
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`;
-        }}
-      >
-        {isExpanded ? 'Hide Roster' : 'View Roster'}
-      </button>
+      {/* Copy Invite + Expand */}
+      <div className="flex gap-2">
+        <button
+          onClick={handleCopyInviteLink}
+          className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5"
+          style={{
+            backgroundColor: copied ? `${homeTheme.accents.secondary}22` : `${homeTheme.accents.primary}11`,
+            color: copied ? homeTheme.accents.secondary : homeTheme.accents.primary,
+          }}
+          onMouseEnter={(e) => { if (!copied) e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+          onMouseLeave={(e) => { if (!copied) e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`; }}
+          title="Copy team invite message to clipboard"
+        >
+          {copied ? (
+            <>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              Copied!
+            </>
+          ) : (
+            <>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Copy Invite
+            </>
+          )}
+        </button>
+        <button
+          onClick={handleExpand}
+          className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors"
+          style={{
+            backgroundColor: `${homeTheme.accents.primary}11`,
+            color: homeTheme.accents.primary,
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`; }}
+        >
+          {isExpanded ? 'Hide Roster' : 'View Roster'}
+        </button>
+      </div>
 
       {/* Expanded Roster Section */}
       {isExpanded && (
@@ -727,6 +854,168 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                   ))}
                 </div>
               )}
+
+              {/* ── Discord Role Picker ──────────────────────────── */}
+              <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <h5 className="font-bold text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.primary }}>
+                  {/* Discord icon */}
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
+                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
+                  </svg>
+                  Discord Role
+                </h5>
+                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                  Members who gain this Discord role will be auto-added to the team; losing it will remove them.
+                </p>
+                {loadingRoles ? (
+                  <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
+                    <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                    Loading roles...
+                  </div>
+                ) : discordRoles.length === 0 ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    No Discord server linked, or bot unavailable.
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedDiscordRoleId ?? ''}
+                      onChange={e => handleSaveDiscordRole(e.target.value || null)}
+                      disabled={savingDiscordRole}
+                      className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                      style={{
+                        backgroundColor: homeTheme.background.primary,
+                        borderColor: `${homeTheme.accents.primary}33`,
+                        color: homeTheme.text.primary,
+                      }}
+                    >
+                      <option value="" style={{ backgroundColor: homeTheme.background.primary }}>No role linked</option>
+                      {discordRoles.map(r => (
+                        <option key={r.id} value={r.id} style={{ backgroundColor: homeTheme.background.primary }}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                    {savingDiscordRole && (
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                    )}
+                    {selectedDiscordRoleId && (
+                      <div
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: discordRoles.find(r => r.id === selectedDiscordRoleId)?.color || '#888' }}
+                        title={discordRoles.find(r => r.id === selectedDiscordRoleId)?.name}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* ── Pending Invites ──────────────────────────────── */}
+              <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2 relative" ref={tooltipRef}>
+                    <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
+                      Pending Invites
+                    </h5>
+                    {/* Info tooltip trigger */}
+                    <button
+                      onMouseEnter={() => setShowInviteTooltip(true)}
+                      onMouseLeave={() => setShowInviteTooltip(false)}
+                      className="w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                    >
+                      ?
+                    </button>
+                    {showInviteTooltip && (
+                      <div
+                        className="absolute left-0 top-6 z-20 w-64 p-3 rounded-lg shadow-xl text-xs leading-relaxed"
+                        style={{
+                          backgroundColor: homeTheme.background.primary,
+                          border: `1px solid ${homeTheme.accents.primary}44`,
+                          color: homeTheme.text.secondary,
+                        }}
+                      >
+                        Members haven't signed up yet? — Add their Discord usernames here and they will be added to the team automatically when they sign up.
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setShowInviteInput(v => !v)}
+                    className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                    style={{
+                      backgroundColor: showInviteInput ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`,
+                      color: homeTheme.accents.primary,
+                    }}
+                  >
+                    {showInviteInput ? 'Cancel' : '+ Add'}
+                  </button>
+                </div>
+
+                {showInviteInput && (
+                  <div className="flex gap-2 mb-3">
+                    <input
+                      type="text"
+                      value={newInviteUsername}
+                      onChange={e => setNewInviteUsername(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && handleAddInvite()}
+                      placeholder="Discord username (e.g. sneaky)"
+                      autoFocus
+                      style={{
+                        fontSize: '16px',
+                        backgroundColor: homeTheme.background.primary,
+                        borderColor: `${homeTheme.accents.primary}33`,
+                        color: homeTheme.text.primary,
+                        border: `1px solid ${homeTheme.accents.primary}33`,
+                      }}
+                      className="flex-1 px-3 py-1.5 rounded-lg outline-none text-sm"
+                    />
+                    <button
+                      onClick={handleAddInvite}
+                      disabled={addingInvite || !newInviteUsername.trim()}
+                      className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
+                      style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', color: '#fff' }}
+                    >
+                      {addingInvite ? '...' : 'Add'}
+                    </button>
+                  </div>
+                )}
+
+                {loadingInvites ? (
+                  <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
+                    <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                  </div>
+                ) : pendingInvites.length === 0 ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>No pending invites</p>
+                ) : (
+                  <div className="space-y-1">
+                    {pendingInvites.map(invite => (
+                      <div
+                        key={invite.id}
+                        className="flex items-center justify-between px-3 py-2 rounded-lg"
+                        style={{ backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}11` }}
+                      >
+                        <div>
+                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                            {invite.discord_username}
+                          </p>
+                          {invite.invited_by_name && (
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              Invited by {invite.invited_by_name}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => handleRemoveInvite(invite.id)}
+                          className="text-xs px-2 py-1 rounded transition-colors"
+                          style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
