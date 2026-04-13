@@ -256,8 +256,10 @@ const SettingsPage = () => {
 
   const uniSectionRef = useRef<HTMLDivElement>(null);
 
-  // Scroll to + briefly highlight the notifications section when arriving via email link
+  // Scroll to + briefly highlight the notifications section when arriving via email link.
+  // Must depend on isLoading — the element doesn't exist while the loading spinner is shown.
   useEffect(() => {
+    if (isLoading) return;
     if (window.location.hash !== '#email-notifications') return;
     const el = document.getElementById('email-notifications');
     if (!el) return;
@@ -266,7 +268,7 @@ const SettingsPage = () => {
     el.style.boxShadow = `0 0 0 2px ${homeTheme.accents.primary}88`;
     const t = setTimeout(() => { el.style.boxShadow = ''; }, 2000);
     return () => clearTimeout(t);
-  }, []);
+  }, [isLoading]);
   const emailSaveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushSaveTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const discordSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

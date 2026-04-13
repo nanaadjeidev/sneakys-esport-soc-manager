@@ -1,5 +1,29 @@
 # Patch Notes
 
+## v1.2.6-beta - 2026-04-12
+
+### New Features
+
+- A reduced graphics toggle is now available on the homepage. Enabling it removes the animated grid and drops particle effects to a minimal level, which noticeably improves scrolling performance on older or lower-powered devices. The preference is saved and remembered between visits.
+- The demo trial now supports a free-play mode. On the demo pre-trial page, a Walkthrough toggle lets you turn the guided overlay on or off before starting. When the walkthrough is off you can explore the full trial organiser at your own pace without tooltips or step restrictions.
+- A round count setting (1–5) is now available on the demo pre-trial page in free-play mode, so you can run a shorter or longer session.
+- Committee members who have not yet completed the demo will see a prompt when clicking Pre-Trial Setup on a real trial, offering to try the demo first. This can be skipped at any time.
+- The demo now shows a completion screen when you finish in either guided or free-play mode.
+
+### Improvements
+
+- The homepage particle animation now automatically scales to your screen size and device capability. Phones and tablets see significantly fewer particles, and devices with fewer CPU cores or less RAM will also see a reduced count, keeping the page responsive without needing to enable reduced graphics manually.
+- The trial template editor has been redesigned to match the rest of the platform's look and feel. The scoring metrics section has been reorganised with clearly labelled fields for score range (minimum and maximum values), weight (how much this metric contributes to the overall score), and role applicability (which roles the metric applies to — leave all unchecked to apply to every role).
+- Team role rows in the template editor now wrap properly on narrow screens instead of overflowing outside the panel.
+- The demo walkthrough now includes a "Skip walkthrough" link on the first step for users who want to jump straight to free-play.
+- The "Save as Official Teams" button in the demo organiser now reads "Save teams / End demo" to make it clear this action concludes the session.
+- The desktop-recommendation notice in the demo walkthrough is now only shown on mobile, where it is relevant.
+- Demo settings (walkthrough on/off, round count) are remembered between sessions.
+
+### Bug Fixes
+
+- Fixed a bug where clicking "Manage email preferences" in a notification email would open the settings page but not scroll to the notifications section.
+
 ## v1.2.5-beta - 2026-04-08
 
 ### New Features

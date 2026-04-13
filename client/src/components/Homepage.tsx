@@ -16,12 +16,25 @@ interface Stats {
   total_matches_played: number;
 }
 
+const REDUCED_GRAPHICS_KEY = 'reducedGraphics';
+
 const Homepage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, login, user } = useAuth();
   const { mode } = useTheme();
 
   const [stats, setStats] = useState<Stats | null>(null);
+  const [reducedGraphics, setReducedGraphics] = useState<boolean>(
+    () => localStorage.getItem(REDUCED_GRAPHICS_KEY) === 'true'
+  );
+
+  const toggleReducedGraphics = () => {
+    setReducedGraphics(prev => {
+      const next = !prev;
+      localStorage.setItem(REDUCED_GRAPHICS_KEY, String(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     getPlatformStats()
@@ -31,14 +44,16 @@ const Homepage: React.FC = () => {
 
   return (
     <div className="relative min-h-[100svh] w-full overflow-hidden">
-      {/* Grid Background */}
-      <GridBackground
-        gridSize={homeTheme.grid.size}
-        lineWidth={homeTheme.grid.lineWidth}
-        opacity={homeTheme.grid.opacity}
-        showDots={homeTheme.grid.showDots}
-        parallaxSpeed={homeTheme.parallax.grid}
-      />
+      {/* Grid Background — hidden in reduced graphics mode */}
+      {!reducedGraphics && (
+        <GridBackground
+          gridSize={homeTheme.grid.size}
+          lineWidth={homeTheme.grid.lineWidth}
+          opacity={homeTheme.grid.opacity}
+          showDots={homeTheme.grid.showDots}
+          parallaxSpeed={homeTheme.parallax.grid}
+        />
+      )}
 
       {/* Particle Background */}
       <ParticleBackground
@@ -47,6 +62,7 @@ const Homepage: React.FC = () => {
         connectionDistance={120}
         particleSize={2.5}
         parallaxSpeed={homeTheme.parallax.particles}
+        reducedMode={reducedGraphics}
       />
 
       {/* Navbar */}
@@ -111,7 +127,7 @@ const Homepage: React.FC = () => {
                   onClick={() => navigate('/universities')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
-                    backgroundColor: `${homeTheme.background.secondary}99`,
+                    backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                     borderColor: homeTheme.accents.primary,
                     color: homeTheme.text.primary,
                   }}
@@ -128,7 +144,7 @@ const Homepage: React.FC = () => {
                     rel="noopener noreferrer"
                     className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm text-center"
                     style={{
-                      backgroundColor: `${homeTheme.background.secondary}99`,
+                      backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                       borderColor: homeTheme.accents.primary,
                       color: homeTheme.text.primary,
                     }}
@@ -140,7 +156,7 @@ const Homepage: React.FC = () => {
                   onClick={() => navigate('/dashboard')}
                   className="group relative px-8 py-4 rounded-xl font-semibold text-base transition-all duration-300 transform hover:scale-105 border-2 min-w-[220px] backdrop-blur-sm"
                   style={{
-                    backgroundColor: `${homeTheme.background.secondary}99`,
+                    backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
                     borderColor: homeTheme.accents.primary,
                     color: homeTheme.text.primary,
                   }}
@@ -221,7 +237,7 @@ const Homepage: React.FC = () => {
           <div
             className="p-12 rounded-2xl backdrop-blur-md border"
             style={{
-              backgroundColor: `${homeTheme.background.secondary}cc`,
+              backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 65%, transparent)',
               borderColor: `${homeTheme.accents.primary}22`,
             }}
           >
@@ -267,6 +283,30 @@ const Homepage: React.FC = () => {
           </p>
         </div>
       </footer>
+
+      {/* Reduced graphics toggle — fixed bottom-right, visible but unobtrusive */}
+      <div className="fixed bottom-5 right-5 z-20">
+        <button
+          onClick={toggleReducedGraphics}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium shadow-lg backdrop-blur-sm transition-all duration-200 hover:scale-105"
+          style={{
+            backgroundColor: reducedGraphics
+              ? `${homeTheme.accents.primary}22`
+              : 'var(--bg-secondary)',
+            border: `1px solid ${reducedGraphics ? homeTheme.accents.primary + '66' : homeTheme.accents.primary + '33'}`,
+            color: reducedGraphics ? homeTheme.accents.primary : homeTheme.text.secondary,
+            boxShadow: reducedGraphics
+              ? `0 0 12px ${homeTheme.accents.primary}33`
+              : '0 4px 16px rgba(0,0,0,0.3)',
+          }}
+          title={reducedGraphics ? 'Reduced graphics on — click to restore full effects' : 'Enable reduced graphics (better performance on slower devices)'}
+        >
+          <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+          </svg>
+          {reducedGraphics ? 'Low graphics' : 'Reduce graphics'}
+        </button>
+      </div>
 
       {/* Custom Animations */}
       <style>{`
@@ -352,16 +392,16 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, description }) =
     <div
       className="group p-8 rounded-2xl backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:shadow-xl border cursor-pointer"
       style={{
-        backgroundColor: `${homeTheme.background.secondary}99`,
+        backgroundColor: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)',
         borderColor: `${homeTheme.accents.primary}22`,
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.borderColor = `${homeTheme.accents.primary}66`;
-        e.currentTarget.style.backgroundColor = `${homeTheme.background.secondary}dd`;
+        e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--bg-secondary) 85%, transparent)';
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.borderColor = `${homeTheme.accents.primary}22`;
-        e.currentTarget.style.backgroundColor = `${homeTheme.background.secondary}99`;
+        e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)';
       }}
     >
       <div className="mb-4 transition-transform group-hover:scale-110" style={{ color: homeTheme.accents.primary }}>{icon}</div>

@@ -602,7 +602,7 @@ export async function createApp({
   app.get('/api/games', async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT game_id, game_name, image_url FROM game ORDER BY game_name`
+        `SELECT game_id, game_name, image_url, team_size, role_config, supports_characters FROM game ORDER BY game_name`
       );
       res.json({ games: result.rows });
     } catch (error) {

@@ -211,7 +211,7 @@ const DEMO_METRICS_PRETRIAL = [
 
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoMaxRounds, setDemoMaxRounds, skipWalkthrough, setSkipWalkthrough, resetDemoStageForNewRun } = useDemoTrialContext();
   const navigate = useNavigate();
   const dialog = useDialog();
 
@@ -367,6 +367,7 @@ const PreTrialPage: React.FC = () => {
 
   const handleStartTrials = async () => {
     if (isDemoMode) {
+      resetDemoStageForNewRun();
       navigate(`/committee/demo/trials/1/organise`);
       return;
     }
@@ -588,6 +589,69 @@ const PreTrialPage: React.FC = () => {
                     : '1 operator manages 1 team in a lobby'}
                 </span>
               </div>
+
+              {/* Demo-only: walkthrough toggle + rounds stepper */}
+              {isDemoMode && (
+                <>
+                  <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Walkthrough</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!skipWalkthrough}
+                      onClick={() => setSkipWalkthrough(!skipWalkthrough)}
+                      className="relative w-10 h-5 rounded-full transition-colors flex-shrink-0"
+                      style={{
+                        backgroundColor: !skipWalkthrough ? homeTheme.accents.primary : `${homeTheme.text.muted}33`,
+                        border: `1px solid ${!skipWalkthrough ? homeTheme.accents.primary : `${homeTheme.text.muted}44`}`,
+                      }}
+                    >
+                      <span
+                        className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all"
+                        style={{ left: !skipWalkthrough ? 'calc(100% - 18px)' : 2 }}
+                      />
+                    </button>
+                  </div>
+                  <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Rounds</span>
+                    <div className="flex items-center rounded-lg overflow-hidden"
+                      style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds - 1)}
+                        disabled={demoMaxRounds <= 1 || !skipWalkthrough}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: (demoMaxRounds <= 1 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#8722;
+                      </button>
+                      <span
+                        className="w-6 text-center text-sm font-semibold"
+                        style={{ color: homeTheme.text.primary, backgroundColor: homeTheme.background.primary }}
+                      >
+                        {demoMaxRounds}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds + 1)}
+                        disabled={demoMaxRounds >= 5 || !skipWalkthrough}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: (demoMaxRounds >= 5 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#43;
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

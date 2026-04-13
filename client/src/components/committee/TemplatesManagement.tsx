@@ -46,6 +46,7 @@ interface Template {
 interface Game {
   game_id: number;
   game_name: string;
+  image_url?: string | null;
   max_team_size?: number;
 }
 
@@ -88,7 +89,7 @@ const TemplatesManagement: React.FC = () => {
   const fetchGames = async () => {
     try {
       const data = await templatesService.getTemplateGames();
-      setGames(data.games as Game[]);
+      setGames((data.games || []).map(g => ({ ...g, image_url: g.game_image_url })) as unknown as Game[]);
     } catch {
       // Non-critical
     }

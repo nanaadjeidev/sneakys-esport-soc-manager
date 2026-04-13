@@ -269,7 +269,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage, walkthroughStep } = useDemoTrialContext();
+  const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted, skipWalkthrough } = useDemoTrialContext();
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -762,7 +762,7 @@ const TrialsPage: React.FC = () => {
       setMetricsConfig(DEMO_METRICS_CFG);
       setMetricWeight(50);
       setLobbyMode(false);
-      setMaxRounds(2);
+      setMaxRounds(demoMaxRounds);
       setTrialStartedBy(null);
       setIsLoading(false);
       return;
@@ -796,6 +796,10 @@ const TrialsPage: React.FC = () => {
     if (demoStage === 'trial-round2') {
       setCurrentRound(2);
       setViewingRound(2);
+      setLobbies(prev => prev.map(lobby => ({
+        ...lobby,
+        matches: lobby.matches.map(match => ({ ...match, status: 'pending' as const, winner: undefined }))
+      })));
     }
     if (demoStage === 'trial-results') {
       setIsShowingFinalTeams(true);
@@ -2009,6 +2013,9 @@ const TrialsPage: React.FC = () => {
   const handleFinishTrial = async (isEarlyEnd = false): Promise<void> => {
     if (isDemoMode) {
       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      setIsShowingFinalTeams(true);
+      setEditableFinalTeams(buildEditableTeams(DEMO_FINAL_TEAMS_TRIAL));
+      setUnassignedFromTeams([]);
       return;
     }
     const managingUsers = Object.values(rateModalUsers);
@@ -2088,7 +2095,24 @@ const TrialsPage: React.FC = () => {
 
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
-      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      // Use demo-advance-walkthrough (not demo-advance-phase) so the stage does NOT
+      // jump to 'trial-results' — only handleFinishTrial should trigger that transition.
+      window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
+      const newRound = currentRound + 1;
+      setCurrentRound(newRound);
+      setViewingRound(newRound);
+      setLobbies(prevLobbies => {
+        const updated = prevLobbies.map(lobby => ({
+          ...lobby,
+          matches: lobby.matches.map(match => ({
+            ...match,
+            status: 'pending' as const,
+            winner: undefined,
+          })),
+        }));
+        if (isConnected) emitRoundUpdate(newRound, updated);
+        return updated;
+      });
       return;
     }
     if (metricsModal) {
@@ -2613,7 +2637,7 @@ const TrialsPage: React.FC = () => {
                     <button
                       data-demo="demo-next-round"
                       onClick={isFinalRound ? () => handleFinishTrial(false) : handleNextRound}
-                      disabled={!allMatchesCompleted || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
+                      disabled={(!(isDemoMode && !skipWalkthrough) && !allMatchesCompleted) || isProcessingNextRound || !isTrialStarter || Object.keys(rateModalUsers).length > 0}
                       className={`px-4 sm:px-5 py-2 sm:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all backdrop-blur-sm border font-semibold text-sm sm:text-base text-white flex items-center gap-2 ${
                         isFinalRound || (allMatchesCompleted && !isProcessingNextRound && Object.keys(rateModalUsers).length === 0)
                           ? 'bg-gradient-to-r from-green-600/80 to-emerald-600/80 hover:from-green-500/80 hover:to-emerald-500/80 border-green-400/30'
@@ -2704,6 +2728,7 @@ const TrialsPage: React.FC = () => {
                   data-demo="demo-save"
                   onClick={() => {
                     if (isDemoMode) {
+                      markDemoCompleted();
                       window.dispatchEvent(new CustomEvent('demo-advance-phase'));
                       return;
                     }
@@ -2723,6 +2748,8 @@ const TrialsPage: React.FC = () => {
                       </svg>
                       Teams Saved
                     </>
+                  ) : isDemoMode ? (
+                    'Save teams / End demo'
                   ) : (
                     'Save as Official Teams'
                   )}
@@ -3323,7 +3350,8 @@ const TrialsPage: React.FC = () => {
                        currentGame === 'valorant' ? 'Agents' :
                        currentGame === 'overwatch' ? 'Heroes' :
                        currentGame === 'siege' ? 'Operators' :
-                       currentGame === 'league' ? 'Champions' : 'Characters'}
+                       currentGame === 'league' ? 'Champions' :
+                       currentGame === 'Marvel Rivals' ? 'Heroes' : 'Characters'}
                       {playerFilterMains.length > 0 && (
                         <span className="ml-2 px-2 py-0.5 bg-blue-500/30 text-blue-300 rounded-full text-xs font-semibold">
                           {playerFilterMains.length}

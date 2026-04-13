@@ -8,6 +8,8 @@ interface StepDef {
   title: string;
   desc: string;
   hint?: string;
+  /** Only show the hint on mobile viewports (< MOBILE_BREAKPOINT) */
+  hintMobileOnly?: boolean;
   /** Step advances when user clicks the highlighted element */
   clickAdvances?: boolean;
   /** Step advances when demo-advance-phase event fires */
@@ -21,7 +23,8 @@ const STEPS: StepDef[] = [
     target: 'demo-metrics',
     title: 'Trial metrics',
     desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance - Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
-    hint: "Metrics can be fully customised per trial. The defaults work well for most games. Desktop is strongly recommended for the full demo flow, but the walkthrough will adapt as much as it can on mobile.",
+    hint: "Desktop is strongly recommended for the full demo flow. The walkthrough will adapt as much as it can, but some interactions work better with a mouse.",
+    hintMobileOnly: true,
   },
   {
     target: 'demo-discord',
@@ -189,20 +192,24 @@ function useSpotlightRect(target: string, step: number) {
 }
 
 const DemoWalkthrough: React.FC = () => {
-  const { walkthroughStep, advanceWalkthrough, resetWalkthrough } = useDemoTrialContext();
-  const isComplete = walkthroughStep >= STEPS.length;
+  const { walkthroughStep, advanceWalkthrough, resetWalkthrough, setSkipWalkthrough, markDemoCompleted, skipWalkthrough, demoComplete } = useDemoTrialContext();
+  const isWalkthroughComplete = !skipWalkthrough && walkthroughStep >= STEPS.length;
 
   // Track completion via local state so the "Trial complete!" screen stays visible
   // even after resetWalkthrough() clears the persisted step back to 0.
   const [showComplete, setShowComplete] = useState(false);
   useEffect(() => {
-    if (isComplete && !showComplete) {
+    if ((isWalkthroughComplete || demoComplete) && !showComplete) {
       setShowComplete(true);
-      resetWalkthrough();
+      if (isWalkthroughComplete) {
+        markDemoCompleted();
+        resetWalkthrough();
+      }
     }
-  }, [isComplete, showComplete, resetWalkthrough]);
+  }, [isWalkthroughComplete, demoComplete, showComplete, resetWalkthrough, markDemoCompleted]);
 
-  const step = (isComplete || showComplete) ? null : STEPS[walkthroughStep];
+  // In free-play mode (skipWalkthrough), never show step overlays — only the completion screen.
+  const step = (skipWalkthrough || walkthroughStep >= STEPS.length || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
   // Click listener for clickAdvances steps - uses document-level delegation so
@@ -494,8 +501,8 @@ const DemoWalkthrough: React.FC = () => {
           {step.desc}
         </p>
 
-        {/* Hint */}
-        {step.hint && (
+        {/* Hint — optionally mobile-only */}
+        {step.hint && (!step.hintMobileOnly || window.innerWidth < MOBILE_BREAKPOINT) && (
           <p
             className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg"
             style={{ color: homeTheme.text.muted, backgroundColor: `${homeTheme.accents.primary}11` }}
@@ -526,12 +533,21 @@ const DemoWalkthrough: React.FC = () => {
             ))}
           </div>
 
-          {isInteractive ? (
-            <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-              {window.innerWidth < MOBILE_BREAKPOINT ? 'Tap the highlighted area' : 'Click the highlighted element'}
-            </span>
-          ) : (
-            <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-4">
+            {walkthroughStep === 0 && (
+              <button
+                onClick={() => setSkipWalkthrough(true)}
+                className="text-xs underline underline-offset-2"
+                style={{ color: homeTheme.text.muted }}
+              >
+                Skip walkthrough
+              </button>
+            )}
+            {isInteractive ? (
+              <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                {window.innerWidth < MOBILE_BREAKPOINT ? 'Tap the highlighted area' : 'Click the highlighted element'}
+              </span>
+            ) : (
               <button
                 onClick={advanceWalkthrough}
                 className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
@@ -539,8 +555,8 @@ const DemoWalkthrough: React.FC = () => {
               >
                 {walkthroughStep === STEPS.length - 1 ? 'Done' : 'Next'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </>,

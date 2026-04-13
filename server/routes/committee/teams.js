@@ -218,4 +218,178 @@ router.put('/teams/:team_id/captain', validate(UniTeamParams, 'params'), validat
   }
 });
 
+// ── Team Discord Role ─────────────────────────────────────────────────────────
+
+const TeamDiscordRoleBody = z.object({
+  discord_role_id: z.string().max(30).nullable(),
+});
+
+/**
+ * PUT /api/committee/:uni_id/teams/:team_id/discord-role
+ * Set (or clear) the Discord role linked to this team.
+ * When a role is set, immediately backfills existing role holders into the team.
+ */
+router.put('/teams/:team_id/discord-role', validate(UniTeamParams, 'params'), validate(TeamDiscordRoleBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  const { discord_role_id } = req.body;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+
+    await req.db.query('UPDATE team SET discord_role_id = $1 WHERE team_id = $2', [discord_role_id || null, team_id]);
+    logger.info('team.discord_role.updated', ctx(req, { category: 'team', teamId: team_id, discordRoleId: discord_role_id || null, uniId: uni_id }));
+
+    // Fire-and-forget: backfill existing Discord role holders into the team
+    if (discord_role_id) {
+      (async () => {
+        try {
+          const uniRes = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          if (!guildId) return;
+
+          const botClient = req.app.locals.discordBot?.client;
+          const guild = botClient?.guilds?.cache?.get(guildId);
+          if (!guild) return;
+
+          await guild.members.fetch().catch(() => null);
+          const role = guild.roles.cache.get(discord_role_id);
+          if (!role) return;
+
+          for (const [, member] of role.members) {
+            const userRes = await req.db.query(
+              `SELECT user_id FROM "User" WHERE discord_id = $1 AND uni_id = $2 LIMIT 1`,
+              [member.id, uni_id]
+            );
+            if (!userRes.rows[0]) continue;
+            const userId = userRes.rows[0].user_id;
+            await req.db.query(
+              `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+               ON CONFLICT DO NOTHING`,
+              [userId, team_id]
+            );
+            // Re-activate if previously left
+            await req.db.query(
+              `UPDATE teamuser SET is_active = TRUE, left_at = NULL
+               WHERE user_id = $1 AND team_id = $2 AND is_active = FALSE`,
+              [userId, team_id]
+            );
+          }
+          logger.info('team.discord_role.backfill_complete', ctx(req, { category: 'team', teamId: team_id, discordRoleId: discord_role_id, uniId: uni_id }));
+        } catch (err) {
+          logger.warn('team.discord_role.backfill_failed', ctx(req, { category: 'team', teamId: team_id, error: err.message }));
+        }
+      })();
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('team.discord_role.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update Discord role' });
+  }
+});
+
+// ── Team Pending Invites ──────────────────────────────────────────────────────
+
+const PendingInviteBody = z.object({
+  discord_username: z.string().min(1).max(100),
+});
+
+/**
+ * GET /api/committee/:uni_id/teams/:team_id/pending-invites
+ */
+router.get('/teams/:team_id/pending-invites', validate(UniTeamParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+    const result = await req.db.query(
+      `SELECT tpi.id, tpi.discord_username, tpi.invited_at,
+              u.display_name AS invited_by_name
+       FROM team_pending_invite tpi
+       LEFT JOIN "User" u ON u.user_id = tpi.invited_by
+       WHERE tpi.team_id = $1
+       ORDER BY tpi.invited_at ASC`,
+      [team_id]
+    );
+    res.json({ invites: result.rows });
+  } catch (error) {
+    logger.error('team.pending_invites.fetch_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch pending invites' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/teams/:team_id/pending-invites
+ */
+router.post('/teams/:team_id/pending-invites', validate(UniTeamParams, 'params'), validate(PendingInviteBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  const { discord_username } = req.body;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+
+    // Check if this Discord username already has a platform account and is a university member
+    const existing = await req.db.query(
+      `SELECT u.user_id FROM "User" u
+       WHERE LOWER(u.username) = LOWER($1)`,
+      [discord_username]
+    );
+    if (existing.rows.length > 0) {
+      // User already exists — add them directly rather than pending
+      const existingUserId = existing.rows[0].user_id;
+      await req.db.query(
+        `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+         ON CONFLICT DO NOTHING`,
+        [existingUserId, team_id]
+      );
+      logger.info('team.pending_invite.direct_add', ctx(req, { category: 'team', teamId: team_id, targetUserId: existingUserId, uniId: uni_id }));
+      return res.status(201).json({ success: true, direct_add: true });
+    }
+
+    await req.db.query(
+      `INSERT INTO team_pending_invite (team_id, discord_username, invited_by)
+       VALUES ($1, $2, $3)`,
+      [team_id, discord_username.trim(), req.session.userId]
+    );
+    logger.info('team.pending_invite.added', ctx(req, { category: 'team', teamId: team_id, discordUsername: discord_username, uniId: uni_id }));
+    res.status(201).json({ success: true, direct_add: false });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'This Discord username is already pending for this team' });
+    }
+    logger.error('team.pending_invite.add_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to add pending invite' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/teams/:team_id/pending-invites/:invite_id
+ */
+router.delete('/teams/:team_id/pending-invites/:invite_id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id, invite_id } = req.params;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+    await req.db.query('DELETE FROM team_pending_invite WHERE id = $1 AND team_id = $2', [invite_id, team_id]);
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('team.pending_invite.remove_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to remove pending invite' });
+  }
+});
+
 export default router;

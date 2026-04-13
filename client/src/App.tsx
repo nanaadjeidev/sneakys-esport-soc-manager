@@ -32,6 +32,17 @@ import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
 
+/** Inner layout that can read from the DemoTrialProvider above it. */
+function DemoLayoutContent() {
+  return (
+    <>
+      <Outlet />
+      {/* Always mounted so the completion screen can show in both walkthrough and free-play modes */}
+      <DemoWalkthrough />
+    </>
+  );
+}
+
 /**
  * Layout component that wraps both demo trial routes in a single shared
  * DemoTrialProvider so walkthrough state persists across navigation.
@@ -39,8 +50,7 @@ import ReverificationBanner from './components/ReverificationBanner';
 function DemoLayout() {
   return (
     <DemoTrialProvider>
-      <Outlet />
-      <DemoWalkthrough />
+      <DemoLayoutContent />
     </DemoTrialProvider>
   );
 }

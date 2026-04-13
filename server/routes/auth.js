@@ -52,6 +52,44 @@ async function applyPendingCommitteeInvites(db, userId, discordUsername) {
   }
 }
 
+/**
+ * Checks for any pending team invites for the given Discord username and
+ * adds the user to those teams immediately. Safe to call on every login.
+ */
+async function applyPendingTeamInvites(db, userId, discordUsername) {
+  if (!discordUsername) return;
+  try {
+    const pending = await db.query(
+      `SELECT tpi.id, tpi.team_id, t.team_name, u.uni_id, u.uni_name
+       FROM team_pending_invite tpi
+       JOIN team t ON t.team_id = tpi.team_id
+       JOIN university u ON u.uni_id = t.uni_id
+       WHERE LOWER(tpi.discord_username) = LOWER($1)`,
+      [discordUsername]
+    );
+    for (const invite of pending.rows) {
+      await db.query(
+        `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+         ON CONFLICT DO NOTHING`,
+        [userId, invite.team_id]
+      );
+      await db.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         VALUES ($1, $2, 'team_invite', $3, $4, $5)`,
+        [userId, invite.uni_id,
+         `You've been added to ${invite.team_name}!`,
+         `You were pre-invited to ${invite.team_name} at ${invite.uni_name}. Welcome to the team!`,
+         `/team/${invite.team_id}`]
+      );
+      await db.query('DELETE FROM team_pending_invite WHERE id = $1', [invite.id]);
+      logger.info('auth.pending_team.auto_added', { event: 'auth.pending_team.auto_added', userId, teamId: invite.team_id, teamName: invite.team_name });
+    }
+  } catch (err) {
+    logger.warn('auth.pending_team.assign_failed', { event: 'auth.pending_team.assign_failed', userId, error: err.message });
+  }
+}
+
 // --- Schemas ---
 
 const CallbackQuery = z.object({
@@ -274,6 +312,9 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
 
     // Fire-and-forget: auto-assign any pending committee roles for this Discord username
     applyPendingCommitteeInvites(req.db, user.user_id, discordUser.username);
+
+    // Fire-and-forget: auto-add to any teams pre-invited by Discord username
+    applyPendingTeamInvites(req.db, user.user_id, discordUser.username);
 
     // Fire-and-forget: assign Discord verified role only for fully verified website members
     if (user.discord_id && user.uni_id && user.verified) {

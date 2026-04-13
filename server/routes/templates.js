@@ -82,7 +82,7 @@ const requireTemplateOwner = async (req, res, next) => {
 router.get('/games', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT game_id, game_name, team_size as max_team_size FROM Game ORDER BY game_name`
+      `SELECT game_id, game_name, image_url as game_image_url, team_size as max_team_size FROM Game ORDER BY game_name`
     );
     res.json({ games: result.rows });
   } catch (error) {

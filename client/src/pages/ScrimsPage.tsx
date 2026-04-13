@@ -198,7 +198,7 @@ const ScrimsPage = () => {
 
       {/* ── Header ── */}
       <div className="border-b" style={{ borderColor: 'var(--border)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
           <div className="flex flex-wrap items-center gap-3">
             <button onClick={() => navigate('/')}
               className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
@@ -232,7 +232,7 @@ const ScrimsPage = () => {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6">
 
         {/* My matches fetch error banner */}
         {myMatchesError && (
@@ -264,7 +264,7 @@ const ScrimsPage = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
           {/* ── Left: Open Board ── */}
-          <div className={`md:col-span-2 ${isCaptain && activePanel === 'mine' ? 'hidden md:block' : ''}`}>
+          <div className={`${isCaptain ? 'md:col-span-2' : 'col-span-full'} ${isCaptain && activePanel === 'mine' ? 'hidden md:block' : ''}`}>
 
             {/* Filter bar */}
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4">
