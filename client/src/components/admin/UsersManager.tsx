@@ -255,6 +255,13 @@ const UsersManager = () => {
     }
   };
 
+  const handleChangeEmail = async (email: string) => {
+    if (!selectedUser) return;
+    await adminService.updateUserEmail(selectedUser.user_id, email);
+    await fetchUsers();
+    await fetchUserDetails(selectedUser.user_id);
+  };
+
   const handleToggleUserPremium = async () => {
     if (!selectedUser) return;
     const grant = !selectedUser.is_premium;
@@ -435,6 +442,7 @@ const UsersManager = () => {
             onDeleteUser={() => setShowDeleteDialog(true)}
             onSwitchUniversity={() => setShowSwitchUniDialog(true)}
             onTogglePremium={handleToggleUserPremium}
+            onChangeEmail={handleChangeEmail}
           />
         </Modal>
       )}
@@ -619,9 +627,28 @@ interface UserDetailViewProps {
   onDeleteUser: () => void;
   onSwitchUniversity: () => void;
   onTogglePremium: () => void;
+  onChangeEmail: (email: string) => Promise<void>;
 }
 
-const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium, onChangeEmail }: UserDetailViewProps) => {
+  const [emailInput, setEmailInput] = useState(user.university_email || '');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  const handleEmailSubmit = async () => {
+    const trimmed = emailInput.trim().toLowerCase();
+    if (!trimmed) { setEmailError('Email cannot be empty'); return; }
+    setSavingEmail(true);
+    setEmailError(null);
+    try {
+      await onChangeEmail(trimmed);
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Failed to update email');
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* User Header */}
@@ -854,6 +881,38 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
               Apply
             </button>
           </div>
+        </div>
+
+        {/* Change University Email */}
+        <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: 'rgba(234,179,8,0.05)', border: '1px solid rgba(234,179,8,0.2)' }}>
+          <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Change University Email</p>
+          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+            Changing the email will unverify the user — they will need to re-verify. Email must match the university's domain.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="email"
+              value={emailInput}
+              onChange={(e) => { setEmailInput(e.target.value); setEmailError(null); }}
+              placeholder="student@university.ac.uk"
+              className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.secondary,
+                borderColor: emailError ? 'rgba(239,68,68,0.5)' : `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+                fontSize: '16px',
+              }}
+            />
+            <button
+              onClick={handleEmailSubmit}
+              disabled={savingEmail || !emailInput.trim()}
+              className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 transition-opacity"
+              style={{ backgroundColor: 'rgba(234,179,8,0.15)', color: 'rgb(234,179,8)', border: '1px solid rgba(234,179,8,0.3)' }}
+            >
+              {savingEmail ? 'Saving...' : 'Apply'}
+            </button>
+          </div>
+          {emailError && <p className="text-xs" style={{ color: '#ef4444' }}>{emailError}</p>}
         </div>
 
         {/* Secondary University (dual enrollment) */}

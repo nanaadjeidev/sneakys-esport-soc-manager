@@ -147,6 +147,10 @@ const SetStudentEmailBody = z.object({
   uni_id: z.coerce.number().int().positive(),
 });
 
+const ChangeEmailBody = z.object({
+  university_email: z.string().trim().toLowerCase().email('Must be a valid email address').max(255),
+});
+
 const UserUniversityBody = z.object({
   uni_id: z.coerce.number().int().positive().nullable(),
 });
@@ -1183,6 +1187,47 @@ router.patch('/users/:user_id/verify-student', validate(UserIdParams, 'params'),
     }
     logger.error('admin.user.verify_student_failed', ctx(req, { event: 'admin.user.verify_student_failed', userId: user_id, error: error?.message || String(error) }));
     res.status(500).json({ error: 'Failed to verify student' });
+  }
+});
+
+/**
+ * PATCH /api/admin/users/:user_id/university-email
+ * Change a user's university email without verifying them.
+ * Sets verified=FALSE so the user must re-verify their email.
+ */
+router.patch('/users/:user_id/university-email', validate(UserIdParams, 'params'), validate(ChangeEmailBody), async (req, res) => {
+  const { user_id } = req.params;
+  const { university_email } = req.body;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET university_email = $2, verified = FALSE, needs_reverification = FALSE
+       WHERE user_id = $1
+       RETURNING user_id, username, university_email, verified`,
+      [user_id, university_email]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'change_university_email',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username, university_email },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.user.email_changed', ctx(req, { event: 'admin.user.email_changed', userId: user_id, university_email }));
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    if (error.message?.includes('domain')) {
+      return res.status(400).json({ error: error.message });
+    }
+    logger.error('admin.user.email_change_failed', ctx(req, { event: 'admin.user.email_change_failed', userId: user_id, error: error?.message || String(error) }));
+    res.status(500).json({ error: 'Failed to change university email' });
   }
 });
 
