@@ -14,6 +14,7 @@ interface MailMessage {
   sent_by_user_id?: number | null;
   sent_by_username?: string | null;
   sent_by_display_name?: string | null;
+  sent_by_avatar_url?: string | null;
   subject: string;
   body: string;
   is_read: boolean;
@@ -31,7 +32,17 @@ interface University {
   logo_url?: string | null;
 }
 
-type View = 'inbox' | 'sent' | 'compose' | 'read';
+type View = 'inbox' | 'sent' | 'compose' | 'read' | 'blocks';
+
+interface MailBlock {
+  blocked_uni_id: number;
+  uni_name: string;
+  society_name?: string | null;
+  logo_url?: string | null;
+  block_messages: boolean;
+  block_notifications: boolean;
+  created_at: string;
+}
 
 interface SocietyMailProps {
   uniId: number;
@@ -72,6 +83,12 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
   const [uniSearch, setUniSearch] = useState('');
   const [replyToMailId, setReplyToMailId] = useState<number | null>(null);
   const [replyToSubject, setReplyToSubject] = useState<string | null>(null);
+  const [showAuthor, setShowAuthor] = useState(true);
+
+  // Blocks
+  const [blocks, setBlocks] = useState<MailBlock[]>([]);
+  const [loadingBlocks, setLoadingBlocks] = useState(false);
+  const [blockingUniId, setBlockingUniId] = useState<number | null>(null);
 
   const fetchInbox = useCallback(async () => {
     setLoading(true);
@@ -112,12 +129,62 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
     } catch { /* non-critical */ }
   }, [uniId]);
 
+  const fetchBlocks = useCallback(async () => {
+    setLoadingBlocks(true);
+    try {
+      const r = await fetch(`/api/committee/${uniId}/mail/blocks`, { credentials: 'include' });
+      if (!r.ok) return;
+      const data = await r.json();
+      setBlocks(data.blocks || []);
+    } catch { /* non-critical */ } finally {
+      setLoadingBlocks(false);
+    }
+  }, [uniId]);
+
+  const upsertBlock = async (blockedUniId: number, blockMessages: boolean, blockNotifications: boolean) => {
+    setBlockingUniId(blockedUniId);
+    try {
+      const r = await fetch(`/api/committee/${uniId}/mail/blocks`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blocked_uni_id: blockedUniId, block_messages: blockMessages, block_notifications: blockNotifications }),
+      });
+      if (!r.ok) throw new Error((await r.json()).error || 'Failed');
+      await fetchBlocks();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update block');
+    } finally {
+      setBlockingUniId(null);
+    }
+  };
+
+  const removeBlock = async (blockedUniId: number) => {
+    setBlockingUniId(blockedUniId);
+    try {
+      const r = await fetch(`/api/committee/${uniId}/mail/blocks/${blockedUniId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!r.ok) throw new Error((await r.json()).error || 'Failed');
+      setBlocks(prev => prev.filter(b => b.blocked_uni_id !== blockedUniId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to remove block');
+    } finally {
+      setBlockingUniId(null);
+    }
+  };
+
+  // Load block list once on mount so read-view block status is correct immediately
+  useEffect(() => { fetchBlocks(); }, [fetchBlocks]);
+
   // Initial fetch when view changes
   useEffect(() => {
     if (view === 'inbox') fetchInbox();
     else if (view === 'sent') fetchSent();
     else if (view === 'compose') fetchUniversities();
-  }, [view, fetchInbox, fetchSent, fetchUniversities]);
+    else if (view === 'blocks') fetchBlocks();
+  }, [view, fetchInbox, fetchSent, fetchUniversities, fetchBlocks]);
 
   // Poll inbox every 30 seconds while it's active to surface new mail
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -182,7 +249,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to_uni_id: toUniId, subject: subject.trim(), body: body.trim(), reply_to_mail_id: replyToMailId || undefined }),
+        body: JSON.stringify({ to_uni_id: toUniId, subject: subject.trim(), body: body.trim(), reply_to_mail_id: replyToMailId || undefined, show_author: showAuthor }),
       });
       if (!r.ok) {
         const d = await r.json();
@@ -195,6 +262,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
       setUniSearch('');
       setReplyToMailId(null);
       setReplyToSubject(null);
+      setShowAuthor(true);
       setTimeout(() => {
         setSuccess(null);
         setView('sent');
@@ -250,6 +318,27 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
           </svg>
           Sent
+        </button>
+
+        <button
+          onClick={() => { setView('blocks'); setSelectedMail(null); }}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          style={{
+            backgroundColor: view === 'blocks' ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+            color: view === 'blocks' ? homeTheme.accents.primary : homeTheme.text.secondary,
+            border: `1px solid ${view === 'blocks' ? homeTheme.accents.primary + '44' : 'transparent'}`,
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+          </svg>
+          Blocked
+          {blocks.length > 0 && (
+            <span className="text-xs px-1.5 py-0.5 rounded-full font-bold"
+              style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
+              {blocks.length}
+            </span>
+          )}
         </button>
 
         <button
@@ -399,30 +488,90 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
               </button>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>
                   {selectedMail.subject}
                 </h2>
-                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
-                  {selectedMail.from_uni_name
-                    ? `From: ${selectedMail.from_uni_name}`
-                    : `To: ${selectedMail.to_uni_name}`}
-                  {selectedMail.sent_by_display_name && ` · ${selectedMail.sent_by_display_name}`}
-                  {' · '}{formatDate(selectedMail.created_at)}
-                </p>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    {selectedMail.from_uni_name
+                      ? `From: ${selectedMail.from_uni_name}`
+                      : `To: ${selectedMail.to_uni_name}`}
+                    {' · '}{formatDate(selectedMail.created_at)}
+                  </p>
+                  {selectedMail.sent_by_user_id && (
+                    <a
+                      href={`/user/${selectedMail.sent_by_username}`}
+                      className="flex items-center gap-1.5 shrink-0"
+                      style={{ color: homeTheme.accents.primary }}
+                    >
+                      {selectedMail.sent_by_avatar_url ? (
+                        <img
+                          src={selectedMail.sent_by_avatar_url}
+                          alt={selectedMail.sent_by_display_name || ''}
+                          className="w-5 h-5 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                        >
+                          {(selectedMail.sent_by_display_name || selectedMail.sent_by_username || '?').slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="text-xs font-medium hover:underline">
+                        {selectedMail.sent_by_display_name || selectedMail.sent_by_username}
+                      </span>
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
-            <button
-              onClick={() => archiveMail(selectedMail.mail_id, !selectedMail.from_uni_id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors shrink-0"
-              style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}
-              title="Archive"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8M10 12v4m4-4v4" />
-              </svg>
-              Archive
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Block sender — only shown on received messages */}
+              {selectedMail.from_uni_id && (() => {
+                const existingBlock = blocks.find(b => b.blocked_uni_id === selectedMail.from_uni_id);
+                const isBusy = blockingUniId === selectedMail.from_uni_id;
+                return existingBlock ? (
+                  <button
+                    onClick={() => removeBlock(selectedMail.from_uni_id!)}
+                    disabled={isBusy}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(245,158,11,0.12)', color: '#fbbf24' }}
+                    title="Unblock this university"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Blocked
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => upsertBlock(selectedMail.from_uni_id!, true, true)}
+                    disabled={isBusy}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-50"
+                    style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.muted }}
+                    title="Block this university from sending you messages"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                    </svg>
+                    Block
+                  </button>
+                );
+              })()}
+              <button
+                onClick={() => archiveMail(selectedMail.mail_id, !selectedMail.from_uni_id)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors"
+                style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}
+                title="Archive"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8M10 12v4m4-4v4" />
+                </svg>
+                Archive
+              </button>
+            </div>
           </div>
 
           {selectedMail.reply_to_subject && (
@@ -461,6 +610,80 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
                 Reply
               </button>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Blocks ── */}
+      {view === 'blocks' && (
+        <div className="rounded-xl border overflow-hidden"
+          style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
+          <div className="px-5 py-4 border-b" style={{ borderColor: `${homeTheme.accents.primary}11` }}>
+            <h3 className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Blocked Universities</h3>
+            <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
+              Blocked universities cannot send you messages. You can also suppress notifications without blocking messages entirely.
+            </p>
+          </div>
+          {loadingBlocks ? (
+            <div className="flex items-center justify-center p-12">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+            </div>
+          ) : blocks.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-12 gap-3">
+              <svg className="w-12 h-12 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+              </svg>
+              <p className="text-sm" style={{ color: homeTheme.text.muted }}>No universities blocked</p>
+            </div>
+          ) : (
+            <ul className="divide-y" style={{ borderColor: `${homeTheme.accents.primary}11` }}>
+              {blocks.map(block => {
+                const isBusy = blockingUniId === block.blocked_uni_id;
+                return (
+                  <li key={block.blocked_uni_id} className="px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <UniAvatar name={block.uni_name} logoUrl={block.logo_url} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{block.uni_name}</p>
+                        {block.society_name && (
+                          <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>{block.society_name}</p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => removeBlock(block.blocked_uni_id)}
+                        disabled={isBusy}
+                        className="text-xs px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 shrink-0"
+                        style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#f87171' }}
+                      >
+                        Unblock
+                      </button>
+                    </div>
+                    {/* Per-block flag toggles */}
+                    <div className="mt-3 flex flex-col gap-2 pl-11">
+                      {([
+                        { key: 'block_messages' as const, label: 'Block incoming messages', description: 'They cannot send you mail' },
+                        { key: 'block_notifications' as const, label: 'Suppress Discord notifications', description: 'Messages still arrive in inbox' },
+                      ]).map(({ key, label, description }) => (
+                        <label key={key} className="flex items-start gap-2.5 cursor-pointer select-none" style={{ minHeight: '44px' }}>
+                          <input
+                            type="checkbox"
+                            checked={block[key]}
+                            disabled={isBusy}
+                            onChange={e => upsertBlock(block.blocked_uni_id, key === 'block_messages' ? e.target.checked : block.block_messages, key === 'block_notifications' ? e.target.checked : block.block_notifications)}
+                            className="rounded mt-0.5 shrink-0"
+                            style={{ width: '16px', height: '16px', accentColor: homeTheme.accents.primary }}
+                          />
+                          <div>
+                            <p className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</p>
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>{description}</p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       )}
@@ -594,9 +817,26 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
             </p>
           </div>
 
+          {/* Author attribution */}
+          <div className="flex items-center justify-between py-2 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none" style={{ minHeight: '44px' }}>
+              <input
+                type="checkbox"
+                checked={showAuthor}
+                onChange={e => setShowAuthor(e.target.checked)}
+                className="rounded"
+                style={{ width: '16px', height: '16px', accentColor: homeTheme.accents.primary }}
+              />
+              <div>
+                <p className="text-sm" style={{ color: homeTheme.text.secondary }}>Include my profile as author</p>
+                <p className="text-xs" style={{ color: homeTheme.text.muted }}>Shows your avatar and name on the message</p>
+              </div>
+            </label>
+          </div>
+
           <div className="flex gap-3 justify-end">
             <button
-              onClick={() => { setView('inbox'); setToUniId(''); setSubject(''); setBody(''); setUniSearch(''); setReplyToMailId(null); setReplyToSubject(null); }}
+              onClick={() => { setView('inbox'); setToUniId(''); setSubject(''); setBody(''); setUniSearch(''); setReplyToMailId(null); setReplyToSubject(null); setShowAuthor(true); }}
               className="px-4 py-2 rounded-lg text-sm border"
               style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
             >

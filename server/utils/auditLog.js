@@ -222,20 +222,31 @@ export function discordAuditEmbed(action, { detail, actorName } = {}) {
  * @param {Object} botClient    discord.js Client (may be null)
  * @param {number} toUniId      Recipient university ID
  * @param {Object} opts
+ * @param {number} opts.fromUniId
  * @param {string} opts.fromUniName
  * @param {string|null} opts.fromSocietyName
  * @param {string|null} opts.fromLogoUrl
  * @param {string} opts.subject
  * @param {string} opts.body
  */
-export async function sendMailDiscordNotification(pool, botClient, toUniId, { fromUniName, fromSocietyName, fromLogoUrl, subject, body }) {
+export async function sendMailDiscordNotification(pool, botClient, toUniId, { fromUniId, fromUniName, fromSocietyName, fromLogoUrl, subject, body }) {
   if (!botClient) return;
   try {
-    const res = await pool.query(
-      `SELECT mail_notification_channel_id, discord_guild_id, committee_guild_id
-       FROM University WHERE uni_id = $1`,
-      [toUniId]
-    );
+    const [res, blockRes] = await Promise.all([
+      pool.query(
+        `SELECT mail_notification_channel_id, discord_guild_id, committee_guild_id
+         FROM University WHERE uni_id = $1`,
+        [toUniId]
+      ),
+      fromUniId != null
+        ? pool.query(
+            `SELECT 1 FROM society_mail_blocks
+             WHERE blocker_uni_id = $1 AND blocked_uni_id = $2 AND block_notifications = TRUE`,
+            [toUniId, fromUniId]
+          )
+        : Promise.resolve({ rowCount: 0 }),
+    ]);
+    if (blockRes.rowCount) return; // notifications suppressed by recipient
     const uni = res.rows[0];
     if (!uni?.mail_notification_channel_id) return;
 
