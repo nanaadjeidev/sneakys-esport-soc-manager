@@ -856,7 +856,7 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
               )}
 
               {/* ── Discord Role Picker ──────────────────────────── */}
-              <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <div className="mt-4 pt-4 border-t overflow-hidden" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
                 <h5 className="font-bold text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.primary }}>
                   {/* Discord icon */}
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
@@ -877,16 +877,17 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                     No Discord server linked, or bot unavailable.
                   </p>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <select
                       value={selectedDiscordRoleId ?? ''}
                       onChange={e => handleSaveDiscordRole(e.target.value || null)}
                       disabled={savingDiscordRole}
-                      className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                      className="flex-1 min-w-0 w-full px-2 py-1.5 rounded-lg border outline-none text-sm"
                       style={{
                         backgroundColor: homeTheme.background.primary,
                         borderColor: `${homeTheme.accents.primary}33`,
                         color: homeTheme.text.primary,
+                        maxWidth: '100%',
                       }}
                     >
                       <option value="" style={{ backgroundColor: homeTheme.background.primary }}>No role linked</option>
