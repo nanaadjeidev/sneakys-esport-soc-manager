@@ -3,8 +3,10 @@ import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import * as committeeService from '../../services/committeeService';
 import { BotNotInGuildError } from '../../services/committeeService';
+import type { GameDiscordServer, DiscordChannelEntry } from '../../services/committeeService';
 import * as authService from '../../services/authService';
 import * as committeePageService from '../../services/committeePageService';
+import * as publicService from '../../services/publicService';
 
 interface Guild {
   id: string;
@@ -14,10 +16,16 @@ interface Guild {
   owner?: boolean;
 }
 
-interface ChannelOption {
+interface ChannelOption extends DiscordChannelEntry {
   id: string;
   name: string;
   parentId?: string | null;
+  categoryName?: string | null;
+  guild_id?: string;
+  guild_name?: string;
+  guild_type?: 'main' | 'game';
+  game_id?: number | null;
+  game_name?: string | null;
 }
 
 interface RoleOption {
@@ -63,6 +71,7 @@ interface DiscordStatus {
     mailNotificationChannel?: string | null;
   };
   linkedAt: string | null;
+  gameServers?: GameDiscordServer[];
 }
 
 interface DiscordSettingsProps {
@@ -105,7 +114,21 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     voiceChannels: ChannelOption[];
     textChannels: ChannelOption[];
     forumChannels: ChannelOption[];
+    allTextChannels?: ChannelOption[];
+    allForumChannels?: ChannelOption[];
   } | null>(null);
+
+  // Game Discord Servers
+  const [gameServers, setGameServers] = useState<GameDiscordServer[]>([]);
+  const [allGames, setAllGames] = useState<{ game_id: number; game_name: string }[]>([]);
+  const [showGameServerForm, setShowGameServerForm] = useState(false);
+  const [gameServerFormGameId, setGameServerFormGameId] = useState('');
+  const [gameServerLinkError, setGameServerLinkError] = useState<string | null>(null);
+  const [gameServerInviteUrl, setGameServerInviteUrl] = useState<string | null>(null);
+  const [gameServerInviteGuildId, setGameServerInviteGuildId] = useState<string | null>(null);
+  const [gameServerInviteGuildName, setGameServerInviteGuildName] = useState<string | null>(null);
+  const [linkingGameServer, setLinkingGameServer] = useState(false);
+  const [unlinkingGameServerId, setUnlinkingGameServerId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [stagingVoiceId, setStagingVoiceId] = useState('');
   const [announcementsId, setAnnouncementsId] = useState('');
@@ -141,6 +164,9 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
 
   useEffect(() => {
     fetchStatus();
+    publicService.getGames().then(d => {
+      setAllGames((d as unknown as { games: { game_id: number; game_name: string }[] }).games || []);
+    }).catch(() => {});
   }, [uniId]);
 
   const fetchStatus = async () => {
@@ -161,6 +187,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         setAuditLogChannel(data.defaults.auditLogChannel || '');
         setMailNotifChannel(data.defaults.mailNotificationChannel || '');
       }
+      setGameServers(data.gameServers || []);
       if (data.linked) {
         fetchChannels();
         fetchDiscordRoles();
@@ -452,6 +479,55 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     );
   };
 
+  // ---- Game server link/unlink ----
+  const handleLinkGameServer = async (guildId: string) => {
+    if (!gameServerFormGameId) return;
+    setGameServerLinkError(null);
+    setGameServerInviteUrl(null);
+    setLinkingGameServer(true);
+    try {
+      await committeeService.linkGameDiscordServer(uniId, parseInt(gameServerFormGameId), guildId);
+      setShowGameServerForm(false);
+      setGameServerFormGameId('');
+      setGameServerInviteGuildId(null);
+      setGameServerInviteGuildName(null);
+      fetchStatus();
+      fetchChannels(); // Refresh channels to include new game server
+    } catch (err) {
+      if (err instanceof BotNotInGuildError) {
+        setGameServerInviteUrl(err.inviteUrl);
+        setGameServerInviteGuildId(guildId);
+        // Find guild name from loaded guilds
+        const g = [...guilds, ...allGuilds].find(gld => gld.id === guildId);
+        setGameServerInviteGuildName(g?.name || null);
+        window.open(err.inviteUrl, '_blank');
+        return;
+      }
+      setGameServerLinkError(err instanceof Error ? err.message : 'Failed to link server');
+    } finally {
+      setLinkingGameServer(false);
+    }
+  };
+
+  const handleRetryGameServerLink = async () => {
+    if (!gameServerInviteGuildId) return;
+    await handleLinkGameServer(gameServerInviteGuildId);
+  };
+
+  const handleUnlinkGameServer = async (gameId: number, gameName: string) => {
+    if (!await dialog.confirm({ message: `Unlink the ${gameName} Discord server? Teams using roles from this server will lose their role assignments.`, variant: 'warning' })) return;
+    setUnlinkingGameServerId(gameId);
+    try {
+      await committeeService.unlinkGameDiscordServer(uniId, gameId);
+      setGameServers(prev => prev.filter(gs => gs.game_id !== gameId));
+      fetchChannels(); // Refresh channels
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to unlink game server');
+    } finally {
+      setUnlinkingGameServerId(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
@@ -684,6 +760,184 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         )}
       </div>
 
+      {/* ---- Game Discord Servers ---- */}
+      {isLinked && (
+        <div className="rounded-xl border p-6" style={sectionCardStyle}>
+          <div className="flex items-center justify-between mb-1 gap-3 flex-wrap">
+            <h4 className="font-semibold" style={{ color: homeTheme.text.primary }}>Game Discord Servers</h4>
+            {isPresident && !showGameServerForm && (
+              <button
+                onClick={async () => {
+                  if (guilds.length === 0) {
+                    setLoadingGuilds(true);
+                    try {
+                      const result = await fetchDiscordGuilds();
+                      setGuilds(result?.manageable ?? []);
+                      setAllGuilds(result?.all ?? []);
+                    } catch { /* non-critical */ }
+                    finally { setLoadingGuilds(false); }
+                  }
+                  setShowGameServerForm(true);
+                  setGameServerLinkError(null);
+                  setGameServerInviteUrl(null);
+                  setGameServerInviteGuildId(null);
+                  setGuildSearch('');
+                  setShowAllServers(false);
+                }}
+                className="px-3 py-1.5 rounded-lg text-sm font-medium"
+                style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+              >
+                {loadingGuilds ? 'Loading...' : '+ Add Game Server'}
+              </button>
+            )}
+          </div>
+          <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
+            Link a separate Discord server for each game. Teams can use roles and channels from their game server.
+          </p>
+
+          {/* Linked game servers list */}
+          {gameServers.length > 0 && (
+            <div className="space-y-2 mb-4">
+              {gameServers.map(gs => (
+                <div key={gs.game_id} className="flex items-center gap-3 p-3 rounded-lg" style={{ backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}22` }}>
+                  {gs.guild_icon ? (
+                    <img src={gs.guild_icon} alt="" className="w-8 h-8 rounded-full flex-shrink-0" />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ backgroundColor: '#5865F2', color: '#fff' }}>
+                      {(gs.guild_name || gs.game_name).charAt(0)}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{gs.guild_name || gs.guild_id}</p>
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>{gs.game_name}</p>
+                  </div>
+                  {isPresident && (
+                    <button
+                      onClick={() => handleUnlinkGameServer(gs.game_id, gs.game_name)}
+                      disabled={unlinkingGameServerId === gs.game_id}
+                      className="text-xs px-2.5 py-1 rounded-lg flex-shrink-0"
+                      style={{ backgroundColor: '#dc262622', color: '#fca5a5' }}
+                    >
+                      {unlinkingGameServerId === gs.game_id ? '...' : 'Unlink'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {gameServers.length === 0 && !showGameServerForm && (
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>No game servers linked yet.</p>
+          )}
+
+          {/* Add game server form */}
+          {showGameServerForm && isPresident && (
+            <div className="space-y-3 p-4 rounded-lg border" style={{ borderColor: `${homeTheme.accents.primary}33`, backgroundColor: `${homeTheme.accents.primary}08` }}>
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Game</label>
+                <select
+                  value={gameServerFormGameId}
+                  onChange={e => setGameServerFormGameId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: 16 }}
+                >
+                  <option value="">Select a game...</option>
+                  {allGames
+                    .filter(g => !gameServers.find(gs => gs.game_id === g.game_id))
+                    .map(g => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
+                </select>
+              </div>
+
+              {gameServerFormGameId && (
+                <div>
+                  <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Discord Server</label>
+
+                  {gameServerInviteUrl && gameServerInviteGuildId ? (
+                    <div className="p-3 rounded-lg text-sm space-y-2" style={{ backgroundColor: '#5865F222', border: '1px solid #5865F244' }}>
+                      <p style={{ color: homeTheme.text.primary }}>
+                        Add the bot to {gameServerInviteGuildName || 'that server'}, then click below to finish linking.
+                      </p>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <button onClick={handleRetryGameServerLink} disabled={linkingGameServer} className="px-3 py-1.5 rounded-lg text-sm font-medium" style={{ backgroundColor: '#5865F2', color: '#fff' }}>
+                          {linkingGameServer ? 'Linking...' : "I've Added the Bot"}
+                        </button>
+                        <a href={gameServerInviteUrl} target="_blank" rel="noopener noreferrer" className="text-sm underline" style={{ color: '#5865F2' }}>
+                          Open invite again
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="Search servers..."
+                        value={guildSearch}
+                        onChange={e => setGuildSearch(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg text-sm border mb-2"
+                        style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: 16 }}
+                      />
+                      <label className="flex items-center gap-2 cursor-pointer select-none mb-2">
+                        <input type="checkbox" checked={showAllServers} onChange={e => setShowAllServers(e.target.checked)} className="rounded" />
+                        <span className="text-xs" style={{ color: homeTheme.text.muted }}>Show servers without Manage Server permission</span>
+                      </label>
+                      <div className="space-y-1 max-h-48 overflow-y-auto">
+                        {(() => {
+                          const pool = showAllServers ? allGuilds : guilds;
+                          const MANAGE_GUILD = BigInt(0x20);
+                          const ADMINISTRATOR = BigInt(0x8);
+                          const filtered = guildSearch.trim()
+                            ? pool.filter(g => g.name.toLowerCase().includes(guildSearch.toLowerCase()))
+                            : pool;
+                          if (filtered.length === 0) {
+                            return <p className="text-xs" style={{ color: homeTheme.text.muted }}>No servers found.</p>;
+                          }
+                          return filtered.map(g => {
+                            const hasPerms = g.owner || (() => { const p = BigInt(g.permissions); return (p & MANAGE_GUILD) !== 0n || (p & ADMINISTRATOR) !== 0n; })();
+                            return (
+                              <button
+                                key={g.id}
+                                onClick={() => hasPerms ? handleLinkGameServer(g.id) : undefined}
+                                disabled={!hasPerms || linkingGameServer}
+                                className="w-full flex items-center gap-2 p-2.5 rounded-lg border text-left"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: `${homeTheme.accents.primary}22`,
+                                  color: hasPerms ? homeTheme.text.primary : homeTheme.text.muted,
+                                  opacity: hasPerms ? 1 : 0.55,
+                                  cursor: hasPerms ? 'pointer' : 'not-allowed',
+                                }}
+                              >
+                                {g.icon
+                                  ? <img src={`https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=32`} alt="" className="w-7 h-7 rounded-full flex-shrink-0" />
+                                  : <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" style={{ backgroundColor: '#5865F2', color: '#fff' }}>{g.name.charAt(0)}</div>
+                                }
+                                <span className="text-sm flex-1 truncate">{g.name}</span>
+                                {!hasPerms && <span className="text-xs flex-shrink-0" style={{ color: homeTheme.text.muted }}>No permission</span>}
+                              </button>
+                            );
+                          });
+                        })()}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {gameServerLinkError && (
+                <p className="text-xs" style={{ color: '#f87171' }}>{gameServerLinkError}</p>
+              )}
+              <button
+                onClick={() => { setShowGameServerForm(false); setGameServerLinkError(null); setGameServerInviteUrl(null); setGameServerInviteGuildId(null); setGameServerFormGameId(''); }}
+                className="text-sm underline"
+                style={{ color: homeTheme.text.muted }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ---- Section 1: Verified Role ---- */}
       {isLinked && (
         <div className="rounded-xl border p-6" style={sectionCardStyle}>
@@ -724,35 +978,83 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           <h4 className="font-semibold mb-1" style={{ color: homeTheme.text.primary }}>Announcement Channels</h4>
           <p className="text-sm mb-4" style={{ color: homeTheme.text.muted }}>
             Messages from these channels appear as news cards on your public page (add a <code>discord_announcements</code> section in the Page Builder).
+            Channels from all linked servers are shown, grouped by server.
           </p>
 
           {channels ? (
             <div className="space-y-3">
-              <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg border p-3" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-                {(channels.textChannels?.length ?? 0) === 0 && (
-                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>No text channels found.</p>
-                )}
-                {(channels.textChannels ?? []).map((c) => (
-                  <label key={c.id} className="flex items-center gap-2 cursor-pointer py-0.5">
-                    <input
-                      type="checkbox"
-                      checked={announcementChannelIds.includes(c.id)}
-                      onChange={() => toggleAnnChannel(c.id)}
-                      className="rounded"
-                    />
-                    <span className="text-sm" style={{ color: homeTheme.text.primary }}>#{c.name}</span>
-                  </label>
-                ))}
-              </div>
+              {/* Multi-server grouped channel picker */}
+              {(() => {
+                const allChs: ChannelOption[] = channels.allTextChannels ?? channels.textChannels ?? [];
+                if (allChs.length === 0) {
+                  return <p className="text-sm" style={{ color: homeTheme.text.muted }}>No text channels found.</p>;
+                }
+                // Group by guild_id
+                const grouped: Record<string, { guildName: string; guildType: string; gameName: string | null | undefined; channels: ChannelOption[] }> = {};
+                for (const ch of allChs) {
+                  const gid = ch.guild_id || 'main';
+                  if (!grouped[gid]) {
+                    grouped[gid] = {
+                      guildName: ch.guild_name || (ch.guild_type === 'main' ? 'Main Server' : 'Unknown Server'),
+                      guildType: ch.guild_type || 'main',
+                      gameName: ch.game_name,
+                      channels: [],
+                    };
+                  }
+                  grouped[gid].channels.push(ch);
+                }
+
+                return (
+                  <div className="rounded-lg border overflow-hidden" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                    {Object.entries(grouped).map(([gid, group], gi) => (
+                      <div key={gid}>
+                        {/* Server header */}
+                        <div className="px-3 py-2 flex items-center gap-2" style={{ backgroundColor: `${homeTheme.accents.primary}11`, borderBottom: `1px solid ${homeTheme.accents.primary}22` }}>
+                          <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
+                            <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286z" />
+                          </svg>
+                          <span className="text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>
+                            {group.guildType === 'main' ? group.guildName : `${group.gameName} — ${group.guildName}`}
+                          </span>
+                        </div>
+                        {/* Channels in this server */}
+                        <div className={`p-2 space-y-0.5 max-h-40 overflow-y-auto${gi < Object.keys(grouped).length - 1 ? ' border-b' : ''}`} style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                          {group.channels.map(c => (
+                            <label key={c.id} className="flex items-center gap-2 cursor-pointer px-2 py-1 rounded hover:bg-white/5">
+                              <input
+                                type="checkbox"
+                                checked={announcementChannelIds.includes(c.id)}
+                                onChange={() => toggleAnnChannel(c.id)}
+                                className="rounded flex-shrink-0"
+                              />
+                              <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                                {c.categoryName ? (
+                                  <><span style={{ color: homeTheme.text.muted }}>{c.categoryName} /</span> #{c.name}</>
+                                ) : (
+                                  `#${c.name}`
+                                )}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Selected chips */}
               {announcementChannelIds.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {announcementChannelIds.map((id) => {
-                    const ch = channels.textChannels?.find(c => c.id === id);
+                    const allChs: ChannelOption[] = channels.allTextChannels ?? channels.textChannels ?? [];
+                    const ch = allChs.find(c => c.id === id);
+                    const label = ch
+                      ? (ch.categoryName ? `${ch.guild_type === 'game' ? `${ch.game_name} / ` : ''}${ch.categoryName} / #${ch.name}` : `${ch.guild_type === 'game' ? `${ch.game_name} / ` : ''}#${ch.name}`)
+                      : id;
                     return (
                       <span key={id} className="flex items-center gap-1 text-xs px-2 py-1 rounded-full" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>
-                        #{ch?.name || id}
+                        {label}
                         <button onClick={() => toggleAnnChannel(id)} className="ml-1 hover:opacity-70">×</button>
                       </span>
                     );
