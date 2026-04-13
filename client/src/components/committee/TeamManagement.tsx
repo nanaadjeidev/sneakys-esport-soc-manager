@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
@@ -247,8 +247,6 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
   const [newInviteUsername, setNewInviteUsername] = useState('');
   const [addingInvite, setAddingInvite] = useState(false);
   const [showInviteInput, setShowInviteInput] = useState(false);
-  const [showInviteTooltip, setShowInviteTooltip] = useState(false);
-  const tooltipRef = useRef<HTMLDivElement>(null);
 
   // Invite copy
   const [copied, setCopied] = useState(false);
@@ -913,33 +911,10 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
 
               {/* ── Pending Invites ──────────────────────────────── */}
               <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2 relative" ref={tooltipRef}>
-                    <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
-                      Pending Invites
-                    </h5>
-                    {/* Info tooltip trigger */}
-                    <button
-                      onMouseEnter={() => setShowInviteTooltip(true)}
-                      onMouseLeave={() => setShowInviteTooltip(false)}
-                      className="w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                      style={{ backgroundColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
-                    >
-                      ?
-                    </button>
-                    {showInviteTooltip && (
-                      <div
-                        className="absolute left-0 top-6 z-20 w-64 p-3 rounded-lg shadow-xl text-xs leading-relaxed"
-                        style={{
-                          backgroundColor: homeTheme.background.primary,
-                          border: `1px solid ${homeTheme.accents.primary}44`,
-                          color: homeTheme.text.secondary,
-                        }}
-                      >
-                        Members haven't signed up yet? — Add their Discord usernames here and they will be added to the team automatically when they sign up.
-                      </div>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between mb-1">
+                  <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
+                    Pending Invites
+                  </h5>
                   <button
                     onClick={() => setShowInviteInput(v => !v)}
                     className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
@@ -951,6 +926,9 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                     {showInviteInput ? 'Cancel' : '+ Add'}
                   </button>
                 </div>
+                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                  Members haven't signed up yet? Add their Discord username (not display name) and they'll be added automatically when they sign up.
+                </p>
 
                 {showInviteInput && (
                   <div className="flex gap-2 mb-3">
@@ -959,7 +937,7 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                       value={newInviteUsername}
                       onChange={e => setNewInviteUsername(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && handleAddInvite()}
-                      placeholder="Discord username (e.g. sneaky)"
+                      placeholder="Discord username, e.g. sneaky (not display name)"
                       autoFocus
                       style={{
                         fontSize: '16px',

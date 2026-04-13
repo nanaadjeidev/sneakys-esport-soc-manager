@@ -333,7 +333,7 @@ const AddMemberModal = ({ uniId, inviteLink, onClose, onSuccess }: AddMemberModa
               </label>
               <input
                 type="text"
-                placeholder="e.g. johndoe"
+                placeholder="e.g. johndoe (username, not display name)"
                 value={discordUsername}
                 onChange={(e) => setDiscordUsername(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-lg border outline-none"
