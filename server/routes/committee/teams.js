@@ -332,6 +332,38 @@ router.put('/teams/:team_id/scrim-channel', validate(UniTeamParams, 'params'), v
   }
 });
 
+// ── Team Scrim Notifications ──────────────────────────────────────────────────
+
+const TeamScrimNotificationsBody = z.object({
+  scrim_notifications: z.object({
+    open_requests: z.boolean(),
+    incoming_challenges: z.boolean(),
+  }),
+});
+
+/**
+ * PUT /api/committee/:uni_id/teams/:team_id/scrim-notifications
+ * Update the scrim notification config (which event types to post) for a team.
+ */
+router.put('/teams/:team_id/scrim-notifications', validate(UniTeamParams, 'params'), validate(TeamScrimNotificationsBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  const { scrim_notifications } = req.body;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+
+    await req.db.query('UPDATE team SET scrim_notifications = $1 WHERE team_id = $2', [JSON.stringify(scrim_notifications), team_id]);
+    logger.info('team.scrim_notifications.updated', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, scrimNotifications: scrim_notifications }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('team.scrim_notifications.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update scrim notifications' });
+  }
+});
+
 // ── Team Pending Invites ──────────────────────────────────────────────────────
 
 const PendingInviteBody = z.object({

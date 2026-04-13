@@ -25,6 +25,7 @@ interface Team {
   discord_role_id: string | null;
   discord_role_guild_id: string | null;
   scrim_channel_id: string | null;
+  scrim_notifications: { open_requests: boolean; incoming_challenges: boolean } | null;
 }
 
 interface TeamManagementProps {
@@ -261,8 +262,16 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
   const [loadingGameRoles, setLoadingGameRoles] = useState(false);
   const [gameServerTextChannels, setGameServerTextChannels] = useState<{ id: string; name: string; categoryName?: string | null }[]>([]);
   const [loadingGameChannels, setLoadingGameChannels] = useState(false);
+  const [mainServerTextChannels, setMainServerTextChannels] = useState<{ id: string; name: string; categoryName?: string | null }[]>([]);
+  const [loadingMainChannels, setLoadingMainChannels] = useState(false);
   const [selectedScrimChannelId, setSelectedScrimChannelId] = useState<string | null>(team.scrim_channel_id);
   const [savingScrimChannel, setSavingScrimChannel] = useState(false);
+
+  // Scrim notification config
+  const [scrimNotifications, setScrimNotifications] = useState<{ open_requests: boolean; incoming_challenges: boolean }>(
+    team.scrim_notifications ?? { open_requests: true, incoming_challenges: true }
+  );
+  const [savingScrimNotifications, setSavingScrimNotifications] = useState(false);
 
   // Pending invites
   const [pendingInvites, setPendingInvites] = useState<TeamPendingInvite[]>([]);
@@ -286,11 +295,26 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
     }
   };
 
+  const fetchMainServerChannels = async () => {
+    setLoadingMainChannels(true);
+    try {
+      const data = await committeeService.getDiscordChannels(uniId);
+      setMainServerTextChannels(
+        (data.textChannels || []).map(c => ({ id: c.id, name: c.name, categoryName: c.categoryName }))
+      );
+    } catch {
+      // Main server not linked or bot unavailable
+    } finally {
+      setLoadingMainChannels(false);
+    }
+  };
+
   const handleExpand = () => {
     if (!isExpanded) {
       fetchPlayers();
       fetchPendingInvites();
       fetchDiscordRoles();
+      fetchMainServerChannels();
       if (gameServer) {
         fetchGameServerRoles();
         fetchGameServerChannels();
@@ -423,6 +447,18 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update scrim channel', variant: 'danger' });
     } finally {
       setSavingScrimChannel(false);
+    }
+  };
+
+  const handleSaveScrimNotifications = async (notifications: { open_requests: boolean; incoming_challenges: boolean }) => {
+    setSavingScrimNotifications(true);
+    try {
+      await committeeService.setTeamScrimNotifications(uniId, team.team_id, notifications);
+      setScrimNotifications(notifications);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update scrim notifications', variant: 'danger' });
+    } finally {
+      setSavingScrimNotifications(false);
     }
   };
 
@@ -991,46 +1027,86 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
               </div>
 
               {/* ── Scrim Request Channel ────────────────────────── */}
-              {(gameServer || discordRoles.length > 0) && (
+              {(gameServer || mainServerTextChannels.length > 0 || loadingMainChannels) && (
                 <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
                   <h5 className="font-bold text-sm mb-1" style={{ color: homeTheme.text.primary }}>Scrim Request Channel</h5>
                   <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
                     The bot will post scrim notifications here. Choose a channel from the game server or the main server.
                   </p>
-                  {(loadingGameChannels) ? (
+                  {(loadingGameChannels || loadingMainChannels) ? (
                     <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
                       <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
                       Loading channels...
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <select
-                        value={selectedScrimChannelId ?? ''}
-                        onChange={e => handleSaveScrimChannel(e.target.value || null)}
-                        disabled={savingScrimChannel}
-                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border outline-none text-sm"
-                        style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
-                      >
-                        <option value="">No channel set</option>
-                        {gameServerTextChannels.length > 0 && (
-                          <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
-                            {gameServerTextChannels.map(c => (
-                              <option key={c.id} value={c.id}>
-                                {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
-                              </option>
-                            ))}
-                          </optgroup>
+                    <>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <select
+                          value={selectedScrimChannelId ?? ''}
+                          onChange={e => handleSaveScrimChannel(e.target.value || null)}
+                          disabled={savingScrimChannel}
+                          className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                          style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                        >
+                          <option value="">No channel set</option>
+                          {gameServerTextChannels.length > 0 && (
+                            <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
+                              {gameServerTextChannels.map(c => (
+                                <option key={c.id} value={c.id}>
+                                  {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {mainServerTextChannels.length > 0 && (
+                            <optgroup label="Main Server">
+                              {mainServerTextChannels.map(c => (
+                                <option key={c.id} value={c.id}>
+                                  {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        {savingScrimChannel && (
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 shrink-0" style={{ borderColor: homeTheme.accents.primary }} />
                         )}
-                      </select>
-                      {savingScrimChannel && (
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                      </div>
+                      {!gameServer && (
+                        <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                          Link a {team.game_name} game server in Discord Settings to also pick channels from that server.
+                        </p>
                       )}
-                    </div>
-                  )}
-                  {!gameServer && (
-                    <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                      Link a {team.game_name} game server in Discord Settings to unlock game server channels.
-                    </p>
+                      {/* Notification config */}
+                      <div className="mt-3">
+                        <p className="text-xs font-semibold mb-1.5" style={{ color: homeTheme.text.primary }}>Notify on:</p>
+                        <div className="flex flex-col gap-1.5">
+                          {([
+                            { key: 'open_requests', label: 'Open scrim requests' },
+                            { key: 'incoming_challenges', label: 'Incoming challenges only' },
+                          ] as const).map(({ key, label }) => (
+                            <label key={key} className="flex items-center gap-2 cursor-pointer select-none" style={{ minHeight: '44px' }}>
+                              <input
+                                type="checkbox"
+                                checked={scrimNotifications[key]}
+                                onChange={e => {
+                                  const updated = { ...scrimNotifications, [key]: e.target.checked };
+                                  setScrimNotifications(updated);
+                                  handleSaveScrimNotifications(updated);
+                                }}
+                                disabled={savingScrimNotifications}
+                                className="rounded"
+                                style={{ width: '16px', height: '16px', accentColor: homeTheme.accents.primary, cursor: 'pointer' }}
+                              />
+                              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                              {savingScrimNotifications && (
+                                <div className="animate-spin rounded-full h-3 w-3 border-b-2 ml-1" style={{ borderColor: homeTheme.accents.primary }} />
+                              )}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               )}

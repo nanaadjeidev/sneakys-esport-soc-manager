@@ -557,6 +557,20 @@ export async function setTeamScrimChannel(uniId: number, teamId: number, scrimCh
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function setTeamScrimNotifications(
+  uniId: number,
+  teamId: number,
+  notifications: { open_requests: boolean; incoming_challenges: boolean }
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/scrim-notifications`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scrim_notifications: notifications }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
 export async function getTeamPendingInvites(uniId: number, teamId: number): Promise<{ invites: TeamPendingInvite[] }> {
   const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites`, { credentials: 'include' });
   return parseResponse<{ invites: TeamPendingInvite[] }>(res);
