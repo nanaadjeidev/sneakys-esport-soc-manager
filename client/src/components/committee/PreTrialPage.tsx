@@ -246,11 +246,18 @@ const PreTrialPage: React.FC = () => {
   const [createChannelError, setCreateChannelError] = useState<string | null>(null);
   const [startTrialError, setStartTrialError] = useState<string | null>(null);
   const [startingTrial, setStartingTrial] = useState(false);
-  const startErrorRef = React.useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchPreTrialData();
   }, [uni_id, trial_session_id]);
+
+  // Scroll to top whenever the start-trial error banner appears so the user
+  // sees it even if they were scrolled down to the Discord / player sections.
+  useEffect(() => {
+    if (startTrialError) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [startTrialError]);
 
   // Auto-select first mode when game changes
   useEffect(() => {
@@ -400,10 +407,6 @@ const PreTrialPage: React.FC = () => {
       const message = err instanceof Error ? err.message : 'Failed to start trials';
       setStartTrialError(message);
       setStartingTrial(false);
-      // Scroll to the error banner so it's visible
-      setTimeout(() => {
-        startErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 50);
     }
   };
 
@@ -544,7 +547,6 @@ const PreTrialPage: React.FC = () => {
           {/* Start trial error banner */}
           {startTrialError && (
             <div
-              ref={startErrorRef}
               className="mt-4 flex items-start gap-3 px-4 py-3 rounded-lg border"
               style={{ backgroundColor: '#ef444415', borderColor: '#ef444444' }}
             >
