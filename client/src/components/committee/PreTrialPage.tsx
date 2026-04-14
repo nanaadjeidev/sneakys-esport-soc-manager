@@ -1139,9 +1139,16 @@ const PreTrialPage: React.FC = () => {
                   <>
                   {/* Server selector */}
                   {(() => {
-                    const allCats = discordChannels.allCategories || discordChannels.categories;
+                    // Derive server list from all channel types — a server with no
+                    // Discord categories (type 4) but with voice/text channels would
+                    // be invisible if we only scanned allCategories.
+                    const allChans = [
+                      ...(discordChannels.allCategories || discordChannels.categories),
+                      ...(discordChannels.allVoiceChannels || discordChannels.voiceChannels),
+                      ...(discordChannels.allTextChannels || discordChannels.textChannels),
+                    ];
                     const servers = Array.from(
-                      new Map(allCats.filter(c => c.guild_id).map(c => [
+                      new Map(allChans.filter(c => c.guild_id).map(c => [
                         c.guild_id!,
                         { guild_id: c.guild_id!, guild_name: c.guild_name || null, guild_type: c.guild_type || 'main', game_name: c.game_name || null },
                       ])).values()
