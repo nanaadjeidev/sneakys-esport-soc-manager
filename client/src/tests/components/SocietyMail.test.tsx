@@ -144,6 +144,7 @@ describe('SocietyMail: initial render', () => {
 describe('SocietyMail: view switching', () => {
   it('switches to sent view and loads sent mail', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: [] }) }) // inbox
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: mockSent }) }); // sent
     vi.stubGlobal('fetch', fetchMock);
@@ -188,6 +189,7 @@ describe('SocietyMail: view switching', () => {
 describe('SocietyMail: read view', () => {
   it('opens a message and displays subject and body', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: mockInbox }) }) // inbox
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) }); // mark-read PATCH
     vi.stubGlobal('fetch', fetchMock);
@@ -205,6 +207,7 @@ describe('SocietyMail: read view', () => {
 
   it('shows a Reply button for received messages', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: mockInbox }) })
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) });
     vi.stubGlobal('fetch', fetchMock);
@@ -225,6 +228,7 @@ describe('SocietyMail: read view', () => {
       reply_to_from_uni_name: 'Other University',
     }];
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: inboxWithReply }) })
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) });
     vi.stubGlobal('fetch', fetchMock);
@@ -242,6 +246,7 @@ describe('SocietyMail: read view', () => {
 
   it('clicking Reply sets "Replying to" banner in compose view', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: mockInbox }) }) // inbox
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) })                  // mark-read
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ universities: mockUniversities }) }); // universities
@@ -283,6 +288,7 @@ describe('SocietyMail: compose and send', () => {
 
   it('shows success message after successful send', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: [] }) })       // inbox
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ universities: mockUniversities }) }) // universities
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail_id: 10, created_at: new Date().toISOString() }) }); // POST mail
@@ -314,6 +320,7 @@ describe('SocietyMail: compose and send', () => {
 
   it('shows error message when send fails', async () => {
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ blocks: [] }) }) // blocks (mount)
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ mail: [] }) })
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ universities: mockUniversities }) })
       .mockResolvedValueOnce({ ok: false, json: () => Promise.resolve({ error: 'Failed to send' }) });
