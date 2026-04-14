@@ -235,12 +235,8 @@ const PreTrialPage: React.FC = () => {
   const [discordCategoryId, setDiscordCategoryId] = useState('');
   const [discordStagingVoiceId, setDiscordStagingVoiceId] = useState('');
   const [discordAnnouncementsId, setDiscordAnnouncementsId] = useState('');
-  const [discordChannels, setDiscordChannels] = useState<{
-    categories: { id: string; name: string }[];
-    voiceChannels: { id: string; name: string }[];
-    textChannels: { id: string; name: string }[];
-    usedCategoryIds?: string[];
-  } | null>(null);
+  const [discordChannels, setDiscordChannels] = useState<import('../../services/committeeService').DiscordChannelMap | null>(null);
+  const [discordGuildIdOverride, setDiscordGuildIdOverride] = useState<string | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
   const [useDiscord, setUseDiscord] = useState(true);
   const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -306,6 +302,7 @@ const PreTrialPage: React.FC = () => {
           setDiscordCategoryId(dc.defaultCategoryId || '');
           setDiscordStagingVoiceId(dc.defaultStagingVoiceId || '');
           setDiscordAnnouncementsId(dc.defaultAnnouncementsId || '');
+          setDiscordGuildIdOverride(dc.defaultGuildId || null);
           setDiscordExpanded(true);
           // Fetch available channels
           try {
@@ -385,6 +382,7 @@ const PreTrialPage: React.FC = () => {
         rank_bias: rankBias,
         metric_weight: metricWeight,
         metrics_config: metricsConfig,
+        discord_guild_id: (useDiscord && discordCategoryId && discordGuildIdOverride) || null,
         discord_category_id: (useDiscord && discordCategoryId) || null,
         discord_staging_voice_id: (useDiscord && discordStagingVoiceId) || null,
         discord_announcements_channel_id: (useDiscord && discordAnnouncementsId) || null,
@@ -1100,7 +1098,18 @@ const PreTrialPage: React.FC = () => {
                       </label>
                       <select
                         value={discordCategoryId}
-                        onChange={(e) => setDiscordCategoryId(e.target.value)}
+                        onChange={(e) => {
+                          const newId = e.target.value;
+                          setDiscordCategoryId(newId);
+                          const cat = (discordChannels.allCategories || discordChannels.categories).find(c => c.id === newId);
+                          const newGuildId = cat?.guild_id || null;
+                          setDiscordGuildIdOverride(newGuildId);
+                          // Clear voice/announcements if from a different guild
+                          if (newGuildId !== discordGuildIdOverride) {
+                            setDiscordStagingVoiceId('');
+                            setDiscordAnnouncementsId('');
+                          }
+                        }}
                         className="w-full px-3 py-2 rounded-lg border text-sm"
                         style={{
                           backgroundColor: homeTheme.background.primary,
@@ -1109,11 +1118,12 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None (top-level)</option>
-                        {discordChannels.categories.map(c => {
+                        {(discordChannels.allCategories || discordChannels.categories).map(c => {
                           const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
+                          const label = c.guild_type === 'game' && c.game_name ? `[${c.game_name}] ${c.name}` : c.name;
                           return (
                             <option key={c.id} value={c.id} disabled={inUse}>
-                              {c.name}{inUse ? ' (in use)' : ''}
+                              {label}{inUse ? ' (in use)' : ''}
                             </option>
                           );
                         })}
@@ -1155,9 +1165,11 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {discordChannels.voiceChannels.map(c => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
+                        {(discordChannels.allVoiceChannels || discordChannels.voiceChannels)
+                          .filter(c => !discordGuildIdOverride || c.guild_id === discordGuildIdOverride || !c.guild_id)
+                          .map(c => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
                       </select>
                       {!discordStagingVoiceId && (
                         <button
@@ -1196,9 +1208,11 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {discordChannels.textChannels.map(c => (
-                          <option key={c.id} value={c.id}>#{c.name}</option>
-                        ))}
+                        {(discordChannels.allTextChannels || discordChannels.textChannels)
+                          .filter(c => !discordGuildIdOverride || c.guild_id === discordGuildIdOverride || !c.guild_id)
+                          .map(c => (
+                            <option key={c.id} value={c.id}>#{c.name}</option>
+                          ))}
                       </select>
                       {!discordAnnouncementsId && (
                         <button

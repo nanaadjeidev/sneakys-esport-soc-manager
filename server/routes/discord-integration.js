@@ -74,7 +74,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(
-      `SELECT discord_guild_id, discord_default_category_id,
+      `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
               discord_staging_voice_id, discord_announcements_channel_id,
               discord_linked_at, discord_verified_role_id,
               discord_announcement_channel_ids, welfare_forum_channel_id,
@@ -143,6 +143,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
       committeeGuild: committeeGuildInfo,
       committeeLinkedAt: uni.committee_guild_linked_at,
       defaults: {
+        defaultGuildId: uni.discord_default_guild_id || null,
         categoryId: uni.discord_default_category_id,
         stagingVoiceId: uni.discord_staging_voice_id,
         announcementsId: uni.discord_announcements_channel_id,
@@ -521,6 +522,7 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
     categoryId,
     stagingVoiceId,
     announcementsId,
+    defaultGuildId,
     verified_role_id,
     announcement_channel_ids,
     welfare_forum_channel_id,
@@ -536,16 +538,18 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
   try {
     await req.db.query(
       `UPDATE University
-       SET discord_default_category_id = $1,
-           discord_staging_voice_id = $2,
-           discord_announcements_channel_id = $3,
-           discord_verified_role_id = $4,
-           discord_announcement_channel_ids = $5,
-           welfare_forum_channel_id = $6,
-           audit_log_channel_id = $7,
-           mail_notification_channel_id = $8
-       WHERE uni_id = $9`,
+       SET discord_default_guild_id = $1,
+           discord_default_category_id = $2,
+           discord_staging_voice_id = $3,
+           discord_announcements_channel_id = $4,
+           discord_verified_role_id = $5,
+           discord_announcement_channel_ids = $6,
+           welfare_forum_channel_id = $7,
+           audit_log_channel_id = $8,
+           mail_notification_channel_id = $9
+       WHERE uni_id = $10`,
       [
+        defaultGuildId || null,
         categoryId || null,
         stagingVoiceId || null,
         announcementsId || null,

@@ -1231,6 +1231,7 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
 
 export interface PreTrialDiscordConfig {
   guildId: string | null;
+  defaultGuildId?: string | null;
   defaultCategoryId?: string;
   defaultStagingVoiceId?: string;
   defaultAnnouncementsId?: string;

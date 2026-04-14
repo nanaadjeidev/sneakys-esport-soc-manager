@@ -129,6 +129,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   const [gameServerInviteGuildName, setGameServerInviteGuildName] = useState<string | null>(null);
   const [linkingGameServer, setLinkingGameServer] = useState(false);
   const [unlinkingGameServerId, setUnlinkingGameServerId] = useState<number | null>(null);
+  const [defaultGuildId, setDefaultGuildId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [stagingVoiceId, setStagingVoiceId] = useState('');
   const [announcementsId, setAnnouncementsId] = useState('');
@@ -178,6 +179,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         .then(d => { if ((d as unknown as { is_premium?: boolean }).is_premium) setUniIsPremium(true); })
         .catch(() => {});
       if (data.defaults) {
+        setDefaultGuildId((data.defaults as unknown as { defaultGuildId?: string | null }).defaultGuildId || null);
         setCategoryId(data.defaults.categoryId || '');
         setStagingVoiceId(data.defaults.stagingVoiceId || '');
         setAnnouncementsId(data.defaults.announcementsId || '');
@@ -365,6 +367,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   };
 
   const buildDefaultsPayload = () => ({
+    defaultGuildId: defaultGuildId || null,
     categoryId: categoryId || null,
     stagingVoiceId: stagingVoiceId || null,
     announcementsId: announcementsId || null,
@@ -730,23 +733,37 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Trial Category</label>
-                  <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full px-3 py-2 rounded-lg border outline-none" style={selectStyle}>
+                  <select value={categoryId} onChange={(e) => {
+                    const newId = e.target.value;
+                    setCategoryId(newId);
+                    const cat = (channels.allCategories || channels.categories).find(c => c.id === newId);
+                    setDefaultGuildId(cat?.guild_id || null);
+                    setStagingVoiceId('');
+                    setAnnouncementsId('');
+                  }} className="w-full px-3 py-2 rounded-lg border outline-none" style={selectStyle}>
                     <option value="">None</option>
-                    {channels.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    {(channels.allCategories || channels.categories).map((c) => {
+                      const label = c.guild_type === 'game' && c.game_name ? `[${c.game_name}] ${c.name}` : c.name;
+                      return <option key={c.id} value={c.id}>{label}</option>;
+                    })}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Staging Voice Channel</label>
                   <select value={stagingVoiceId} onChange={(e) => setStagingVoiceId(e.target.value)} className="w-full px-3 py-2 rounded-lg border outline-none" style={selectStyle}>
                     <option value="">None</option>
-                    {channels.voiceChannels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    {(channels.allVoiceChannels || channels.voiceChannels)
+                      .filter(c => !defaultGuildId || c.guild_id === defaultGuildId || !c.guild_id)
+                      .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Trial Announcements Channel</label>
                   <select value={announcementsId} onChange={(e) => setAnnouncementsId(e.target.value)} className="w-full px-3 py-2 rounded-lg border outline-none" style={selectStyle}>
                     <option value="">None</option>
-                    {channels.textChannels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
+                    {(channels.allTextChannels || channels.textChannels)
+                      .filter(c => !defaultGuildId || c.guild_id === defaultGuildId || !c.guild_id)
+                      .map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
                   </select>
                 </div>
                 <button onClick={handleSaveDefaults} disabled={savingDefaults} className="px-4 py-2 rounded-lg font-medium transition-colors" style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}>
