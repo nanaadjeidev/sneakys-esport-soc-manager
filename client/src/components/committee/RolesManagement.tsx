@@ -272,7 +272,11 @@ const RolesManagement = ({ uniId, isPresident, isAdmin = false }: RolesManagemen
     setRoles(updated);
 
     // Determine which roles changed order and persist only those
-    const changed = updated.filter((r, i) => r.role_order !== roles[i]?.role_order);
+    // Compare each role's new order against its own original order (not by position)
+    const changed = updated.filter((r) => {
+      const original = roles.find(orig => orig.role_id === r.role_id);
+      return original && r.role_order !== original.role_order;
+    });
     const changedIds = new Set(changed.map(r => r.role_id));
     setSavingOrderIds(changedIds);
 

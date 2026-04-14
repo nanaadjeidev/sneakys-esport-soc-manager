@@ -84,7 +84,7 @@ const AuditLog = ({ uniId }: AuditLogProps) => {
           : log.details.assigned_to ? ' assigned to user' : '';
         return `Created task "${log.details.title}"${log.details.priority ? ` (${log.details.priority} priority)` : ''}${assignmentInfo}`;
       case 'update_task':
-        return `Updated task${log.details.updated_fields ? `: ${log.details.updated_fields.join(', ')}` : ''}${log.details.new_status ? ` (status: ${log.details.new_status})` : ''}`;
+        return `Updated task${log.details.task_title ? ` "${log.details.task_title}"` : ''}${log.details.updated_fields ? `: ${log.details.updated_fields.join(', ')}` : ''}${log.details.new_status ? ` (status: ${log.details.new_status})` : ''}`;
       case 'delete_task':
         return `Deleted task "${log.details.title}"${log.details.status ? ` (was ${log.details.status})` : ''}`;
       default:
