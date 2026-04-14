@@ -489,7 +489,7 @@ router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniUser
   try {
     // Verify the role exists and belongs to this university
     const roleCheck = await req.db.query(
-      'SELECT role_name FROM committeerole WHERE role_id = $1 AND uni_id = $2',
+      'SELECT role_name, is_president FROM committeerole WHERE role_id = $1 AND uni_id = $2',
       [role_id, uni_id]
     );
 
@@ -497,7 +497,7 @@ router.delete('/members/:user_id/:role_id', requirePresident(), validate(UniUser
       return res.status(404).json({ error: 'Role not found' });
     }
 
-    // Prevent president from removing themselves
+    // Prevent president from removing themselves from the president role
     if (parseInt(user_id) === req.session.userId && roleCheck.rows[0].is_president === true) {
       return res.status(400).json({ error: 'Cannot remove yourself as president' });
     }

@@ -84,15 +84,31 @@ router.post('/tasks', requirePermission('manage_tasks'), validate(TaskBody), asy
  * PUT /api/committee/:uni_id/tasks/:task_id
  */
 router.put('/tasks/:task_id', validate(UniTaskParams, 'params'), validate(TaskUpdateBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, task_id } = req.params;
   const { title, description, priority, status, assigned_to, assigned_to_role, due_date } = req.body;
   try {
+    const isMember = await req.db.query(
+      `SELECT EXISTS (SELECT 1 FROM usercommitteerole ucr JOIN committeerole cr ON ucr.role_id = cr.role_id WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE) as is_member`,
+      [req.session.userId, uni_id]
+    );
+    if (!isMember.rows[0].is_member) return res.status(403).json({ error: 'Not a committee member' });
+
+    // Fetch task before update for audit diff
+    const before = await req.db.query('SELECT * FROM committeetask WHERE task_id = $1 AND uni_id = $2', [task_id, uni_id]);
+    if (before.rows.length === 0) return res.status(404).json({ error: 'Task not found' });
+
     const updates = [];
     const values = [];
     let p = 1;
     if (title !== undefined) { updates.push(`title = $${p++}`); values.push(title.trim()); }
-    if (status !== undefined) { 
-      updates.push(`status = $${p++}`); 
+    if (description !== undefined) { updates.push(`description = $${p++}`); values.push(description || null); }
+    if (priority !== undefined) { updates.push(`priority = $${p++}`); values.push(priority); }
+    if (assigned_to !== undefined) { updates.push(`assigned_to = $${p++}`); values.push(assigned_to || null); }
+    if (assigned_to_role !== undefined) { updates.push(`assigned_to_role = $${p++}`); values.push(assigned_to_role || null); }
+    if (due_date !== undefined) { updates.push(`due_date = $${p++}`); values.push(due_date || null); }
+    if (status !== undefined) {
+      updates.push(`status = $${p++}`);
       values.push(status);
       if (status === 'completed') {
         updates.push(`completed_at = NOW()`);
@@ -103,6 +119,27 @@ router.put('/tasks/:task_id', validate(UniTaskParams, 'params'), validate(TaskUp
     if (updates.length === 0) return res.status(400).json({ error: 'No fields' });
     values.push(task_id);
     await req.db.query(`UPDATE committeetask SET ${updates.join(', ')} WHERE task_id = $${p}`, values);
+
+    // Audit log
+    const prev = before.rows[0];
+    const changes = {};
+    if (title !== undefined && title.trim() !== prev.title) changes.title = { from: prev.title, to: title.trim() };
+    if (description !== undefined && (description || null) !== prev.description) changes.description = { from: prev.description, to: description || null };
+    if (priority !== undefined && priority !== prev.priority) changes.priority = { from: prev.priority, to: priority };
+    if (status !== undefined && status !== prev.status) changes.status = { from: prev.status, to: status };
+    if (assigned_to !== undefined && (assigned_to || null) !== prev.assigned_to) changes.assigned_to = { from: prev.assigned_to, to: assigned_to || null };
+    if (assigned_to_role !== undefined && (assigned_to_role || null) !== prev.assigned_to_role) changes.assigned_to_role = { from: prev.assigned_to_role, to: assigned_to_role || null };
+    if (due_date !== undefined && (due_date || null) !== prev.due_date) changes.due_date = { from: prev.due_date, to: due_date || null };
+
+    if (Object.keys(changes).length > 0) {
+      await logCommitteeAction(req.db, uni_id, req.session.userId, ACTION_TYPES.UPDATE_TASK, TARGET_TYPES.TASK, parseInt(task_id), {
+        task_title: prev.title,
+        updated_fields: Object.keys(changes),
+        new_status: changes.status?.to,
+        changes,
+      });
+    }
+
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });

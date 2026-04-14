@@ -222,32 +222,43 @@ router.put('/teams/:team_id/captain', validate(UniTeamParams, 'params'), validat
 
 const TeamDiscordRoleBody = z.object({
   discord_role_id: z.string().max(30).nullable(),
+  // guild the role was picked from; null = main server (backward compat)
+  discord_role_guild_id: z.string().max(30).nullable().optional(),
 });
 
 /**
  * PUT /api/committee/:uni_id/teams/:team_id/discord-role
  * Set (or clear) the Discord role linked to this team.
+ * Accepts optional discord_role_guild_id to specify which server the role
+ * belongs to (main server when omitted, for backward compat).
  * When a role is set, immediately backfills existing role holders into the team.
  */
 router.put('/teams/:team_id/discord-role', validate(UniTeamParams, 'params'), validate(TeamDiscordRoleBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, team_id } = req.params;
-  const { discord_role_id } = req.body;
+  const { discord_role_id, discord_role_guild_id } = req.body;
   try {
     const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
     if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
     const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
     if (!hasPerm) return res.status(403).json({ error: 'No permission' });
 
-    await req.db.query('UPDATE team SET discord_role_id = $1 WHERE team_id = $2', [discord_role_id || null, team_id]);
-    logger.info('team.discord_role.updated', ctx(req, { category: 'team', teamId: team_id, discordRoleId: discord_role_id || null, uniId: uni_id }));
+    await req.db.query(
+      'UPDATE team SET discord_role_id = $1, discord_role_guild_id = $2 WHERE team_id = $3',
+      [discord_role_id || null, discord_role_guild_id || null, team_id]
+    );
+    logger.info('team.discord_role.updated', ctx(req, { category: 'team', teamId: team_id, discordRoleId: discord_role_id || null, guildId: discord_role_guild_id || null, uniId: uni_id }));
 
     // Fire-and-forget: backfill existing Discord role holders into the team
     if (discord_role_id) {
       (async () => {
         try {
-          const uniRes = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
-          const guildId = uniRes.rows[0]?.discord_guild_id;
+          // Use the specified guild, falling back to the main linked guild
+          let guildId = discord_role_guild_id || null;
+          if (!guildId) {
+            const uniRes = await req.db.query('SELECT discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+            guildId = uniRes.rows[0]?.discord_guild_id;
+          }
           if (!guildId) return;
 
           const botClient = req.app.locals.discordBot?.client;
@@ -271,7 +282,6 @@ router.put('/teams/:team_id/discord-role', validate(UniTeamParams, 'params'), va
                ON CONFLICT DO NOTHING`,
               [userId, team_id]
             );
-            // Re-activate if previously left
             await req.db.query(
               `UPDATE teamuser SET is_active = TRUE, left_at = NULL
                WHERE user_id = $1 AND team_id = $2 AND is_active = FALSE`,
@@ -289,6 +299,68 @@ router.put('/teams/:team_id/discord-role', validate(UniTeamParams, 'params'), va
   } catch (error) {
     logger.error('team.discord_role.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to update Discord role' });
+  }
+});
+
+// ── Team Scrim Channel ────────────────────────────────────────────────────────
+
+const TeamScrimChannelBody = z.object({
+  scrim_channel_id: z.string().max(30).nullable(),
+});
+
+/**
+ * PUT /api/committee/:uni_id/teams/:team_id/scrim-channel
+ * Set (or clear) the scrim-request channel for this team.
+ * The channel should be in the game's linked Discord server.
+ */
+router.put('/teams/:team_id/scrim-channel', validate(UniTeamParams, 'params'), validate(TeamScrimChannelBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  const { scrim_channel_id } = req.body;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+
+    await req.db.query('UPDATE team SET scrim_channel_id = $1 WHERE team_id = $2', [scrim_channel_id || null, team_id]);
+    logger.info('team.scrim_channel.updated', ctx(req, { category: 'team', teamId: team_id, scrimChannelId: scrim_channel_id || null, uniId: uni_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('team.scrim_channel.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update scrim channel' });
+  }
+});
+
+// ── Team Scrim Notifications ──────────────────────────────────────────────────
+
+const TeamScrimNotificationsBody = z.object({
+  scrim_notifications: z.object({
+    open_requests: z.boolean(),
+    incoming_challenges: z.boolean(),
+  }),
+});
+
+/**
+ * PUT /api/committee/:uni_id/teams/:team_id/scrim-notifications
+ * Update the scrim notification config (which event types to post) for a team.
+ */
+router.put('/teams/:team_id/scrim-notifications', validate(UniTeamParams, 'params'), validate(TeamScrimNotificationsBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, team_id } = req.params;
+  const { scrim_notifications } = req.body;
+  try {
+    const teamCheck = await req.db.query('SELECT game_id FROM team WHERE team_id = $1 AND uni_id = $2', [team_id, uni_id]);
+    if (teamCheck.rows.length === 0) return res.status(404).json({ error: 'Not found' });
+    const hasPerm = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', teamCheck.rows[0].game_id);
+    if (!hasPerm) return res.status(403).json({ error: 'No permission' });
+
+    await req.db.query('UPDATE team SET scrim_notifications = $1 WHERE team_id = $2', [JSON.stringify(scrim_notifications), team_id]);
+    logger.info('team.scrim_notifications.updated', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, scrimNotifications: scrim_notifications }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('team.scrim_notifications.update_failed', ctx(req, { category: 'team', teamId: team_id, uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to update scrim notifications' });
   }
 });
 

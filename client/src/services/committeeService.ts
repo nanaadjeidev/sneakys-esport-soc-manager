@@ -537,12 +537,36 @@ export async function setTeamCaptain(uniId: number, teamId: number, userId: numb
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function setTeamDiscordRole(uniId: number, teamId: number, discordRoleId: string | null): Promise<{ success: boolean }> {
+export async function setTeamDiscordRole(uniId: number, teamId: number, discordRoleId: string | null, discordRoleGuildId?: string | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/discord-role`, {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ discord_role_id: discordRoleId }),
+    body: JSON.stringify({ discord_role_id: discordRoleId, discord_role_guild_id: discordRoleGuildId ?? null }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setTeamScrimChannel(uniId: number, teamId: number, scrimChannelId: string | null): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/scrim-channel`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scrim_channel_id: scrimChannelId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setTeamScrimNotifications(
+  uniId: number,
+  teamId: number,
+  notifications: { open_requests: boolean; incoming_challenges: boolean }
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/scrim-notifications`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scrim_notifications: notifications }),
   });
   return parseResponse<{ success: boolean }>(res);
 }
@@ -881,17 +905,84 @@ export async function unlinkDiscordGuild(uniId: number): Promise<void> {
   return parseResponse<void>(res);
 }
 
+export interface DiscordChannelEntry {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  categoryName?: string | null;
+  guild_id?: string;
+  guild_name?: string;
+  guild_type?: 'main' | 'game';
+  game_id?: number | null;
+  game_name?: string | null;
+}
+
 export interface DiscordChannelMap {
-  categories: { id: string; name: string }[];
-  voiceChannels: { id: string; name: string; parentId?: string | null }[];
-  textChannels: { id: string; name: string; parentId?: string | null }[];
-  forumChannels?: { id: string; name: string; parentId?: string | null }[];
+  categories: DiscordChannelEntry[];
+  voiceChannels: DiscordChannelEntry[];
+  textChannels: DiscordChannelEntry[];
+  forumChannels?: DiscordChannelEntry[];
   usedCategoryIds?: string[];
+  // Multi-server fields
+  allCategories?: DiscordChannelEntry[];
+  allVoiceChannels?: DiscordChannelEntry[];
+  allTextChannels?: DiscordChannelEntry[];
+  allForumChannels?: DiscordChannelEntry[];
+}
+
+export interface GameDiscordServer {
+  id: number;
+  game_id: number;
+  game_name: string;
+  guild_id: string;
+  guild_name: string | null;
+  guild_icon: string | null;
+  linked_at: string;
+  bot_present?: boolean;
 }
 
 export async function getDiscordChannels(uniId: number): Promise<DiscordChannelMap> {
   const res = await fetch(`/api/committee/${uniId}/discord/channels`, { credentials: 'include' });
   return parseResponse<DiscordChannelMap>(res);
+}
+
+export async function getGameDiscordServers(uniId: number): Promise<{ servers: GameDiscordServer[] }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers`, { credentials: 'include' });
+  return parseResponse<{ servers: GameDiscordServer[] }>(res);
+}
+
+export async function linkGameDiscordServer(uniId: number, gameId: number, guildId: string): Promise<{ success: boolean; server: GameDiscordServer }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game_id: gameId, guild_id: guildId }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (data.error === 'bot_not_in_guild') {
+      throw new BotNotInGuildError(data.inviteUrl);
+    }
+  }
+  return parseResponse<{ success: boolean; server: GameDiscordServer }>(res);
+}
+
+export async function unlinkGameDiscordServer(uniId: number, gameId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getGameDiscordChannels(uniId: number, gameId: number): Promise<DiscordChannelMap & { guild_id: string; guild_name: string; game_id: number; game_name: string }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}/channels`, { credentials: 'include' });
+  return parseResponse<DiscordChannelMap & { guild_id: string; guild_name: string; game_id: number; game_name: string }>(res);
+}
+
+export async function getGameDiscordRoles(uniId: number, gameId: number): Promise<{ roles: DiscordRole[]; guild_id: string; guild_name: string }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}/roles`, { credentials: 'include' });
+  return parseResponse<{ roles: DiscordRole[]; guild_id: string; guild_name: string }>(res);
 }
 
 export async function getDiscordCommitteeChannels(uniId: number): Promise<DiscordChannelMap> {
@@ -1140,6 +1231,7 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
 
 export interface PreTrialDiscordConfig {
   guildId: string | null;
+  defaultGuildId?: string | null;
   defaultCategoryId?: string;
   defaultStagingVoiceId?: string;
   defaultAnnouncementsId?: string;

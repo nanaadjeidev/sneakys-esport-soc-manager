@@ -21,6 +21,13 @@ const ComposeSchema = z.object({
   subject: z.string().min(1).max(255).transform(s => sanitizeText(s)),
   body: z.string().min(1).max(10000).transform(s => sanitizeText(s)),
   reply_to_mail_id: z.number().int().positive().optional().nullable(),
+  show_author: z.boolean().optional().default(true),
+});
+
+const BlockUpsertSchema = z.object({
+  blocked_uni_id: z.number().int().positive(),
+  block_messages: z.boolean(),
+  block_notifications: z.boolean(),
 });
 
 /**
@@ -63,6 +70,7 @@ router.get('/mail/inbox', requireCommitteeMember, async (req, res) => {
          sm.sent_by_user_id,
          usr.username AS sent_by_username,
          usr.display_name AS sent_by_display_name,
+         usr.avatar_url AS sent_by_avatar_url,
          sm.subject,
          sm.body,
          sm.is_read,
@@ -106,6 +114,7 @@ router.get('/mail/sent', requireCommitteeMember, async (req, res) => {
          sm.sent_by_user_id,
          usr.username AS sent_by_username,
          usr.display_name AS sent_by_display_name,
+         usr.avatar_url AS sent_by_avatar_url,
          sm.subject,
          sm.body,
          sm.is_read,
@@ -182,8 +191,9 @@ router.get('/mail/universities', requireCommitteeMember, async (req, res) => {
  */
 router.post('/mail', requireCommitteeMember, validate(ComposeSchema), async (req, res) => {
   const fromUniId = parseInt(req.params.uni_id);
-  const { to_uni_id, subject, body, reply_to_mail_id } = req.body;
+  const { to_uni_id, subject, body, reply_to_mail_id, show_author } = req.body;
   const userId = req.session?.userId;
+  const effectiveUserId = show_author !== false ? (userId || null) : null;
 
   if (to_uni_id === fromUniId) {
     return res.status(400).json({ error: 'Cannot send mail to your own society' });
@@ -196,6 +206,16 @@ router.post('/mail', requireCommitteeMember, validate(ComposeSchema), async (req
     );
     if (!targetCheck.rowCount) {
       return res.status(404).json({ error: 'Target university not found' });
+    }
+
+    // Check if the recipient has blocked this sender
+    const blockCheck = await req.db.query(
+      `SELECT block_messages FROM society_mail_blocks
+       WHERE blocker_uni_id = $1 AND blocked_uni_id = $2 AND block_messages = TRUE`,
+      [to_uni_id, fromUniId]
+    );
+    if (blockCheck.rowCount) {
+      return res.status(403).json({ error: 'Unable to deliver message to this university' });
     }
 
     // Validate the parent mail belongs to a conversation this university is part of
@@ -213,7 +233,7 @@ router.post('/mail', requireCommitteeMember, validate(ComposeSchema), async (req
       `INSERT INTO society_mail (from_uni_id, to_uni_id, sent_by_user_id, subject, body, reply_to_mail_id)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING mail_id, created_at`,
-      [fromUniId, to_uni_id, userId || null, subject, body, reply_to_mail_id || null]
+      [fromUniId, to_uni_id, effectiveUserId, subject, body, reply_to_mail_id || null]
     );
 
     logger.info(ctx(req, 'society mail sent'), { fromUniId, to_uni_id, mailId: result.rows[0].mail_id, replyTo: reply_to_mail_id || null });
@@ -226,6 +246,7 @@ router.post('/mail', requireCommitteeMember, validate(ComposeSchema), async (req
     const sender = senderRes.rows[0];
     if (sender) {
       sendMailDiscordNotification(req.db, req.app.locals.discordBot?.client, to_uni_id, {
+        fromUniId,
         fromUniName: sender.uni_name,
         fromSocietyName: sender.society_name,
         fromLogoUrl: sender.logo_url,
@@ -297,6 +318,90 @@ router.patch('/mail/:mail_id/archive', requireCommitteeMember, async (req, res) 
   } catch (err) {
     logger.error(ctx(req, 'archive mail error'), { err });
     res.status(500).json({ error: 'Failed to archive mail' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/mail/blocks
+ * Returns the list of universities this university has blocked.
+ */
+router.get('/mail/blocks', requireCommitteeMember, async (req, res) => {
+  const uniId = parseInt(req.params.uni_id);
+  try {
+    const result = await req.db.query(
+      `SELECT smb.blocked_uni_id, u.uni_name, u.society_name, u.logo_url,
+              smb.block_messages, smb.block_notifications, smb.created_at
+       FROM society_mail_blocks smb
+       JOIN university u ON u.uni_id = smb.blocked_uni_id
+       WHERE smb.blocker_uni_id = $1
+       ORDER BY u.uni_name ASC`,
+      [uniId]
+    );
+    res.json({ blocks: result.rows });
+  } catch (err) {
+    logger.error(ctx(req, 'mail blocks list error'), { err });
+    res.status(500).json({ error: 'Failed to fetch block list' });
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/mail/blocks
+ * Create or update a block entry.
+ */
+router.post('/mail/blocks', requireCommitteeMember, validate(BlockUpsertSchema), async (req, res) => {
+  const uniId = parseInt(req.params.uni_id);
+  const { blocked_uni_id, block_messages, block_notifications } = req.body;
+
+  if (blocked_uni_id === uniId) {
+    return res.status(400).json({ error: 'Cannot block your own university' });
+  }
+
+  try {
+    const targetCheck = await req.db.query(
+      'SELECT uni_id FROM university WHERE uni_id = $1',
+      [blocked_uni_id]
+    );
+    if (!targetCheck.rowCount) {
+      return res.status(404).json({ error: 'University not found' });
+    }
+
+    await req.db.query(
+      `INSERT INTO society_mail_blocks (blocker_uni_id, blocked_uni_id, block_messages, block_notifications)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (blocker_uni_id, blocked_uni_id)
+       DO UPDATE SET block_messages = $3, block_notifications = $4`,
+      [uniId, blocked_uni_id, block_messages, block_notifications]
+    );
+
+    logger.info(ctx(req, 'mail block upserted'), { uniId, blocked_uni_id, block_messages, block_notifications });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(ctx(req, 'mail block upsert error'), { err });
+    res.status(500).json({ error: 'Failed to update block' });
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/mail/blocks/:blocked_uni_id
+ * Remove a block entry entirely.
+ */
+router.delete('/mail/blocks/:blocked_uni_id', requireCommitteeMember, async (req, res) => {
+  const uniId = parseInt(req.params.uni_id);
+  const blockedUniId = parseInt(req.params.blocked_uni_id);
+
+  try {
+    const result = await req.db.query(
+      `DELETE FROM society_mail_blocks
+       WHERE blocker_uni_id = $1 AND blocked_uni_id = $2`,
+      [uniId, blockedUniId]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Block not found' });
+
+    logger.info(ctx(req, 'mail block removed'), { uniId, blockedUniId });
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error(ctx(req, 'mail block delete error'), { err });
+    res.status(500).json({ error: 'Failed to remove block' });
   }
 });
 

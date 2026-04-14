@@ -5,7 +5,7 @@ import { useDialog } from '../../contexts/DialogContext';
 import { GameBadge, GameSelect, type GameOption } from '../shared/GameBadge';
 import TeamCategoriesManager from './TeamCategoriesManager';
 import * as committeeService from '../../services/committeeService';
-import type { TeamPendingInvite, DiscordRole } from '../../services/committeeService';
+import type { TeamPendingInvite, DiscordRole, GameDiscordServer } from '../../services/committeeService';
 import * as publicService from '../../services/publicService';
 
 interface Team {
@@ -23,6 +23,9 @@ interface Team {
   nuel_link: string | null;
   is_casual: boolean;
   discord_role_id: string | null;
+  discord_role_guild_id: string | null;
+  scrim_channel_id: string | null;
+  scrim_notifications: { open_requests: boolean; incoming_challenges: boolean } | null;
 }
 
 interface TeamManagementProps {
@@ -39,6 +42,7 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
   const [canManageAll, setCanManageAll] = useState(false);
   const [managedGameIds, setManagedGameIds] = useState<number[] | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [gameServers, setGameServers] = useState<GameDiscordServer[]>([]);
 
   useEffect(() => {
     fetchGamesAndTeams();
@@ -47,15 +51,17 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
   const fetchGamesAndTeams = async () => {
     try {
       const roleParam = selectedRoleId ? `role_id=${selectedRoleId}` : undefined;
-      const [gamesData, teamsData] = await Promise.all([
+      const [gamesData, teamsData, gameServersData] = await Promise.all([
         publicService.getGames(),
         committeeService.getCommitteeTeams(uniId, roleParam),
+        committeeService.getGameDiscordServers(uniId).catch(() => ({ servers: [] })),
       ]);
 
       setGames(gamesData.games as unknown as GameOption[]);
       setTeams(teamsData.teams as unknown as Team[]);
       setCanManageAll((teamsData as unknown as { canManageAll?: boolean }).canManageAll ?? false);
       setManagedGameIds((teamsData as unknown as { managed_game_ids?: number[] }).managed_game_ids ?? null);
+      setGameServers(gameServersData.servers);
     } catch {
       // Error is non-critical - list stays empty
     } finally {
@@ -192,7 +198,13 @@ const TeamManagement = ({ uniId, selectedRoleId }: TeamManagementProps) => {
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {gameTeams.map((team) => (
-                  <TeamCard key={team.team_id} team={team} onUpdate={fetchGamesAndTeams} uniId={uniId} />
+                  <TeamCard
+                    key={team.team_id}
+                    team={team}
+                    onUpdate={fetchGamesAndTeams}
+                    uniId={uniId}
+                    gameServer={gameServers.find(gs => gs.game_id === team.game_id) ?? null}
+                  />
                 ))}
               </div>
             </div>
@@ -219,27 +231,47 @@ interface TeamCardProps {
   team: Team;
   onUpdate: () => void;
   uniId: number;
+  gameServer: GameDiscordServer | null;
 }
 
-const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
+const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
   const dialog = useDialog();
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState(team.team_name);
   const [newNseLink, setNewNseLink] = useState(team.nse_link || '');
   const [newNuelLink, setNewNuelLink] = useState(team.nuel_link || '');
   const [saving, setSaving] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [showManage, setShowManage] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [showAddPlayer, setShowAddPlayer] = useState(false);
   const [editingRoleFor, setEditingRoleFor] = useState<number | null>(null);
   const [newRole, setNewRole] = useState('');
 
-  // Discord role
+  // Discord role (main server)
   const [discordRoles, setDiscordRoles] = useState<DiscordRole[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
   const [selectedDiscordRoleId, setSelectedDiscordRoleId] = useState<string | null>(team.discord_role_id);
+  const [selectedDiscordRoleGuildId, setSelectedDiscordRoleGuildId] = useState<string | null>(team.discord_role_guild_id);
   const [savingDiscordRole, setSavingDiscordRole] = useState(false);
+
+  // Game server roles + scrim channel
+  const [gameServerRoles, setGameServerRoles] = useState<DiscordRole[]>([]);
+  const [gameServerGuildId, setGameServerGuildId] = useState<string | null>(null);
+  const [gameServerGuildName, setGameServerGuildName] = useState<string | null>(null);
+  const [loadingGameRoles, setLoadingGameRoles] = useState(false);
+  const [gameServerTextChannels, setGameServerTextChannels] = useState<{ id: string; name: string; categoryName?: string | null }[]>([]);
+  const [loadingGameChannels, setLoadingGameChannels] = useState(false);
+  const [mainServerTextChannels, setMainServerTextChannels] = useState<{ id: string; name: string; categoryName?: string | null }[]>([]);
+  const [loadingMainChannels, setLoadingMainChannels] = useState(false);
+  const [selectedScrimChannelId, setSelectedScrimChannelId] = useState<string | null>(team.scrim_channel_id);
+  const [savingScrimChannel, setSavingScrimChannel] = useState(false);
+
+  // Scrim notification config
+  const [scrimNotifications, setScrimNotifications] = useState<{ open_requests: boolean; incoming_challenges: boolean }>(
+    team.scrim_notifications ?? { open_requests: true, incoming_challenges: true }
+  );
+  const [savingScrimNotifications, setSavingScrimNotifications] = useState(false);
 
   // Pending invites
   const [pendingInvites, setPendingInvites] = useState<TeamPendingInvite[]>([]);
@@ -263,13 +295,30 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
     }
   };
 
-  const handleExpand = () => {
-    if (!isExpanded) {
-      fetchPlayers();
-      fetchPendingInvites();
-      fetchDiscordRoles();
+  const fetchMainServerChannels = async () => {
+    setLoadingMainChannels(true);
+    try {
+      const data = await committeeService.getDiscordChannels(uniId);
+      setMainServerTextChannels(
+        (data.textChannels || []).map(c => ({ id: c.id, name: c.name, categoryName: c.categoryName }))
+      );
+    } catch {
+      // Main server not linked or bot unavailable
+    } finally {
+      setLoadingMainChannels(false);
     }
-    setIsExpanded(!isExpanded);
+  };
+
+  const handleOpenManage = () => {
+    setShowManage(true);
+    fetchPlayers();
+    fetchPendingInvites();
+    fetchDiscordRoles();
+    fetchMainServerChannels();
+    if (gameServer) {
+      fetchGameServerRoles();
+      fetchGameServerChannels();
+    }
   };
 
   const handleSaveName = async () => {
@@ -342,16 +391,72 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
     }
   };
 
-  const handleSaveDiscordRole = async (roleId: string | null) => {
+  const fetchGameServerRoles = async () => {
+    if (!gameServer) return;
+    setLoadingGameRoles(true);
+    try {
+      const data = await committeeService.getGameDiscordRoles(uniId, gameServer.game_id);
+      setGameServerRoles(data.roles);
+      setGameServerGuildId(data.guild_id);
+      setGameServerGuildName(data.guild_name);
+    } catch {
+      // Game server not accessible
+    } finally {
+      setLoadingGameRoles(false);
+    }
+  };
+
+  const fetchGameServerChannels = async () => {
+    if (!gameServer) return;
+    setLoadingGameChannels(true);
+    try {
+      const data = await committeeService.getGameDiscordChannels(uniId, gameServer.game_id);
+      setGameServerTextChannels(
+        (data.textChannels || []).map(c => ({ id: c.id, name: c.name, categoryName: c.categoryName }))
+      );
+    } catch {
+      // Game server not accessible
+    } finally {
+      setLoadingGameChannels(false);
+    }
+  };
+
+  const handleSaveDiscordRole = async (roleId: string | null, guildId: string | null) => {
     setSavingDiscordRole(true);
     try {
-      await committeeService.setTeamDiscordRole(uniId, team.team_id, roleId);
+      await committeeService.setTeamDiscordRole(uniId, team.team_id, roleId, guildId);
       setSelectedDiscordRoleId(roleId);
+      setSelectedDiscordRoleGuildId(guildId);
       onUpdate();
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update Discord role', variant: 'danger' });
     } finally {
       setSavingDiscordRole(false);
+    }
+  };
+
+  const handleSaveScrimChannel = async (channelId: string | null) => {
+    setSavingScrimChannel(true);
+    try {
+      await committeeService.setTeamScrimChannel(uniId, team.team_id, channelId);
+      setSelectedScrimChannelId(channelId);
+      onUpdate();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update scrim channel', variant: 'danger' });
+    } finally {
+      setSavingScrimChannel(false);
+    }
+  };
+
+  const handleSaveScrimNotifications = async (notifications: { open_requests: boolean; incoming_challenges: boolean }) => {
+    setSavingScrimNotifications(true);
+    try {
+      await committeeService.setTeamScrimNotifications(uniId, team.team_id, notifications);
+      setScrimNotifications(notifications);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update scrim notifications', variant: 'danger' });
+    } finally {
+      setSavingScrimNotifications(false);
     }
   };
 
@@ -660,7 +765,7 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
           )}
         </button>
         <button
-          onClick={handleExpand}
+          onClick={handleOpenManage}
           className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors"
           style={{
             backgroundColor: `${homeTheme.accents.primary}11`,
@@ -669,259 +774,141 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
           onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
           onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`; }}
         >
-          {isExpanded ? 'Hide Roster' : 'View Roster'}
+          Manage Team
         </button>
       </div>
 
-      {/* Expanded Roster Section */}
-      {isExpanded && (
-        <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-          {loadingPlayers ? (
-            <div className="text-center py-4">
-              <div
-                className="inline-block animate-spin rounded-full h-6 w-6 border-b-2"
-                style={{ borderColor: homeTheme.accents.primary }}
-              ></div>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center justify-between mb-3">
-                <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
-                  Roster ({players.length})
-                </h5>
-                <button
-                  onClick={() => setShowAddPlayer(true)}
-                  className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
-                  style={{
-                    backgroundColor: `${homeTheme.accents.secondary}22`,
-                    color: homeTheme.accents.secondary,
-                  }}
-                >
-                  + Add Player
-                </button>
+      {/* ── Manage Team Modal ──────────────────────────── */}
+      {showManage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          <div
+            className="w-full max-w-md rounded-xl shadow-2xl flex flex-col"
+            style={{ backgroundColor: homeTheme.background.secondary, maxHeight: '85vh' }}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              <div>
+                <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>Manage Team</h3>
+                <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>{team.team_name}</p>
               </div>
+              <button onClick={() => setShowManage(false)} style={{ color: homeTheme.text.muted }}>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
 
-              <AddPlayerModal
-                isOpen={showAddPlayer}
-                uniId={uniId}
-                teamId={team.team_id}
-                onSuccess={() => { fetchPlayers(); onUpdate(); }}
-                onClose={() => setShowAddPlayer(false)}
-              />
+            {/* Body */}
+            <div className="p-5 overflow-y-auto space-y-6">
 
-              {players.length === 0 ? (
-                <p className="text-sm text-center py-4" style={{ color: homeTheme.text.muted }}>
-                  No players on this team yet
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {players.map((player) => (
-                    <div
-                      key={player.user_id}
-                      className="p-3 rounded-lg"
-                      style={{
-                        backgroundColor: homeTheme.background.primary,
-                        border: `1px solid ${homeTheme.accents.primary}11`,
-                      }}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div>
-                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
-                            {player.display_name}
-                          </p>
-                          <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                            @{player.username}
-                            {player.user_id === team.captain_id && (
-                              <span
-                                className="ml-2 px-2 py-0.5 rounded text-xs font-semibold"
-                                style={{
-                                  backgroundColor: `${homeTheme.accents.secondary}22`,
-                                  color: homeTheme.accents.secondary,
-                                }}
-                              >
-                                Captain
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          {player.user_id !== team.captain_id && (
-                            <button
-                              onClick={() => handleSetCaptain(player.user_id)}
-                              className="text-xs px-2 py-1 rounded transition-colors"
-                              style={{
-                                backgroundColor: `${homeTheme.accents.secondary}11`,
-                                color: homeTheme.accents.secondary,
-                              }}
-                            >
-                              Make Captain
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleRemovePlayer(player.user_id)}
-                            disabled={player.user_id === team.captain_id}
-                            title={player.user_id === team.captain_id ? 'Assign a new captain before removing' : undefined}
-                            className="text-xs px-2 py-1 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                            style={{
-                              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                              color: '#ef4444',
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Player Role */}
-                      {editingRoleFor === player.user_id ? (
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={newRole}
-                            onChange={(e) => setNewRole(e.target.value)}
-                            placeholder="Role (e.g., Tank, DPS, Support)"
-                            className="flex-1 px-2 py-1 rounded text-xs outline-none"
-                            style={{
-                              backgroundColor: homeTheme.background.secondary,
-                              borderColor: `${homeTheme.accents.primary}33`,
-                              color: homeTheme.text.primary,
-                              border: `1px solid ${homeTheme.accents.primary}33`,
-                            }}
-                            autoFocus
-                          />
-                          <button
-                            onClick={() => handleUpdateRole(player.user_id, newRole)}
-                            className="text-xs px-2 py-1 rounded"
-                            style={{
-                              backgroundColor: `${homeTheme.accents.primary}22`,
-                              color: homeTheme.accents.primary,
-                            }}
-                          >
-                            Save
-                          </button>
-                          <button
-                            onClick={() => {
-                              setEditingRoleFor(null);
-                              setNewRole('');
-                            }}
-                            className="text-xs px-2 py-1 rounded"
-                            style={{
-                              backgroundColor: `${homeTheme.accents.primary}11`,
-                              color: homeTheme.text.secondary,
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-                            Role:
-                          </span>
-                          {player.player_role ? (
-                            <span
-                              className="text-xs px-2 py-0.5 rounded font-medium"
-                              style={{
-                                backgroundColor: `${homeTheme.accents.primary}11`,
-                                color: homeTheme.accents.primary,
-                              }}
-                            >
-                              {player.player_role}
-                            </span>
-                          ) : (
-                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>
-                              No role assigned
-                            </span>
-                          )}
-                          <button
-                            onClick={() => {
-                              setEditingRoleFor(player.user_id);
-                              setNewRole(player.player_role || '');
-                            }}
-                            className="text-xs px-2 py-0.5 rounded transition-colors"
-                            style={{
-                              backgroundColor: `${homeTheme.accents.primary}11`,
-                              color: homeTheme.accents.primary,
-                            }}
-                          >
-                            Edit
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+              {/* Roster */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
+                    Roster {!loadingPlayers && `(${players.length})`}
+                  </h5>
+                  <button
+                    onClick={() => setShowAddPlayer(true)}
+                    className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
+                    style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+                  >
+                    + Add Player
+                  </button>
                 </div>
-              )}
-
-              {/* ── Discord Role Picker ──────────────────────────── */}
-              <div className="mt-4 pt-4 border-t overflow-hidden" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
-                <h5 className="font-bold text-sm mb-2 flex items-center gap-2" style={{ color: homeTheme.text.primary }}>
-                  {/* Discord icon */}
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
-                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
-                  </svg>
-                  Discord Role
-                </h5>
-                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
-                  Members who gain this Discord role will be auto-added to the team; losing it will remove them.
-                </p>
-                {loadingRoles ? (
-                  <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
-                    <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
-                    Loading roles...
+                <AddPlayerModal
+                  isOpen={showAddPlayer}
+                  uniId={uniId}
+                  teamId={team.team_id}
+                  onSuccess={() => { fetchPlayers(); onUpdate(); }}
+                  onClose={() => setShowAddPlayer(false)}
+                />
+                {loadingPlayers ? (
+                  <div className="text-center py-4">
+                    <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
                   </div>
-                ) : discordRoles.length === 0 ? (
-                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    No Discord server linked, or bot unavailable.
-                  </p>
+                ) : players.length === 0 ? (
+                  <p className="text-sm text-center py-3" style={{ color: homeTheme.text.muted }}>No players on this team yet</p>
                 ) : (
-                  <div className="flex items-center gap-2 min-w-0">
-                    <select
-                      value={selectedDiscordRoleId ?? ''}
-                      onChange={e => handleSaveDiscordRole(e.target.value || null)}
-                      disabled={savingDiscordRole}
-                      className="flex-1 min-w-0 w-full px-2 py-1.5 rounded-lg border outline-none text-sm"
-                      style={{
-                        backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}33`,
-                        color: homeTheme.text.primary,
-                        maxWidth: '100%',
-                      }}
-                    >
-                      <option value="" style={{ backgroundColor: homeTheme.background.primary }}>No role linked</option>
-                      {discordRoles.map(r => (
-                        <option key={r.id} value={r.id} style={{ backgroundColor: homeTheme.background.primary }}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                    {savingDiscordRole && (
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
-                    )}
-                    {selectedDiscordRoleId && (
+                  <div className="space-y-2">
+                    {players.map((player) => (
                       <div
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: discordRoles.find(r => r.id === selectedDiscordRoleId)?.color || '#888' }}
-                        title={discordRoles.find(r => r.id === selectedDiscordRoleId)?.name}
-                      />
-                    )}
+                        key={player.user_id}
+                        className="p-3 rounded-lg"
+                        style={{ backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}11` }}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <div>
+                            <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>{player.display_name}</p>
+                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                              @{player.username}
+                              {player.user_id === team.captain_id && (
+                                <span className="ml-2 px-2 py-0.5 rounded text-xs font-semibold" style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}>
+                                  Captain
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <div className="flex gap-2">
+                            {player.user_id !== team.captain_id && (
+                              <button
+                                onClick={() => handleSetCaptain(player.user_id)}
+                                className="text-xs px-2 py-1 rounded transition-colors"
+                                style={{ backgroundColor: `${homeTheme.accents.secondary}11`, color: homeTheme.accents.secondary }}
+                              >
+                                Make Captain
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleRemovePlayer(player.user_id)}
+                              disabled={player.user_id === team.captain_id}
+                              title={player.user_id === team.captain_id ? 'Assign a new captain before removing' : undefined}
+                              className="text-xs px-2 py-1 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                              style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                        {/* Player Role */}
+                        {editingRoleFor === player.user_id ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newRole}
+                              onChange={(e) => setNewRole(e.target.value)}
+                              placeholder="Role (e.g., Tank, DPS, Support)"
+                              className="flex-1 px-2 py-1 rounded text-xs outline-none"
+                              style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                              autoFocus
+                            />
+                            <button onClick={() => handleUpdateRole(player.user_id, newRole)} className="text-xs px-2 py-1 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}>Save</button>
+                            <button onClick={() => { setEditingRoleFor(null); setNewRole(''); }} className="text-xs px-2 py-1 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.secondary }}>Cancel</button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs" style={{ color: homeTheme.text.muted }}>Role:</span>
+                            {player.player_role ? (
+                              <span className="text-xs px-2 py-0.5 rounded font-medium" style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}>{player.player_role}</span>
+                            ) : (
+                              <span className="text-xs" style={{ color: homeTheme.text.muted }}>No role assigned</span>
+                            )}
+                            <button onClick={() => { setEditingRoleFor(player.user_id); setNewRole(player.player_role || ''); }} className="text-xs px-2 py-0.5 rounded transition-colors" style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}>Edit</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
-              {/* ── Pending Invites ──────────────────────────────── */}
-              <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+              {/* Pending Invites */}
+              <div className="pt-5 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
                 <div className="flex items-center justify-between mb-1">
-                  <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>
-                    Pending Invites
-                  </h5>
+                  <h5 className="font-bold text-sm" style={{ color: homeTheme.text.primary }}>Pending Invites</h5>
                   <button
                     onClick={() => setShowInviteInput(v => !v)}
                     className="text-xs px-3 py-1 rounded-lg font-medium transition-colors"
-                    style={{
-                      backgroundColor: showInviteInput ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`,
-                      color: homeTheme.accents.primary,
-                    }}
+                    style={{ backgroundColor: showInviteInput ? `${homeTheme.accents.primary}33` : `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
                   >
                     {showInviteInput ? 'Cancel' : '+ Add'}
                   </button>
@@ -929,7 +916,6 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                 <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
                   Members haven't signed up yet? Add their Discord username (not display name) and they'll be added automatically when they sign up.
                 </p>
-
                 {showInviteInput && (
                   <div className="flex gap-2 mb-3">
                     <input
@@ -937,16 +923,10 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                       value={newInviteUsername}
                       onChange={e => setNewInviteUsername(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && handleAddInvite()}
-                      placeholder="Discord username, e.g. sneaky (not display name)"
+                      placeholder="Discord username, e.g. sneaky"
                       autoFocus
-                      style={{
-                        fontSize: '16px',
-                        backgroundColor: homeTheme.background.primary,
-                        borderColor: `${homeTheme.accents.primary}33`,
-                        color: homeTheme.text.primary,
-                        border: `1px solid ${homeTheme.accents.primary}33`,
-                      }}
                       className="flex-1 px-3 py-1.5 rounded-lg outline-none text-sm"
+                      style={{ fontSize: '16px', backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
                     />
                     <button
                       onClick={handleAddInvite}
@@ -958,7 +938,6 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                     </button>
                   </div>
                 )}
-
                 {loadingInvites ? (
                   <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
                     <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
@@ -968,37 +947,173 @@ const TeamCard = ({ team, onUpdate, uniId }: TeamCardProps) => {
                 ) : (
                   <div className="space-y-1">
                     {pendingInvites.map(invite => (
-                      <div
-                        key={invite.id}
-                        className="flex items-center justify-between px-3 py-2 rounded-lg"
-                        style={{ backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}11` }}
-                      >
+                      <div key={invite.id} className="flex items-center justify-between px-3 py-2 rounded-lg" style={{ backgroundColor: homeTheme.background.primary, border: `1px solid ${homeTheme.accents.primary}11` }}>
                         <div>
-                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
-                            {invite.discord_username}
-                          </p>
-                          {invite.invited_by_name && (
-                            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                              Invited by {invite.invited_by_name}
-                            </p>
-                          )}
+                          <p className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>{invite.discord_username}</p>
+                          {invite.invited_by_name && <p className="text-xs" style={{ color: homeTheme.text.muted }}>Invited by {invite.invited_by_name}</p>}
                         </div>
-                        <button
-                          onClick={() => handleRemoveInvite(invite.id)}
-                          className="text-xs px-2 py-1 rounded transition-colors"
-                          style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
-                        >
-                          Remove
-                        </button>
+                        <button onClick={() => handleRemoveInvite(invite.id)} className="text-xs px-2 py-1 rounded transition-colors" style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>Remove</button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            </>
-          )}
+
+              {/* Discord Role */}
+              <div>
+                <h5 className="font-bold text-sm mb-1.5 flex items-center gap-2" style={{ color: homeTheme.text.primary }}>
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#5865F2' }}>
+                    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
+                  </svg>
+                  Discord Role
+                </h5>
+                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                  Members who gain this Discord role will be auto-added to the team; losing it will remove them.
+                  {gameServer && ' Roles from both the main server and the game server are shown.'}
+                </p>
+                {(loadingRoles || loadingGameRoles) ? (
+                  <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
+                    <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                    Loading roles...
+                  </div>
+                ) : (discordRoles.length === 0 && gameServerRoles.length === 0) ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>No Discord server linked, or bot unavailable.</p>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedDiscordRoleId ?? ''}
+                      onChange={e => {
+                        const roleId = e.target.value || null;
+                        const isGameRole = gameServerRoles.some(r => r.id === roleId);
+                        const guildId = isGameRole ? (gameServerGuildId || null) : null;
+                        handleSaveDiscordRole(roleId, guildId);
+                      }}
+                      disabled={savingDiscordRole}
+                      className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                      style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                    >
+                      <option value="">No role linked</option>
+                      {discordRoles.length > 0 && (
+                        <optgroup label="Main Server">
+                          {discordRoles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                        </optgroup>
+                      )}
+                      {gameServerRoles.length > 0 && (
+                        <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
+                          {gameServerRoles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                        </optgroup>
+                      )}
+                    </select>
+                    {savingDiscordRole && (
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 shrink-0" style={{ borderColor: homeTheme.accents.primary }} />
+                    )}
+                    {selectedDiscordRoleId && (
+                      <div
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: [...discordRoles, ...gameServerRoles].find(r => r.id === selectedDiscordRoleId)?.color || '#888' }}
+                      />
+                    )}
+                  </div>
+                )}
+                {selectedDiscordRoleGuildId && gameServerGuildName && (
+                  <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>Role is from: {gameServerGuildName}</p>
+                )}
+              </div>
+
+              {/* Scrim Request Channel */}
+              <div className="pt-5 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <h5 className="font-bold text-sm mb-1" style={{ color: homeTheme.text.primary }}>Scrim Request Channel</h5>
+                <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>
+                  The bot will post scrim notifications here. Choose a channel from the game server or the main server.
+                </p>
+                {(loadingGameChannels || loadingMainChannels) ? (
+                  <div className="flex items-center gap-2 text-xs" style={{ color: homeTheme.text.muted }}>
+                    <div className="animate-spin rounded-full h-3 w-3 border-b-2" style={{ borderColor: homeTheme.accents.primary }} />
+                    Loading channels...
+                  </div>
+                ) : (gameServerTextChannels.length === 0 && mainServerTextChannels.length === 0 && !gameServer) ? (
+                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    No Discord server linked, or bot unavailable. Link a server in Discord Settings first.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={selectedScrimChannelId ?? ''}
+                        onChange={e => handleSaveScrimChannel(e.target.value || null)}
+                        disabled={savingScrimChannel}
+                        className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                        style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                      >
+                        <option value="">No channel set</option>
+                        {gameServerTextChannels.length > 0 && (
+                          <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
+                            {gameServerTextChannels.map(c => (
+                              <option key={c.id} value={c.id}>
+                                {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {mainServerTextChannels.length > 0 && (
+                          <optgroup label="Main Server">
+                            {mainServerTextChannels.map(c => (
+                              <option key={c.id} value={c.id}>
+                                {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                      {savingScrimChannel && (
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 shrink-0" style={{ borderColor: homeTheme.accents.primary }} />
+                      )}
+                    </div>
+                    {!gameServer && (
+                      <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                        Link a {team.game_name} game server in Discord Settings to also pick channels from that server.
+                      </p>
+                    )}
+                    {/* Notification config — only shown when a channel is selected */}
+                    {selectedScrimChannelId && (
+                      <div className="mt-4">
+                        <p className="text-xs font-semibold mb-2" style={{ color: homeTheme.text.primary }}>Notify on:</p>
+                        <div className="flex flex-col gap-2">
+                          {([
+                            { key: 'open_requests', label: 'Open scrim requests' },
+                            { key: 'incoming_challenges', label: 'Incoming challenges only' },
+                          ] as const).map(({ key, label }) => (
+                            <label key={key} className="flex items-center gap-2.5 cursor-pointer select-none" style={{ minHeight: '44px' }}>
+                              <input
+                                type="checkbox"
+                                checked={scrimNotifications[key]}
+                                onChange={e => {
+                                  const updated = { ...scrimNotifications, [key]: e.target.checked };
+                                  setScrimNotifications(updated);
+                                  handleSaveScrimNotifications(updated);
+                                }}
+                                disabled={savingScrimNotifications}
+                                className="rounded"
+                                style={{ width: '16px', height: '16px', accentColor: homeTheme.accents.primary, cursor: 'pointer' }}
+                              />
+                              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>{label}</span>
+                              {savingScrimNotifications && (
+                                <div className="animate-spin rounded-full h-3 w-3 border-b-2 ml-1" style={{ borderColor: homeTheme.accents.primary }} />
+                              )}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+            </div>
+          </div>
         </div>
       )}
+
     </div>
   );
 };

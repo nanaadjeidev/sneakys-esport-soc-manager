@@ -62,7 +62,7 @@ export function createTrialAutomationFeature() {
         const envConfig = resolveEnvConfig(uniId);
         try {
           const uniResult = await pool.query(
-            `SELECT discord_guild_id, discord_default_category_id,
+            `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
                     discord_staging_voice_id, discord_announcements_channel_id
              FROM University WHERE uni_id = $1`,
             [uniId]
@@ -75,7 +75,7 @@ export function createTrialAutomationFeature() {
           let trialOverrides = {};
           if (trialSessionId) {
             const tsResult = await pool.query(
-              `SELECT discord_category_id, discord_staging_voice_id,
+              `SELECT discord_guild_id, discord_category_id, discord_staging_voice_id,
                       discord_announcements_channel_id
                FROM TrialSession WHERE trial_session_id = $1`,
               [trialSessionId]
@@ -84,7 +84,8 @@ export function createTrialAutomationFeature() {
           }
 
           return {
-            guildId: uni?.discord_guild_id || envConfig.guildId,
+            // Trial-level guild_id takes priority; fall back to university default guild; then main guild
+            guildId: trialOverrides.discord_guild_id || uni?.discord_default_guild_id || uni?.discord_guild_id || envConfig.guildId,
             categoryId: trialOverrides.discord_category_id || uni?.discord_default_category_id || envConfig.categoryId,
             stagingVoiceId: trialOverrides.discord_staging_voice_id || uni?.discord_staging_voice_id || envConfig.stagingVoiceId,
             announcementsChannelId: trialOverrides.discord_announcements_channel_id || uni?.discord_announcements_channel_id || null,

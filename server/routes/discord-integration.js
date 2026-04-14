@@ -74,7 +74,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(
-      `SELECT discord_guild_id, discord_default_category_id,
+      `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
               discord_staging_voice_id, discord_announcements_channel_id,
               discord_linked_at, discord_verified_role_id,
               discord_announcement_channel_ids, welfare_forum_channel_id,
@@ -114,12 +114,36 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
         : { id: uni.committee_guild_id, name: null, icon: null };
     }
 
+    // Fetch game Discord servers
+    const gameServersResult = await req.db.query(
+      `SELECT ugs.id, ugs.game_id, ugs.guild_id, ugs.guild_name, ugs.guild_icon,
+              ugs.linked_at, g.game_name
+       FROM uni_game_discord_server ugs
+       JOIN game g ON g.game_id = ugs.game_id
+       WHERE ugs.uni_id = $1
+       ORDER BY g.game_name`,
+      [uni_id]
+    );
+    const gameServers = gameServersResult.rows.map(gs => {
+      const gsGuild = botClient?.guilds?.cache?.get(gs.guild_id);
+      return {
+        id: gs.id,
+        game_id: gs.game_id,
+        game_name: gs.game_name,
+        guild_id: gs.guild_id,
+        guild_name: gsGuild?.name || gs.guild_name || null,
+        guild_icon: gsGuild?.iconURL({ size: 64 }) || gs.guild_icon || null,
+        linked_at: gs.linked_at,
+      };
+    });
+
     res.json({
       linked: !!uni.discord_guild_id,
       guild: guildInfo,
       committeeGuild: committeeGuildInfo,
       committeeLinkedAt: uni.committee_guild_linked_at,
       defaults: {
+        defaultGuildId: uni.discord_default_guild_id || null,
         categoryId: uni.discord_default_category_id,
         stagingVoiceId: uni.discord_staging_voice_id,
         announcementsId: uni.discord_announcements_channel_id,
@@ -130,6 +154,7 @@ router.get('/status', requireCommitteeMember, async (req, res) => {
         mailNotificationChannel: uni.mail_notification_channel_id || null,
       },
       linkedAt: uni.discord_linked_at,
+      gameServers,
     });
   } catch (error) {
     logger.error('discord.status.fetch_failed', ctx(req, { event: 'discord.status.fetch_failed', uniId: uni_id, error: error.message }));
@@ -346,14 +371,74 @@ router.get('/committee-channels', requireCommitteeMember, async (req, res) => {
 });
 
 /**
+ * Helper: extract channels from a guild into flat arrays with category metadata.
+ * Each channel entry carries guild_id, guild_name, guild_type, game_id, game_name,
+ * and categoryName (resolved from the guild's category map).
+ */
+function extractGuildChannels(guild, meta = {}) {
+  // Build category id→name map first
+  const categoryMap = {};
+  for (const [, ch] of guild.channels.cache) {
+    if (ch.type === 4) categoryMap[ch.id] = ch.name;
+  }
+
+  const base = {
+    guild_id: guild.id,
+    guild_name: meta.guild_name || guild.name,
+    guild_type: meta.guild_type || 'main',
+    game_id: meta.game_id || null,
+    game_name: meta.game_name || null,
+  };
+
+  const categories = [];
+  const voiceChannels = [];
+  const textChannels = [];
+  const forumChannels = [];
+
+  for (const [, ch] of guild.channels.cache) {
+    const categoryName = ch.parentId ? (categoryMap[ch.parentId] || null) : null;
+    if (ch.type === 4) {
+      categories.push({ ...base, id: ch.id, name: ch.name });
+    } else if (ch.type === 2) {
+      voiceChannels.push({ ...base, id: ch.id, name: ch.name, parentId: ch.parentId, categoryName });
+    } else if (ch.type === 0 || ch.type === 5) {
+      textChannels.push({ ...base, id: ch.id, name: ch.name, parentId: ch.parentId, categoryName });
+    } else if (ch.type === 15) {
+      forumChannels.push({ ...base, id: ch.id, name: ch.name, parentId: ch.parentId, categoryName });
+    }
+  }
+
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  return {
+    categories: categories.sort(byName),
+    voiceChannels: voiceChannels.sort(byName),
+    textChannels: textChannels.sort(byName),
+    forumChannels: forumChannels.sort(byName),
+  };
+}
+
+/**
  * GET /channels
- * Fetch categories, voice, and text channels from linked guild
+ * Fetch categories, voice, and text channels from the linked main guild AND
+ * all linked game Discord servers.  Each channel entry includes guild_id,
+ * guild_name, guild_type ('main'|'game'), game_id, game_name, and categoryName
+ * so the frontend can render "Category > channel-name" grouped by server.
  */
 router.get('/channels', requireCommitteeMember, async (req, res) => {
   const { uni_id } = req.params;
   try {
     const result = await req.db.query(
-      'SELECT discord_guild_id FROM University WHERE uni_id = $1',
+      `SELECT u.discord_guild_id,
+              json_agg(json_build_object(
+                'game_id', ugs.game_id,
+                'game_name', g.game_name,
+                'guild_id', ugs.guild_id
+              )) FILTER (WHERE ugs.guild_id IS NOT NULL) AS game_servers
+       FROM University u
+       LEFT JOIN uni_game_discord_server ugs ON ugs.uni_id = u.uni_id
+       LEFT JOIN game g ON g.game_id = ugs.game_id
+       WHERE u.uni_id = $1
+       GROUP BY u.discord_guild_id`,
       [uni_id]
     );
 
@@ -361,43 +446,43 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
       return res.status(400).json({ error: 'No Discord server linked' });
     }
 
-    const guildId = result.rows[0].discord_guild_id;
+    const { discord_guild_id: mainGuildId, game_servers } = result.rows[0];
     const botClient = req.app.locals.discordBot?.client;
-    const guild = botClient?.guilds?.cache?.get(guildId);
 
-    if (!guild) {
-      return res.status(400).json({ error: 'Bot cannot access this Discord server' });
+    // Aggregate all channels across servers
+    const allCategories = [];
+    const allVoiceChannels = [];
+    const allTextChannels = [];
+    const allForumChannels = [];
+
+    // Main guild
+    const mainGuild = botClient?.guilds?.cache?.get(mainGuildId);
+    if (mainGuild) {
+      await mainGuild.channels.fetch().catch(() => null);
+      const extracted = extractGuildChannels(mainGuild, { guild_type: 'main' });
+      allCategories.push(...extracted.categories);
+      allVoiceChannels.push(...extracted.voiceChannels);
+      allTextChannels.push(...extracted.textChannels);
+      allForumChannels.push(...extracted.forumChannels);
     }
 
-    // Refresh channel cache
-    await guild.channels.fetch().catch(() => null);
-
-    const categories = [];
-    const voiceChannels = [];
-    const textChannels = [];
-    const forumChannels = [];
-
-    for (const [, channel] of guild.channels.cache) {
-      // ChannelType values: 0=text, 2=voice, 4=category, 5=announcement/news, 15=forum
-      if (channel.type === 4) {
-        categories.push({ id: channel.id, name: channel.name });
-      } else if (channel.type === 2) {
-        voiceChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
-      } else if (channel.type === 0 || channel.type === 5) {
-        textChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
-      } else if (channel.type === 15) {
-        forumChannels.push({ id: channel.id, name: channel.name, parentId: channel.parentId });
-      }
+    // Game servers
+    for (const gs of (game_servers || [])) {
+      const gsGuild = botClient?.guilds?.cache?.get(gs.guild_id);
+      if (!gsGuild) continue;
+      await gsGuild.channels.fetch().catch(() => null);
+      const extracted = extractGuildChannels(gsGuild, {
+        guild_type: 'game',
+        game_id: gs.game_id,
+        game_name: gs.game_name,
+      });
+      allCategories.push(...extracted.categories);
+      allVoiceChannels.push(...extracted.voiceChannels);
+      allTextChannels.push(...extracted.textChannels);
+      allForumChannels.push(...extracted.forumChannels);
     }
 
-    // Sort by name
-    const byName = (a, b) => a.name.localeCompare(b.name);
-    categories.sort(byName);
-    voiceChannels.sort(byName);
-    textChannels.sort(byName);
-    forumChannels.sort(byName);
-
-    // Find category IDs already used by active trials
+    // Find category IDs already used by active trials (main guild only)
     const usedResult = await req.db.query(
       `SELECT discord_category_id FROM TrialSession
        WHERE uni_id = $1 AND status NOT IN ('closed') AND discord_category_id IS NOT NULL`,
@@ -405,7 +490,22 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     );
     const usedCategoryIds = usedResult.rows.map(r => r.discord_category_id);
 
-    res.json({ categories, voiceChannels, textChannels, forumChannels, usedCategoryIds });
+    // Legacy flat arrays (main guild only) for backward compat with existing selectors
+    const mainChannels = mainGuild ? extractGuildChannels(mainGuild, { guild_type: 'main' }) : { categories: [], voiceChannels: [], textChannels: [], forumChannels: [] };
+
+    res.json({
+      // Legacy flat fields — main guild only (used by trial/defaults selectors)
+      categories: mainChannels.categories,
+      voiceChannels: mainChannels.voiceChannels,
+      textChannels: mainChannels.textChannels,
+      forumChannels: mainChannels.forumChannels,
+      usedCategoryIds,
+      // Multi-server fields — used by announcement channel picker and team discord settings
+      allCategories,
+      allVoiceChannels,
+      allTextChannels,
+      allForumChannels,
+    });
   } catch (error) {
     logger.error('discord.channels.fetch_failed', ctx(req, { event: 'discord.channels.fetch_failed', uniId: uni_id, error: error.message }));
     res.status(500).json({ error: 'Failed to fetch Discord channels' });
@@ -422,6 +522,7 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
     categoryId,
     stagingVoiceId,
     announcementsId,
+    defaultGuildId,
     verified_role_id,
     announcement_channel_ids,
     welfare_forum_channel_id,
@@ -437,16 +538,18 @@ router.put('/defaults', requireCommitteeMember, requirePresidentOrAdmin, async (
   try {
     await req.db.query(
       `UPDATE University
-       SET discord_default_category_id = $1,
-           discord_staging_voice_id = $2,
-           discord_announcements_channel_id = $3,
-           discord_verified_role_id = $4,
-           discord_announcement_channel_ids = $5,
-           welfare_forum_channel_id = $6,
-           audit_log_channel_id = $7,
-           mail_notification_channel_id = $8
-       WHERE uni_id = $9`,
+       SET discord_default_guild_id = $1,
+           discord_default_category_id = $2,
+           discord_staging_voice_id = $3,
+           discord_announcements_channel_id = $4,
+           discord_verified_role_id = $5,
+           discord_announcement_channel_ids = $6,
+           welfare_forum_channel_id = $7,
+           audit_log_channel_id = $8,
+           mail_notification_channel_id = $9
+       WHERE uni_id = $10`,
       [
+        defaultGuildId || null,
         categoryId || null,
         stagingVoiceId || null,
         announcementsId || null,
@@ -1133,6 +1236,211 @@ router.post('/trials/:trial_session_id/create-staging', requireCommitteeMember, 
       error: error.message,
     }));
     res.status(500).json({ error: error.message || 'Failed to create staging channel' });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Game Discord Servers
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /game-servers
+ * List all game-specific Discord servers linked to this university.
+ */
+router.get('/game-servers', requireCommitteeMember, async (req, res) => {
+  const { uni_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT ugs.id, ugs.game_id, ugs.guild_id, ugs.guild_name, ugs.guild_icon,
+              ugs.linked_at, g.game_name
+       FROM uni_game_discord_server ugs
+       JOIN game g ON g.game_id = ugs.game_id
+       WHERE ugs.uni_id = $1
+       ORDER BY g.game_name`,
+      [uni_id]
+    );
+    const botClient = req.app.locals.discordBot?.client;
+    const servers = result.rows.map(gs => {
+      const gsGuild = botClient?.guilds?.cache?.get(gs.guild_id);
+      return {
+        id: gs.id,
+        game_id: gs.game_id,
+        game_name: gs.game_name,
+        guild_id: gs.guild_id,
+        guild_name: gsGuild?.name || gs.guild_name || null,
+        guild_icon: gsGuild?.iconURL({ size: 64 }) || gs.guild_icon || null,
+        linked_at: gs.linked_at,
+        bot_present: !!gsGuild,
+      };
+    });
+    res.json({ servers });
+  } catch (error) {
+    logger.error('discord.game_servers.fetch_failed', ctx(req, { event: 'discord.game_servers.fetch_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch game Discord servers' });
+  }
+});
+
+/**
+ * POST /game-servers
+ * Link a game-specific Discord server.  Body: { game_id, guild_id }
+ */
+router.post('/game-servers', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id } = req.params;
+  const { game_id, guild_id } = req.body;
+
+  if (!game_id || !guild_id) {
+    return res.status(400).json({ error: 'game_id and guild_id are required' });
+  }
+  if (typeof guild_id !== 'string' || !/^\d+$/.test(guild_id)) {
+    return res.status(400).json({ error: 'Invalid guild_id' });
+  }
+
+  try {
+    // Validate game exists
+    const gameCheck = await req.db.query('SELECT game_id, game_name FROM game WHERE game_id = $1', [game_id]);
+    if (!gameCheck.rows.length) {
+      return res.status(404).json({ error: 'Game not found' });
+    }
+
+    // Check bot is in guild
+    const botClient = req.app.locals.discordBot?.client;
+    const botInGuild = botClient?.guilds?.cache?.has(guild_id);
+    if (!botInGuild) {
+      const clientId = process.env.DISCORD_CLIENT_ID;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=19922944&scope=bot&guild_id=${guild_id}`;
+      return res.status(400).json({ error: 'bot_not_in_guild', message: 'The bot is not in that server. Add it first.', inviteUrl });
+    }
+
+    // Verify user has MANAGE_GUILD in that server
+    const token = await getValidDiscordToken(req.db, req.session.userId);
+    const guilds = await getUserGuilds(token);
+    const userGuild = guilds.find(g => g.id === guild_id);
+    if (!userGuild) return res.status(400).json({ error: 'You are not a member of that server' });
+    const MANAGE_GUILD = BigInt(0x20);
+    const ADMINISTRATOR = BigInt(0x8);
+    const perms = BigInt(userGuild.permissions || '0');
+    if (!userGuild.owner && (perms & MANAGE_GUILD) === 0n && (perms & ADMINISTRATOR) === 0n) {
+      return res.status(403).json({ error: 'You need Manage Server permission in that Discord server' });
+    }
+
+    const guild = botClient.guilds.cache.get(guild_id);
+    await req.db.query(
+      `INSERT INTO uni_game_discord_server (uni_id, game_id, guild_id, guild_name, guild_icon, linked_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (uni_id, game_id) DO UPDATE
+         SET guild_id = EXCLUDED.guild_id,
+             guild_name = EXCLUDED.guild_name,
+             guild_icon = EXCLUDED.guild_icon,
+             linked_at = NOW(),
+             linked_by = EXCLUDED.linked_by`,
+      [uni_id, game_id, guild_id, guild.name, guild.iconURL({ size: 64 }), req.session.userId]
+    );
+
+    logger.info('discord.game_server.linked', ctx(req, { event: 'discord.game_server.linked', uniId: uni_id, gameId: game_id, guildId: guild_id, guildName: guild.name }));
+    res.json({
+      success: true,
+      server: {
+        game_id: parseInt(game_id),
+        game_name: gameCheck.rows[0].game_name,
+        guild_id,
+        guild_name: guild.name,
+        guild_icon: guild.iconURL({ size: 64 }),
+      },
+    });
+  } catch (error) {
+    logger.error('discord.game_server.link_failed', ctx(req, { event: 'discord.game_server.link_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: error.message || 'Failed to link game Discord server' });
+  }
+});
+
+/**
+ * DELETE /game-servers/:game_id
+ * Unlink a game-specific Discord server.
+ */
+router.delete('/game-servers/:game_id', requireCommitteeMember, requirePresidentOrAdmin, async (req, res) => {
+  const { uni_id, game_id } = req.params;
+  try {
+    await req.db.query(
+      'DELETE FROM uni_game_discord_server WHERE uni_id = $1 AND game_id = $2',
+      [uni_id, game_id]
+    );
+    logger.warn('discord.game_server.unlinked', ctx(req, { event: 'discord.game_server.unlinked', uniId: uni_id, gameId: game_id }));
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('discord.game_server.unlink_failed', ctx(req, { event: 'discord.game_server.unlink_failed', uniId: uni_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to unlink game Discord server' });
+  }
+});
+
+/**
+ * GET /game-servers/:game_id/channels
+ * Fetch text + voice channels from a specific game Discord server.
+ */
+router.get('/game-servers/:game_id/channels', requireCommitteeMember, async (req, res) => {
+  const { uni_id, game_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT ugs.guild_id, g.game_name
+       FROM uni_game_discord_server ugs
+       JOIN game g ON g.game_id = ugs.game_id
+       WHERE ugs.uni_id = $1 AND ugs.game_id = $2`,
+      [uni_id, game_id]
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'No game Discord server linked for this game' });
+    }
+    const { guild_id, game_name } = result.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guild_id);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this game Discord server' });
+
+    await guild.channels.fetch().catch(() => null);
+    const extracted = extractGuildChannels(guild, { guild_type: 'game', game_id: parseInt(game_id), game_name });
+
+    res.json({
+      guild_id,
+      guild_name: guild.name,
+      game_id: parseInt(game_id),
+      game_name,
+      ...extracted,
+    });
+  } catch (error) {
+    logger.error('discord.game_server.channels_failed', ctx(req, { event: 'discord.game_server.channels_failed', uniId: uni_id, gameId: game_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch game server channels' });
+  }
+});
+
+/**
+ * GET /game-servers/:game_id/roles
+ * Fetch roles from a specific game Discord server.
+ */
+router.get('/game-servers/:game_id/roles', requireCommitteeMember, async (req, res) => {
+  const { uni_id, game_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `SELECT guild_id FROM uni_game_discord_server WHERE uni_id = $1 AND game_id = $2`,
+      [uni_id, game_id]
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'No game Discord server linked for this game' });
+    }
+    const { guild_id } = result.rows[0];
+    const botClient = req.app.locals.discordBot?.client;
+    const guild = botClient?.guilds?.cache?.get(guild_id);
+    if (!guild) return res.status(400).json({ error: 'Bot cannot access this game Discord server' });
+
+    await guild.roles.fetch().catch(() => null);
+    const roles = [];
+    for (const [, role] of guild.roles.cache) {
+      if (role.name === '@everyone') continue;
+      if (role.managed) continue;
+      roles.push({ id: role.id, name: role.name, color: role.hexColor, position: role.position });
+    }
+    roles.sort((a, b) => b.position - a.position);
+    res.json({ roles, guild_id, guild_name: guild.name });
+  } catch (error) {
+    logger.error('discord.game_server.roles_failed', ctx(req, { event: 'discord.game_server.roles_failed', uniId: uni_id, gameId: game_id, error: error.message }));
+    res.status(500).json({ error: 'Failed to fetch game server roles' });
   }
 });
 

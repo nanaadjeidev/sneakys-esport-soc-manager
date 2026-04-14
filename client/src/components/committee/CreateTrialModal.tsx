@@ -543,6 +543,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
 
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
+      setTimeout(() => {
+        const firstKey = Object.keys(errors)[0];
+        document.getElementById(`field-${firstKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 0);
       return;
     }
 
@@ -795,7 +799,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             )}
 
             {/* Game Selection */}
-            <div>
+            <div id="field-game_id">
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Game <span style={{ color: '#ef4444' }}>*</span>
               </label>
@@ -1112,7 +1116,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             )}
 
             {/* Title */}
-            <div>
+            <div id="field-title">
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Trial Title <span style={{ color: '#ef4444' }}>*</span>
               </label>
@@ -1718,6 +1722,13 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
           </div>
 
           {/* Footer */}
+          {error && (
+            <div className="px-6 pb-2">
+              <div className="p-3 rounded-lg border text-sm" style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', color: '#7f1d1d' }}>
+                {error}
+              </div>
+            </div>
+          )}
           <div className="p-6 border-t flex justify-between" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
             {/* Save as Template button */}
             <button

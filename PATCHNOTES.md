@@ -1,5 +1,23 @@
 # Patch Notes
 
+## v1.3.0-beta - 2026-04-14
+
+### New Features
+
+- Universities can now link separate Discord servers per game. Trial and scrim workflows can draw channels from the game-specific server rather than always using the main university server.
+- Pre-trial Discord setup now shows a server picker and presents channels grouped by category, making it much easier to identify the right voice or text channel before starting a session.
+- Scrim boards now include a notification channel picker so announcements can be sent to game-specific Discord channels, with per-game announcement channel configuration available from the scrim settings.
+- Society mail now supports richer content blocks and shows the author attribution for each message, making it clearer who sent what within a thread.
+- Team management is now handled through a dedicated Manage Team modal instead of an expanded inline card, giving more space for team settings and actions.
+- Presidents can no longer accidentally reorder the President role, preventing accidental demotion or loss of the top committee position.
+
+### Bug Fixes
+
+- Fixed a bug where starting a trial could fail silently — errors now show as an inline banner that the page scrolls to automatically.
+- Fixed the pre-trial server picker not listing all available Discord servers when some channels belonged to non-category channel types.
+- Fixed role order not saving correctly when reordering committee roles.
+- Fixed task editing in the audit log not persisting changes correctly.
+
 ## v1.2.6-beta - 2026-04-12
 
 ### New Features

@@ -29,6 +29,7 @@ const TrialStartBody = z.object({
   match_mode: z.string().max(50).optional().nullable(),
   rank_bias: z.coerce.number().int().min(0).max(100).optional(),
   metric_weight: z.coerce.number().int().optional().nullable(),
+  discord_guild_id: z.string().max(30).optional().nullable(),
   discord_category_id: z.string().max(30).optional().nullable(),
   discord_staging_voice_id: z.string().max(30).optional().nullable(),
   discord_announcements_channel_id: z.string().max(30).optional().nullable(),
@@ -55,6 +56,7 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     match_mode = null,
     rank_bias = 50,
     metric_weight = null,
+    discord_guild_id,
     discord_category_id,
     discord_staging_voice_id,
     discord_announcements_channel_id,
@@ -102,14 +104,15 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
            match_mode = $3,
            rank_bias = $4,
            metric_weight = $5,
-           discord_category_id = $6,
-           discord_staging_voice_id = $7,
-           discord_announcements_channel_id = $8,
-           lobby_mode = $9,
+           discord_guild_id = $6,
+           discord_category_id = $7,
+           discord_staging_voice_id = $8,
+           discord_announcements_channel_id = $9,
+           lobby_mode = $10,
            current_round = 1
-       WHERE trial_session_id = $10`,
+       WHERE trial_session_id = $11`,
       [lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
-       discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null,
+       discord_guild_id || null, discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null,
        lobby_mode, trial_session_id]
     );
 
@@ -388,7 +391,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
 
     // --- discordConfig: university guild + channel defaults ---
     const uniResult = await req.db.query(
-      `SELECT discord_guild_id, discord_default_category_id,
+      `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
               discord_staging_voice_id, discord_announcements_channel_id
        FROM University WHERE uni_id = $1`,
       [uni_id]
@@ -396,6 +399,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     const uniRow = uniResult.rows[0];
     const discordConfig = uniRow?.discord_guild_id ? {
       guildId: uniRow.discord_guild_id,
+      defaultGuildId: uniRow.discord_default_guild_id || null,
       defaultCategoryId: uniRow.discord_default_category_id || '',
       defaultStagingVoiceId: uniRow.discord_staging_voice_id || '',
       defaultAnnouncementsId: uniRow.discord_announcements_channel_id || '',

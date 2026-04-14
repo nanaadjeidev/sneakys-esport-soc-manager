@@ -193,7 +193,7 @@ export async function getAdminUser(userId: number): Promise<{ user: AdminUser } 
 
 export async function updateUserUniversity(userId: number, uniId: number | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/university`, {
-    method: 'PUT',
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ uni_id: uniId }),
@@ -209,6 +209,16 @@ export async function updateUserSecondaryUniversity(userId: number, secondaryUni
     body: JSON.stringify({ secondary_uni_id: secondaryUniId }),
   });
   return parseResponse<{ success: boolean }>(res);
+}
+
+export async function updateUserEmail(userId: number, universityEmail: string): Promise<{ user: { user_id: number; username: string; university_email: string; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/university-email`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ university_email: universityEmail }),
+  });
+  return parseResponse<{ user: { user_id: number; username: string; university_email: string; verified: boolean } }>(res);
 }
 
 export async function promoteUserAdmin(userId: number): Promise<{ success: boolean }> {
