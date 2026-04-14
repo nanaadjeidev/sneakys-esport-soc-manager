@@ -237,6 +237,7 @@ const PreTrialPage: React.FC = () => {
   const [discordAnnouncementsId, setDiscordAnnouncementsId] = useState('');
   const [discordChannels, setDiscordChannels] = useState<import('../../services/committeeService').DiscordChannelMap | null>(null);
   const [discordGuildIdOverride, setDiscordGuildIdOverride] = useState<string | null>(null);
+  const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
   const [useDiscord, setUseDiscord] = useState(true);
   const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -303,6 +304,7 @@ const PreTrialPage: React.FC = () => {
           setDiscordStagingVoiceId(dc.defaultStagingVoiceId || '');
           setDiscordAnnouncementsId(dc.defaultAnnouncementsId || '');
           setDiscordGuildIdOverride(dc.defaultGuildId || null);
+          setSelectedServerId(dc.defaultGuildId || null);
           setDiscordExpanded(true);
           // Fetch available channels
           try {
@@ -1091,6 +1093,50 @@ const PreTrialPage: React.FC = () => {
                   </p>
                 ) : discordChannels ? (
                   <>
+                  {/* Server selector */}
+                  {(() => {
+                    const allCats = discordChannels.allCategories || discordChannels.categories;
+                    const servers = Array.from(
+                      new Map(allCats.filter(c => c.guild_id).map(c => [
+                        c.guild_id!,
+                        { guild_id: c.guild_id!, guild_name: c.guild_name || null, guild_type: c.guild_type || 'main', game_name: c.game_name || null },
+                      ])).values()
+                    );
+                    if (servers.length <= 1) return null;
+                    return (
+                      <div>
+                        <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                          Server
+                        </label>
+                        <select
+                          value={selectedServerId || ''}
+                          onChange={(e) => {
+                            const id = e.target.value || null;
+                            setSelectedServerId(id);
+                            setDiscordGuildIdOverride(id);
+                            setDiscordCategoryId('');
+                            setDiscordStagingVoiceId('');
+                            setDiscordAnnouncementsId('');
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border text-sm"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                          }}
+                        >
+                          <option value="">All servers</option>
+                          {servers.map(s => (
+                            <option key={s.guild_id} value={s.guild_id}>
+                              {s.guild_type === 'game' && s.game_name
+                                ? `${s.game_name} — ${s.guild_name || s.guild_id}`
+                                : s.guild_name || 'Main server'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -1101,13 +1147,10 @@ const PreTrialPage: React.FC = () => {
                         onChange={(e) => {
                           const newId = e.target.value;
                           setDiscordCategoryId(newId);
-                          const cat = (discordChannels.allCategories || discordChannels.categories).find(c => c.id === newId);
-                          const newGuildId = cat?.guild_id || null;
-                          setDiscordGuildIdOverride(newGuildId);
-                          // Clear voice/announcements if from a different guild
-                          if (newGuildId !== discordGuildIdOverride) {
-                            setDiscordStagingVoiceId('');
-                            setDiscordAnnouncementsId('');
+                          // When no server is explicitly picked, derive guild from the category
+                          if (!selectedServerId && newId) {
+                            const cat = (discordChannels.allCategories || discordChannels.categories).find(c => c.id === newId);
+                            if (cat?.guild_id) setDiscordGuildIdOverride(cat.guild_id);
                           }
                         }}
                         className="w-full px-3 py-2 rounded-lg border text-sm"
@@ -1118,15 +1161,16 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None (top-level)</option>
-                        {(discordChannels.allCategories || discordChannels.categories).map(c => {
-                          const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
-                          const label = c.guild_type === 'game' && c.game_name ? `[${c.game_name}] ${c.name}` : c.name;
-                          return (
-                            <option key={c.id} value={c.id} disabled={inUse}>
-                              {label}{inUse ? ' (in use)' : ''}
-                            </option>
-                          );
-                        })}
+                        {(discordChannels.allCategories || discordChannels.categories)
+                          .filter(c => !selectedServerId || c.guild_id === selectedServerId)
+                          .map(c => {
+                            const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
+                            return (
+                              <option key={c.id} value={c.id} disabled={inUse}>
+                                {c.name}{inUse ? ' (in use)' : ''}
+                              </option>
+                            );
+                          })}
                       </select>
                       {!discordCategoryId && (
                         <button
@@ -1165,11 +1209,27 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {(discordChannels.allVoiceChannels || discordChannels.voiceChannels)
-                          .filter(c => !discordGuildIdOverride || c.guild_id === discordGuildIdOverride || !c.guild_id)
-                          .map(c => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                          ))}
+                        {(() => {
+                          const allCats = discordChannels.allCategories || discordChannels.categories;
+                          const allVoice = (discordChannels.allVoiceChannels || discordChannels.voiceChannels)
+                            .filter(c => !selectedServerId || c.guild_id === selectedServerId || !c.guild_id);
+                          const catMap = new Map(allCats.map(c => [c.id, c.name]));
+                          const groups = new Map<string, { catName: string | null; channels: typeof allVoice }>();
+                          allVoice.forEach(ch => {
+                            const key = ch.parentId || '__none__';
+                            if (!groups.has(key)) groups.set(key, { catName: ch.parentId ? (catMap.get(ch.parentId) || null) : null, channels: [] });
+                            groups.get(key)!.channels.push(ch);
+                          });
+                          return Array.from(groups.values()).map((group, gi) =>
+                            group.catName ? (
+                              <optgroup key={gi} label={group.catName}>
+                                {group.channels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                              </optgroup>
+                            ) : (
+                              group.channels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)
+                            )
+                          );
+                        })()}
                       </select>
                       {!discordStagingVoiceId && (
                         <button
@@ -1208,11 +1268,27 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {(discordChannels.allTextChannels || discordChannels.textChannels)
-                          .filter(c => !discordGuildIdOverride || c.guild_id === discordGuildIdOverride || !c.guild_id)
-                          .map(c => (
-                            <option key={c.id} value={c.id}>#{c.name}</option>
-                          ))}
+                        {(() => {
+                          const allCats = discordChannels.allCategories || discordChannels.categories;
+                          const allText = (discordChannels.allTextChannels || discordChannels.textChannels)
+                            .filter(c => !selectedServerId || c.guild_id === selectedServerId || !c.guild_id);
+                          const catMap = new Map(allCats.map(c => [c.id, c.name]));
+                          const groups = new Map<string, { catName: string | null; channels: typeof allText }>();
+                          allText.forEach(ch => {
+                            const key = ch.parentId || '__none__';
+                            if (!groups.has(key)) groups.set(key, { catName: ch.parentId ? (catMap.get(ch.parentId) || null) : null, channels: [] });
+                            groups.get(key)!.channels.push(ch);
+                          });
+                          return Array.from(groups.values()).map((group, gi) =>
+                            group.catName ? (
+                              <optgroup key={gi} label={group.catName}>
+                                {group.channels.map(c => <option key={c.id} value={c.id}>#{c.name}</option>)}
+                              </optgroup>
+                            ) : (
+                              group.channels.map(c => <option key={c.id} value={c.id}>#{c.name}</option>)
+                            )
+                          );
+                        })()}
                       </select>
                       {!discordAnnouncementsId && (
                         <button
