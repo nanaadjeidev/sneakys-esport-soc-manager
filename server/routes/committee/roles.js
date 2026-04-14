@@ -126,7 +126,8 @@ router.put('/roles/:id', requirePresident(), validate(UniAndIdParams, 'params'),
     let p = 1;
     if (role_name?.trim()) { updates.push(`role_name = $${p++}`); values.push(role_name.trim()); }
     if (role_description !== undefined) { updates.push(`role_description = $${p++}`); values.push(role_description); }
-    if (role_order !== undefined) { updates.push(`role_order = $${p++}`); values.push(role_order); }
+    // President role order is always 1 and cannot be changed
+    if (role_order !== undefined && !roleCheck.rows[0].is_president) { updates.push(`role_order = $${p++}`); values.push(role_order); }
     if (updates.length === 0) return res.status(400).json({ error: 'No fields' });
 
     values.push(role_id);
@@ -173,8 +174,9 @@ router.patch('/roles/:id/order', validate(UniAndIdParams, 'params'), validate(Ro
     const userMinRoleOrder = userOrderResult.rows[0]?.min_order;
     if (userMinRoleOrder == null) return res.status(403).json({ error: 'Not committee' });
 
-    const roleResult = await req.db.query('SELECT role_order FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
+    const roleResult = await req.db.query('SELECT role_order, is_president FROM committeerole WHERE role_id = $1 AND uni_id = $2', [role_id, uni_id]);
     if (roleResult.rows.length === 0) return res.status(404).json({ error: 'Role not found' });
+    if (roleResult.rows[0].is_president) return res.status(403).json({ error: 'The President role order cannot be changed' });
     if (roleResult.rows[0].role_order <= userMinRoleOrder) return res.status(403).json({ error: 'Cannot reorder higher roles' });
 
     await req.db.query('UPDATE committeerole SET role_order = $1 WHERE role_id = $2', [Number(role_order), role_id]);
