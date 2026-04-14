@@ -204,3 +204,15 @@ Before marking a feature complete:
 * Database migration written, run locally, and committed
 * UI tested at mobile viewport widths
 
+---
+
+## PR Checklist
+
+Before opening or updating a pull request, always update all of the following:
+
+1. **VERSION** — increment the version (use `-beta` suffix for unreleased work, e.g. `1.3.0-beta`).
+2. **ROUTES.md** — add or update any new or changed API endpoints.
+3. **PATCHNOTES.md** — add a new version entry at the top. Include only client-facing features and bug fixes visible to committee members and end users. Do not include admin-only routes, internal refactors, or infrastructure changes. Admin-only or internal items may appear under an "Internal Changes" section if relevant.
+4. **STORYBOARD.MD** — add a row to the High-Level Timeline and any relevant rows to the Major Feature Introduction Timeline.
+5. **README.md** — update "What The Platform Does" if any new capability has been introduced at the platform level.
+

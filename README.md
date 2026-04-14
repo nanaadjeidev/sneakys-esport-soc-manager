@@ -15,7 +15,7 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
 - Includes committee-to-committee society mail for inter-university communication and coordination
 - Stores user profile customization, game profiles, spotlight content, and privacy preferences
-- Integrates with Discord for onboarding, guild linking, bidirectional committee role sync (platform ↔ Discord guild roles, including automatic assignment on login), event import, and operational utilities
+- Integrates with Discord for onboarding, guild linking, bidirectional committee role sync (platform ↔ Discord guild roles, including automatic assignment on login), multi-game server support (game-specific servers for trial and scrim channels), event import, and operational utilities
 - Includes platform admin tooling for changelog publishing, backups, audit logs, reports, templates, reverification, and moderation
 
 ## Repository Layout

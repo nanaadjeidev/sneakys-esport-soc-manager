@@ -45,6 +45,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-08` | Multi-domain university email support landed, email-notification links now jump users straight to the relevant settings section, email deliverability was hardened, and several dashboard/navigation UX fixes were shipped ahead of `v1.2.5-beta` |
 | `2026-04-11` | Performance and UX polish: particle system now scales by viewport width and hardware tier (CPU cores + RAM), reduced graphics mode added to homepage, template editor redesigned for clarity and mobile compatibility, email settings hash-scroll bug fixed; `v1.2.6-beta` |
 | `2026-04-12` | Demo trial mode expanded into a free-play option: users can now skip the guided walkthrough and explore the organiser freely, choose the number of rounds (1–5) from the pre-trial page, and receive a completion screen either way; a "Try demo first" prompt was added to the Pre-Trial Setup entry point for first-time committee users; continued under `v1.2.6-beta` |
+| `2026-04-13` to `2026-04-14` | Multi-game Discord server support landed: universities can link separate Discord servers per game, and trial and scrim workflows can draw channels from those servers; pre-trial setup gained a server picker with category-grouped channels; scrim boards gained per-game announcement channel config; society mail gained author-attributed content blocks; team management moved into a dedicated Manage Team modal; President role order is now locked; `v1.3.0-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -103,6 +104,9 @@ This section is useful if you need to explain not just "what phase happened when
 | Multi-domain university email support | `2026-04-08` | University verification and joining can now recognise more than one allowed email domain, reducing friction for students on alternate campus addresses |
 | Hardware-aware particle scaling and reduced graphics mode | `2026-04-11` | Particle count now adjusts automatically based on viewport width and detected CPU/RAM tier; a user-controlled reduced graphics toggle was added to the homepage with localStorage persistence |
 | Free-play demo mode and onboarding prompt | `2026-04-12` | Demo trial can now be run in free-play (no walkthrough overlay), with a persistent walkthrough toggle and configurable round count on the pre-trial page; new users are prompted to try the demo before accessing Pre-Trial Setup on a real trial |
+| Multi-game Discord server support | `2026-04-13` | Universities can link separate Discord servers per game; trial channel picker and scrim notification config can draw from game-specific servers rather than only the main university server |
+| Pre-trial Discord server picker | `2026-04-13` | Committee sees a server picker with channels grouped by Discord category before starting a trial session, replacing the flat unfiltered channel list |
+| Per-game scrim announcement channels | `2026-04-13` | Scrim boards can route Discord announcements to game-specific channels; each game's announcement channel is configurable independently |
 
 ## Detailed Storyboard
 
