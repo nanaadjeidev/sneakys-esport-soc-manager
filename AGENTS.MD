@@ -1,4 +1,4 @@
-# Claude Code Instructions — Sneaky's Esport Soc Manager
+# AI Agent Instructions — Sneaky's Esport Soc Manager
 
 ## Core Development Principles
 
