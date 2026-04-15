@@ -40,3 +40,8 @@ v1.0 milestone complete. Phase 6 (TypeScript Completeness) was the final phase, 
 ## Next Steps
 1. Prepare for production deployment.
 2. Monitor server logs for any uncaught frontend errors via the new ErrorBoundary logging.
+
+## Accumulated Context
+
+### Roadmap Evolution
+- Phase 11 added: Code Quality & Architecture Cleanup — addresses tech debt from April 2026 codebase audit (authorization centralisation, error response standardisation, monolith splits, indexing strategy documentation)

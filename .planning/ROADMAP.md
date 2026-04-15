@@ -221,3 +221,13 @@ Plans:
 - [ ] 10-02-PLAN.md — Wave 1: GET /api/admin/server-stats endpoint + ServerStats.tsx component + AdminDashboard/AdminSidebar wiring
 - [ ] 10-03-PLAN.md — Wave 1: Discord DM fix (PLATFORM_URL + bulk query + message copy) + Homepage.jsx hero title screen fix
 - [ ] 10-04-PLAN.md — Wave 2: Full test suite run + human verification checkpoint
+
+### Phase 11: Code Quality & Architecture Cleanup
+
+**Goal:** Eliminate the most impactful technical debt items identified in the April 2026 codebase audit — centralise authorization middleware, standardise error response shapes, document the indexing strategy, and split the largest remaining monolithic route files
+**Requirements**: TBD
+**Depends on:** Phase 10
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd:plan-phase 11 to break down)
