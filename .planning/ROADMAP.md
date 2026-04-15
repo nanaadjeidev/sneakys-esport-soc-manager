@@ -224,10 +224,15 @@ Plans:
 
 ### Phase 11: Code Quality & Architecture Cleanup
 
-**Goal:** Eliminate the most impactful technical debt items identified in the April 2026 codebase audit — centralise authorization middleware, standardise error response shapes, document the indexing strategy, and split the largest remaining monolithic route files
-**Requirements**: TBD
+**Goal:** Eliminate the most impactful technical debt items identified in the April 2026 codebase audit — centralise authorization middleware, standardise error response shapes, and split the 4382-line admin.js monolith into domain sub-routers
+**Requirements**: ARCH-ADMIN-SPLIT, ARCH-AUTH-CENTRALISE, ARCH-ERROR-SHAPE, ARCH-DOC
 **Depends on:** Phase 10
-**Plans:** 0 plans
+**Plans:** 6 plans
 
 Plans:
-- [ ] TBD (run /gsd:plan-phase 11 to break down)
+- [ ] 11-01-PLAN.md — Wave 0: confirm test baseline (adminRoutes.test.js 60 tests green)
+- [ ] 11-02-PLAN.md — Wave 1: create sendError utility + auth.js middleware (new files only)
+- [ ] 11-03-PLAN.md — Wave 1: extract admin sub-routers batch 1 — upload, universities, users, premium, committee, teams, analytics
+- [ ] 11-04-PLAN.md — Wave 1: extract admin sub-routers batch 2 — characters, templates, backups, support-server, scrims-admin, reverification, changelog
+- [ ] 11-05-PLAN.md — Wave 2: wire admin/index.js thin index + delete monolith + full suite green
+- [ ] 11-06-PLAN.md — Wave 3: update auth import sites in discord-integration.js + mail.js + document conventions in AGENTS.MD
