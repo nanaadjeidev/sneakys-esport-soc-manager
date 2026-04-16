@@ -174,7 +174,7 @@ const UniversityUpdateBody = UniversityBaseBody.partial().superRefine((body, ctx
  * GET /api/admin/universities
  * List all universities with statistics
  */
-router.get('/', async (req, res) => {
+router.get('/universities', async (req, res) => {
   try {
     const result = await req.db.query(`
       SELECT
@@ -213,7 +213,7 @@ router.get('/', async (req, res) => {
  * POST /api/admin/universities
  * Add a new university
  */
-router.post('/', validate(UniversityBody), async (req, res) => {
+router.post('/universities', validate(UniversityBody), async (req, res) => {
   const { uni_name, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
   const isOpenEnrollment = open_enrollment === true;
 
@@ -401,7 +401,7 @@ router.post('/', validate(UniversityBody), async (req, res) => {
  * PUT /api/admin/universities/:uni_id
  * Update university details
  */
-router.put('/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
+router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdateBody), async (req, res) => {
   const { uni_id } = req.params;
   const { uni_name, logo_url, society_name, url_slug, open_enrollment, president_discord_id } = req.body;
 
@@ -595,7 +595,7 @@ router.put('/:uni_id', validate(UniIdParams, 'params'), validate(UniversityUpdat
  * DELETE /api/admin/universities/:uni_id
  * Delete university (cascade deletes users, teams, roles)
  */
-router.delete('/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
+router.delete('/universities/:uni_id', validate(UniIdParams, 'params'), async (req, res) => {
   const { uni_id } = req.params;
 
   try {

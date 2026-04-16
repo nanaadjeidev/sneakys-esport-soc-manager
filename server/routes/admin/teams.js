@@ -51,7 +51,7 @@ const TeamActiveBody = z.object({ is_active: z.boolean() });
  * List all teams with filters
  * Query params: uni_id, game_id, team_type, search
  */
-router.get('/', async (req, res) => {
+router.get('/teams', async (req, res) => {
   const { uni_id, game_id, team_type, search, include_inactive } = req.query;
 
   try {
@@ -124,7 +124,7 @@ router.get('/', async (req, res) => {
  * POST /api/admin/teams
  * Create a new team
  */
-router.post('/', validate(TeamBody), async (req, res) => {
+router.post('/teams', validate(TeamBody), async (req, res) => {
   const { team_name, nse_link, nuel_link, uni_id, game_id, captain_id, team_rating } = req.body;
 
   try {
@@ -169,7 +169,7 @@ router.post('/', validate(TeamBody), async (req, res) => {
  * PUT /api/admin/teams/:team_id
  * Update a team
  */
-router.put('/:team_id', validate(TeamIdParams, 'params'), validate(TeamUpdateBody), async (req, res) => {
+router.put('/teams/:team_id', validate(TeamIdParams, 'params'), validate(TeamUpdateBody), async (req, res) => {
   const { team_id } = req.params;
   const { team_name, nse_link, nuel_link, captain_id, team_rating } = req.body;
 
@@ -239,7 +239,7 @@ router.put('/:team_id', validate(TeamIdParams, 'params'), validate(TeamUpdateBod
  * DELETE /api/admin/teams/:team_id
  * Delete a team
  */
-router.delete('/:team_id', validate(TeamIdParams, 'params'), async (req, res) => {
+router.delete('/teams/:team_id', validate(TeamIdParams, 'params'), async (req, res) => {
   const { team_id } = req.params;
 
   try {
@@ -287,7 +287,7 @@ router.delete('/:team_id', validate(TeamIdParams, 'params'), async (req, res) =>
  * PATCH /api/admin/teams/:team_id/active
  * Activate or deactivate a team.
  */
-router.patch('/:team_id/active', validate(TeamIdParams, 'params'), validate(TeamActiveBody), async (req, res) => {
+router.patch('/teams/:team_id/active', validate(TeamIdParams, 'params'), validate(TeamActiveBody), async (req, res) => {
   const { team_id } = req.params;
   const { is_active } = req.body;
 

@@ -8,6 +8,7 @@
 
 import express from 'express';
 import { z } from 'zod';
+import { requireCommitteeMember } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { sanitizeText } from '../../utils/sanitize.js';
 import logger from '../../utils/logger.js';
@@ -29,29 +30,6 @@ const BlockUpsertSchema = z.object({
   block_messages: z.boolean(),
   block_notifications: z.boolean(),
 });
-
-/**
- * Middleware: require the user to be an active committee member of this university.
- */
-async function requireCommitteeMember(req, res, next) {
-  if (!req.session?.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const uniId = req.params.uni_id;
-  try {
-    const r = await req.db.query(
-      `SELECT EXISTS (
-         SELECT 1 FROM usercommitteerole ucr
-         JOIN committeerole cr ON ucr.role_id = cr.role_id
-         WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-       ) AS is_member`,
-      [req.session.userId, uniId]
-    );
-    if (!r.rows[0].is_member) return res.status(403).json({ error: 'Not a committee member' });
-    next();
-  } catch (err) {
-    logger.error(ctx(req, 'mail auth check error'), { err });
-    res.status(500).json({ error: 'Auth check failed' });
-  }
-}
 
 /**
  * GET /api/committee/:uni_id/mail/inbox

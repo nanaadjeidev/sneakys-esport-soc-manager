@@ -230,8 +230,8 @@ Plans:
 **Plans:** 6 plans
 
 Plans:
-- [ ] 11-01-PLAN.md — Wave 0: confirm test baseline (adminRoutes.test.js 60 tests green)
-- [ ] 11-02-PLAN.md — Wave 1: create sendError utility + auth.js middleware (new files only)
+- [x] 11-01-PLAN.md — Wave 0: confirm test baseline (adminRoutes.test.js 60 tests green)
+- [x] 11-02-PLAN.md — Wave 1: create sendError utility + auth.js middleware (new files only)
 - [ ] 11-03-PLAN.md — Wave 1: extract admin sub-routers batch 1 — upload, universities, users, premium, committee, teams, analytics
 - [ ] 11-04-PLAN.md — Wave 1: extract admin sub-routers batch 2 — characters, templates, backups, support-server, scrims-admin, reverification, changelog
 - [ ] 11-05-PLAN.md — Wave 2: wire admin/index.js thin index + delete monolith + full suite green

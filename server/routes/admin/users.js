@@ -50,7 +50,7 @@ const UserUniversityBody = z.object({
  * Search and list users with filters
  * Query params: search, uni_id, verified, is_admin, page, limit
  */
-router.get('/', async (req, res) => {
+router.get('/users', async (req, res) => {
   const {
     search = '',
     uni_id,
@@ -153,7 +153,7 @@ router.get('/', async (req, res) => {
  * GET /api/admin/users/:user_id
  * Get detailed user information including roles and teams
  */
-router.get('/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
+router.get('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -235,7 +235,7 @@ router.get('/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
  * POST /api/admin/users/:user_id/promote-admin
  * Promote user to platform admin
  */
-router.post('/:user_id/promote-admin', validate(UserIdParams, 'params'), async (req, res) => {
+router.post('/users/:user_id/promote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -275,7 +275,7 @@ router.post('/:user_id/promote-admin', validate(UserIdParams, 'params'), async (
  * POST /api/admin/users/:user_id/demote-admin
  * Remove platform admin status
  */
-router.post('/:user_id/demote-admin', validate(UserIdParams, 'params'), async (req, res) => {
+router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   try {
@@ -320,7 +320,7 @@ router.post('/:user_id/demote-admin', validate(UserIdParams, 'params'), async (r
  * PATCH /api/admin/users/:user_id/toggle-alumni
  * Toggle user's alumni status
  */
-router.patch('/:user_id/toggle-alumni', validate(UserIdParams, 'params'), validate(UserAlumniBody), async (req, res) => {
+router.patch('/users/:user_id/toggle-alumni', validate(UserIdParams, 'params'), validate(UserAlumniBody), async (req, res) => {
   const { user_id } = req.params;
   const { is_alumni } = req.body;
 
@@ -358,7 +358,7 @@ router.patch('/:user_id/toggle-alumni', validate(UserIdParams, 'params'), valida
  * Manually set a user's student email and mark them as verified.
  * The DB trigger will reject the email if it doesn't match the university domain.
  */
-router.patch('/:user_id/verify-student', validate(UserIdParams, 'params'), validate(SetStudentEmailBody), async (req, res) => {
+router.patch('/users/:user_id/verify-student', validate(UserIdParams, 'params'), validate(SetStudentEmailBody), async (req, res) => {
   const { user_id } = req.params;
   const { university_email, uni_id } = req.body;
 
@@ -408,7 +408,7 @@ router.patch('/:user_id/verify-student', validate(UserIdParams, 'params'), valid
  * Change a user's university email without verifying them.
  * Sets verified=FALSE so the user must re-verify their email.
  */
-router.patch('/:user_id/university-email', validate(UserIdParams, 'params'), validate(ChangeEmailBody), async (req, res) => {
+router.patch('/users/:user_id/university-email', validate(UserIdParams, 'params'), validate(ChangeEmailBody), async (req, res) => {
   const { user_id } = req.params;
   const { university_email } = req.body;
 
@@ -448,7 +448,7 @@ router.patch('/:user_id/university-email', validate(UserIdParams, 'params'), val
  * DELETE /api/admin/users/:user_id
  * Delete (unregister) a user from the platform
  */
-router.delete('/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
+router.delete('/users/:user_id', validate(UserIdParams, 'params'), async (req, res) => {
   const { user_id } = req.params;
 
   // Prevent self-deletion
@@ -509,7 +509,7 @@ router.delete('/:user_id', validate(UserIdParams, 'params'), async (req, res) =>
  * Switch a user's university. Marks them inactive on active teams from the old university.
  * Pass uni_id: null to remove from all universities.
  */
-router.patch('/:user_id/university', validate(UserIdParams, 'params'), validate(UserUniversityBody), async (req, res) => {
+router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), validate(UserUniversityBody), async (req, res) => {
   const { user_id } = req.params;
   const { uni_id } = req.body; // null to clear, or a uni_id number
 

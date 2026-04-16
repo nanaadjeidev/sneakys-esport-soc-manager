@@ -98,7 +98,7 @@ router.get('/universities/:uni_id/committee', validate(UniIdParams, 'params'), a
  * Manually end a committee role assignment (for term endings)
  * Body: { user_id, role_id }
  */
-router.post('/roles/end', validate(CommitteeEndBody), async (req, res) => {
+router.post('/committee-roles/end', validate(CommitteeEndBody), async (req, res) => {
   const { user_id, role_id } = req.body;
 
   try {
@@ -149,7 +149,7 @@ router.post('/roles/end', validate(CommitteeEndBody), async (req, res) => {
  * View role assignment history
  * Query params: user_id, role_id, uni_id
  */
-router.get('/roles/history', async (req, res) => {
+router.get('/committee-roles/history', async (req, res) => {
   const { user_id, role_id, uni_id } = req.query;
 
   try {
@@ -445,7 +445,7 @@ router.delete('/universities/:uni_id/roles/:role_id/permissions/:permission_id',
  * Assign a committee role to a user
  * Body: { user_id, role_id }
  */
-router.post('/roles/assign', validate(AssignRoleBody), async (req, res) => {
+router.post('/committee-roles/assign', validate(AssignRoleBody), async (req, res) => {
   const { user_id, role_id } = req.body;
 
   try {

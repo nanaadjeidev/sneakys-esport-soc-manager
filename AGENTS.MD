@@ -145,6 +145,31 @@ All branches must use one of the following prefixes:
 * No dead code.
 * No commented-out legacy blocks.
 
+### Route File Size Limit
+
+No single route file (`server/routes/**/*.js`) may exceed **1,000 lines**.
+
+When a route file approaches this limit, split it into domain sub-routers following the committee or admin split patterns:
+- Sub-routers use `express.Router()` (add `{ mergeParams: true }` only if the parent mounts with a param)
+- A thin `index.js` imports and mounts all sub-routers via `router.use('/', subRouter)`
+- Each sub-router defines only the Zod schemas it uses (no shared schema files)
+- Import paths inside sub-routers use `../../` prefix (one level deeper than the original monolith)
+
+### Error Response Convention
+
+All API error responses MUST use the `{ error: string }` shape:
+
+```javascript
+// Correct — use sendError helper from server/utils/errorResponse.js
+import { sendError } from '../../utils/errorResponse.js';
+sendError(res, 500, 'Failed to fetch universities');
+
+// Wrong — do not use { message } for errors
+res.status(500).json({ message: 'Failed to fetch universities' }); // wrong
+```
+
+`{ message: string }` is reserved for SUCCESS confirmations only (e.g. `{ message: 'Done' }`).
+
 ---
 
 ## Database Migrations

@@ -12,7 +12,7 @@ import fs from 'fs';
 import logger from './utils/logger.js';
 import { DbLogTransport } from './utils/dbLogTransport.js';
 import authRoutes from './routes/auth.js';
-import adminRoutes from './routes/admin.js';
+import adminRoutes from './routes/admin/index.js';
 import committeeRoutes from './routes/committee.js';
 import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
