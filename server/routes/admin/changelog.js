@@ -20,6 +20,8 @@ const ChangelogBody = z.object({
   content: z.string().min(1),
 });
 
+const ChangelogIdParams = z.object({ changelog_id: z.coerce.number().int().positive() });
+
 // Helper function to get client IP address
 const getClientIp = (req) => {
   return req.headers['x-forwarded-for']?.split(',')[0] ||
@@ -152,6 +154,62 @@ router.post('/changelog', validate(ChangelogBody), async (req, res) => {
   } catch (error) {
     logger.error('admin.changelog.publish_failed', ctx(req, { error: error?.message }));
     sendError(res, 500, 'Failed to publish changelog');
+  }
+});
+
+/**
+ * PUT /api/admin/changelog/:changelog_id
+ * Update an existing changelog entry (version, title, content).
+ */
+router.put('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'), validate(ChangelogBody), async (req, res) => {
+  const { changelog_id } = req.params;
+  const { version, title, content } = req.body;
+  try {
+    const result = await req.db.query(
+      `UPDATE platform_changelog SET version = $1, title = $2, content = $3
+       WHERE changelog_id = $4
+       RETURNING changelog_id, version, title, content, created_at`,
+      [version, title, content, changelog_id],
+    );
+    if (result.rowCount === 0) return sendError(res, 404, 'Entry not found');
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'changelog_updated',
+      actionDetails: { changelog_id: Number(changelog_id), version, title },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ entry: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.changelog.update_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to update changelog entry');
+  }
+});
+
+/**
+ * DELETE /api/admin/changelog/:changelog_id
+ */
+router.delete('/changelog/:changelog_id', validate(ChangelogIdParams, 'params'), async (req, res) => {
+  const { changelog_id } = req.params;
+  try {
+    const result = await req.db.query(
+      `DELETE FROM platform_changelog WHERE changelog_id = $1 RETURNING version`,
+      [changelog_id],
+    );
+    if (result.rowCount === 0) return sendError(res, 404, 'Entry not found');
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'changelog_deleted',
+      actionDetails: { changelog_id: Number(changelog_id), version: result.rows[0].version },
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    logger.error('admin.changelog.delete_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to delete changelog entry');
   }
 });
 

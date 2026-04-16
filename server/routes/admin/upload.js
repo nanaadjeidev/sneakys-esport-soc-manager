@@ -67,10 +67,10 @@ function getClientIp(req) {
 // ============================================================================
 
 /**
- * POST /api/admin/upload-logo
+ * POST /api/admin/upload/logo
  * Upload a university logo
  */
-router.post('/upload-logo', (req, res, next) => {
+router.post('/upload/logo', (req, res, next) => {
   // Use multer middleware
   upload.single('logo')(req, res, async (err) => {
     if (err) {

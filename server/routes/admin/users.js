@@ -25,6 +25,7 @@ function getClientIp(req) {
 // --- Schemas ---
 
 const UserIdParams = z.object({ user_id: z.coerce.number().int().positive() });
+const UniIdParams = z.object({ uni_id: z.coerce.number().int().positive() });
 
 const UserAlumniBody = z.object({ is_alumni: z.boolean() });
 
@@ -39,6 +40,10 @@ const ChangeEmailBody = z.object({
 
 const UserUniversityBody = z.object({
   uni_id: z.coerce.number().int().positive().nullable(),
+});
+
+const AssignManagerBody = z.object({
+  uni_id: z.coerce.number().int().positive(),
 });
 
 // ============================================================================
@@ -574,6 +579,85 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
   } catch (error) {
     logger.error('admin.user.uni_switch_failed', ctx(req, { event: 'admin.user.uni_switch_failed', error: error?.message || String(error) }));
     sendError(res, 500, 'Failed to switch university');
+  }
+});
+
+/**
+ * POST /api/admin/users/:user_id/assign-manager
+ * Assign user as university manager
+ */
+router.post('/users/:user_id/assign-manager', validate(UserIdParams, 'params'), validate(AssignManagerBody), async (req, res) => {
+  const { user_id } = req.params;
+  const { uni_id } = req.body;
+
+  try {
+    // Check if already assigned
+    const existing = await req.db.query(
+      'SELECT * FROM UniversityManager WHERE manager_id = $1 AND uni_id = $2 AND is_active = TRUE',
+      [user_id, uni_id]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.status(400).json({ error: 'User is already a manager for this university' });
+    }
+
+    // Insert manager assignment
+    const result = await req.db.query(
+      `INSERT INTO UniversityManager (manager_id, uni_id, assigned_by)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [user_id, uni_id, req.adminUser.userId]
+    );
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'assign_university_manager',
+      targetUserId: parseInt(user_id),
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req)
+    });
+
+    res.status(201).json({ manager: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.manager.assign_failed', ctx(req, { event: 'admin.manager.assign_failed', error: error?.message || String(error) }));
+    sendError(res, 500, 'Failed to assign manager');
+  }
+});
+
+/**
+ * DELETE /api/admin/users/:user_id/university-manager/:uni_id
+ * Remove university manager assignment
+ */
+router.delete('/users/:user_id/university-manager/:uni_id', validate(UserIdParams.merge(UniIdParams), 'params'), async (req, res) => {
+  const { user_id, uni_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE UniversityManager
+       SET is_active = FALSE
+       WHERE manager_id = $1 AND uni_id = $2 AND is_active = TRUE
+       RETURNING *`,
+      [user_id, uni_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Manager assignment not found' });
+    }
+
+    // Create audit log
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'remove_university_manager',
+      targetUserId: parseInt(user_id),
+      targetUniId: parseInt(uni_id),
+      ipAddress: getClientIp(req)
+    });
+
+    res.json({ message: 'Manager assignment removed' });
+  } catch (error) {
+    logger.error('admin.manager.remove_failed', ctx(req, { event: 'admin.manager.remove_failed', error: error?.message || String(error) }));
+    sendError(res, 500, 'Failed to remove manager');
   }
 });
 
