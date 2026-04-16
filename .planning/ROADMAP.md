@@ -232,7 +232,7 @@ Plans:
 Plans:
 - [x] 11-01-PLAN.md — Wave 0: confirm test baseline (adminRoutes.test.js 60 tests green)
 - [x] 11-02-PLAN.md — Wave 1: create sendError utility + auth.js middleware (new files only)
-- [ ] 11-03-PLAN.md — Wave 1: extract admin sub-routers batch 1 — upload, universities, users, premium, committee, teams, analytics
-- [ ] 11-04-PLAN.md — Wave 1: extract admin sub-routers batch 2 — characters, templates, backups, support-server, scrims-admin, reverification, changelog
-- [ ] 11-05-PLAN.md — Wave 2: wire admin/index.js thin index + delete monolith + full suite green
-- [ ] 11-06-PLAN.md — Wave 3: update auth import sites in discord-integration.js + mail.js + document conventions in AGENTS.MD
+- [x] 11-03-PLAN.md — Wave 1: extract admin sub-routers batch 1 — upload, universities, users, premium, committee, teams, analytics
+- [x] 11-04-PLAN.md — Wave 1: extract admin sub-routers batch 2 — characters, templates, backups, support-server, scrims-admin, reverification, changelog
+- [x] 11-05-PLAN.md — Wave 2: wire admin/index.js thin index + delete monolith + full suite green
+- [x] 11-06-PLAN.md — Wave 3: update auth import sites in discord-integration.js + mail.js + document conventions in AGENTS.MD
