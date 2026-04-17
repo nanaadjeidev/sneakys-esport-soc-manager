@@ -45,3 +45,4 @@ None - Phase 11 complete.
 
 ### Roadmap Evolution
 - Phase 11 added: Code Quality & Architecture Cleanup — addresses tech debt from April 2026 codebase audit (authorization centralisation, error response standardisation, monolith splits, indexing strategy documentation)
+- Phase 12 added: Test Coverage Increas, fix repeated SQL Joins without indexing strategy
