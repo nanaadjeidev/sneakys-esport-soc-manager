@@ -236,3 +236,19 @@ Plans:
 - [x] 11-04-PLAN.md — Wave 1: extract admin sub-routers batch 2 — characters, templates, backups, support-server, scrims-admin, reverification, changelog
 - [x] 11-05-PLAN.md — Wave 2: wire admin/index.js thin index + delete monolith + full suite green
 - [x] 11-06-PLAN.md — Wave 3: update auth import sites in discord-integration.js + mail.js + document conventions in AGENTS.MD
+
+### Phase 12: Test Coverage Increase + SQL Indexing Strategy
+
+**Goal:** Raise backend test coverage to 70%+ per-file for all committee sub-routes, trials sub-routes, and admin sub-routers; raise discord-integration.js to 50%+; ship a targeted migration adding the two missing indexes on scrim_match; document the indexing strategy in database/README.md.
+**Requirements**: TEST-01, TEST-02, TEST-03, TEST-04, INDEX, DOCS
+**Depends on:** Phase 11
+**Plans:** 7 plans
+
+Plans:
+- [ ] 12-01-PLAN.md — Wave 1: scaffolding — factories.js extensions, admin/ test directory + 14 stubs (migrate adminRoutes.test.js), migration 145, README.md indexing section, EXPLAIN ANALYZE annotations
+- [ ] 12-02-PLAN.md — Wave 2: committee/members.js + committee/meetings.js to 70%+ (TEST-01)
+- [ ] 12-03-PLAN.md — Wave 2: committee/trials-live.js + committee/trials-signups.js to 70%+ (TEST-01, TEST-02)
+- [ ] 12-04-PLAN.md — Wave 3: committee/teams.js + roles.js + page.js + trials.js to 70%+ (TEST-01, TEST-02)
+- [ ] 12-05-PLAN.md — Wave 3: discord-integration.js verify 50%+ + game-servers route tests (TEST-04)
+- [ ] 12-06-PLAN.md — Wave 4: admin sub-routers — reverification, scrims-admin, support-server + 5 moderate-gap files to 70%+ (TEST-03)
+- [ ] 12-07-PLAN.md — Wave 5: full suite + coverage gate + migration applied to dev DB + human sign-off (TEST-01..04, INDEX, DOCS)
