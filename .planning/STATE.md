@@ -3,21 +3,21 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-last_updated: "2026-04-16T14:30:00.000Z"
+last_updated: "2026-04-17T10:00:00.000Z"
 progress:
-  total_phases: 11
-  completed_phases: 11
-  total_plans: 63
-  completed_plans: 63
+  total_phases: 12
+  completed_phases: 12
+  total_plans: 72
+  completed_plans: 72
 ---
 
 # Project State
 
 ## Current Context
-v1.0 milestone complete. Phase 11 (Code Quality & Architecture Cleanup) was successfully executed, splitting the 4,300+ line admin monolith into 14 domain-specific sub-routers, centralizing authentication middleware, and standardizing error responses.
+v1.0 milestone complete. Phase 12 (Test Coverage & Indexing Strategy) was successfully executed, significantly expanding test coverage across Admin and Committee domains, and establishing a formal SQL indexing strategy.
 
 ## Active Phase
-None - Phase 11 complete.
+None - Phase 12 complete.
 
 ## Completed Phases
 - [x] Phase 1: Security Hardening
@@ -31,11 +31,12 @@ None - Phase 11 complete.
 - [x] Phase 9: SEO Enhancement
 - [x] Phase 10: Server Stats & Fixes
 - [x] Phase 11: Code Quality & Architecture Cleanup
+- [x] Phase 12: Test Coverage & Indexing Strategy
 
 ## Recent Decisions & Progress
-- **Phase 11 (Code Quality & Architecture Cleanup)**: Successfully split the 4,382-line `admin.js` monolith into 14 domain-specific sub-routers. Centralized committee-scoped authentication middleware in `server/middleware/auth.js`. Standardized error responses using the `sendError` utility. Updated `AGENTS.MD` with new architectural conventions (1,000-line limit and error shape).
+- **Phase 12 (Test Coverage & Indexing Strategy)**: Increased test coverage by splitting the monolithic `adminRoutes.test.js` into 14 domain-specific files. Added comprehensive integration tests for Committee modules (Meetings, Members, Trials, Teams, etc.). Implemented missing database indexes (Migration 145) and documented the project's Indexing Strategy in `database/README.md`.
+- **Phase 11 (Code Quality & Architecture Cleanup)**: Successfully split the 4,382-line `admin.js` monolith into 14 domain-specific sub-routers. Centralized committee-scoped authentication middleware in `server/middleware/auth.js`.
 - **Phase 10 (Server Stats & Fixes)**: Delivered server stats admin panel, fixed Discord DM notifications, and resolved title screen scaling issues.
-- **Phase 9 (SEO Enhancement)**: Implemented canonical tags, dynamic OG tags, robots.txt, sitemap.xml, and humans.txt.
 
 ## Next Steps
 1. Prepare for production deployment.
@@ -44,5 +45,5 @@ None - Phase 11 complete.
 ## Accumulated Context
 
 ### Roadmap Evolution
-- Phase 11 added: Code Quality & Architecture Cleanup — addresses tech debt from April 2026 codebase audit (authorization centralisation, error response standardisation, monolith splits, indexing strategy documentation)
-- Phase 12 added: Test Coverage Increas, fix repeated SQL Joins without indexing strategy
+- Phase 12: Test Coverage Increase & SQL Indexing Strategy — focused on regression safety and query performance optimization.
+- Phase 11: Code Quality & Architecture Cleanup — addresses tech debt from April 2026 codebase audit.

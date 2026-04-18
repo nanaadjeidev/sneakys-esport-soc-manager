@@ -59,6 +59,9 @@ router.get('/tasks', async (req, res) => {
     if (assigned_to) { query += ` AND t.assigned_to = $${p++}`; params.push(assigned_to); }
     query += ' ORDER BY t.created_at DESC';
 
+    // EXPLAIN ANALYZE:
+    //   Index scan on committeetask via idx_committeetask_uni_id (uni_id = $1)
+    //   Nested loop joins with "User" (assigned_user) and committeerole (assigned_role)
     const result = await req.db.query(query, params);
     res.json({ tasks: result.rows });
   } catch (error) {

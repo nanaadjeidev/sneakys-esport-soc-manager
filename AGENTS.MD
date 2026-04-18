@@ -42,6 +42,7 @@ All features must be implemented with security as a primary concern, not an afte
   * Imported as components or inline SVG
 * Ensure all interactive elements are keyboard accessible.
 * Use semantic HTML.
+* Have appropriate ARIA tags for screen readers.
 
 ### State & Architecture
 

@@ -206,28 +206,30 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5     | 8/8            | Complete | 2026-03-16 |
 | 7     | 6/6            | Complete | 2026-03-16 |
 | 8     | 6/6            | Complete | 2026-03-16 |
-| 9     | 5/5 | Complete   | 2026-03-16 |
-| 10    | 1/4 | In Progress|  |
+| 9     | 5/5            | Complete | 2026-03-16 |
+| 10    | 4/4            | Complete | 2026-04-15 |
+| 11    | 6/6            | Complete | 2026-04-16 |
+| 12    | 7/7            | Complete | 2026-04-17 |
 
 ### Phase 10: Server stats on admin page, investigating discord dm notifications not working, investigating title screen coinciding with the task bar on some displays
 
 **Goal:** Platform admins can view live server health metrics in the admin portal; the Discord notify-unsigned DM uses the correct URL and a bulk query; the homepage hero heading never overlaps the fixed Navbar on any display size.
 **Requirements**: TBD
 **Depends on:** Phase 9
-**Plans:** 1/4 plans executed
+**Status:** Complete
 
 Plans:
-- [ ] 10-01-PLAN.md — Wave 0: test stubs — server-stats cases in adminRoutes.test.js + PLATFORM_URL assertion in discordRoutes.test.js
-- [ ] 10-02-PLAN.md — Wave 1: GET /api/admin/server-stats endpoint + ServerStats.tsx component + AdminDashboard/AdminSidebar wiring
-- [ ] 10-03-PLAN.md — Wave 1: Discord DM fix (PLATFORM_URL + bulk query + message copy) + Homepage.jsx hero title screen fix
-- [ ] 10-04-PLAN.md — Wave 2: Full test suite run + human verification checkpoint
+- [x] 10-01-PLAN.md — Wave 0: test stubs — server-stats cases in adminRoutes.test.js + PLATFORM_URL assertion in discordRoutes.test.js
+- [x] 10-02-PLAN.md — Wave 1: GET /api/admin/server-stats endpoint + ServerStats.tsx component + AdminDashboard/AdminSidebar wiring
+- [x] 10-03-PLAN.md — Wave 1: Discord DM fix (PLATFORM_URL + bulk query + message copy) + Homepage.jsx hero title screen fix
+- [x] 10-04-PLAN.md — Wave 2: Full test suite run + human verification checkpoint
 
 ### Phase 11: Code Quality & Architecture Cleanup
 
 **Goal:** Eliminate the most impactful technical debt items identified in the April 2026 codebase audit — centralise authorization middleware, standardise error response shapes, and split the 4382-line admin.js monolith into domain sub-routers
 **Requirements**: ARCH-ADMIN-SPLIT, ARCH-AUTH-CENTRALISE, ARCH-ERROR-SHAPE, ARCH-DOC
 **Depends on:** Phase 10
-**Plans:** 6 plans
+**Status:** Complete
 
 Plans:
 - [x] 11-01-PLAN.md — Wave 0: confirm test baseline (adminRoutes.test.js 60 tests green)
@@ -242,13 +244,13 @@ Plans:
 **Goal:** Raise backend test coverage to 70%+ per-file for all committee sub-routes, trials sub-routes, and admin sub-routers; raise discord-integration.js to 50%+; ship a targeted migration adding the two missing indexes on scrim_match; document the indexing strategy in database/README.md.
 **Requirements**: TEST-01, TEST-02, TEST-03, TEST-04, INDEX, DOCS
 **Depends on:** Phase 11
-**Plans:** 7 plans
+**Status:** Complete
 
 Plans:
-- [ ] 12-01-PLAN.md — Wave 1: scaffolding — factories.js extensions, admin/ test directory + 14 stubs (migrate adminRoutes.test.js), migration 145, README.md indexing section, EXPLAIN ANALYZE annotations
-- [ ] 12-02-PLAN.md — Wave 2: committee/members.js + committee/meetings.js to 70%+ (TEST-01)
-- [ ] 12-03-PLAN.md — Wave 2: committee/trials-live.js + committee/trials-signups.js to 70%+ (TEST-01, TEST-02)
-- [ ] 12-04-PLAN.md — Wave 3: committee/teams.js + roles.js + page.js + trials.js to 70%+ (TEST-01, TEST-02)
-- [ ] 12-05-PLAN.md — Wave 3: discord-integration.js verify 50%+ + game-servers route tests (TEST-04)
-- [ ] 12-06-PLAN.md — Wave 4: admin sub-routers — reverification, scrims-admin, support-server + 5 moderate-gap files to 70%+ (TEST-03)
-- [ ] 12-07-PLAN.md — Wave 5: full suite + coverage gate + migration applied to dev DB + human sign-off (TEST-01..04, INDEX, DOCS)
+- [x] 12-01-PLAN.md — Wave 1: scaffolding — factories.js extensions, admin/ test directory + 14 stubs (migrate adminRoutes.test.js), migration 145, README.md indexing section, EXPLAIN ANALYZE annotations
+- [x] 12-02-PLAN.md — Wave 2: committee/members.js + committee/meetings.js to 70%+ (TEST-01)
+- [x] 12-03-PLAN.md — Wave 2: committee/trials-live.js + committee/trials-signups.js to 70%+ (TEST-01, TEST-02)
+- [x] 12-04-PLAN.md — Wave 3: committee/teams.js + roles.js + page.js + trials.js to 70%+ (TEST-01, TEST-02)
+- [x] 12-05-PLAN.md — Wave 3: discord-integration.js verify 50%+ + game-servers route tests (TEST-04)
+- [x] 12-06-PLAN.md — Wave 4: admin sub-routers — reverification, scrims-admin, support-server + 5 moderate-gap files to 70%+ (TEST-03)
+- [x] 12-07-PLAN.md — Wave 5: full suite + coverage gate + migration applied to dev DB + human sign-off (TEST-01..04, INDEX, DOCS)

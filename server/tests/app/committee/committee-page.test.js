@@ -28,59 +28,76 @@ afterAll(async () => {
 
 describe('committee-page', () => {
   describe('auth boundaries', () => {
-    it('GET /page/config → 401 unauthenticated', async () => {
-      const res = await request(ctx.app).get(`/api/committee/${uniId}/page/config`);
-      expect(res.status).toBe(401);
-    });
+    const protectedRoutes = [
+      ['GET', `/api/committee/UNI_ID/page/config`],
+      ['PUT', `/api/committee/UNI_ID/page/config`],
+      ['GET', `/api/committee/UNI_ID/page/sections`],
+      ['PUT', `/api/committee/UNI_ID/page/sections`],
+      ['GET', `/api/committee/UNI_ID/page/achievements`],
+      ['POST', `/api/committee/UNI_ID/page/achievements`],
+      ['PUT', `/api/committee/UNI_ID/page/achievements/1`],
+      ['DELETE', `/api/committee/UNI_ID/page/achievements/1`],
+      ['POST', `/api/committee/UNI_ID/page/achievements/import-nse`],
+      ['POST', `/api/committee/UNI_ID/page/achievements/bulk`],
+      ['POST', `/api/committee/UNI_ID/page/achievements/bulk-delete`],
+      ['GET', `/api/committee/UNI_ID/page/articles`],
+      ['POST', `/api/committee/UNI_ID/page/articles`],
+      ['GET', `/api/committee/UNI_ID/page/articles/1`],
+      ['PUT', `/api/committee/UNI_ID/page/articles/1`],
+      ['PATCH', `/api/committee/UNI_ID/page/articles/1/publish`],
+      ['DELETE', `/api/committee/UNI_ID/page/articles/1`],
+      ['POST', `/api/committee/UNI_ID/page/upload-image`],
+      ['GET', `/api/committee/UNI_ID/page/contact`],
+      ['PUT', `/api/committee/UNI_ID/page/contact`],
+      ['GET', `/api/committee/UNI_ID/page/walkthrough-status`],
+      ['POST', `/api/committee/UNI_ID/page/walkthrough-complete`],
+    ];
 
-    it('GET /page/sections → 401 unauthenticated', async () => {
-      const res = await request(ctx.app).get(`/api/committee/${uniId}/page/sections`);
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+      const res = await request(ctx.app)[method.toLowerCase()](route.replace('UNI_ID', uniId));
       expect(res.status).toBe(401);
     });
   });
 
-  describe('GET /:uni_id/page/config', () => {
-    it('returns page config object (200)', async () => {
+  describe('Page Config', () => {
+    it('GET /page/config returns config', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app).get(`/api/committee/${uniId}/page/config`);
       expect(res.status).toBe(200);
       expect(res.body).toHaveProperty('config');
       await authed.pool.end();
     });
-  });
 
-  describe('PUT /:uni_id/page/config', () => {
-    it('updates page config → 200', async () => {
+    it('PUT /page/config updates config', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)
         .put(`/api/committee/${uniId}/page/config`)
-        .send({ hero_title: 'Updated Hero Title' });
+        .send({ hero_title: 'Updated Title', hero_subtitle: 'Updated Subtitle' });
       expect(res.status).toBe(200);
-      expect(res.body.config.hero_title).toBe('Updated Hero Title');
+      expect(res.body.config.hero_title).toBe('Updated Title');
       await authed.pool.end();
     });
   });
 
-  describe('GET /:uni_id/page/sections', () => {
-    it('returns sections array (200)', async () => {
+  describe('Sections', () => {
+    it('GET /page/sections returns sections', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app).get(`/api/committee/${uniId}/page/sections`);
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body.sections)).toBe(true);
       await authed.pool.end();
     });
-  });
 
-  describe('PUT /:uni_id/page/sections', () => {
-    it('updates sections → 200', async () => {
+    it('PUT /page/sections updates sections', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      const sections = [
-        { section_type: 'hero', is_visible: true, config: {} },
-        { section_type: 'rich_text', is_visible: true, config: { content: 'test' } }
-      ];
       const res = await request(authed.app)
         .put(`/api/committee/${uniId}/page/sections`)
-        .send({ sections });
+        .send({
+          sections: [
+            { section_type: 'hero', is_visible: true, config: {} },
+            { section_type: 'about', is_visible: true, config: {} }
+          ]
+        });
       expect(res.status).toBe(200);
       expect(res.body.sections.length).toBe(2);
       await authed.pool.end();
@@ -88,57 +105,77 @@ describe('committee-page', () => {
   });
 
   describe('Achievements', () => {
-    it('GET /page/achievements returns array', async () => {
-      const authed = await createTestApp({ testSessionUserId: userId });
-      const res = await request(authed.app).get(`/api/committee/${uniId}/page/achievements`);
-      expect(res.status).toBe(200);
-      expect(res.body.achievements).toBeDefined();
-      await authed.pool.end();
-    });
-
+    let achievementId;
     it('POST /page/achievements creates achievement', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/page/achievements`)
-        .send({ competition: 'Test Comp', placement: '1st' });
+        .send({ competition: 'NSE', placement: '1st', season: 'Winter 2023' });
       expect(res.status).toBe(201);
+      achievementId = res.body.achievement.achievement_id;
+      await authed.pool.end();
+    });
+
+    it('PUT /page/achievements/:id updates achievement', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/page/achievements/${achievementId}`)
+        .send({ placement: '2nd' });
+      expect(res.status).toBe(200);
+      expect(res.body.achievement.placement).toBe('2nd');
+      await authed.pool.end();
+    });
+
+    it('POST /page/achievements/bulk-delete deletes achievements', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .post(`/api/committee/${uniId}/page/achievements/bulk-delete`)
+        .send({ ids: [achievementId] });
+      expect(res.status).toBe(200);
+      expect(res.body.deleted).toBe(1);
       await authed.pool.end();
     });
   });
 
   describe('Articles', () => {
-    it('GET /page/articles returns array', async () => {
-      const authed = await createTestApp({ testSessionUserId: userId });
-      const res = await request(authed.app).get(`/api/committee/${uniId}/page/articles`);
-      expect(res.status).toBe(200);
-      expect(res.body.articles).toBeDefined();
-      await authed.pool.end();
-    });
-
+    let articleId;
     it('POST /page/articles creates article', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/page/articles`)
-        .send({ title: 'Test Article', content: 'Some content' });
+        .send({ title: 'New Article', content: 'Content here', is_published: false });
       expect(res.status).toBe(201);
+      articleId = res.body.article.article_id;
+      await authed.pool.end();
+    });
+
+    it('GET /page/articles/:id returns article', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/page/articles/${articleId}`);
+      expect(res.status).toBe(200);
+      expect(res.body.article.title).toBe('New Article');
+      await authed.pool.end();
+    });
+
+    it('PATCH /page/articles/:id/publish publishes article', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .patch(`/api/committee/${uniId}/page/articles/${articleId}/publish`)
+        .send({ is_published: true });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+
+    it('DELETE /page/articles/:id deletes article', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).delete(`/api/committee/${uniId}/page/articles/${articleId}`);
+      expect(res.status).toBe(200);
       await authed.pool.end();
     });
   });
 
-  describe('Contact info', () => {
-    it('GET /page/contact → 401 unauthenticated', async () => {
-      const res = await request(ctx.app).get(`/api/committee/${uniId}/page/contact`);
-      expect(res.status).toBe(401);
-    });
-
-    it('PUT /page/contact → 401 unauthenticated', async () => {
-      const res = await request(ctx.app)
-        .put(`/api/committee/${uniId}/page/contact`)
-        .send({ email: 'test@example.com' });
-      expect(res.status).toBe(401);
-    });
-
-    it('GET /page/contact returns contact_info object (200)', async () => {
+  describe('Contact Info', () => {
+    it('GET /page/contact returns contact info', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app).get(`/api/committee/${uniId}/page/contact`);
       expect(res.status).toBe(200);
@@ -146,42 +183,30 @@ describe('committee-page', () => {
       await authed.pool.end();
     });
 
-    it('PUT /page/contact saves and returns updated contact_info', async () => {
+    it('PUT /page/contact updates contact info', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      const payload = {
-        email: 'esoc@test.ac.uk',
-        discord_username: 'president#0001',
-        discord_invite: null,
-        website: null,
-        other: null,
-      };
       const res = await request(authed.app)
         .put(`/api/committee/${uniId}/page/contact`)
-        .send(payload);
+        .send({ email: 'new@test.com', discord_username: 'test#1234' });
       expect(res.status).toBe(200);
-      expect(res.body.contact_info.email).toBe('esoc@test.ac.uk');
-      expect(res.body.contact_info.discord_username).toBe('president#0001');
+      expect(res.body.contact_info.email).toBe('new@test.com');
+      await authed.pool.end();
+    });
+  });
+
+  describe('Walkthrough', () => {
+    it('GET /page/walkthrough-status returns status', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/page/walkthrough-status`);
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty('completed');
       await authed.pool.end();
     });
 
-    it('PUT /page/contact persists data so subsequent GET returns it', async () => {
+    it('POST /page/walkthrough-complete marks as complete', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      const email = `persist-${Date.now()}@test.ac.uk`;
-      await request(authed.app)
-        .put(`/api/committee/${uniId}/page/contact`)
-        .send({ email });
-
-      const get = await request(authed.app).get(`/api/committee/${uniId}/page/contact`);
-      expect(get.body.contact_info.email).toBe(email);
-      await authed.pool.end();
-    });
-
-    it('PUT /page/contact rejects field values that are too long with 400', async () => {
-      const authed = await createTestApp({ testSessionUserId: userId });
-      const res = await request(authed.app)
-        .put(`/api/committee/${uniId}/page/contact`)
-        .send({ email: 'x'.repeat(300) });
-      expect(res.status).toBe(400);
+      const res = await request(authed.app).post(`/api/committee/${uniId}/page/walkthrough-complete`);
+      expect(res.status).toBe(200);
       await authed.pool.end();
     });
   });

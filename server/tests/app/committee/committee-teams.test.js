@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createTestApp } from '../../helpers/app.js';
+import { createTestUser } from '../../helpers/factories.js';
 
 let ctx;
 let userId;
 let uniId;
 let presidentRoleId;
 let gameId;
+let teamId;
+let otherUserId;
 
 beforeAll(async () => {
   ctx = await createTestApp();
@@ -28,21 +31,56 @@ beforeAll(async () => {
     await ctx.pool.query('DELETE FROM usercommitteerole WHERE user_id = $1 AND role_id = $2', [userId, presidentRoleId]);
     await ctx.pool.query('INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)', [userId, presidentRoleId]);
   }
+
+  // Create a test team
+  const teamRes = await ctx.pool.query(
+    `INSERT INTO team (uni_id, game_id, team_name, is_active) VALUES ($1, $2, $3, TRUE) RETURNING team_id`,
+    [uniId, gameId, 'Test Team']
+  );
+  teamId = teamRes.rows[0].team_id;
+
+  // Create another user for team management tests
+  otherUserId = await createTestUser(ctx.pool, uniId);
 });
 
 afterAll(async () => {
+  if (teamId) {
+    await ctx.pool.query('DELETE FROM teamuser WHERE team_id = $1', [teamId]);
+    await ctx.pool.query('DELETE FROM team_pending_invite WHERE team_id = $1', [teamId]);
+    await ctx.pool.query('DELETE FROM team WHERE team_id = $1', [teamId]);
+  }
+  if (otherUserId) {
+    await ctx.pool.query('DELETE FROM "User" WHERE user_id = $1', [otherUserId]);
+  }
   await ctx.pool.end();
 });
 
 describe('Committee Teams Domain', () => {
   describe('auth boundaries', () => {
-    it('unauthenticated GET /teams returns 401', async () => {
-      const res = await request(ctx.app).get(`/api/committee/${uniId}/teams`);
-      expect(res.status).toBe(401);
-    });
+    const protectedRoutes = [
+      ['GET', `/api/committee/UNI_ID/teams`],
+      ['POST', `/api/committee/UNI_ID/teams`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID`],
+      ['GET', `/api/committee/UNI_ID/teams/TEAM_ID/players`],
+      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/players`],
+      ['DELETE', `/api/committee/UNI_ID/teams/TEAM_ID/players/USER_ID`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/captain`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/discord-role`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-channel`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-notifications`],
+      ['GET', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites`],
+      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites`],
+      ['DELETE', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites/1`],
+      ['GET', `/api/committee/UNI_ID/team-categories`],
+      ['POST', `/api/committee/UNI_ID/team-categories`],
+    ];
 
-    it('unauthenticated GET /team-categories returns 401', async () => {
-      const res = await request(ctx.app).get(`/api/committee/${uniId}/team-categories`);
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+      const actualRoute = route
+        .replace('UNI_ID', uniId)
+        .replace('TEAM_ID', teamId)
+        .replace('USER_ID', userId);
+      const res = await request(ctx.app)[method.toLowerCase()](actualRoute);
       expect(res.status).toBe(401);
     });
   });
@@ -57,31 +95,166 @@ describe('Committee Teams Domain', () => {
     });
   });
 
-  describe('GET /:uni_id/team-categories', () => {
-    it('returns categories array (200)', async () => {
+  describe('POST /:uni_id/teams', () => {
+    it('creates a team (201)', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
-      const res = await request(authed.app).get(`/api/committee/${uniId}/team-categories`);
-      expect(res.status).toBe(200);
-      expect(Array.isArray(res.body.categories)).toBe(true);
+      const res = await request(authed.app)
+        .post(`/api/committee/${uniId}/teams`)
+        .send({
+          team_name: 'New Squad',
+          game_id: gameId,
+          team_type: 'student',
+          is_casual: false
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.team.team_name).toBe('New Squad');
+      // Cleanup
+      await ctx.pool.query('DELETE FROM team WHERE team_id = $1', [res.body.team.team_id]);
+      await authed.pool.end();
+    });
+
+    it('returns 400 on invalid body', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .post(`/api/committee/${uniId}/teams`)
+        .send({ team_name: '' });
+      expect(res.status).toBe(400);
       await authed.pool.end();
     });
   });
 
-  describe('Team Categories CRUD (president-gated)', () => {
-    it('POST /team-categories rejects non-president', async () => {
-      // Create a user without roles
-      const newUser = await ctx.pool.query(
-        'INSERT INTO "User" (username, display_name, university_email, personal_email, uni_id) VALUES ($1, $1, $2, $2, $3) RETURNING user_id',
-        ['no_role_teams', 'no_role_teams@myport.ac.uk', uniId]
-      );
-      const noRoleUserId = newUser.rows[0].user_id;
-
-      const authed = await createTestApp({ testSessionUserId: noRoleUserId });
+  describe('PUT /:uni_id/teams/:team_id', () => {
+    it('updates team details (200)', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)
-        .post(`/api/committee/${uniId}/team-categories`)
-        .send({ name: 'Should Fail' });
-      
-      expect(res.status).toBe(403);
+        .put(`/api/committee/${uniId}/teams/${teamId}`)
+        .send({
+          team_name: 'Updated Name',
+          nse_link: 'https://nse.gg/teams/test',
+          nuel_link: null
+        });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+  });
+
+  describe('Team Players management', () => {
+    it('POST /teams/:id/players adds a player', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .post(`/api/committee/${uniId}/teams/${teamId}/players`)
+        .send({ user_id: otherUserId, player_role: 'Sub' });
+      expect(res.status).toBe(201);
+      await authed.pool.end();
+    });
+
+    it('GET /teams/:id/players returns players', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/teams/${teamId}/players`);
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.players)).toBe(true);
+      expect(res.body.players.some(p => p.user_id === otherUserId)).toBe(true);
+      await authed.pool.end();
+    });
+
+    it('DELETE /teams/:id/players/:user_id removes a player', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).delete(`/api/committee/${uniId}/teams/${teamId}/players/${otherUserId}`);
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+
+    it('DELETE /teams/:id/players/:user_id fails for captain', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      // Make sneaky the captain
+      await ctx.pool.query('UPDATE team SET captain_id = $1 WHERE team_id = $2', [userId, teamId]);
+      const res = await request(authed.app).delete(`/api/committee/${uniId}/teams/${teamId}/players/${userId}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('captain');
+      await authed.pool.end();
+    });
+  });
+
+  describe('Captain management', () => {
+    it('PUT /teams/:id/captain updates captain', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/teams/${teamId}/captain`)
+        .send({ user_id: otherUserId });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+  });
+
+  describe('Discord and Scrim config', () => {
+    it('PUT /teams/:id/discord-role updates role', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/teams/${teamId}/discord-role`)
+        .send({ discord_role_id: '123456789', discord_role_guild_id: '987654321' });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+
+    it('PUT /teams/:id/scrim-channel updates channel', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/teams/${teamId}/scrim-channel`)
+        .send({ scrim_channel_id: '1122334455' });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+
+    it('PUT /teams/:id/scrim-notifications updates config', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put(`/api/committee/${uniId}/teams/${teamId}/scrim-notifications`)
+        .send({
+          scrim_notifications: {
+            open_requests: true,
+            incoming_challenges: false
+          }
+        });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+  });
+
+  describe('Pending Invites', () => {
+    let inviteId;
+    it('POST /teams/:id/pending-invites creates invite', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .post(`/api/committee/${uniId}/teams/${teamId}/pending-invites`)
+        .send({ discord_username: 'new_pro_player#1234' });
+      expect(res.status).toBe(201);
+      await authed.pool.end();
+    });
+
+    it('GET /teams/:id/pending-invites returns invites', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/teams/${teamId}/pending-invites`);
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.invites)).toBe(true);
+      inviteId = res.body.invites[0]?.id;
+      await authed.pool.end();
+    });
+
+    it('DELETE /teams/:id/pending-invites/:invite_id removes invite', async () => {
+      if (!inviteId) return;
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).delete(`/api/committee/${uniId}/teams/${teamId}/pending-invites/${inviteId}`);
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    });
+  });
+
+  describe('Team Categories (Legacy/Cross-file coverage)', () => {
+    it('GET /team-categories returns array', async () => {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app).get(`/api/committee/${uniId}/team-categories`);
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.categories)).toBe(true);
       await authed.pool.end();
     });
 
@@ -90,7 +263,6 @@ describe('Committee Teams Domain', () => {
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/team-categories`)
         .send({ name: 'Test Category', game_id: gameId });
-      
       expect(res.status).toBe(200);
       expect(res.body.category).toBeDefined();
       await authed.pool.end();

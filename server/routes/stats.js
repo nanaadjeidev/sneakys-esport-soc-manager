@@ -66,6 +66,10 @@ router.get('/', async (req, res) => {
       db.query('SELECT COUNT(*) FROM University WHERE is_hidden = FALSE'),
       db.query('SELECT COUNT(*) FROM Team t JOIN University u ON u.uni_id = t.uni_id WHERE u.is_hidden = FALSE'),
       db.query("SELECT COUNT(*) FROM TrialSession ts JOIN University u ON u.uni_id = ts.uni_id WHERE ts.status = 'closed' AND u.is_hidden = FALSE"),
+      // EXPLAIN ANALYZE:
+      //   Index scan on scrim_match via idx_scrim_match_status (status = 'completed')
+      //   Index scan on scrim_match via idx_scrim_match_challenger_team_id / challenged_team_id
+      //   Hash joins on Team and University tables
       db.query("SELECT COUNT(*) FROM scrim_match sm JOIN Team tc ON tc.team_id = sm.challenger_team_id JOIN University uc ON uc.uni_id = tc.uni_id JOIN Team td ON td.team_id = sm.challenged_team_id JOIN University ud ON ud.uni_id = td.uni_id WHERE sm.status = 'completed' AND uc.is_hidden = FALSE AND ud.is_hidden = FALSE"),
       db.query("SELECT value FROM platform_config WHERE key = 'support_server_invite'"),
       fetchOwnerDiscordUsername(),
