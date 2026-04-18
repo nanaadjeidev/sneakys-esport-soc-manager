@@ -19,4 +19,4 @@ afterAll(async () => {
   await ctx.pool.end();
 });
 
-describe('TODO', () => {});
+it.todo('changelog admin routes — placeholder for future tests');
