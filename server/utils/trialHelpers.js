@@ -23,6 +23,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
       try {
         const parsed = JSON.parse(raw);
         return parsed ?? fallback;
+      } catch {
         return fallback;
       }
     }
