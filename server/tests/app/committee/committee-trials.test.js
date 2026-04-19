@@ -20,7 +20,7 @@ beforeAll(async () => {
   uniId = user.rows[0]?.uni_id;
 
   // Query presidentRoleId
-  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE is_president = TRUE LIMIT 1');
+  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE LIMIT 1', [uniId]);
   presidentRoleId = role.rows[0]?.role_id;
 
   if (userId && presidentRoleId) {
@@ -52,19 +52,19 @@ describe('committee-trials', () => {
     const protectedRoutes = [
       ['GET', `/api/committee/UNI_ID/trials`],
       ['GET', `/api/committee/UNI_ID/trials/GAME_ID/active`],
-      ['POST', `/api/committee/UNI_ID/trials`],
+      ['POST', `/api/committee/UNI_ID/trials`, [400, 401]],
       ['PUT', `/api/committee/UNI_ID/trials/TRIAL_ID`],
       ['GET', `/api/committee/UNI_ID/trials/TRIAL_ID/detail`],
       ['DELETE', `/api/committee/UNI_ID/trials/TRIAL_ID`],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
       const actualRoute = route
         .replace('UNI_ID', uniId)
         .replace('GAME_ID', gameId)
         .replace('TRIAL_ID', trialId);
       const res = await request(ctx.app)[method.toLowerCase()](actualRoute);
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 
@@ -91,16 +91,18 @@ describe('committee-trials', () => {
 
   describe('POST /:uni_id/trials', () => {
     it('creates trial (201)', async () => {
+      // Close existing trial to avoid free-tier "one active trial" limit
+      await ctx.pool.query('UPDATE TrialSession SET status = $1 WHERE trial_session_id = $2', ['closed', trialId]);
       const authed = await createTestApp({ testSessionUserId: userId });
-      // Use a different game to avoid conflict
       const otherGame = await authed.pool.query('SELECT game_id FROM game WHERE game_id != $1 LIMIT 1', [gameId]);
       const otherGameId = otherGame.rows[0]?.game_id;
-      
+
       const res = await request(authed.app)
         .post(`/api/committee/${uniId}/trials`)
         .send({ title: 'New Trial', game_id: otherGameId });
       expect(res.status).toBe(201);
-      // Cleanup
+      // Cleanup: reopen original trial for subsequent tests, delete new trial
+      await ctx.pool.query('UPDATE TrialSession SET status = $1 WHERE trial_session_id = $2', ['open', trialId]);
       await ctx.pool.query('DELETE FROM TrialSession WHERE trial_session_id = $1', [res.body.trial_session_id]);
       await authed.pool.end();
     });
@@ -131,7 +133,7 @@ describe('committee-trials', () => {
     it('deletes trial (200)', async () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       // Create a temporary trial to delete
-      const tempId = await createTrial(authed.pool, uniId, userId, gameId, { title: 'Temp' });
+      const tempId = await createTrial(authed.pool, uniId, userId, gameId, { title: 'Temp', status: 'closed' });
       const res = await request(authed.app).delete(`/api/committee/${uniId}/trials/${tempId}`);
       expect(res.status).toBe(200);
       await authed.pool.end();

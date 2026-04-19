@@ -122,8 +122,8 @@ export async function createTestUser(pool, uniId, overrides = {}) {
   const username = overrides.username ?? `testuser_${Date.now()}`;
   const email = overrides.email ?? `${username}@test.example.com`;
   const res = await pool.query(
-    `INSERT INTO "User" (username, display_name, university_email, personal_email, uni_id)
-     VALUES ($1, $1, $2, $2, $3) RETURNING user_id`,
+    `INSERT INTO "User" (username, display_name, personal_email, uni_id)
+     VALUES ($1, $1, $2, $3) RETURNING user_id`,
     [username, email, uniId]
   );
   return res.rows[0].user_id;

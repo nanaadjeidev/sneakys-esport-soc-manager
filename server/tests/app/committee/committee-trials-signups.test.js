@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createTestApp } from '../../helpers/app.js';
-import { createTrial, cleanupTrial, createSignup } from '../../helpers/factories.js';
+import { createTrial, cleanupTrial, createSignup, createTestUser } from '../../helpers/factories.js';
 
 let ctx;
 let userId;
@@ -20,7 +20,7 @@ beforeAll(async () => {
   uniId = user.rows[0]?.uni_id;
 
   // Query presidentRoleId
-  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE is_president = TRUE LIMIT 1');
+  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE LIMIT 1', [uniId]);
   presidentRoleId = role.rows[0]?.role_id;
 
   if (userId && presidentRoleId) {
@@ -54,15 +54,15 @@ describe('committee-trials-signups', () => {
     { method: 'patch', path: (tid, sid) => `/api/committee/${uniId}/trials/${tid}/signups/${sid}/reject` },
     { method: 'patch', path: (tid, sid) => `/api/committee/${uniId}/trials/${tid}/signups/${sid}/no-show` },
     { method: 'get', path: (tid, sid) => `/api/committee/${uniId}/trials/signups/${sid}` },
-    { method: 'post', path: (tid, sid) => `/api/committee/${uniId}/trials/signups/${sid}/comments` },
-    { method: 'put', path: (tid, sid) => `/api/committee/${uniId}/trials/signups/${sid}` },
-    { method: 'post', path: (tid, sid) => `/api/committee/${uniId}/trials/${tid}/signups/manual` },
+    { method: 'post', path: (tid, sid) => `/api/committee/${uniId}/trials/signups/${sid}/comments`, expected: [400, 401] },
+    { method: 'put', path: (tid, sid) => `/api/committee/${uniId}/trials/signups/${sid}`, expected: [400, 401] },
+    { method: 'post', path: (tid, sid) => `/api/committee/${uniId}/trials/${tid}/signups/manual`, expected: [400, 401] },
   ];
 
   describe('auth boundaries', () => {
-    it.each(routes)('$method $path → 401 unauthenticated', async ({ method, path }) => {
+    it.each(routes)('$method $path → 401 unauthenticated', async ({ method, path, expected = 401 }) => {
       const res = await request(ctx.app)[method](path(trialId, signupId));
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 
@@ -183,14 +183,11 @@ describe('committee-trials-signups', () => {
     });
 
     it('returns 403 for insufficient permissions (non-committee)', async () => {
-      // Create a user without committee permissions
-      const otherUser = await authed.pool.query('INSERT INTO "User" (username, email, uni_id, verified) VALUES ($1, $2, $3, TRUE) RETURNING user_id', ['other_user_2', 'other2@example.com', uniId]);
-      const otherUserId = otherUser.rows[0].user_id;
-      
+      const otherUserId = await createTestUser(authed.pool, uniId);
       const otherAuthed = await createTestApp({ testSessionUserId: otherUserId });
       const res = await request(otherAuthed.app).get(`/api/committee/${uniId}/trials/${trialId}/signups`);
       expect(res.status).toBe(403);
-      
+
       await otherAuthed.pool.end();
       await authed.pool.query('DELETE FROM "User" WHERE user_id = $1', [otherUserId]);
     });

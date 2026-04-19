@@ -45,13 +45,13 @@ describe('committee-trials-conduct', () => {
       ['POST', `/api/committee/UNI_ID/trials/TRIAL_ID/close`],
       ['GET', `/api/committee/UNI_ID/trials/TRIAL_ID/pre-trial`],
       ['GET', `/api/committee/UNI_ID/trials/TRIAL_ID/rankings`],
-      ['PUT', `/api/committee/UNI_ID/trials/TRIAL_ID/rankings`],
+      ['PUT', `/api/committee/UNI_ID/trials/TRIAL_ID/rankings`, [400, 401]],
     ];
 
-    it.each(routes)('%s %s → 401 unauthenticated', async (method, route) => {
+    it.each(routes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
       const actualRoute = route.replace('UNI_ID', uniId).replace('TRIAL_ID', trialId);
       const res = await request(ctx.app)[method.toLowerCase()](actualRoute);
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 

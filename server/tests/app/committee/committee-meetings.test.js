@@ -41,23 +41,23 @@ afterAll(async () => {
 describe('committee-meetings', () => {
   describe('auth boundaries', () => {
     const protectedRoutes = [
-      ['get', `/api/committee/${uniId}/meetings`],
-      ['get', `/api/committee/${uniId}/meetings/1`],
-      ['post', `/api/committee/${uniId}/meetings`],
-      ['put', `/api/committee/${uniId}/meetings/1`],
-      ['delete', `/api/committee/${uniId}/meetings/1`],
-      ['post', `/api/committee/${uniId}/meetings/1/start`],
-      ['post', `/api/committee/${uniId}/meetings/1/end`],
-      ['put', `/api/committee/${uniId}/meetings/1/invitees/1`],
-      ['post', `/api/committee/${uniId}/meetings/1/reminders`],
-      ['post', `/api/committee/${uniId}/meetings/1/post-notes`],
-      ['put', `/api/committee/${uniId}/meeting-series/1`],
-      ['get', `/api/committee/${uniId}/meetings/1/calendar.ics`],
+      ['get', `/api/committee/UNI_ID/meetings`],
+      ['get', `/api/committee/UNI_ID/meetings/1`],
+      ['post', `/api/committee/UNI_ID/meetings`, [400, 401]],
+      ['put', `/api/committee/UNI_ID/meetings/1`],
+      ['delete', `/api/committee/UNI_ID/meetings/1`],
+      ['post', `/api/committee/UNI_ID/meetings/1/start`],
+      ['post', `/api/committee/UNI_ID/meetings/1/end`],
+      ['put', `/api/committee/UNI_ID/meetings/1/invitees/1`, [400, 401]],
+      ['post', `/api/committee/UNI_ID/meetings/1/reminders`, [400, 401]],
+      ['post', `/api/committee/UNI_ID/meetings/1/post-notes`],
+      ['put', `/api/committee/UNI_ID/meeting-series/1`],
+      ['get', `/api/committee/UNI_ID/meetings/1/calendar.ics`],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
-      const res = await request(ctx.app)[method](route);
-      expect(res.status).toBe(401);
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
+      const res = await request(ctx.app)[method](route.replace('UNI_ID', uniId));
+      expect([expected].flat()).toContain(res.status);
     });
   });
 

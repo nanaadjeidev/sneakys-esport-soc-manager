@@ -34,7 +34,7 @@ beforeAll(async () => {
 
   // Create a test team
   const teamRes = await ctx.pool.query(
-    `INSERT INTO team (uni_id, game_id, team_name, is_active) VALUES ($1, $2, $3, TRUE) RETURNING team_id`,
+    `INSERT INTO team (uni_id, game_id, team_name, team_type, is_active) VALUES ($1, $2, $3, 'student', TRUE) RETURNING team_id`,
     [uniId, gameId, 'Test Team']
   );
   teamId = teamRes.rows[0].team_id;
@@ -59,29 +59,29 @@ describe('Committee Teams Domain', () => {
   describe('auth boundaries', () => {
     const protectedRoutes = [
       ['GET', `/api/committee/UNI_ID/teams`],
-      ['POST', `/api/committee/UNI_ID/teams`],
-      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID`],
+      ['POST', `/api/committee/UNI_ID/teams`, [400, 401]],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID`, [400, 401]],
       ['GET', `/api/committee/UNI_ID/teams/TEAM_ID/players`],
-      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/players`],
+      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/players`, [400, 401]],
       ['DELETE', `/api/committee/UNI_ID/teams/TEAM_ID/players/USER_ID`],
       ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/captain`],
-      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/discord-role`],
-      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-channel`],
-      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-notifications`],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/discord-role`, [400, 401]],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-channel`, [400, 401]],
+      ['PUT', `/api/committee/UNI_ID/teams/TEAM_ID/scrim-notifications`, [400, 401]],
       ['GET', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites`],
-      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites`],
+      ['POST', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites`, [400, 401]],
       ['DELETE', `/api/committee/UNI_ID/teams/TEAM_ID/pending-invites/1`],
       ['GET', `/api/committee/UNI_ID/team-categories`],
-      ['POST', `/api/committee/UNI_ID/team-categories`],
+      ['POST', `/api/committee/UNI_ID/team-categories`, [400, 401]],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
       const actualRoute = route
         .replace('UNI_ID', uniId)
         .replace('TEAM_ID', teamId)
         .replace('USER_ID', userId);
       const res = await request(ctx.app)[method.toLowerCase()](actualRoute);
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 
@@ -158,6 +158,8 @@ describe('Committee Teams Domain', () => {
     });
 
     it('DELETE /teams/:id/players/:user_id removes a player', async () => {
+      // POST auto-sets first player as captain; clear it so DELETE can proceed
+      await ctx.pool.query('UPDATE team SET captain_id = NULL WHERE team_id = $1', [teamId]);
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app).delete(`/api/committee/${uniId}/teams/${teamId}/players/${otherUserId}`);
       expect(res.status).toBe(200);

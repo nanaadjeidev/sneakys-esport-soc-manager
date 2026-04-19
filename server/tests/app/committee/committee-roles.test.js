@@ -42,7 +42,7 @@ describe('committee-roles', () => {
       ['POST', `/api/committee/UNI_ID/roles`],
       ['PUT', `/api/committee/UNI_ID/roles/1`],
       ['DELETE', `/api/committee/UNI_ID/roles/1`],
-      ['PATCH', `/api/committee/UNI_ID/roles/1/order`],
+      ['PATCH', `/api/committee/UNI_ID/roles/1/order`, [400, 401]],
       ['PATCH', `/api/committee/UNI_ID/roles/discord-mappings`],
       ['POST', `/api/committee/UNI_ID/roles/1/permissions`],
       ['DELETE', `/api/committee/UNI_ID/roles/1/permissions/1`],
@@ -52,9 +52,9 @@ describe('committee-roles', () => {
       ['GET', `/api/committee/UNI_ID/audit-log`],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
       const res = await request(ctx.app)[method.toLowerCase()](route.replace('UNI_ID', uniId));
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 

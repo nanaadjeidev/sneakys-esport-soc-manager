@@ -211,13 +211,12 @@ router.post('/:trial_session_id/observer-token', validate(UniTrialParams, 'param
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialCheck.rows[0].game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-    const token = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
     const expiresAt = new Date(Date.now() + (expires_in_hours || 24) * 3600 * 1000);
 
     const result = await req.db.query(
-      `INSERT INTO trial_observer_token (trial_session_id, token, expires_at, created_by, label)
-       VALUES ($1, $2, $3, $4, $5) RETURNING token, expires_at`,
-      [trial_session_id, token, expiresAt, req.session.userId, label || null]
+      `INSERT INTO trial_observer_token (session_id, expires_at, created_by, label)
+       VALUES ($1, $2, $3, $4) RETURNING token_id as token, expires_at`,
+      [trial_session_id, expiresAt, req.session.userId, label || null]
     );
 
     res.status(201).json({ token: result.rows[0] });

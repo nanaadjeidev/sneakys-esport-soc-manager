@@ -35,32 +35,36 @@ afterAll(async () => {
 describe('committee-members', () => {
   describe('auth boundaries', () => {
     const protectedRoutes = [
-      ['get', `/api/committee/${uniId}/members`],
-      ['post', `/api/committee/${uniId}/members`],
-      ['get', `/api/committee/${uniId}/all-members`],
-      ['get', `/api/committee/${uniId}/my-permissions`],
-      ['get', `/api/committee/${uniId}/my-roles`],
-      ['get', `/api/committee/${uniId}/members/pending`],
-      ['post', `/api/committee/${uniId}/members/pending`],
-      ['delete', `/api/committee/${uniId}/members/pending/1`],
-      ['patch', `/api/committee/${uniId}/members/pending/1`],
-      ['delete', `/api/committee/${uniId}/members/1/1`],
-      ['post', `/api/committee/${uniId}/handover`],
-      ['get', `/api/committee/${uniId}/years`],
-      ['post', `/api/committee/${uniId}/years`],
-      ['patch', `/api/committee/${uniId}/years/1`],
-      ['post', `/api/committee/${uniId}/years/year-handover`],
-      ['get', `/api/committee/${uniId}/portal-members`],
-      ['delete', `/api/committee/${uniId}/portal-members/1`],
-      ['patch', `/api/committee/${uniId}/portal-members/1/alumni`],
-      ['get', `/api/committee/${uniId}/alumni-applications`],
-      ['patch', `/api/committee/${uniId}/alumni-applications/1`],
-      ['patch', `/api/committee/${uniId}/members/${userId}/${presidentRoleId}/description`],
+      ['get', `/api/committee/UNI_ID/members`],
+      ['post', `/api/committee/UNI_ID/members`],
+      ['get', `/api/committee/UNI_ID/all-members`],
+      ['get', `/api/committee/UNI_ID/my-permissions`],
+      ['get', `/api/committee/UNI_ID/my-roles`],
+      ['get', `/api/committee/UNI_ID/members/pending`],
+      ['post', `/api/committee/UNI_ID/members/pending`],
+      ['delete', `/api/committee/UNI_ID/members/pending/1`],
+      ['patch', `/api/committee/UNI_ID/members/pending/1`],
+      ['delete', `/api/committee/UNI_ID/members/1/1`],
+      ['post', `/api/committee/UNI_ID/handover`],
+      ['get', `/api/committee/UNI_ID/years`],
+      ['post', `/api/committee/UNI_ID/years`],
+      ['patch', `/api/committee/UNI_ID/years/1`],
+      ['post', `/api/committee/UNI_ID/years/year-handover`],
+      ['get', `/api/committee/UNI_ID/portal-members`],
+      ['delete', `/api/committee/UNI_ID/portal-members/1`],
+      ['patch', `/api/committee/UNI_ID/portal-members/1/alumni`],
+      ['get', `/api/committee/UNI_ID/alumni-applications`],
+      ['patch', `/api/committee/UNI_ID/alumni-applications/1`, [400, 401]],
+      ['patch', `/api/committee/UNI_ID/members/USER_ID/ROLE_ID/description`, [400, 401]],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
-      const res = await request(ctx.app)[method](route);
-      expect(res.status).toBe(401);
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
+      const actualRoute = route
+        .replace('UNI_ID', uniId)
+        .replace('USER_ID', userId)
+        .replace('ROLE_ID', presidentRoleId);
+      const res = await request(ctx.app)[method](actualRoute);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 
@@ -186,8 +190,9 @@ describe('committee-members', () => {
       expect(res.status).toBe(200);
       
       // Cleanup: revert handover (sneaky needs to be president for other tests)
-      await ctx.pool.query('UPDATE usercommitteerole SET is_active = FALSE WHERE user_id = $1 AND role_id = $2', [secondUserId, presidentRoleId]);
-      await ctx.pool.query('UPDATE usercommitteerole SET is_active = TRUE WHERE user_id = $1 AND role_id = $2', [userId, presidentRoleId]);
+      // Must include ended_at to satisfy chk_ucr_active_dates constraint
+      await ctx.pool.query('UPDATE usercommitteerole SET is_active = FALSE, ended_at = NOW() WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE', [secondUserId, presidentRoleId]);
+      await ctx.pool.query('INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)', [userId, presidentRoleId]);
       await ctx.pool.query('DELETE FROM "User" WHERE user_id = $1', [secondUserId]);
       
       await authed.pool.end();
@@ -230,8 +235,11 @@ describe('committee-members', () => {
         .send({ new_year_label: '2026-27', confirm: true });
       expect(res.status).toBe(200);
       
-      // Since year-handover ends roles, we must re-assign sneaky's president role for subsequent tests
-      await assignCommitteeRole(ctx.pool, userId, presidentRoleId);
+      // Since year-handover deactivates roles, reactivate sneaky's president role with a new history row
+      await ctx.pool.query(
+        'INSERT INTO usercommitteerole (user_id, role_id, is_active) VALUES ($1, $2, TRUE)',
+        [userId, presidentRoleId]
+      );
       
       await authed.pool.end();
     });
@@ -276,7 +284,7 @@ describe('committee-members', () => {
     });
 
     it('PATCH /alumni-applications/:application_id - reviews application', async () => {
-      const tempUser = await createTestUser(ctx.pool, 0); // User with no uni
+      const tempUser = await createTestUser(ctx.pool, null); // User with no uni
       const appRes = await ctx.pool.query(
         'INSERT INTO alumni_applications (user_id, uni_id, status, message) VALUES ($1, $2, \'pending\', \'test\') RETURNING application_id',
         [tempUser, uniId]

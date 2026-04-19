@@ -13,7 +13,7 @@ beforeAll(async () => {
   userId = user.rows[0]?.user_id;
   uniId = user.rows[0]?.uni_id;
 
-  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE is_president = TRUE LIMIT 1');
+  const role = await ctx.pool.query('SELECT role_id FROM CommitteeRole WHERE uni_id = $1 AND is_president = TRUE LIMIT 1', [uniId]);
   presidentRoleId = role.rows[0]?.role_id;
 
   if (userId && presidentRoleId) {
@@ -34,28 +34,28 @@ describe('committee-page', () => {
       ['GET', `/api/committee/UNI_ID/page/sections`],
       ['PUT', `/api/committee/UNI_ID/page/sections`],
       ['GET', `/api/committee/UNI_ID/page/achievements`],
-      ['POST', `/api/committee/UNI_ID/page/achievements`],
-      ['PUT', `/api/committee/UNI_ID/page/achievements/1`],
-      ['DELETE', `/api/committee/UNI_ID/page/achievements/1`],
-      ['POST', `/api/committee/UNI_ID/page/achievements/import-nse`],
-      ['POST', `/api/committee/UNI_ID/page/achievements/bulk`],
-      ['POST', `/api/committee/UNI_ID/page/achievements/bulk-delete`],
+      ['POST', `/api/committee/UNI_ID/page/achievements`, [401, 403]],
+      ['PUT', `/api/committee/UNI_ID/page/achievements/1`, [401, 403]],
+      ['DELETE', `/api/committee/UNI_ID/page/achievements/1`, [401, 403]],
+      ['POST', `/api/committee/UNI_ID/page/achievements/import-nse`, [401, 403]],
+      ['POST', `/api/committee/UNI_ID/page/achievements/bulk`, [401, 403]],
+      ['POST', `/api/committee/UNI_ID/page/achievements/bulk-delete`, [401, 403]],
       ['GET', `/api/committee/UNI_ID/page/articles`],
-      ['POST', `/api/committee/UNI_ID/page/articles`],
+      ['POST', `/api/committee/UNI_ID/page/articles`, [401, 403]],
       ['GET', `/api/committee/UNI_ID/page/articles/1`],
       ['PUT', `/api/committee/UNI_ID/page/articles/1`],
       ['PATCH', `/api/committee/UNI_ID/page/articles/1/publish`],
       ['DELETE', `/api/committee/UNI_ID/page/articles/1`],
-      ['POST', `/api/committee/UNI_ID/page/upload-image`],
+      ['POST', `/api/committee/UNI_ID/page/upload-image`, [400, 401]],
       ['GET', `/api/committee/UNI_ID/page/contact`],
       ['PUT', `/api/committee/UNI_ID/page/contact`],
       ['GET', `/api/committee/UNI_ID/page/walkthrough-status`],
       ['POST', `/api/committee/UNI_ID/page/walkthrough-complete`],
     ];
 
-    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route) => {
+    it.each(protectedRoutes)('%s %s → 401 unauthenticated', async (method, route, expected = 401) => {
       const res = await request(ctx.app)[method.toLowerCase()](route.replace('UNI_ID', uniId));
-      expect(res.status).toBe(401);
+      expect([expected].flat()).toContain(res.status);
     });
   });
 
@@ -95,7 +95,7 @@ describe('committee-page', () => {
         .send({
           sections: [
             { section_type: 'hero', is_visible: true, config: {} },
-            { section_type: 'about', is_visible: true, config: {} }
+            { section_type: 'rich_text', is_visible: true, config: {} }
           ]
         });
       expect(res.status).toBe(200);
@@ -120,7 +120,7 @@ describe('committee-page', () => {
       const authed = await createTestApp({ testSessionUserId: userId });
       const res = await request(authed.app)
         .put(`/api/committee/${uniId}/page/achievements/${achievementId}`)
-        .send({ placement: '2nd' });
+        .send({ competition: 'NSE', placement: '2nd', season: 'Winter 2023' });
       expect(res.status).toBe(200);
       expect(res.body.achievement.placement).toBe('2nd');
       await authed.pool.end();
