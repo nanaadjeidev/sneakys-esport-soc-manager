@@ -637,8 +637,10 @@ const VerifyEmail: React.FC = () => {
                 <ul className="text-sm text-gray-300 space-y-1.5 list-disc list-inside">
                   <li>University official name</li>
                   <li>Society name</li>
-                  <li>Email domain — <span className="font-mono text-white">{universityDomain}</span></li>
+                  <li>Email domain - <span className="font-mono text-white">{universityDomain}</span></li>
                   <li>President's Discord username or ID</li>
+                  <li>Proof this user is president</li>
+                  <li>Society PNG logo</li>
                 </ul>
               </div>
 
