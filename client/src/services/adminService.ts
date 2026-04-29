@@ -181,9 +181,9 @@ export interface UniversityCommitteeMember {
 
 // ─── User Management ─────────────────────────────────────────────────────────
 
-export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; total: number }> {
+export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }> {
   const res = await fetch(`/api/admin/users?${params}`, { credentials: 'include' });
-  return parseResponse<{ users: AdminUser[]; total: number }>(res);
+  return parseResponse<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }>(res);
 }
 
 export async function getAdminUser(userId: number): Promise<{ user: AdminUser } | null> {

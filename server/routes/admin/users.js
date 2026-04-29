@@ -59,6 +59,7 @@ router.get('/users', async (req, res) => {
   const {
     search = '',
     uni_id,
+    no_uni,
     verified,
     is_admin,
     page = 1,
@@ -86,6 +87,8 @@ router.get('/users', async (req, res) => {
       conditions.push(`uni_id = $${paramCount}`);
       values.push(uni_id);
       paramCount++;
+    } else if (no_uni === 'true') {
+      conditions.push(`uni_id IS NULL`);
     }
 
     // Filter by verified status
