@@ -689,6 +689,20 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                   })}
                 </div>
               )}
+              {(() => {
+                const namedRoles = roles.filter(r => r.name.trim()).map(r => r.name.trim());
+                const base = metrics.filter(m => m.roles.length === 0).length;
+                const overloaded = namedRoles.length === 0
+                  ? (metrics.length > 6 ? [{ role: 'all roles', count: metrics.length }] : [])
+                  : namedRoles
+                      .map(r => ({ role: r, count: base + metrics.filter(m => m.roles.length > 0 && m.roles.includes(r)).length }))
+                      .filter(x => x.count > 6);
+                return overloaded.length > 0 ? (
+                  <div className="mt-3 px-3 py-2 rounded-lg text-xs" style={{ backgroundColor: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: '#fbbf24' }}>
+                    <strong>Too many metrics for {overloaded.map(x => `${x.role} (${x.count})`).join(', ')}:</strong> organisers may find it difficult to rate everyone thoroughly before the next match. From testing, keeping it to 6 or fewer per role makes for a smoother session.
+                  </div>
+                ) : null;
+              })()}
             </div>
 
             {/* Signup Questions */}

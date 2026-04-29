@@ -475,7 +475,7 @@ After the engineering hardening phase, the history swings back toward feature wo
 
 Evidence on `2026-03-18`:
 
-- richer signup cards with rank icons and character details
+- richer signup cards with rank icons and resolved character details
 - pre-trial endpoint and numeric rating input
 - seeding isolation and metric/template fixes
 - multiple migrations and query-shape changes
@@ -697,6 +697,33 @@ Meaning:
 Report angle:
 
 - "The demo trial was extended into a self-directed mode where users control pacing, round count, and overlay visibility, and new committee users are now nudged toward the demo before running their first real trial. These changes shipped as part of v1.2.6-beta."
+
+## Trials Recommendation Engine
+
+### Round Recommendations
+
+Team recommendations proceed through four phases. First, an information score is calculated for each player-role pairing using the formula sigma raised to explorationWeight, multiplied by (0.3 plus 0.7 times comfort divided by 10), where sigma represents uncertainty in a player's role proficiency. The explorationWeight parameter decreases from 1.0 to 0.3 as the trial advances, with a minimum of 0.3 to ensure continuous information gathering. Second, players with a below-average match count receive a fairness rotation boost scaled by SIGMA_DEFAULT multiplied by 0.15, prioritising those who previously spectated. Third, a greedy assignment fills role slots by selecting the highest-scoring available player-role pair. Fourth, a serpentine draft allocates players to teams based on average mu, followed by up to 20 swap iterations to minimise the difference between team averages. Only role-relevant metrics are rateable; for example, a Tank player cannot be assessed on healing output.
+
+The tapering of exploration weight reflects the core design philosophy: early rounds prioritise information gathering over balance, while later rounds emphasise impartiality and competitive balance, as individual ability is more accurately assessed in balanced matches.
+
+The Manual Adjust modal operates on local state and propagates changes only on save, allowing multiple operators to edit simultaneously without conflict. Players can be moved between role slots or into the unassigned pool, with character selections adding to future role comfort scores. A client-side Auto Assign feature handles remaining unassigned players by sorting on role comfort with trial rating as a tiebreaker, without applying exploration weight or swap balancing. Players can also be right-clicked from the unassigned pool to be placed directly into a position or marked as not present, excluding them from future rounds.
+
+The real-time layer uses Socket.IO on a dedicated /trials namespace, with authentication verified during the HTTP upgrade. Per-session server memory maintains presence, lobby locks with a five-minute TTL, team and lobby claims, metric modal state, and a rolling 100-message chat buffer. Lobby writes use jsonb_set to target specific paths, supporting concurrent edits without full state overwrites. Socket state is memory-only, meaning a server restart clears all state and multi-instance deployment is not currently supported; a Redis-backed solution is planned. Discord voice presence is integrated into the socket loop, displaying a live indicator of participants in the staging channel before match commitment, with teams subsequently moved into bot-created voice channels. Metric scores are classified as draft or final, with score adjustments broadcast in real time to all operators; only final submissions are written to the database.
+
+### Final Team Recommendations
+
+Once all trial rounds are complete, `generateFinalTeams` produces the recommended competitive roster splits (A Team, B Team, and so on). The algorithm differs substantially from round recommendations because the goal shifts from information maximisation to accurate skill ranking.
+
+**Blended player score.** Each player's base score is their `trialRating` (0–100, derived from the precision-weighted average of per-role TrueSkill mu values across the trial). Two optional biases can adjust this:
+
+- `rankBias` (0–100%): blends in the player's pre-trial rank order, normalised to a 0–100 scale using the highest observed rank as the denominator. A bias of 30 means the final score is 70% trial rating and 30% normalised rank, allowing pre-existing competitive rank to influence placement when the trial alone provides insufficient signal.
+- `metricWeight` (0–100%): blends in the average of all operator-submitted final metric scores for that player. This reflects qualitative assessments (game sense, communication, consistency) that TrueSkill win/loss alone cannot capture.
+
+**Per-slot role strictness.** Each role slot in the template carries a `strictness` value (0–100). At zero strictness the slot score equals the overall blended score. At full strictness the slot score becomes the player's role-specific TrueSkill mu (scaled linearly to 0–100 as mu × 2, with comfort used as a fallback if no role data exists). Intermediate values interpolate between the two. This lets templates specify, for instance, that the Main Tank slot should weight role history heavily while a Flex slot should draw purely on overall rating.
+
+**Ranked sequential team filling.** Unlike round recommendations, which aim for balanced lobbies, final team generation uses a strict top-down assignment. Team A is filled completely before any player is considered for Team B, and Team B before Team C, and so on. Within each team, slots are filled by iterating role slots in template order and greedily selecting the available player with the highest slot score for that position. This guarantees that A Team always represents the strongest evaluated players and that the lettered tier ordering is meaningful. There is no serpentine draft, no swap balancing, and no fairness rotation — those mechanisms are exclusive to in-trial round generation where balance serves the goal of gathering accurate data.
+
+**Output.** Each team is returned with its name (A Team, B Team, …), its player list with role assignments, and an `avgRating` computed from the unweighted average of each player's overall blended score, rounded to one decimal place. This is what the operator sees in the Save Teams panel and what is written to the database when the trial is finalised.
 
 ## Release and Merge Milestones
 

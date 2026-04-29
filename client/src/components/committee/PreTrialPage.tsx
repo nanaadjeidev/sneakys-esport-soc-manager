@@ -924,6 +924,19 @@ const PreTrialPage: React.FC = () => {
                   ))}
                 </div>
               )}
+              {(() => {
+                const base = metricsConfig.filter(m => m.roles.length === 0).length;
+                const overloaded = availableRoles.length === 0
+                  ? (metricsConfig.length > 6 ? [{ role: 'all roles', count: metricsConfig.length }] : [])
+                  : availableRoles
+                      .map(r => ({ role: r, count: base + metricsConfig.filter(m => m.roles.length > 0 && m.roles.includes(r)).length }))
+                      .filter(x => x.count > 6);
+                return overloaded.length > 0 ? (
+                  <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ backgroundColor: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: '#fbbf24' }}>
+                    <strong>Too many metrics for {overloaded.map(x => `${x.role} (${x.count})`).join(', ')}:</strong> organisers may find it difficult to rate everyone thoroughly before the next match. From testing, keeping it to 6 or fewer per role makes for a smoother session.
+                  </div>
+                ) : null;
+              })()}
               <div className="flex gap-2">
                 <input
                   type="text"
