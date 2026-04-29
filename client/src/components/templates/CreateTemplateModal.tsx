@@ -309,14 +309,23 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     return config;
   };
 
-  // Shared inline style helpers to match the app design system
+  // Shared inline style helpers
   const inputStyle: React.CSSProperties = {
-    backgroundColor: 'var(--bg-tertiary)',
-    border: '1px solid var(--border)',
-    color: 'var(--text-primary)',
+    backgroundColor: homeTheme.background.tertiary,
+    border: `1px solid ${homeTheme.accents.primary}25`,
+    color: homeTheme.text.primary,
   };
-  const labelStyle: React.CSSProperties = { color: 'var(--text-secondary)' };
-  const mutedStyle: React.CSSProperties = { color: 'var(--text-muted)' };
+  const labelStyle: React.CSSProperties = { color: homeTheme.text.secondary };
+  const mutedStyle: React.CSSProperties = { color: homeTheme.text.muted };
+  const cardStyle: React.CSSProperties = {
+    backgroundColor: `${homeTheme.accents.primary}08`,
+    border: `1px solid ${homeTheme.accents.primary}25`,
+  };
+  const counterBtnStyle: React.CSSProperties = {
+    backgroundColor: homeTheme.background.secondary,
+    border: `1px solid ${homeTheme.accents.primary}25`,
+    color: homeTheme.text.secondary,
+  };
 
   if (!isOpen) return null;
 
@@ -324,7 +333,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
         className="rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
-        style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
+        style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}30` }}
       >
         <div className="p-6">
           <div className="flex items-center justify-between mb-6">
@@ -335,10 +344,13 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               onClick={onClose}
               className="transition-colors"
               style={mutedStyle}
-              onMouseEnter={e => (e.currentTarget.style.color = 'var(--text-primary)')}
-              onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
+              onMouseEnter={e => (e.currentTarget.style.color = homeTheme.text.primary)}
+              onMouseLeave={e => (e.currentTarget.style.color = homeTheme.text.muted)}
+              aria-label="Close"
             >
-              ✕
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
             </button>
           </div>
 
@@ -358,7 +370,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                 type="text"
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-lg focus:outline-none focus:outline-none"
                 style={inputStyle}
                 placeholder="e.g., Standard 5v5 Comp"
                 maxLength={200}
@@ -373,7 +385,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               <textarea
                 value={templateDescription}
                 onChange={(e) => setTemplateDescription(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
+                className="w-full px-3 py-2 rounded-lg focus:outline-none resize-none"
                 style={inputStyle}
                 placeholder="Describe your template configuration..."
                 rows={3}
@@ -424,14 +436,14 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               </div>
               <div className="space-y-3">
                 {roles.map((role, index) => (
-                  <div key={index} className="rounded-lg p-3 space-y-2" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                  <div key={index} className="rounded-lg p-3 space-y-2" style={cardStyle}>
                     {/* Row 1: role name + +/- slot counter + delete */}
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="text"
                         value={role.name}
                         onChange={(e) => handleRoleChange(index, 'name', e.target.value)}
-                        className="flex-1 min-w-[120px] px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                        className="flex-1 min-w-[120px] px-3 py-2 rounded-lg focus:outline-none text-sm"
                         style={inputStyle}
                         placeholder="Role name (e.g., Tank)"
                       />
@@ -441,7 +453,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                           type="button"
                           onClick={() => handleRoleChange(index, 'count', Math.max(0, role.count - 1))}
                           className="w-7 h-7 rounded-lg flex items-center justify-center text-base transition-colors"
-                          style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                          style={counterBtnStyle}
                           aria-label="Decrease slot count"
                         >
                           −
@@ -456,7 +468,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                           type="button"
                           onClick={() => handleRoleChange(index, 'count', Math.min(10, role.count + 1))}
                           className="w-7 h-7 rounded-lg flex items-center justify-center text-base transition-colors"
-                          style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                          style={counterBtnStyle}
                           aria-label="Increase slot count"
                         >
                           +
@@ -482,7 +494,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       type="text"
                       value={role.description || ''}
                       onChange={(e) => handleRoleChange(index, 'description', e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                      className="w-full px-3 py-1.5 rounded-lg focus:outline-none text-sm"
                       style={inputStyle}
                       placeholder="Description shown to applicants (optional)"
                     />
@@ -534,7 +546,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                       disabled={!hasNamedRoles}
                       title={!hasNamedRoles ? 'Add at least one role name first' : 'Configure which characters can play each role'}
                       className="text-sm px-3 py-1.5 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                      style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                      style={{ backgroundColor: homeTheme.background.tertiary, border: `1px solid ${homeTheme.accents.primary}25`, color: homeTheme.text.secondary }}
                     >
                       <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
@@ -561,11 +573,11 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
 
               {/* Character mapping summary */}
               {Object.keys(characterMappings).length > 0 && (
-                <div className="mt-3 p-3 rounded-lg text-sm" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                <div className="mt-3 p-3 rounded-lg text-sm" style={cardStyle}>
                   <p className="mb-1" style={labelStyle}>Character mappings configured:</p>
                   <div className="flex flex-wrap gap-1">
                     {Object.entries(characterMappings).map(([role, ids]) => (
-                      <span key={role} className="px-2 py-0.5 rounded text-xs" style={{ backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+                      <span key={role} className="px-2 py-0.5 rounded text-xs" style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.secondary, border: `1px solid ${homeTheme.accents.primary}25` }}>
                         {role}: {ids.length} characters
                       </span>
                     ))}
@@ -596,22 +608,22 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               </div>
 
               {metrics.length === 0 ? (
-                <div className="rounded-lg p-4 text-center text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--text-muted)' }}>
-                  No scoring metrics — committee will give a single overall score per player.
+                <div className="rounded-lg p-4 text-center text-sm" style={{ border: `1px dashed ${homeTheme.accents.primary}25`, color: homeTheme.text.muted }}>
+                  No scoring metrics. Committee will give a single overall score per player.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {metrics.map((metric, index) => {
                     const availableRoles = roles.filter(r => r.name.trim()).map(r => r.name.trim());
                     return (
-                      <div key={metric.id} className="rounded-lg p-3 space-y-3" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                      <div key={metric.id} className="rounded-lg p-3 space-y-3" style={cardStyle}>
                         {/* Header row: name + remove */}
                         <div className="flex items-center gap-2">
                           <input
                             type="text"
                             value={metric.name}
                             onChange={(e) => handleMetricChange(index, 'name', e.target.value)}
-                            className="flex-1 px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm font-medium"
+                            className="flex-1 px-3 py-2 rounded-lg focus:outline-none text-sm font-medium"
                             style={inputStyle}
                             placeholder="Metric name (e.g., Aim, Game Sense, Communication)"
                           />
@@ -635,7 +647,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                           type="text"
                           value={metric.description}
                           onChange={(e) => handleMetricChange(index, 'description', e.target.value)}
-                          className="w-full px-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                          className="w-full px-3 py-1.5 rounded-lg focus:outline-none text-sm"
                           style={inputStyle}
                           placeholder="Hint shown to committee while scoring (optional)"
                         />
@@ -648,14 +660,14 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                               type="button"
                               onClick={() => handleMetricChange(index, 'weight', Math.max(1, metric.weight - 1))}
                               className="w-6 h-6 rounded flex items-center justify-center text-sm transition-colors"
-                              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                              style={counterBtnStyle}
                             >−</button>
                             <span className="w-5 text-center text-sm tabular-nums" style={{ color: 'var(--text-primary)' }}>{metric.weight}</span>
                             <button
                               type="button"
                               onClick={() => handleMetricChange(index, 'weight', Math.min(10, metric.weight + 1))}
                               className="w-6 h-6 rounded flex items-center justify-center text-sm transition-colors"
-                              style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                              style={counterBtnStyle}
                             >+</button>
                           </div>
                           <span className="text-xs" style={mutedStyle} title="Higher weight means this metric counts more toward the final score">(higher = more important)</span>
@@ -727,13 +739,13 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
               </div>
 
               {customFields.length === 0 ? (
-                <div className="rounded-lg p-4 text-center text-sm" style={{ border: '1px dashed var(--border)', color: 'var(--text-muted)' }}>
-                  No custom questions — applicants will only fill in the core fields.
+                <div className="rounded-lg p-4 text-center text-sm" style={{ border: `1px dashed ${homeTheme.accents.primary}25`, color: homeTheme.text.muted }}>
+                  No custom questions. Applicants will only fill in the core fields.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {customFields.map((field, index) => (
-                    <div key={field.field_id} className="rounded-lg p-3 space-y-2" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
+                    <div key={field.field_id} className="rounded-lg p-3 space-y-2" style={cardStyle}>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-medium" style={labelStyle}>Question {index + 1}</span>
                         <button
@@ -755,7 +767,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                         type="text"
                         value={field.label}
                         onChange={(e) => handleUpdateQuestion(index, { label: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                        className="w-full px-3 py-2 rounded-lg focus:outline-none text-sm"
                         style={inputStyle}
                         placeholder="Question text (e.g. What rank are you?)"
                       />
@@ -764,7 +776,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                         <select
                           value={field.type}
                           onChange={(e) => handleUpdateQuestion(index, { type: e.target.value })}
-                          className="px-3 py-1.5 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="px-3 py-1.5 rounded-lg text-sm focus:outline-none focus:outline-none"
                           style={inputStyle}
                         >
                           <option value="text">Short Text</option>
@@ -806,7 +818,7 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
                                 type="text"
                                 value={opt}
                                 onChange={(e) => handleUpdateOption(index, optIdx, e.target.value)}
-                                className="flex-1 px-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-sm"
+                                className="flex-1 px-3 py-1.5 rounded-lg focus:outline-none text-sm"
                                 style={inputStyle}
                                 placeholder={`Option ${optIdx + 1}`}
                               />
@@ -842,12 +854,12 @@ const CreateTemplateModal: React.FC<CreateTemplateModalProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="flex justify-end gap-3 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
+            <div className="flex justify-end gap-3 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}20` }}>
               <button
                 type="button"
                 onClick={onClose}
                 className="px-4 py-2 rounded-lg transition-colors text-sm"
-                style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+                style={{ backgroundColor: homeTheme.background.tertiary, border: `1px solid ${homeTheme.accents.primary}25`, color: homeTheme.text.secondary }}
               >
                 Cancel
               </button>
