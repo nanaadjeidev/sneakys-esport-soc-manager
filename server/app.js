@@ -421,7 +421,15 @@ export async function createApp({
   app.set('trust proxy', 1);
 
   const { Pool } = pg;
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+  });
+  pool.on('error', (err) => {
+    logger.error('db.pool.error', { event: 'db.pool.error', error: err.message });
+  });
 
   logger.add(new DbLogTransport(pool, { level: 'warn' }));
 
@@ -484,15 +492,20 @@ export async function createApp({
   const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
   const SESSION_MAX_AGE_S = 90 * 24 * 60 * 60;
 
+  const pgSessionStore = new PgSession({
+    pool: pool,
+    tableName: 'session',
+    ttl: SESSION_MAX_AGE_S,
+    pruneSessionInterval: 60 * 60,
+    createTableIfMissing: true,
+    errorLog: (...args) => logger.error('session.store.error', { event: 'session.store.error', error: String(args[0]) }),
+  });
+
   const sessionMiddleware = session({
-    store: new PgSession({
-      pool: pool,
-      tableName: 'session',
-      ttl: SESSION_MAX_AGE_S,
-      pruneSessionInterval: 60 * 60,
-    }),
+    store: pgSessionStore,
+    name: 'esports.sid',
     secret: process.env.SESSION_SECRET,
-    resave: true,
+    resave: false,
     saveUninitialized: false,
     rolling: true,
     cookie: {

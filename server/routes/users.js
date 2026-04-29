@@ -807,7 +807,7 @@ router.delete('/me', async (req, res) => {
 
     // Destroy session
     req.session.destroy(() => {
-      res.clearCookie('connect.sid');
+      res.clearCookie('esports.sid');
       res.json({ success: true });
     });
   } catch (error) {

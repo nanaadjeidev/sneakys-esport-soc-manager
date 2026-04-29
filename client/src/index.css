@@ -60,6 +60,7 @@
     @apply m-0 p-0;
     background-color: var(--bg-primary);
     min-height: 100vh;
+    overflow-x: hidden;
   }
 
   /* Ensure page content isn't hidden behind the iOS home indicator now that

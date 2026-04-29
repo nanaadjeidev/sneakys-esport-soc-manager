@@ -168,8 +168,8 @@ const Homepage: React.FC = () => {
           </div>
 
           {/* Stats Row */}
-          <div className="overflow-x-auto pb-1 mb-16 animate-fade-in-up-delay-2">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 px-4 min-w-[320px]">
+          <div className="mb-16 animate-fade-in-up-delay-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 px-4">
               <StatCard target={stats?.total_users ?? null} label="Users" />
               <StatCard target={stats?.total_universities ?? null} label="Universities" />
               <StatCard target={stats?.total_teams ?? null} label="Teams" />
