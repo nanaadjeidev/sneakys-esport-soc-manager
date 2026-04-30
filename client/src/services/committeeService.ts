@@ -848,6 +848,11 @@ export async function getWelfareTickets(uniId: number, params: URLSearchParams):
   return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }>(res);
 }
 
+export async function getUnlinkedWelfareTickets(uniId: number): Promise<{ tickets: WelfareTicket[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets?unlinked=true&limit=100`, { credentials: 'include' });
+  return parseResponse<{ tickets: WelfareTicket[] }>(res);
+}
+
 export async function createWelfareTicket(uniId: number, payload: { title: string; description?: string | null; priority?: string }): Promise<{ ticket: WelfareTicket }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets`, {
     method: 'POST',

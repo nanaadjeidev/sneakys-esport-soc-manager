@@ -105,7 +105,7 @@ router.get('/welfare-tickets', async (req, res) => {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    const { status, category, page = '1', limit = '25' } = req.query;
+    const { status, category, page = '1', limit = '25', unlinked } = req.query;
     const limitNum = Math.min(Math.max(parseInt(limit) || 25, 1), 100);
     const offset = (Math.max(parseInt(page) || 1, 1) - 1) * limitNum;
 
@@ -115,6 +115,7 @@ router.get('/welfare-tickets', async (req, res) => {
 
     if (status) { conditions.push(`wt.status = $${p++}`); values.push(status); }
     if (category) { conditions.push(`wt.category = $${p++}`); values.push(category); }
+    if (unlinked === 'true') { conditions.push('wt.subject_profile_id IS NULL'); }
 
     const where = conditions.join(' AND ');
 

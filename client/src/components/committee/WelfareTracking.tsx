@@ -151,6 +151,9 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [expandedProfileId, setExpandedProfileId] = useState<number | null>(null);
   const [profileTickets, setProfileTickets] = useState<Record<number, Partial<WelfareTicket>[]>>({});
   const [deletingProfileId, setDeletingProfileId] = useState<number | null>(null);
+  const [unlinkedTickets, setUnlinkedTickets] = useState<WelfareTicket[]>([]);
+  const [profileLinkingTicket, setProfileLinkingTicket] = useState<Record<number, string>>({});
+  const [linkingToProfile, setLinkingToProfile] = useState<number | null>(null);
 
   // ── Shared helpers ────────────────────────────────────────────────────────────
   const inputStyle = {
@@ -430,6 +433,40 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       } catch {
         setProfileTickets(prev => ({ ...prev, [profileId]: [] }));
       }
+    }
+    // Load unlinked tickets for the link dropdown if not already loaded
+    if (unlinkedTickets.length === 0) {
+      try {
+        const data = await committeeService.getUnlinkedWelfareTickets(uniId);
+        setUnlinkedTickets(data.tickets || []);
+      } catch {
+        // non-critical
+      }
+    }
+  };
+
+  const linkTicketToProfile = async (profileId: number) => {
+    const ticketId = parseInt(profileLinkingTicket[profileId] || '');
+    if (!ticketId) return;
+    setLinkingToProfile(profileId);
+    try {
+      await committeeService.updateWelfareTicket(uniId, ticketId, { subject_profile_id: profileId });
+      // Move ticket from unlinked list into this profile's ticket list
+      const linked = unlinkedTickets.find(t => t.ticket_id === ticketId);
+      setUnlinkedTickets(prev => prev.filter(t => t.ticket_id !== ticketId));
+      if (linked) {
+        setProfileTickets(prev => ({ ...prev, [profileId]: [linked, ...(prev[profileId] || [])] }));
+        setProfiles(prev => prev.map(p => p.profile_id === profileId
+          ? { ...p, ticket_count: p.ticket_count + 1 }
+          : p
+        ));
+      }
+      setProfileLinkingTicket(prev => ({ ...prev, [profileId]: '' }));
+      fetchTickets();
+    } catch (e) {
+      setProfilesError(e instanceof Error ? e.message : 'Failed to link ticket');
+    } finally {
+      setLinkingToProfile(null);
     }
   };
 
@@ -813,26 +850,60 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
 
                   {/* Linked tickets (expanded) */}
                   {expandedProfileId === profile.profile_id && (
-                    <div className="border-t px-4 pb-4 pt-3 space-y-2"
+                    <div className="border-t px-4 pb-4 pt-3 space-y-3"
                       style={{ borderColor: `${homeTheme.accents.primary}18` }}>
+                      {/* Existing linked tickets */}
                       {!profileTickets[profile.profile_id] ? (
                         <p className="text-xs" style={{ color: homeTheme.text.muted }}>Loading...</p>
                       ) : profileTickets[profile.profile_id].length === 0 ? (
                         <p className="text-xs" style={{ color: homeTheme.text.muted }}>No linked tickets.</p>
                       ) : (
-                        profileTickets[profile.profile_id].map(t => {
-                          const statSt = STATUS_STYLE[t.status ?? 'open'];
-                          return (
-                            <div key={t.ticket_id} className="flex items-center gap-2 flex-wrap text-xs">
-                              <span className="font-mono font-semibold" style={{ color: homeTheme.accents.primary }}>{t.ticket_ref}</span>
-                              <span className="truncate flex-1" style={{ color: homeTheme.text.secondary }}>{t.subject}</span>
-                              <span className="px-2 py-0.5 rounded-full capitalize"
-                                style={{ backgroundColor: statSt.bg, color: statSt.text }}>{t.status?.replace('_', ' ')}</span>
-                              <span style={{ color: homeTheme.text.muted }}>{t.created_at ? new Date(t.created_at).toLocaleDateString() : ''}</span>
-                            </div>
-                          );
-                        })
+                        <div className="space-y-1.5">
+                          {profileTickets[profile.profile_id].map(t => {
+                            const statSt = STATUS_STYLE[t.status ?? 'open'];
+                            return (
+                              <div key={t.ticket_id} className="flex items-center gap-2 flex-wrap text-xs">
+                                <span className="font-mono font-semibold" style={{ color: homeTheme.accents.primary }}>{t.ticket_ref}</span>
+                                <span className="truncate flex-1" style={{ color: homeTheme.text.secondary }}>{t.subject}</span>
+                                <span className="px-2 py-0.5 rounded-full capitalize"
+                                  style={{ backgroundColor: statSt.bg, color: statSt.text }}>{t.status?.replace('_', ' ')}</span>
+                                <span style={{ color: homeTheme.text.muted }}>{t.created_at ? new Date(t.created_at).toLocaleDateString() : ''}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
+
+                      {/* Link an existing ticket */}
+                      <div className="pt-1">
+                        <p className="text-xs font-medium mb-1.5" style={{ color: homeTheme.text.muted }}>Link an existing ticket</p>
+                        <div className="flex items-center gap-2">
+                          <select
+                            className="flex-1 px-3 py-1.5 rounded-lg border outline-none text-xs"
+                            style={inputStyle}
+                            value={profileLinkingTicket[profile.profile_id] || ''}
+                            onChange={e => setProfileLinkingTicket(prev => ({ ...prev, [profile.profile_id]: e.target.value }))}
+                          >
+                            <option value="">Select an unlinked ticket...</option>
+                            {unlinkedTickets.map(t => (
+                              <option key={t.ticket_id} value={t.ticket_id}>
+                                {t.ticket_ref} — {t.subject.length > 50 ? t.subject.slice(0, 50) + '…' : t.subject}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => linkTicketToProfile(profile.profile_id)}
+                            disabled={!profileLinkingTicket[profile.profile_id] || linkingToProfile === profile.profile_id}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40 shrink-0"
+                            style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+                          >
+                            {linkingToProfile === profile.profile_id ? 'Linking...' : 'Link'}
+                          </button>
+                        </div>
+                        {unlinkedTickets.length === 0 && (
+                          <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>No unlinked tickets available.</p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

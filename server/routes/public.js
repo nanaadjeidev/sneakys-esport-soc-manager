@@ -941,6 +941,29 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
       subjectUserId = subjectRes.rows[0]?.user_id || null;
     }
 
+    // Auto-create or find a welfare subject profile for the named subject
+    let subjectProfileId = null;
+    if (subjectUserId) {
+      const existingProfile = await req.db.query(
+        `SELECT profile_id FROM welfare_subject_profile WHERE linked_user_id = $1 AND uni_id = $2 LIMIT 1`,
+        [subjectUserId, uni.uni_id]
+      );
+      if (existingProfile.rows[0]) {
+        subjectProfileId = existingProfile.rows[0].profile_id;
+      } else {
+        const userRow = await req.db.query(
+          `SELECT display_name FROM "User" WHERE user_id = $1`, [subjectUserId]
+        );
+        const displayName = userRow.rows[0]?.display_name || subject_username.trim();
+        const newProfile = await req.db.query(
+          `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id)
+           VALUES ($1, $2, $3) RETURNING profile_id`,
+          [uni.uni_id, displayName, subjectUserId]
+        );
+        subjectProfileId = newProfile.rows[0].profile_id;
+      }
+    }
+
     // Generate ticket ref
     const year = new Date().getFullYear();
     const seqRes = await req.db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
@@ -951,13 +974,14 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     await req.db.query(
       `INSERT INTO welfare_ticket
          (ticket_ref, uni_id, subject, description, category, urgency,
-          subject_user_id, reporter_id, anonymous_reporter_id, is_anonymous)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          subject_user_id, subject_profile_id, reporter_id, anonymous_reporter_id, is_anonymous)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
         subjectUserId,
-        anonFlag ? null : req.session.userId,          // reporter_id - null when anonymous
-        anonFlag ? req.session.userId : null,           // anonymous_reporter_id - stored but never exposed
+        subjectProfileId,
+        anonFlag ? null : req.session.userId,
+        anonFlag ? req.session.userId : null,
         anonFlag,
       ]
     );
