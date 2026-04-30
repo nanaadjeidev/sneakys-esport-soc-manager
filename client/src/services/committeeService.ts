@@ -146,6 +146,32 @@ export interface WelfareTicket {
   reporter_display_name: string | null;
   assigned_to: number | null;
   assigned_display_name: string | null;
+  subject_profile_id: number | null;
+  subject_profile_name: string | null;
+}
+
+export interface WelfareSubjectProfile {
+  profile_id: number;
+  uni_id: number;
+  display_name: string;
+  linked_user_id: number | null;
+  linked_user_display_name: string | null;
+  linked_username: string | null;
+  notes: string | null;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+  ticket_count: number;
+}
+
+export interface WelfareAttachment {
+  attachment_id: number;
+  ticket_id: number;
+  original_name: string;
+  mime_type: string;
+  file_size: number;
+  created_at: string;
+  uploader_name: string | null;
 }
 
 export interface WelfareNote {
@@ -863,6 +889,83 @@ export async function importWelfareFromDiscord(uniId: number): Promise<{ importe
     credentials: 'include',
   });
   return parseResponse<{ imported: number }>(res);
+}
+
+// ─── Welfare attachments ──────────────────────────────────────────────────────
+
+export async function getWelfareAttachments(uniId: number, ticketId: number): Promise<{ attachments: WelfareAttachment[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments`, { credentials: 'include' });
+  return parseResponse<{ attachments: WelfareAttachment[] }>(res);
+}
+
+export async function uploadWelfareAttachment(uniId: number, ticketId: number, file: File): Promise<{ attachment: WelfareAttachment }> {
+  const body = new FormData();
+  body.append('file', file);
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments`, {
+    method: 'POST',
+    credentials: 'include',
+    body,
+  });
+  return parseResponse<{ attachment: WelfareAttachment }>(res);
+}
+
+export function welfareAttachmentFileUrl(uniId: number, ticketId: number, attachmentId: number): string {
+  return `/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments/${attachmentId}/file`;
+}
+
+export async function deleteWelfareAttachment(uniId: number, ticketId: number, attachmentId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments/${attachmentId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+// ─── Welfare subject profiles ─────────────────────────────────────────────────
+
+export async function getWelfareSubjectProfiles(uniId: number): Promise<{ profiles: WelfareSubjectProfile[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles`, { credentials: 'include' });
+  return parseResponse<{ profiles: WelfareSubjectProfile[] }>(res);
+}
+
+export async function createWelfareSubjectProfile(
+  uniId: number,
+  payload: { display_name: string; linked_user_id?: number | null; notes?: string | null }
+): Promise<{ profile: WelfareSubjectProfile }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ profile: WelfareSubjectProfile }>(res);
+}
+
+export async function updateWelfareSubjectProfile(
+  uniId: number,
+  profileId: number,
+  payload: { display_name?: string; linked_user_id?: number | null; notes?: string | null }
+): Promise<{ profile: WelfareSubjectProfile }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ profile: WelfareSubjectProfile }>(res);
+}
+
+export async function deleteWelfareSubjectProfile(uniId: number, profileId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getWelfareProfileTickets(uniId: number, profileId: number): Promise<{ tickets: Partial<WelfareTicket>[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}/tickets`, { credentials: 'include' });
+  return parseResponse<{ tickets: Partial<WelfareTicket>[] }>(res);
 }
 
 // ─── Discord ─────────────────────────────────────────────────────────────────

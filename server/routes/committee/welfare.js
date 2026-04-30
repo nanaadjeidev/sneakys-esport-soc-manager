@@ -2,10 +2,16 @@
  * Committee Welfare Routes
  *
  * Welfare tickets: create, list, update, notes, activity, Discord import
+ * Welfare subject profiles: create, list, update, delete
+ * Welfare attachments: upload, list, download, delete
  * Mounted via server/routes/committee.js
  */
 
 import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { hasPermission } from '../../middleware/permissions.js';
@@ -15,10 +21,46 @@ import { logCommitteeAction, ACTION_TYPES, TARGET_TYPES, sendDiscordAuditLog, we
 import { buildWelfareAssignedEmail, sendEmailIfPreferred } from '../../utils/email.js';
 import { sendPushToUser } from '../../utils/push.js';
 import { sanitizeText } from '../../utils/sanitize.js';
+import { sendError } from '../../utils/errorResponse.js';
 
 const router = express.Router({ mergeParams: true });
 
-// --- Schemas ---
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// ============================================================================
+// Multer — welfare attachments
+// ============================================================================
+const attachmentsDir = path.join(__dirname, '../../uploads/welfare-attachments');
+if (!fs.existsSync(attachmentsDir)) fs.mkdirSync(attachmentsDir, { recursive: true });
+
+const attachmentStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, attachmentsDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `welfare-${unique}${ext}`);
+  },
+});
+
+const allowedAttachmentTypes = /jpeg|jpg|png|gif|webp|pdf/;
+
+const uploadAttachment = multer({
+  storage: attachmentStorage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+  fileFilter: (_req, file, cb) => {
+    const ext = allowedAttachmentTypes.test(path.extname(file.originalname).toLowerCase());
+    const mime = allowedAttachmentTypes.test(file.mimetype);
+    if (ext && mime) return cb(null, true);
+    cb(new Error('Only images and PDFs are allowed'));
+  },
+});
+
+// ============================================================================
+// Schemas
+// ============================================================================
+const UniParam = z.object({ uni_id: z.coerce.number().int().positive() });
+
 const UniTicketParams = z.object({
   uni_id: z.coerce.number().int().positive(),
   ticket_id: z.coerce.number().int().positive(),
@@ -28,7 +70,29 @@ const WelfareUpdateBody = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(),
   urgency: z.enum(['low', 'medium', 'high']).optional(),
   assigned_to: z.coerce.number().int().positive().optional().nullable(),
+  subject_profile_id: z.coerce.number().int().positive().optional().nullable(),
 });
+
+const ProfileBody = z.object({
+  display_name: z.string().min(1).max(200).transform(s => sanitizeText(s)),
+  linked_user_id: z.coerce.number().int().positive().optional().nullable(),
+  notes: z.string().max(5000).optional().nullable().transform(s => (s ? sanitizeText(s) : s)),
+});
+
+const ProfileParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  profile_id: z.coerce.number().int().positive(),
+});
+
+const AttachmentParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  ticket_id: z.coerce.number().int().positive(),
+  attachment_id: z.coerce.number().int().positive(),
+});
+
+// ============================================================================
+// Welfare tickets
+// ============================================================================
 
 /**
  * GET /api/committee/:uni_id/welfare-tickets
@@ -56,9 +120,12 @@ router.get('/welfare-tickets', async (req, res) => {
 
     const [ticketResult, countResult, uniResult] = await Promise.all([
       req.db.query(
-        `SELECT wt.*, u.display_name as assigned_display_name
+        `SELECT wt.*,
+                ua.display_name  AS assigned_display_name,
+                sp.display_name  AS subject_profile_name
          FROM welfare_ticket wt
-         LEFT JOIN "User" u ON wt.assigned_to = u.user_id
+         LEFT JOIN "User" ua ON wt.assigned_to = ua.user_id
+         LEFT JOIN welfare_subject_profile sp ON wt.subject_profile_id = sp.profile_id
          WHERE ${where} ORDER BY wt.created_at DESC
          LIMIT $${p} OFFSET $${p + 1}`,
         [...values, limitNum, offset]
@@ -79,7 +146,7 @@ router.get('/welfare-tickets', async (req, res) => {
     });
   } catch (error) {
     logger.error('welfare.ticket.list_failed', ctx(req, { category: 'welfare', uniId: uni_id, error: error?.message || String(error) }));
-    res.status(500).json({ error: 'Failed' });
+    sendError(res, 500, 'Failed to fetch welfare tickets');
   }
 });
 
@@ -89,20 +156,36 @@ router.get('/welfare-tickets', async (req, res) => {
 router.patch('/welfare-tickets/:ticket_id', validate(UniTicketParams, 'params'), validate(WelfareUpdateBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id } = req.params;
-  const { status, urgency, assigned_to } = req.body;
+  const { status, urgency, assigned_to, subject_profile_id } = req.body;
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
     const result = await req.db.query(
-      `UPDATE welfare_ticket SET status = COALESCE($1, status), urgency = COALESCE($2, urgency), assigned_to = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END, updated_at = NOW() WHERE ticket_id = $4 AND uni_id = $5 RETURNING *`,
-      [status || null, urgency || null, assigned_to || null, ticket_id, uni_id]
+      `UPDATE welfare_ticket
+       SET status             = COALESCE($1, status),
+           urgency            = COALESCE($2, urgency),
+           assigned_to        = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END,
+           subject_profile_id = CASE WHEN $4::integer IS NOT NULL THEN $4::integer
+                                     WHEN $4 IS NULL AND $5 THEN NULL
+                                     ELSE subject_profile_id END,
+           updated_at         = NOW()
+       WHERE ticket_id = $6 AND uni_id = $7 RETURNING *`,
+      [
+        status || null,
+        urgency || null,
+        assigned_to || null,
+        subject_profile_id ?? null,
+        Object.prototype.hasOwnProperty.call(req.body, 'subject_profile_id'),
+        ticket_id,
+        uni_id,
+      ]
     );
-    logger.info('welfare.ticket.updated', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id, status: status || null, urgency: urgency || null, assignedTo: assigned_to || null }));
+    logger.info('welfare.ticket.updated', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id }));
     res.json({ ticket: result.rows[0] });
   } catch (error) {
     logger.error('welfare.ticket.update_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id, error: error.message }));
-    res.status(500).json({ error: 'Failed' });
+    sendError(res, 500, 'Failed to update ticket');
   }
 });
 
@@ -110,12 +193,22 @@ router.patch('/welfare-tickets/:ticket_id', validate(UniTicketParams, 'params'),
  * GET /api/committee/:uni_id/welfare-tickets/:ticket_id/activity
  */
 router.get('/welfare-tickets/:ticket_id/activity', validate(UniTicketParams, 'params'), async (req, res) => {
-  const { ticket_id } = req.params;
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
   try {
-    const result = await req.db.query(`SELECT a.*, u.display_name FROM welfare_ticket_activity a LEFT JOIN "User" u ON a.user_id = u.user_id WHERE a.ticket_id = $1 ORDER BY a.created_at ASC`, [ticket_id]);
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `SELECT a.*, u.display_name
+       FROM welfare_ticket_activity a
+       LEFT JOIN "User" u ON a.user_id = u.user_id
+       WHERE a.ticket_id = $1 ORDER BY a.created_at ASC`,
+      [ticket_id]
+    );
     res.json({ activity: result.rows });
   } catch (error) {
-    res.status(500).json({ error: 'Failed' });
+    sendError(res, 500, 'Failed to fetch activity');
   }
 });
 
@@ -124,14 +217,331 @@ router.get('/welfare-tickets/:ticket_id/activity', validate(UniTicketParams, 'pa
  */
 router.post('/welfare-tickets/:ticket_id/notes', validate(UniTicketParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const { ticket_id } = req.params;
+  const { uni_id, ticket_id } = req.params;
   try {
-    const result = await req.db.query(`INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content) VALUES ($1, $2, 'note', $3) RETURNING *`, [ticket_id, req.session.userId, sanitizeText(req.body.content)]);
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content)
+       VALUES ($1, $2, 'note', $3) RETURNING *`,
+      [ticket_id, req.session.userId, sanitizeText(req.body.content)]
+    );
     logger.info('welfare.ticket.note_added', ctx(req, { category: 'welfare', ticketId: ticket_id }));
     res.json({ activity: result.rows[0] });
   } catch (error) {
     logger.error('welfare.ticket.note_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, error: error.message }));
-    res.status(500).json({ error: 'Failed' });
+    sendError(res, 500, 'Failed to add note');
+  }
+});
+
+// ============================================================================
+// Welfare attachments
+// ============================================================================
+
+/**
+ * GET /api/committee/:uni_id/welfare-tickets/:ticket_id/attachments
+ */
+router.get('/welfare-tickets/:ticket_id/attachments', validate(UniTicketParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `SELECT a.attachment_id, a.original_name, a.mime_type, a.file_size, a.created_at,
+              u.display_name AS uploader_name
+       FROM welfare_ticket_attachment a
+       LEFT JOIN "User" u ON a.uploaded_by = u.user_id
+       WHERE a.ticket_id = $1 AND a.uni_id = $2
+       ORDER BY a.created_at ASC`,
+      [ticket_id, uni_id]
+    );
+    res.json({ attachments: result.rows });
+  } catch (error) {
+    sendError(res, 500, 'Failed to fetch attachments');
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/attachments
+ */
+router.post('/welfare-tickets/:ticket_id/attachments', validate(UniTicketParams, 'params'), (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+
+  uploadAttachment.single('file')(req, res, async (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return sendError(res, 413, 'File too large (max 10 MB)');
+      return sendError(res, 400, err.message || 'Upload failed');
+    }
+    if (!req.file) return sendError(res, 400, 'No file provided');
+
+    try {
+      const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+      if (!canManage) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(403).json({ error: 'No permission' });
+      }
+
+      // Verify ticket belongs to this uni and count existing attachments
+      const [ticketRow, countRow] = await Promise.all([
+        req.db.query('SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2', [ticket_id, uni_id]),
+        req.db.query('SELECT COUNT(*) FROM welfare_ticket_attachment WHERE ticket_id = $1', [ticket_id]),
+      ]);
+
+      if (!ticketRow.rows[0]) {
+        fs.unlink(req.file.path, () => {});
+        return sendError(res, 404, 'Ticket not found');
+      }
+
+      if (parseInt(countRow.rows[0].count) >= 10) {
+        fs.unlink(req.file.path, () => {});
+        return sendError(res, 400, 'Maximum 10 attachments per ticket');
+      }
+
+      const result = await req.db.query(
+        `INSERT INTO welfare_ticket_attachment
+           (ticket_id, uni_id, uploaded_by, original_name, stored_name, mime_type, file_size)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [ticket_id, uni_id, req.session.userId, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size]
+      );
+
+      logger.info('welfare.attachment.uploaded', ctx(req, { ticketId: ticket_id, filename: req.file.filename }));
+      res.json({ attachment: result.rows[0] });
+    } catch (error) {
+      fs.unlink(req.file.path, () => {});
+      logger.error('welfare.attachment.upload_failed', ctx(req, { error: error.message }));
+      sendError(res, 500, 'Failed to save attachment');
+    }
+  });
+});
+
+/**
+ * GET /api/committee/:uni_id/welfare-tickets/:ticket_id/attachments/:attachment_id/file
+ * Serves the file — only accessible to committee members with manage_welfare
+ */
+router.get(
+  '/welfare-tickets/:ticket_id/attachments/:attachment_id/file',
+  validate(AttachmentParams, 'params'),
+  async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+    const { uni_id, ticket_id, attachment_id } = req.params;
+    try {
+      const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+      if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+      const result = await req.db.query(
+        `SELECT stored_name, original_name, mime_type
+         FROM welfare_ticket_attachment
+         WHERE attachment_id = $1 AND ticket_id = $2 AND uni_id = $3`,
+        [attachment_id, ticket_id, uni_id]
+      );
+      if (!result.rows[0]) return sendError(res, 404, 'Attachment not found');
+
+      const { stored_name, original_name, mime_type } = result.rows[0];
+      const filePath = path.join(attachmentsDir, stored_name);
+
+      if (!fs.existsSync(filePath)) return sendError(res, 404, 'File not found on disk');
+
+      res.setHeader('Content-Type', mime_type);
+      res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(original_name)}"`);
+      fs.createReadStream(filePath).pipe(res);
+    } catch (error) {
+      sendError(res, 500, 'Failed to serve file');
+    }
+  }
+);
+
+/**
+ * DELETE /api/committee/:uni_id/welfare-tickets/:ticket_id/attachments/:attachment_id
+ */
+router.delete(
+  '/welfare-tickets/:ticket_id/attachments/:attachment_id',
+  validate(AttachmentParams, 'params'),
+  async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+    const { uni_id, ticket_id, attachment_id } = req.params;
+    try {
+      const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+      if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+      const result = await req.db.query(
+        `DELETE FROM welfare_ticket_attachment
+         WHERE attachment_id = $1 AND ticket_id = $2 AND uni_id = $3
+         RETURNING stored_name`,
+        [attachment_id, ticket_id, uni_id]
+      );
+      if (!result.rows[0]) return sendError(res, 404, 'Attachment not found');
+
+      const filePath = path.join(attachmentsDir, result.rows[0].stored_name);
+      fs.unlink(filePath, () => {});
+
+      logger.info('welfare.attachment.deleted', ctx(req, { attachmentId: attachment_id, ticketId: ticket_id }));
+      res.json({ message: 'Attachment deleted' });
+    } catch (error) {
+      sendError(res, 500, 'Failed to delete attachment');
+    }
+  }
+);
+
+// ============================================================================
+// Welfare subject profiles
+// ============================================================================
+
+/**
+ * GET /api/committee/:uni_id/welfare-subject-profiles
+ */
+router.get('/welfare-subject-profiles', validate(UniParam, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `SELECT sp.*,
+              u.display_name AS linked_user_display_name,
+              u.username     AS linked_username,
+              COUNT(wt.ticket_id)::int AS ticket_count
+       FROM welfare_subject_profile sp
+       LEFT JOIN "User" u ON sp.linked_user_id = u.user_id
+       LEFT JOIN welfare_ticket wt ON wt.subject_profile_id = sp.profile_id
+       WHERE sp.uni_id = $1
+       GROUP BY sp.profile_id, u.display_name, u.username
+       ORDER BY sp.display_name ASC`,
+      [uni_id]
+    );
+    res.json({ profiles: result.rows });
+  } catch (error) {
+    logger.error('welfare.profile.list_failed', ctx(req, { error: error.message }));
+    sendError(res, 500, 'Failed to fetch profiles');
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-subject-profiles
+ */
+router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(ProfileBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { display_name, linked_user_id, notes } = req.body;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    // If linking a user, verify they belong to this uni
+    if (linked_user_id) {
+      const membership = await req.db.query(
+        `SELECT 1 FROM university_member WHERE user_id = $1 AND uni_id = $2`,
+        [linked_user_id, uni_id]
+      );
+      if (!membership.rows[0]) return sendError(res, 400, 'User is not a member of this society');
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id, notes, created_by)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [uni_id, display_name, linked_user_id || null, notes || null, req.session.userId]
+    );
+    logger.info('welfare.profile.created', ctx(req, { profileId: result.rows[0].profile_id, uniId: uni_id }));
+    res.status(201).json({ profile: result.rows[0] });
+  } catch (error) {
+    logger.error('welfare.profile.create_failed', ctx(req, { error: error.message }));
+    sendError(res, 500, 'Failed to create profile');
+  }
+});
+
+/**
+ * PATCH /api/committee/:uni_id/welfare-subject-profiles/:profile_id
+ */
+router.patch('/welfare-subject-profiles/:profile_id', validate(ProfileParams, 'params'), validate(ProfileBody.partial()), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, profile_id } = req.params;
+  const { display_name, linked_user_id, notes } = req.body;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    if (linked_user_id) {
+      const membership = await req.db.query(
+        `SELECT 1 FROM university_member WHERE user_id = $1 AND uni_id = $2`,
+        [linked_user_id, uni_id]
+      );
+      if (!membership.rows[0]) return sendError(res, 400, 'User is not a member of this society');
+    }
+
+    const result = await req.db.query(
+      `UPDATE welfare_subject_profile
+       SET display_name   = COALESCE($1, display_name),
+           linked_user_id = CASE WHEN $2::integer IS NOT NULL THEN $2::integer
+                                 WHEN $2 IS NULL AND $3 THEN NULL
+                                 ELSE linked_user_id END,
+           notes          = COALESCE($4, notes),
+           updated_at     = NOW()
+       WHERE profile_id = $5 AND uni_id = $6
+       RETURNING *`,
+      [
+        display_name || null,
+        linked_user_id ?? null,
+        Object.prototype.hasOwnProperty.call(req.body, 'linked_user_id'),
+        notes ?? null,
+        profile_id,
+        uni_id,
+      ]
+    );
+    if (!result.rows[0]) return sendError(res, 404, 'Profile not found');
+    res.json({ profile: result.rows[0] });
+  } catch (error) {
+    sendError(res, 500, 'Failed to update profile');
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/welfare-subject-profiles/:profile_id
+ */
+router.delete('/welfare-subject-profiles/:profile_id', validate(ProfileParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, profile_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `DELETE FROM welfare_subject_profile WHERE profile_id = $1 AND uni_id = $2 RETURNING profile_id`,
+      [profile_id, uni_id]
+    );
+    if (!result.rows[0]) return sendError(res, 404, 'Profile not found');
+
+    logger.info('welfare.profile.deleted', ctx(req, { profileId: profile_id, uniId: uni_id }));
+    res.json({ message: 'Profile deleted' });
+  } catch (error) {
+    sendError(res, 500, 'Failed to delete profile');
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/welfare-subject-profiles/:profile_id/tickets
+ */
+router.get('/welfare-subject-profiles/:profile_id/tickets', validate(ProfileParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, profile_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `SELECT wt.ticket_id, wt.ticket_ref, wt.subject, wt.status, wt.urgency, wt.category,
+              wt.is_anonymous, wt.created_at
+       FROM welfare_ticket wt
+       WHERE wt.subject_profile_id = $1 AND wt.uni_id = $2
+       ORDER BY wt.created_at DESC`,
+      [profile_id, uni_id]
+    );
+    res.json({ tickets: result.rows });
+  } catch (error) {
+    sendError(res, 500, 'Failed to fetch profile tickets');
   }
 });
 
