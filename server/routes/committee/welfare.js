@@ -435,9 +435,8 @@ router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(
     let linkedUserId = null;
     if (linked_username) {
       const userRow = await req.db.query(
-        `SELECT u.user_id FROM "User" u
-         JOIN university_member um ON um.user_id = u.user_id
-         WHERE u.username = $1 AND um.uni_id = $2 AND u.is_deleted = FALSE LIMIT 1`,
+        `SELECT user_id FROM "User"
+         WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
         [linked_username.trim(), uni_id]
       );
       if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
@@ -475,9 +474,8 @@ router.patch('/welfare-subject-profiles/:profile_id', validate(ProfileParams, 'p
         linkedUserId = null; // explicitly clearing the link
       } else {
         const userRow = await req.db.query(
-          `SELECT u.user_id FROM "User" u
-           JOIN university_member um ON um.user_id = u.user_id
-           WHERE u.username = $1 AND um.uni_id = $2 AND u.is_deleted = FALSE LIMIT 1`,
+          `SELECT user_id FROM "User"
+           WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
           [linked_username.trim(), uni_id]
         );
         if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
