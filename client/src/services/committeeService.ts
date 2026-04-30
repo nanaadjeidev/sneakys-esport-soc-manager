@@ -154,14 +154,24 @@ export interface WelfareSubjectProfile {
   profile_id: number;
   uni_id: number;
   display_name: string;
+  real_name: string | null;
+  student_id: string | null;
   linked_user_id: number | null;
   linked_user_display_name: string | null;
   linked_username: string | null;
+  is_registered: boolean;
+  pending_linked_username: string | null;
+  aliases: string | null;
   notes: string | null;
   created_by: number | null;
   created_at: string;
   updated_at: string;
   ticket_count: number;
+}
+
+export interface ProfileEvidenceItem extends WelfareAttachment {
+  ticket_ref: string;
+  ticket_subject: string;
 }
 
 export interface WelfareAttachment {
@@ -968,9 +978,14 @@ export async function deleteWelfareSubjectProfile(uniId: number, profileId: numb
   return parseResponse<void>(res);
 }
 
-export async function getWelfareProfileTickets(uniId: number, profileId: number): Promise<{ tickets: Partial<WelfareTicket>[] }> {
+export async function getWelfareProfileTickets(uniId: number, profileId: number): Promise<{ tickets: WelfareTicket[] }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}/tickets`, { credentials: 'include' });
-  return parseResponse<{ tickets: Partial<WelfareTicket>[] }>(res);
+  return parseResponse<{ tickets: WelfareTicket[] }>(res);
+}
+
+export async function getWelfareProfileEvidence(uniId: number, profileId: number): Promise<{ attachments: ProfileEvidenceItem[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}/evidence`, { credentials: 'include' });
+  return parseResponse<{ attachments: ProfileEvidenceItem[] }>(res);
 }
 
 // ─── Discord ─────────────────────────────────────────────────────────────────

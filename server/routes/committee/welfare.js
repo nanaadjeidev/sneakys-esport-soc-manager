@@ -75,7 +75,10 @@ const WelfareUpdateBody = z.object({
 
 const ProfileBody = z.object({
   display_name: z.string().min(1).max(200).transform(s => sanitizeText(s)),
-  linked_username: z.string().max(50).optional().nullable(),
+  real_name: z.string().max(200).optional().nullable().transform(s => (s ? sanitizeText(s) : s)),
+  student_id: z.string().max(50).optional().nullable().transform(s => (s ? s.trim() : s)),
+  linked_username: z.string().max(100).optional().nullable(),
+  aliases: z.string().max(2000).optional().nullable().transform(s => (s ? sanitizeText(s) : s)),
   notes: z.string().max(5000).optional().nullable().transform(s => (s ? sanitizeText(s) : s)),
 });
 
@@ -105,7 +108,7 @@ router.get('/welfare-tickets', async (req, res) => {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    const { status, category, page = '1', limit = '25', unlinked } = req.query;
+    const { status, category, page = '1', limit = '25', unlinked, search } = req.query;
     const limitNum = Math.min(Math.max(parseInt(limit) || 25, 1), 100);
     const offset = (Math.max(parseInt(page) || 1, 1) - 1) * limitNum;
 
@@ -116,6 +119,11 @@ router.get('/welfare-tickets', async (req, res) => {
     if (status) { conditions.push(`wt.status = $${p++}`); values.push(status); }
     if (category) { conditions.push(`wt.category = $${p++}`); values.push(category); }
     if (unlinked === 'true') { conditions.push('wt.subject_profile_id IS NULL'); }
+    if (search && search.trim()) {
+      conditions.push(`(wt.subject ILIKE $${p} OR wt.ticket_ref ILIKE $${p} OR wt.description ILIKE $${p})`);
+      values.push(`%${search.trim()}%`);
+      p++;
+    }
 
     const where = conditions.join(' AND ');
 
@@ -133,7 +141,7 @@ router.get('/welfare-tickets', async (req, res) => {
       ),
       req.db.query(`SELECT COUNT(*) FROM welfare_ticket wt WHERE ${where}`, values),
       req.db.query(
-        `SELECT is_premium, welfare_forum_channel_id FROM university WHERE uni_id = $1`,
+        `SELECT is_premium, welfare_forum_channel_id, discord_guild_id FROM university WHERE uni_id = $1`,
         [uni_id]
       ),
     ]);
@@ -144,6 +152,7 @@ router.get('/welfare-tickets', async (req, res) => {
       total: parseInt(countResult.rows[0].count),
       uni_is_premium: uniRow.is_premium || false,
       welfare_forum_channel_id: uniRow.welfare_forum_channel_id || null,
+      discord_guild_id: uniRow.discord_guild_id || null,
     });
   } catch (error) {
     logger.error('welfare.ticket.list_failed', ctx(req, { category: 'welfare', uniId: uni_id, error: error?.message || String(error) }));
@@ -404,7 +413,8 @@ router.get('/welfare-subject-profiles', validate(UniParam, 'params'), async (req
     const result = await req.db.query(
       `SELECT sp.*,
               u.display_name AS linked_user_display_name,
-              u.username     AS linked_username,
+              COALESCE(u.username, sp.pending_linked_username) AS linked_username,
+              (sp.linked_user_id IS NOT NULL) AS is_registered,
               COUNT(wt.ticket_id)::int AS ticket_count
        FROM welfare_subject_profile sp
        LEFT JOIN "User" u ON sp.linked_user_id = u.user_id
@@ -427,26 +437,31 @@ router.get('/welfare-subject-profiles', validate(UniParam, 'params'), async (req
 router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(ProfileBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
-  const { display_name, linked_username, notes } = req.body;
+  const { display_name, real_name, student_id, linked_username, aliases, notes } = req.body;
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
     let linkedUserId = null;
+    let pendingLinkedUsername = null;
     if (linked_username) {
       const userRow = await req.db.query(
         `SELECT user_id FROM "User"
          WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
         [linked_username.trim(), uni_id]
       );
-      if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
-      linkedUserId = userRow.rows[0].user_id;
+      if (userRow.rows[0]) {
+        linkedUserId = userRow.rows[0].user_id;
+      } else {
+        pendingLinkedUsername = linked_username.trim();
+      }
     }
 
     const result = await req.db.query(
-      `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id, notes, created_by)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [uni_id, display_name, linkedUserId, notes || null, req.session.userId]
+      `INSERT INTO welfare_subject_profile
+         (uni_id, display_name, real_name, student_id, linked_user_id, pending_linked_username, aliases, notes, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [uni_id, display_name, real_name || null, student_id || null, linkedUserId, pendingLinkedUsername, aliases || null, notes || null, req.session.userId]
     );
     logger.info('welfare.profile.created', ctx(req, { profileId: result.rows[0].profile_id, uniId: uni_id }));
     res.status(201).json({ profile: result.rows[0] });
@@ -462,39 +477,54 @@ router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(
 router.patch('/welfare-subject-profiles/:profile_id', validate(ProfileParams, 'params'), validate(ProfileBody.partial()), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, profile_id } = req.params;
-  const { display_name, linked_username, notes } = req.body;
+  const { display_name, real_name, student_id, linked_username, aliases, notes } = req.body;
   const hasLinkedUsername = Object.prototype.hasOwnProperty.call(req.body, 'linked_username');
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    let linkedUserId = undefined; // undefined = don't touch the column
+    let linkedUserId = undefined;
+    let pendingLinkedUsername = undefined;
     if (hasLinkedUsername) {
       if (!linked_username) {
-        linkedUserId = null; // explicitly clearing the link
+        linkedUserId = null;
+        pendingLinkedUsername = null;
       } else {
         const userRow = await req.db.query(
           `SELECT user_id FROM "User"
            WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
           [linked_username.trim(), uni_id]
         );
-        if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
-        linkedUserId = userRow.rows[0].user_id;
+        if (userRow.rows[0]) {
+          linkedUserId = userRow.rows[0].user_id;
+          pendingLinkedUsername = null;
+        } else {
+          linkedUserId = null;
+          pendingLinkedUsername = linked_username.trim();
+        }
       }
     }
 
     const result = await req.db.query(
       `UPDATE welfare_subject_profile
-       SET display_name   = COALESCE($1, display_name),
-           linked_user_id = CASE WHEN $2 THEN $3::integer ELSE linked_user_id END,
-           notes          = COALESCE($4, notes),
-           updated_at     = NOW()
-       WHERE profile_id = $5 AND uni_id = $6
+       SET display_name            = COALESCE($1, display_name),
+           real_name               = COALESCE($2, real_name),
+           student_id          = COALESCE($3, student_id),
+           linked_user_id          = CASE WHEN $4 THEN $5::integer ELSE linked_user_id END,
+           pending_linked_username = CASE WHEN $4 THEN $6 ELSE pending_linked_username END,
+           aliases                 = COALESCE($7, aliases),
+           notes                   = COALESCE($8, notes),
+           updated_at              = NOW()
+       WHERE profile_id = $9 AND uni_id = $10
        RETURNING *`,
       [
         display_name || null,
+        real_name ?? null,
+        student_id ?? null,
         hasLinkedUsername,
         linkedUserId ?? null,
+        pendingLinkedUsername ?? null,
+        aliases ?? null,
         notes ?? null,
         profile_id,
         uni_id,
@@ -541,9 +571,12 @@ router.get('/welfare-subject-profiles/:profile_id/tickets', validate(ProfilePara
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
     const result = await req.db.query(
-      `SELECT wt.ticket_id, wt.ticket_ref, wt.subject, wt.status, wt.urgency, wt.category,
-              wt.is_anonymous, wt.created_at
+      `SELECT wt.*,
+              ua.display_name AS assigned_display_name,
+              sp.display_name AS subject_profile_name
        FROM welfare_ticket wt
+       LEFT JOIN "User" ua ON wt.assigned_to = ua.user_id
+       LEFT JOIN welfare_subject_profile sp ON wt.subject_profile_id = sp.profile_id
        WHERE wt.subject_profile_id = $1 AND wt.uni_id = $2
        ORDER BY wt.created_at DESC`,
       [profile_id, uni_id]
@@ -551,6 +584,35 @@ router.get('/welfare-subject-profiles/:profile_id/tickets', validate(ProfilePara
     res.json({ tickets: result.rows });
   } catch (error) {
     sendError(res, 500, 'Failed to fetch profile tickets');
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/welfare-subject-profiles/:profile_id/evidence
+ * All attachments from all tickets linked to this profile, with ticket context.
+ */
+router.get('/welfare-subject-profiles/:profile_id/evidence', validate(ProfileParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, profile_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `SELECT wta.attachment_id, wta.ticket_id, wta.original_name, wta.mime_type,
+              wta.file_size, wta.created_at,
+              u.display_name AS uploader_name,
+              wt.ticket_ref, wt.subject AS ticket_subject
+       FROM welfare_ticket_attachment wta
+       JOIN welfare_ticket wt ON wta.ticket_id = wt.ticket_id
+       LEFT JOIN "User" u ON wta.uploaded_by = u.user_id
+       WHERE wt.subject_profile_id = $1 AND wt.uni_id = $2
+       ORDER BY wt.created_at DESC, wta.created_at ASC`,
+      [profile_id, uni_id]
+    );
+    res.json({ attachments: result.rows });
+  } catch (error) {
+    sendError(res, 500, 'Failed to fetch profile evidence');
   }
 });
 
