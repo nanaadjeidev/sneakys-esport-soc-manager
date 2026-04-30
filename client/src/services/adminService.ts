@@ -247,6 +247,14 @@ export async function verifyUserStudent(userId: number, universityEmail: string,
   return parseResponse<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }>(res);
 }
 
+export async function unverifyUser(userId: number): Promise<{ user: { user_id: number; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/unverify`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+  return parseResponse<{ user: { user_id: number; verified: boolean } }>(res);
+}
+
 export async function toggleUserAlumni(userId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/toggle-alumni`, {
     method: 'POST',

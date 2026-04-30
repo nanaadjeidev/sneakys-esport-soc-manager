@@ -262,6 +262,24 @@ const UsersManager = () => {
     }
   };
 
+  const handleManualVerify = async (email: string, uniId: number) => {
+    if (!selectedUser) return;
+    await adminService.verifyUserStudent(selectedUser.user_id, email, uniId);
+    await fetchUsers();
+    await fetchUserDetails(selectedUser.user_id);
+  };
+
+  const handleUnverify = async () => {
+    if (!selectedUser) return;
+    try {
+      await adminService.unverifyUser(selectedUser.user_id);
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to revoke verification', variant: 'danger' });
+    }
+  };
+
 
   return (
     <div>
@@ -451,6 +469,8 @@ const UsersManager = () => {
             onSwitchUniversity={() => setShowSwitchUniDialog(true)}
             onTogglePremium={handleToggleUserPremium}
             onChangeEmail={handleChangeEmail}
+            onManualVerify={handleManualVerify}
+            onUnverify={handleUnverify}
           />
         </Modal>
       )}
@@ -576,10 +596,23 @@ const UserRow = ({ user, onClick }: UserRowProps) => {
                 Admin
               </span>
             )}
-            {user.verified && (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+            {user.verified ? (
+              <span
+                className="text-xs px-2 py-0.5 rounded flex items-center gap-1"
+                style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Verified
+              </span>
+            ) : (
+              <span
+                className="text-xs px-2 py-0.5 rounded"
+                style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#ef4444' }}
+              >
+                Unverified
+              </span>
             )}
           </div>
           <p className="text-sm mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -636,12 +669,34 @@ interface UserDetailViewProps {
   onSwitchUniversity: () => void;
   onTogglePremium: () => void;
   onChangeEmail: (email: string) => Promise<void>;
+  onManualVerify: (email: string, uniId: number) => Promise<void>;
+  onUnverify: () => Promise<void>;
 }
 
-const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium, onChangeEmail }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium, onChangeEmail, onManualVerify, onUnverify }: UserDetailViewProps) => {
   const [emailInput, setEmailInput] = useState(user.university_email || '');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [savingEmail, setSavingEmail] = useState(false);
+
+  const [verifyEmail, setVerifyEmail] = useState(user.university_email || '');
+  const [verifyUniId, setVerifyUniId] = useState<number | ''>(user.uni_id ?? '');
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [savingVerify, setSavingVerify] = useState(false);
+
+  const handleVerifySubmit = async () => {
+    const trimmed = verifyEmail.trim().toLowerCase();
+    if (!trimmed) { setVerifyError('Email is required'); return; }
+    if (!verifyUniId) { setVerifyError('University is required'); return; }
+    setSavingVerify(true);
+    setVerifyError(null);
+    try {
+      await onManualVerify(trimmed, Number(verifyUniId));
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Failed to verify user');
+    } finally {
+      setSavingVerify(false);
+    }
+  };
 
   const handleEmailSubmit = async () => {
     const trimmed = emailInput.trim().toLowerCase();
@@ -820,6 +875,88 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
           >
             {user.is_premium ? 'Revoke Premium' : 'Grant Premium'}
           </button>
+        </div>
+
+        {/* Verification */}
+        <div
+          className="rounded-lg p-4 space-y-3"
+          style={{
+            backgroundColor: user.verified ? 'rgba(16,185,129,0.05)' : 'rgba(239,68,68,0.05)',
+            border: `1px solid ${user.verified ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}`,
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Email Verification</p>
+            <span
+              className="text-xs px-2 py-1 rounded font-medium"
+              style={{
+                backgroundColor: user.verified ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
+                color: user.verified ? '#10b981' : '#ef4444',
+              }}
+            >
+              {user.verified ? 'Verified' : 'Unverified'}
+            </span>
+          </div>
+
+          {user.verified ? (
+            <>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Revoking verification will require the user to re-verify their email before accessing verified-only features.
+              </p>
+              <button
+                onClick={onUnverify}
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.25)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.15)'; }}
+              >
+                Revoke Verification
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Manually verify this user by setting their university email and confirming their university. The email must match the university's domain.
+              </p>
+              <div className="space-y-2">
+                <select
+                  value={verifyUniId}
+                  onChange={(e) => { setVerifyUniId(e.target.value === '' ? '' : Number(e.target.value)); setVerifyError(null); }}
+                  className="w-full px-3 py-2 rounded-lg text-sm border outline-none"
+                  style={{ backgroundColor: homeTheme.background.secondary, borderColor: verifyError ? 'rgba(239,68,68,0.5)' : `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                >
+                  <option value="">Select university...</option>
+                  {universities.map(u => (
+                    <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
+                  ))}
+                </select>
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={verifyEmail}
+                    onChange={(e) => { setVerifyEmail(e.target.value); setVerifyError(null); }}
+                    placeholder="student@university.ac.uk"
+                    className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
+                    style={{
+                      backgroundColor: homeTheme.background.secondary,
+                      borderColor: verifyError ? 'rgba(239,68,68,0.5)' : `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                      fontSize: '16px',
+                    }}
+                  />
+                  <button
+                    onClick={handleVerifySubmit}
+                    disabled={savingVerify || !verifyEmail.trim() || !verifyUniId}
+                    className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 transition-opacity"
+                    style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}
+                  >
+                    {savingVerify ? 'Saving...' : 'Verify'}
+                  </button>
+                </div>
+              </div>
+              {verifyError && <p className="text-xs" style={{ color: '#ef4444' }}>{verifyError}</p>}
+            </>
+          )}
         </div>
 
         {/* Existing actions row */}
