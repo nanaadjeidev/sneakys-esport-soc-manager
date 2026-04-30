@@ -237,6 +237,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
               canManage={canManage}
               currentUserId={user?.user_id || 0}
               committeeMembers={committeeMembers}
+              roles={roles}
             />
           ))}
         </div>
@@ -266,11 +267,13 @@ interface TaskCardProps {
   canManage: boolean;
   currentUserId: number;
   committeeMembers: CommitteeMember[];
+  roles: Role[];
 }
 
-const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId }: TaskCardProps) => {
+const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers, roles }: TaskCardProps) => {
   const dialog = useDialog();
   const [updating, setUpdating] = useState(false);
+  const [editingTask, setEditingTask] = useState(false);
 
   const canEdit = canManage || task.assigned_to_id === currentUserId || task.user_has_assigned_role;
 
@@ -407,12 +410,36 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId }: TaskCardP
           )}
           {canManage && (
             <button
+              onClick={() => setEditingTask(true)}
+              className="p-2 rounded-lg transition-colors"
+              style={{
+                backgroundColor: 'transparent',
+                color: homeTheme.text.muted,
+              }}
+              title="Edit task"
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`;
+                e.currentTarget.style.color = homeTheme.accents.primary;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+                e.currentTarget.style.color = homeTheme.text.muted;
+              }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+            </button>
+          )}
+          {canManage && (
+            <button
               onClick={deleteTask}
               className="p-2 rounded-lg transition-colors"
               style={{
                 backgroundColor: 'transparent',
                 color: homeTheme.text.muted,
               }}
+              title="Delete task"
               onMouseEnter={(e) => {
                 e.currentTarget.style.backgroundColor = '#ff000022';
                 e.currentTarget.style.color = '#ff0000';
@@ -429,6 +456,20 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId }: TaskCardP
           )}
         </div>
       </div>
+
+      {editingTask && (
+        <EditTaskModal
+          uniId={uniId}
+          task={task}
+          onClose={() => setEditingTask(false)}
+          onSuccess={() => {
+            setEditingTask(false);
+            onUpdate();
+          }}
+          committeeMembers={committeeMembers}
+          roles={roles}
+        />
+      )}
     </div>
   );
 };
@@ -665,6 +706,243 @@ const CreateTaskModal = ({ uniId, onClose, onSuccess, committeeMembers, roles }:
               type="button"
               onClick={onClose}
               disabled={creating}
+              className="px-4 py-2 rounded-lg font-medium"
+              style={{
+                backgroundColor: `${homeTheme.accents.primary}11`,
+                color: homeTheme.text.secondary,
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+interface EditTaskModalProps {
+  uniId: number;
+  task: Task;
+  onClose: () => void;
+  onSuccess: () => void;
+  committeeMembers: CommitteeMember[];
+  roles: Role[];
+}
+
+const EditTaskModal = ({ uniId, task, onClose, onSuccess, committeeMembers, roles }: EditTaskModalProps) => {
+  const dialog = useDialog();
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description || '');
+  const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>(task.priority);
+  const [assignType, setAssignType] = useState<'user' | 'role'>(
+    task.assigned_to_role ? 'role' : 'user'
+  );
+  const [assignedTo, setAssignedTo] = useState<number | ''>(task.assigned_to ?? '');
+  const [assignedToRole, setAssignedToRole] = useState<number | ''>(task.assigned_to_role ?? '');
+  const [dueDate, setDueDate] = useState(
+    task.due_date ? task.due_date.split('T')[0] : ''
+  );
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      await dialog.alert('Title is required');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        title: title.trim(),
+        description: description.trim() || null,
+        priority,
+        due_date: dueDate || null,
+        assigned_to: assignType === 'user' ? (assignedTo || null) : null,
+        assigned_to_role: assignType === 'role' ? (assignedToRole || null) : null,
+      };
+      await committeeService.updateTask(uniId, task.task_id, payload as Parameters<typeof committeeService.updateTask>[2]);
+      onSuccess();
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update task', variant: 'danger' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        className="rounded-xl max-w-lg w-full p-6"
+        style={{ backgroundColor: homeTheme.background.secondary }}
+      >
+        <h3 className="text-xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+          Edit Task
+        </h3>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+              Title
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+              Description
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                backgroundColor: homeTheme.background.primary,
+                borderColor: `${homeTheme.accents.primary}33`,
+                color: homeTheme.text.primary,
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+                Priority
+              </label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high' | 'urgent')}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.primary }}>
+                Due Date
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
+              Assign To
+            </label>
+            <div className="flex gap-4 mb-2">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="editAssignType"
+                  value="user"
+                  checked={assignType === 'user'}
+                  onChange={(e) => setAssignType(e.target.value as 'user' | 'role')}
+                  style={{ accentColor: homeTheme.accents.primary }}
+                />
+                <span className="text-sm" style={{ color: homeTheme.text.primary }}>Individual</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="editAssignType"
+                  value="role"
+                  checked={assignType === 'role'}
+                  onChange={(e) => setAssignType(e.target.value as 'user' | 'role')}
+                  style={{ accentColor: homeTheme.accents.primary }}
+                />
+                <span className="text-sm" style={{ color: homeTheme.text.primary }}>Role</span>
+              </label>
+            </div>
+
+            {assignType === 'user' && (
+              <select
+                value={assignedTo}
+                onChange={(e) => setAssignedTo(e.target.value ? parseInt(e.target.value) : '')}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="">Unassigned</option>
+                {committeeMembers.map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {member.display_name} &#8211; {member.role_name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {assignType === 'role' && (
+              <select
+                value={assignedToRole}
+                onChange={(e) => setAssignedToRole(e.target.value ? parseInt(e.target.value) : '')}
+                className="w-full px-3 py-2 rounded-lg border outline-none"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="">Unassigned</option>
+                {roles.map((role) => (
+                  <option key={role.role_id} value={role.role_id}>
+                    {role.role_name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="flex gap-3 pt-4">
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 px-4 py-2 rounded-lg font-medium"
+              style={{
+                backgroundColor: homeTheme.accents.primary,
+                color: 'white',
+              }}
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
               className="px-4 py-2 rounded-lg font-medium"
               style={{
                 backgroundColor: `${homeTheme.accents.primary}11`,

@@ -11,7 +11,19 @@ export type SectionType =
   | 'custom_image'
   | 'discord_widget'
   | 'discord_announcements'
-  | 'committee_grid';
+  | 'committee_grid'
+  | 'countdown'
+  | 'faq'
+  | 'alumni'
+  | 'games_showcase'
+  | 'gallery'
+  | 'video_embed'
+  | 'twitch_live'
+  | 'social_wall'
+  | 'custom_html'
+  | 'trophy_cabinet'
+  | 'match_results'
+  | 'youtube_live';
 
 export interface PublicCommitteeMember {
   role_id: number;
@@ -54,6 +66,14 @@ export interface TeamsVisibility {
   hidden_member_ids?: Record<string, number[]>; // team_id (string) → user_ids to hide
 }
 
+export interface ContactInfo {
+  email?: string | null;
+  discord_invite?: string | null;
+  discord_username?: string | null;
+  website?: string | null;
+  other?: string | null;
+}
+
 export interface PageConfig {
   uni_id: number;
   hero_title: string | null;
@@ -75,6 +95,8 @@ export interface PageConfig {
   hide_members_only_from_alumni?: boolean | null;
   title_style?: string | null;
   subtitle_style?: string | null;
+  contact_info?: ContactInfo | null;
+  committee_tab_layout?: string | null;
   updated_at: string;
 }
 
@@ -205,6 +227,7 @@ export interface PageConfigPayload {
   teams_visibility?: TeamsVisibility;
   title_style?: string | null;
   subtitle_style?: string | null;
+  committee_tab_layout?: string | null;
 }
 
 export interface SectionPayload {

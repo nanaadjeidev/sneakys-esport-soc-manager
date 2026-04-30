@@ -2,20 +2,7 @@ import { useState, useEffect } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 
-interface AuditLogEntry {
-  log_id: number;
-  action_type: string;
-  target_type: string | null;
-  target_id: number | null;
-  details: any;
-  created_at: string;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  target_username: string | null;
-  target_display_name: string | null;
-}
+type AuditLogEntry = committeeService.AuditLogEntry;
 
 interface AuditLogProps {
   uniId: number;
@@ -97,7 +84,7 @@ const AuditLog = ({ uniId }: AuditLogProps) => {
           : log.details.assigned_to ? ' assigned to user' : '';
         return `Created task "${log.details.title}"${log.details.priority ? ` (${log.details.priority} priority)` : ''}${assignmentInfo}`;
       case 'update_task':
-        return `Updated task${log.details.updated_fields ? `: ${log.details.updated_fields.join(', ')}` : ''}${log.details.new_status ? ` (status: ${log.details.new_status})` : ''}`;
+        return `Updated task${log.details.task_title ? ` "${log.details.task_title}"` : ''}${log.details.updated_fields ? `: ${log.details.updated_fields.join(', ')}` : ''}${log.details.new_status ? ` (status: ${log.details.new_status})` : ''}`;
       case 'delete_task':
         return `Deleted task "${log.details.title}"${log.details.status ? ` (was ${log.details.status})` : ''}`;
       default:

@@ -20,7 +20,7 @@ const CustomImageSection = ({ section, accentColor = '#6366f1' }: CustomImageSec
         className="w-full rounded-xl object-cover max-h-[500px]"
       />
       {caption && (
-        <p className="mt-3 text-sm text-center text-gray-400">{caption}</p>
+        <p className="mt-3 text-sm text-gray-400">{caption}</p>
       )}
     </div>
   );

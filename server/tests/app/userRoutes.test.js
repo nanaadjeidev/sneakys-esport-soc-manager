@@ -105,6 +105,136 @@ describe('PUT /api/users/me/profile', () => {
     expect(res.body.success).toBe(true);
     await authed.pool.end();
   });
+
+  // Full field coverage — ensures every field in UpdateProfileBody can be
+  // sent through the endpoint without crashing validation or the handler.
+  it('accepts all profile fields at once with valid values', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({
+        display_name: 'Sneaky',
+        bio: 'A short bio',
+        social_links: { twitter: 'https://twitter.com/sneaky', discord: 'https://discord.gg/test' },
+        real_name: 'John Doe',
+        show_real_name: true,
+        graduation_year: 2025,
+        course: 'Computer Science',
+        banner_color: '#ff6600',
+        preferred_playstyle: 'competitive',
+        pronouns: 'he/him',
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts all nullable fields set to null', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({
+        bio: null,
+        real_name: null,
+        graduation_year: null,
+        course: null,
+        banner_color: null,
+        preferred_playstyle: null,
+        pronouns: null,
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts graduation_year as a coerced number string', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ graduation_year: '2024' });
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('rejects graduation_year out of range', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ graduation_year: 1980 });
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  it('rejects invalid preferred_playstyle enum value', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ preferred_playstyle: 'tryhard' });
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  it('accepts each valid preferred_playstyle value', async () => {
+    for (const value of ['competitive', 'casual', 'social', 'for-fun']) {
+      const authed = await createTestApp({ testSessionUserId: userId });
+      const res = await request(authed.app)
+        .put('/api/users/me/profile')
+        .send({ preferred_playstyle: value });
+      expect(res.status).toBe(200);
+      await authed.pool.end();
+    }
+  });
+
+  it('accepts show_real_name as false', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ show_real_name: false });
+    expect(res.status).toBe(200);
+    await authed.pool.end();
+  });
+
+  it('rejects display_name over 100 chars', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ display_name: 'a'.repeat(101) });
+    expect(res.status).toBe(400);
+    await authed.pool.end();
+  });
+
+  // Regression: z.record(z.string().nullable()) (Zod v4 single-arg form) crashed
+  // the JIT compiler at runtime with "Cannot read properties of undefined (reading '_zod')".
+  // These tests ensure social_links payloads with null values are accepted without throwing.
+  it('accepts social_links with string values', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: 'https://twitter.com/sneaky', discord: 'https://discord.gg/test' } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts social_links with null values (clears a link)', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: null, discord: 'https://discord.gg/test' } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
+
+  it('accepts social_links with all fields nulled', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/users/me/profile')
+      .send({ social_links: { twitter: null, discord: null, twitch: null } });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    await authed.pool.end();
+  });
 });
 
 describe('PUT /api/users/me/game-profile', () => {

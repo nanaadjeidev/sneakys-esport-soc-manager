@@ -106,7 +106,7 @@ output = {
 }
 
 # Save to file
-with open('/home/sneaky/GitRepos/sneakys-esport-soc-manager/weapons.json', 'w') as f:
+with open('/home/sneaky/GitRepos/sneakys-esport-soc-manager/data/weapons.json', 'w') as f:
     json.dump(output, f, indent=2)
 
 print(f"Generated {len(weapons)} weapons")

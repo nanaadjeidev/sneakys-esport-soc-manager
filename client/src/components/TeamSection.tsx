@@ -15,6 +15,7 @@ interface TeamSectionProps {
   setEditingNoteId: (id: number | null) => void;
   onReportWin: (winningTeam: 'teamA' | 'teamB') => void;
   onContextMenu?: (e: React.MouseEvent, player: Player) => void;
+  onOpenActions?: (player: Player, anchorRect?: DOMRect) => void;
   onUnassign?: (player: Player) => void;
   onPlayerClick?: (player: Player) => void;
   showRoleComfort?: boolean;
@@ -53,6 +54,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
   setEditingNoteId,
   onReportWin,
   onContextMenu,
+  onOpenActions,
   onUnassign,
   onPlayerClick,
   showRoleComfort = true,
@@ -159,6 +161,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
           {/* Rate (in progress) - labelled button */}
           {matchStatus === 'in_progress' && (isClaimedByMe || !claimedBy) && onRateInProgress && (
             <button
+              data-demo="demo-rate"
               onClick={(e) => { e.stopPropagation(); onRateInProgress(); }}
               title="Open rating panel for this team's players"
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 hover:text-amber-300 transition-colors border border-amber-500/30 text-[11px] font-medium"
@@ -253,6 +256,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({
                     onSaveNote={onSaveNote}
                     setEditingNoteId={setEditingNoteId}
                     onContextMenu={onContextMenu}
+                    onOpenActions={onOpenActions}
                     onUnassign={slot.player ? onUnassign : undefined}
                     onClick={slot.player ? onPlayerClick : undefined}
                     showRoleComfort={showRoleComfort}

@@ -1,4 +1,4 @@
-# TrueSkill Rating Algorithm — Implementation Documentation
+# TrueSkill Rating Algorithm - Implementation Documentation
 
 ## Overview
 
@@ -6,8 +6,8 @@ This system uses a **per-role Bayesian skill rating** based on Microsoft's TrueS
 algorithm. Each player's ability in a specific role is modelled as a Gaussian
 distribution N(μ, σ²), where:
 
-- **μ (mu)** — the estimated skill level (mean), displayed on a 1–100 scale
-- **σ (sigma)** — the uncertainty in that estimate (standard deviation)
+- **μ (mu)** - the estimated skill level (mean), displayed on a 1-100 scale
+- **σ (sigma)** - the uncertainty in that estimate (standard deviation)
 
 After each match, the distribution updates: μ shifts toward the observed outcome
 and σ shrinks as we become more certain about the player's skill.
@@ -27,8 +27,8 @@ and σ shrinks as we become more certain about the player's skill.
 |--------|-------|-----------|
 | μ₀ | 50.0 | Center of the 1–100 display scale |
 | σ₀ | 50/3 ≈ 16.667 | So μ ± 3σ spans the full [0, 100] range |
-| β | 50/6 ≈ 8.333 | Performance variance — how much a single game deviates from true skill. Set to σ₀/2 |
-| τ | σ₀/20 ≈ 0.833 | Dynamics factor — small uncertainty added each game to allow ratings to track improving/declining players |
+| β | 50/6 ≈ 8.333 | Performance variance - how much a single game deviates from true skill. Set to σ₀/2 |
+| τ | σ₀/20 ≈ 0.833 | Dynamics factor - small uncertainty added each game to allow ratings to track improving/declining players |
 | σ_floor | 1.0 | Minimum sigma to prevent degenerate zero-variance distributions |
 
 ### Why these values?
@@ -134,7 +134,7 @@ For **losers**:
 - **Expected outcomes** (positive t → small V): Small rating changes. The match
   confirmed what we already believed.
 - **Uncertain players** (high σ): Their ratings change more because
-  σ_prior² / c is larger. This is desirable — we should update uncertain
+  σ_prior² / c is larger. This is desirable - we should update uncertain
   estimates more aggressively.
 
 ---

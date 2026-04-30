@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 export function createMemberSyncFeature() {
   return {
     name: 'memberSync',
@@ -20,7 +22,7 @@ export function createMemberSyncFeature() {
           guildUniCache.set(guildId, { uni, fetchedAt: Date.now() });
           return uni;
         } catch (err) {
-          console.warn('[memberSync] DB error resolving guild:', err.message);
+          logger.warn('memberSync.guild_lookup.failed', { guildId, error: err.message });
           return null;
         }
       };
@@ -32,7 +34,7 @@ export function createMemberSyncFeature() {
         try {
           await member.roles.add(roleId, 'Assigned by esports manager');
         } catch (err) {
-          console.warn(`[memberSync] Failed to add role ${roleId} to ${member.id}:`, err.message);
+          logger.warn('memberSync.role.add_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
@@ -42,7 +44,7 @@ export function createMemberSyncFeature() {
         try {
           await member.roles.remove(roleId, 'Removed by esports manager');
         } catch (err) {
-          console.warn(`[memberSync] Failed to remove role ${roleId} from ${member.id}:`, err.message);
+          logger.warn('memberSync.role.remove_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
@@ -67,7 +69,7 @@ export function createMemberSyncFeature() {
           if (userRes.rows.length === 0) return;
           userId = userRes.rows[0].user_id;
         } catch (err) {
-          console.warn('[memberSync] Error looking up user:', err.message);
+          logger.warn('memberSync.user_lookup.failed', { discordUserId, error: err.message });
           return;
         }
 
@@ -88,7 +90,7 @@ export function createMemberSyncFeature() {
             await safeAddRole(member, row.discord_role_id);
           }
         } catch (err) {
-          console.warn('[memberSync] Error syncing committee roles:', err.message);
+          logger.warn('memberSync.committee_roles.sync_failed', { userId, error: err.message });
         }
 
         // Team roles (premium unis only)
@@ -106,7 +108,7 @@ export function createMemberSyncFeature() {
             await safeAddRole(member, row.discord_role_id);
           }
         } catch (err) {
-          console.warn('[memberSync] Error syncing team roles:', err.message);
+          logger.warn('memberSync.team_roles.sync_failed', { userId, error: err.message });
         }
       };
 
@@ -163,7 +165,7 @@ export function createMemberSyncFeature() {
             await safeRemoveRole(member, discordRoleId);
           }
         } catch (err) {
-          console.warn('[memberSync] syncCommitteeRoleToDiscord error:', err.message);
+          logger.warn('memberSync.committee_role_to_discord.failed', { uniId, userId, roleId, action, error: err.message });
         }
       };
 
@@ -172,11 +174,11 @@ export function createMemberSyncFeature() {
         try {
           await syncUserRoles(member.guild.id, member.id);
         } catch (err) {
-          console.warn('[memberSync] guildMemberAdd error:', err.message);
+          logger.warn('memberSync.guildMemberAdd.error', { memberId: member.id, error: err.message });
         }
       });
 
-      // ---- guildMemberUpdate: Discord role → app committee role sync ----
+      // ---- guildMemberUpdate: Discord role → app committee + team role sync ----
       client.on('guildMemberUpdate', async (oldMember, newMember) => {
         try {
           const uni = await getUniForGuild(newMember.guild.id);
@@ -190,15 +192,14 @@ export function createMemberSyncFeature() {
 
           if (added.length === 0 && removed.length === 0) return;
 
-          // Look up all committeeroles with discord_role_id for this uni
+          // ── Committee role sync ──────────────────────────────────────────
           const mappedRolesRes = await pool.query(
             `SELECT role_id, discord_role_id FROM committeerole
              WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
             [uni.uni_id]
           );
-          if (mappedRolesRes.rows.length === 0) return;
 
-          const roleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
+          const committeeRoleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
 
           // Find user by discord_id in this uni
           const userRes = await pool.query(
@@ -209,9 +210,8 @@ export function createMemberSyncFeature() {
           const userId = userRes.rows[0].user_id;
 
           for (const role of added) {
-            const committeeRoleId = roleMap.get(role.id);
+            const committeeRoleId = committeeRoleMap.get(role.id);
             if (!committeeRoleId) continue;
-            // Check if user already has it
             const existing = await pool.query(
               `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
               [userId, committeeRoleId]
@@ -223,26 +223,74 @@ export function createMemberSyncFeature() {
                  ON CONFLICT DO NOTHING`,
                 [userId, committeeRoleId]
               );
-              console.log(`[memberSync] Added committee role ${committeeRoleId} to user ${userId} via Discord`);
+              logger.info('memberSync.committee_role.added_via_discord', { userId, committeeRoleId });
             }
           }
 
           for (const role of removed) {
-            const committeeRoleId = roleMap.get(role.id);
+            const committeeRoleId = committeeRoleMap.get(role.id);
             if (!committeeRoleId) continue;
             await pool.query(
               `UPDATE usercommitteerole SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
                WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
               [userId, committeeRoleId]
             );
-            console.log(`[memberSync] Removed committee role ${committeeRoleId} from user ${userId} via Discord`);
+            logger.info('memberSync.committee_role.removed_via_discord', { userId, committeeRoleId });
+          }
+
+          // ── Team role sync ────────────────────────────────────────────────
+          const teamRolesRes = await pool.query(
+            `SELECT team_id, discord_role_id FROM team
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
+            [uni.uni_id]
+          );
+          if (teamRolesRes.rows.length === 0) return;
+
+          const teamRoleMap = new Map(teamRolesRes.rows.map(r => [r.discord_role_id, r.team_id]));
+
+          for (const role of added) {
+            const teamId = teamRoleMap.get(role.id);
+            if (!teamId) continue;
+            await pool.query(
+              `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+               ON CONFLICT DO NOTHING`,
+              [userId, teamId]
+            );
+            // Re-activate if previously left
+            await pool.query(
+              `UPDATE teamuser SET is_active = TRUE, left_at = NULL
+               WHERE user_id = $1 AND team_id = $2 AND is_active = FALSE`,
+              [userId, teamId]
+            );
+            logger.info('memberSync.team.added_via_discord_role', { userId, teamId, discordRoleId: role.id });
+          }
+
+          for (const role of removed) {
+            const teamId = teamRoleMap.get(role.id);
+            if (!teamId) continue;
+            // Don't remove the captain
+            const captainCheck = await pool.query(
+              'SELECT captain_id FROM team WHERE team_id = $1',
+              [teamId]
+            );
+            if (captainCheck.rows[0]?.captain_id === userId) {
+              logger.info('memberSync.team.skip_remove_captain', { userId, teamId });
+              continue;
+            }
+            await pool.query(
+              `UPDATE teamuser SET is_active = FALSE, left_at = CURRENT_TIMESTAMP
+               WHERE user_id = $1 AND team_id = $2 AND is_active = TRUE`,
+              [userId, teamId]
+            );
+            logger.info('memberSync.team.removed_via_discord_role', { userId, teamId, discordRoleId: role.id });
           }
         } catch (err) {
-          console.warn('[memberSync] guildMemberUpdate error:', err.message);
+          logger.warn('memberSync.guildMemberUpdate.error', { memberId: newMember.id, error: err.message });
         }
       });
 
-      console.log('[memberSync] Listening for guildMemberAdd + guildMemberUpdate');
+      logger.info('memberSync.init', { event: 'memberSync.listening' });
 
       // Sync Discord team role for all active members of a team
       const syncTeamRoles = async (uniId, teamId) => {
@@ -276,7 +324,73 @@ export function createMemberSyncFeature() {
             if (member) await safeAddRole(member, discordRoleId);
           }
         } catch (err) {
-          console.warn('[memberSync] syncTeamRoles error:', err.message);
+          logger.warn('memberSync.team_roles.sync_error', { uniId, teamId, error: err.message });
+        }
+      };
+
+      // Auto-assign committee roles on the platform when a user signs in or
+      // verifies their email, based on Discord roles they already hold in the
+      // university guild. Only inserts roles not already held — idempotent.
+      const syncCommitteeRolesFromDiscord = async (uniId, userId, discordId) => {
+        try {
+          const uniRes = await pool.query(
+            'SELECT discord_guild_id, uni_name FROM university WHERE uni_id = $1',
+            [uniId]
+          );
+          const guildId = uniRes.rows[0]?.discord_guild_id;
+          const uniName = uniRes.rows[0]?.uni_name;
+          if (!guildId) return;
+
+          const guild = client.guilds.cache.get(guildId);
+          if (!guild) return;
+
+          const member = await guild.members.fetch(discordId).catch(() => null);
+          if (!member) return;
+
+          const mappedRolesRes = await pool.query(
+            `SELECT role_id, role_name, discord_role_id
+             FROM committeerole
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL AND discord_role_id != ''`,
+            [uniId]
+          );
+          if (mappedRolesRes.rows.length === 0) return;
+
+          const yearRes = await pool.query(
+            'SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE',
+            [uniId]
+          );
+          const yearId = yearRes.rows[0]?.year_id ?? null;
+
+          const memberRoleIds = new Set(member.roles.cache.keys());
+
+          for (const row of mappedRolesRes.rows) {
+            if (!memberRoleIds.has(row.discord_role_id)) continue;
+
+            const existing = await pool.query(
+              'SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE',
+              [userId, row.role_id]
+            );
+            if (existing.rows.length > 0) continue;
+
+            await pool.query(
+              `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+               VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3)
+               ON CONFLICT DO NOTHING`,
+              [userId, row.role_id, yearId]
+            );
+
+            await pool.query(
+              `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+               VALUES ($1, $2, 'committee_position', $3, $4, '/committee')`,
+              [userId, uniId,
+               'Committee role assigned',
+               `You've been automatically assigned as ${row.role_name} at ${uniName} based on your Discord role.`]
+            );
+
+            logger.info('memberSync.committee_role.auto_assigned', { userId, roleName: row.role_name, uniId });
+          }
+        } catch (err) {
+          logger.warn('memberSync.committee_roles_from_discord.failed', { uniId, userId, error: err.message });
         }
       };
 
@@ -285,6 +399,7 @@ export function createMemberSyncFeature() {
         syncUserRoles,
         syncCommitteeRoleToDiscord,
         syncTeamRoles,
+        syncCommitteeRolesFromDiscord,
       };
     },
   };

@@ -29,6 +29,7 @@ const TrialStartBody = z.object({
   match_mode: z.string().max(50).optional().nullable(),
   rank_bias: z.coerce.number().int().min(0).max(100).optional(),
   metric_weight: z.coerce.number().int().optional().nullable(),
+  discord_guild_id: z.string().max(30).optional().nullable(),
   discord_category_id: z.string().max(30).optional().nullable(),
   discord_staging_voice_id: z.string().max(30).optional().nullable(),
   discord_announcements_channel_id: z.string().max(30).optional().nullable(),
@@ -45,7 +46,7 @@ const RankingsBody = z.object({
 
 /**
  * POST /:uni_id/trials/:trial_session_id/start
- * Move trial from 'open' to 'in_progress' and initialize first lobbies
+ * Move trial from 'open' to 'in_progress' and initialise first lobbies
  */
 router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), validate(TrialStartBody), async (req, res) => {
   const { uni_id, trial_session_id } = req.params;
@@ -55,6 +56,7 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     match_mode = null,
     rank_bias = 50,
     metric_weight = null,
+    discord_guild_id,
     discord_category_id,
     discord_staging_voice_id,
     discord_announcements_channel_id,
@@ -97,19 +99,21 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
       `UPDATE TrialSession
        SET status = 'in_progress',
            started_at = CURRENT_TIMESTAMP,
-           lobby_count = $1,
-           max_rounds = $2,
-           match_mode = $3,
-           rank_bias = $4,
-           metric_weight = $5,
-           discord_category_id = $6,
-           discord_staging_voice_id = $7,
-           discord_announcements_channel_id = $8,
-           lobby_mode = $9,
+           started_by = $1,
+           lobby_count = $2,
+           max_rounds = $3,
+           match_mode = $4,
+           rank_bias = $5,
+           metric_weight = $6,
+           discord_guild_id = $7,
+           discord_category_id = $8,
+           discord_staging_voice_id = $9,
+           discord_announcements_channel_id = $10,
+           lobby_mode = $11,
            current_round = 1
-       WHERE trial_session_id = $10`,
-      [lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
-       discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null,
+       WHERE trial_session_id = $12`,
+      [req.session.userId, lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
+       discord_guild_id || null, discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null,
        lobby_mode, trial_session_id]
     );
 
@@ -388,7 +392,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
 
     // --- discordConfig: university guild + channel defaults ---
     const uniResult = await req.db.query(
-      `SELECT discord_guild_id, discord_default_category_id,
+      `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
               discord_staging_voice_id, discord_announcements_channel_id
        FROM University WHERE uni_id = $1`,
       [uni_id]
@@ -396,6 +400,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     const uniRow = uniResult.rows[0];
     const discordConfig = uniRow?.discord_guild_id ? {
       guildId: uniRow.discord_guild_id,
+      defaultGuildId: uniRow.discord_default_guild_id || null,
       defaultCategoryId: uniRow.discord_default_category_id || '',
       defaultStagingVoiceId: uniRow.discord_staging_voice_id || '',
       defaultAnnouncementsId: uniRow.discord_announcements_channel_id || '',
@@ -482,7 +487,7 @@ router.put('/:trial_session_id/rankings', validate(UniTrialParams, 'params'), va
       await client.query('BEGIN');
       for (const { signup_id, rank } of rankings) {
         await client.query(
-          'UPDATE TrialSignup SET "rank" = $1 WHERE signup_id = $2 AND trial_session_id = $3',
+          'UPDATE TrialSignup SET pre_trial_rank = $1 WHERE signup_id = $2 AND trial_session_id = $3',
           [rank, signup_id, trial_session_id]
         );
       }

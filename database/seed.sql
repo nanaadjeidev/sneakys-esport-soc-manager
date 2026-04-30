@@ -18,15 +18,16 @@ INSERT INTO Game (game_name, image_url) VALUES
     ('League of Legends', '/public/gameicons/league-of-legends.png'),
     ('Counter-Strike 2',  '/public/gameicons/counter-strike-2.webp'),
     ('Rainbow Six Siege', '/public/gameicons/rainbow-six-siege.png'),
-    ('Rocket League',     '/public/gameicons/rocket-league.png')
+    ('Rocket League',     '/public/gameicons/rocket-league.png'),
+    ('Marvel Rivals',     '/public/gameicons/marvel-rivals.png')
 ON CONFLICT (game_name) DO UPDATE SET image_url = EXCLUDED.image_url;
 
 -- ============================================================================
 -- Sample University (Development/Testing)
 -- ============================================================================
 -- Remove or modify this in production
-INSERT INTO University (uni_name, email_domain, logo_url, society_name, url_slug) VALUES
-    ('University of Portsmouth', 'myport.ac.uk', '/logos/Portsmouth.png', 'University of Portsmouth Esports Society', 'university-of-portsmouth')
+INSERT INTO University (uni_name, email_domain, email_domains, logo_url, society_name, url_slug) VALUES
+    ('University of Portsmouth', 'myport.ac.uk', ARRAY['myport.ac.uk'], '/logos/Portsmouth.png', 'University of Portsmouth Esports Society', 'university-of-portsmouth')
 ON CONFLICT (email_domain) DO NOTHING;
 
 -- ============================================================================
@@ -70,12 +71,35 @@ BEGIN
 
     IF portsmouth_id IS NOT NULL THEN
         INSERT INTO "User" (username, display_name, discord_id, university_email, personal_email, uni_id, verified, is_alumni) VALUES
-            ('sneaky', 'Sneaky', '123456789012345678', 'sneaky@myport.ac.uk', 'sneaky.dev@gmail.com', portsmouth_id, true, false),
-            ('player1', 'Alice Johnson', '234567890123456789', 'alice.johnson@myport.ac.uk', 'alice.j@outlook.com', portsmouth_id, true, false),
-            ('player2', 'Bob Smith', '345678901234567890', 'bob.smith@myport.ac.uk', NULL, portsmouth_id, true, false),
-            ('player3', 'Charlie Davis', '456789012345678901', 'charlie.davis@myport.ac.uk', 'charlie.d@yahoo.com', portsmouth_id, false, false),
-            ('alumni1', 'David Wilson', '567890123456789012', 'david.wilson@myport.ac.uk', 'david.wilson@protonmail.com', portsmouth_id, true, true)
+            ('sneaky',  'Sneaky',  '123456789012345678', 'sneaky@myport.ac.uk',  'sneaky.dev@gmail.com',  portsmouth_id, true,  false),
+            ('player1', 'Player 1', '111111111111111111', 'player1@myport.ac.uk', 'player1@example.com',  portsmouth_id, true,  false),
+            ('player2', 'Player 2', '222222222222222222', 'player2@myport.ac.uk', 'player2@example.com',  portsmouth_id, true,  false),
+            ('player3', 'Player 3', '333333333333333333', 'player3@myport.ac.uk', 'player3@example.com',  portsmouth_id, false, false)
         ON CONFLICT (username) DO NOTHING;
+
+    END IF;
+END $$;
+
+-- ============================================================================
+-- Assign discord user 339866237922181121 (sneakyonnightmode) as President of Portsmouth
+-- ============================================================================
+DO $$
+DECLARE
+    target_user_id INTEGER;
+    president_role_id INTEGER;
+BEGIN
+    SELECT user_id INTO target_user_id FROM "User" WHERE discord_id = '339866237922181121';
+    SELECT role_id INTO president_role_id FROM CommitteeRole
+        WHERE uni_id = (SELECT uni_id FROM University WHERE email_domain = 'myport.ac.uk')
+        AND role_name = 'President';
+
+    IF target_user_id IS NOT NULL AND president_role_id IS NOT NULL THEN
+        INSERT INTO UserCommitteeRole (user_id, role_id, is_active)
+        SELECT target_user_id, president_role_id, true
+        WHERE NOT EXISTS (
+            SELECT 1 FROM UserCommitteeRole
+            WHERE user_id = target_user_id AND role_id = president_role_id AND is_active = true
+        );
     END IF;
 END $$;
 

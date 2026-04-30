@@ -178,7 +178,7 @@ router.patch('/:trial_session_id/signups/:signup_id/accept', validate(UniTrialPa
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
     await req.db.query(
-      'UPDATE TrialSignup SET status = \'accepted\', processed_at = NOW(), processed_by = $1 WHERE signup_id = $2',
+      'UPDATE TrialSignup SET status = \'accepted\', evaluated_at = NOW(), evaluated_by = $1 WHERE signup_id = $2',
       [req.session.userId, signup_id]
     );
 
@@ -215,7 +215,7 @@ router.patch('/:trial_session_id/signups/:signup_id/reject', validate(UniTrialPa
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
     await req.db.query(
-      'UPDATE TrialSignup SET status = \'rejected\', processed_at = NOW(), processed_by = $1 WHERE signup_id = $2',
+      'UPDATE TrialSignup SET status = \'rejected\', evaluated_at = NOW(), evaluated_by = $1 WHERE signup_id = $2',
       [req.session.userId, signup_id]
     );
 
@@ -482,7 +482,7 @@ const ManualSignupBody = z.object({
   discord_username: z.string().max(100).optional().nullable(),
   rank_id: z.coerce.number().int().positive().optional().nullable(),
   status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).default('pending'),
-  custom_responses: z.record(z.unknown()).optional(),
+  custom_responses: z.record(z.string(), z.unknown()).optional(),
   evaluator_notes: z.string().max(2000).optional().nullable(),
 });
 

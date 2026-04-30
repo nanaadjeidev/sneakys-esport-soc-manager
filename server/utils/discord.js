@@ -114,13 +114,26 @@ export async function getValidDiscordToken(db, userId) {
  */
 export async function getUserGuilds(accessToken) {
   try {
-    const response = await axios.get(`${DISCORD_API_BASE}/users/@me/guilds`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    const allGuilds = [];
+    let after = null;
 
-    return response.data;
+    while (true) {
+      const params = { limit: 200 };
+      if (after) params.after = after;
+
+      const response = await axios.get(`${DISCORD_API_BASE}/users/@me/guilds`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        params,
+      });
+
+      const page = response.data;
+      allGuilds.push(...page);
+
+      if (page.length < 200) break;
+      after = page[page.length - 1].id;
+    }
+
+    return allGuilds;
   } catch (error) {
     logger.error('discord.guilds.fetch_failed', { event: 'discord.guilds.fetch_failed', error: error.message });
     throw new Error('Failed to fetch Discord guilds');

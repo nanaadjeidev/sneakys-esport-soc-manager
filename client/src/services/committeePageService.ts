@@ -139,6 +139,45 @@ export async function deletePageAchievement(uniId: number, id: number): Promise<
   return parseResponse<void>(res);
 }
 
+export interface NsePreviewAchievement {
+  placement: string;
+  competition: string;
+  game_name: string | null;
+  game_id: number | null;
+  season: string | null;
+  link_url: string;
+}
+
+export async function bulkDeleteAchievements(uniId: number, ids: number[]): Promise<{ deleted: number }> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/bulk-delete`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  return parseResponse<{ deleted: number }>(res);
+}
+
+export async function bulkCreateAchievements(uniId: number, achievements: AchievementPayload[]): Promise<{ achievements: any[]; count: number; skipped?: number }> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/bulk`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ achievements }),
+  });
+  return parseResponse<{ achievements: any[]; count: number }>(res);
+}
+
+export async function previewNseAchievements(uniId: number, nse_url: string): Promise<{ achievements: NsePreviewAchievement[]; count: number }> {
+  const res = await fetch(`/api/committee/${uniId}/page/achievements/import-nse`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nse_url }),
+  });
+  return parseResponse<{ achievements: NsePreviewAchievement[]; count: number }>(res);
+}
+
 // ─── Events ──────────────────────────────────────────────────────────────────
 
 export async function getPageEvents(uniId: number): Promise<{ events: PageEvent[]; trial_events?: any[] }> {

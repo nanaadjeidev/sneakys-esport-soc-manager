@@ -92,12 +92,13 @@ const Toggle = ({ checked, onChange, disabled = false, 'aria-label': ariaLabel }
   </button>
 );
 
-interface CardProps { title: string; children: React.ReactNode; }
+interface CardProps { title: string; children: React.ReactNode; id?: string; }
 
-const Card = ({ title, children }: CardProps) => (
+const Card = ({ title, children, id }: CardProps) => (
   <div
+    id={id}
     className="rounded-2xl p-6 space-y-4"
-    style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
+    style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border)' }}
   >
     <h2 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>{title}</h2>
     {children}
@@ -151,7 +152,8 @@ const SaveIndicator = ({ saving, saved }: SaveState) => {
   return null;
 };
 
-const inputCls = 'w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/30 focus:outline-none focus:border-indigo-400 text-sm';
+const inputCls = 'w-full px-3 py-2 rounded-lg border focus:outline-none focus:border-indigo-400 text-sm placeholder-gray-400';
+const inputStyle = { backgroundColor: 'var(--bg-tertiary)', borderColor: 'var(--border)', color: 'var(--text-primary)' };
 
 // ─── Channel header icons ────────────────────────────────────────────────────
 
@@ -253,6 +255,20 @@ const SettingsPage = () => {
   const [deleteError, setDeleteError] = useState('');
 
   const uniSectionRef = useRef<HTMLDivElement>(null);
+
+  // Scroll to + briefly highlight the notifications section when arriving via email link.
+  // Must depend on isLoading — the element doesn't exist while the loading spinner is shown.
+  useEffect(() => {
+    if (isLoading) return;
+    if (window.location.hash !== '#email-notifications') return;
+    const el = document.getElementById('email-notifications');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.style.transition = 'box-shadow 0.3s ease';
+    el.style.boxShadow = `0 0 0 2px ${homeTheme.accents.primary}88`;
+    const t = setTimeout(() => { el.style.boxShadow = ''; }, 2000);
+    return () => clearTimeout(t);
+  }, [isLoading]);
   const emailSaveTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushSaveTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const discordSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -438,10 +454,10 @@ const SettingsPage = () => {
       setSettings(prev => prev ? ({
         ...prev,
         university_email: data.user?.university_email || uniEmail,
-        uni_name: data.university,
+        uni_name: data.university ?? null,
         uni_id: data.user?.uni_id ?? prev.uni_id,
         verified: true,
-      }) : prev);
+      } as Settings) : prev);
       setUniEmail('');
       setVerifyCode('');
     } catch (e) {
@@ -598,6 +614,7 @@ const SettingsPage = () => {
             <div className="flex gap-2">
               <input
                 className={inputCls}
+                style={inputStyle}
                 type="email"
                 value={personalEmail}
                 onChange={e => setPersonalEmail(e.target.value)}
@@ -617,7 +634,7 @@ const SettingsPage = () => {
         </Card>
 
         {/* ── Notifications ── */}
-        <Card title="Notifications">
+        <Card title="Notifications" id="email-notifications">
           <p className="text-xs" style={{ color: homeTheme.text.muted }}>
             Choose how you want to be notified for each event type. Changes save automatically.
           </p>
@@ -879,7 +896,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="email"
                     value={uniEmail}
                     onChange={e => setUniEmail(e.target.value)}
@@ -910,7 +927,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="text"
                     value={verifyCode}
                     onChange={e => setVerifyCode(e.target.value)}
@@ -962,7 +979,7 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <input
                     className={inputCls}
-                    style={{ fontSize: 16 }}
+                    style={{ ...inputStyle, fontSize: 16 }}
                     type="email"
                     value={testerEmail}
                     onChange={e => setTesterEmail(e.target.value)}

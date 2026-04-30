@@ -6,6 +6,8 @@
  * Also auto-marks meeting attendance when members join a meeting's voice channel.
  */
 
+import logger from '../../../utils/logger.js';
+
 export function createVoicePresenceFeature(pool) {
   return {
     name: 'voicePresence',
@@ -47,7 +49,7 @@ export function createVoicePresenceFeature(pool) {
           try {
             cb({ guildId, channelId, userId, joined });
           } catch (err) {
-            console.error('[VoicePresence] Listener error:', err.message);
+            logger.warn('voicePresence.listener.error', { error: err.message });
           }
         }
       }

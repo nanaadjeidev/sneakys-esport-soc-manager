@@ -2,9 +2,27 @@ import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
 import * as adminService from '../../services/adminService';
 
+const LS_KEY = 'admin_server_logs_filters';
+
+function loadPersistedFilters() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistFilters(filters: Record<string, string>) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(filters));
+  } catch { /* ignore quota errors */ }
+}
+
 interface ServerLog {
   id: number;
   level: 'error' | 'warn' | 'info' | 'http' | 'debug';
+  category: string | null;
   message: string;
   meta: Record<string, unknown> | null;
   created_at: string;
@@ -25,6 +43,19 @@ const LEVEL_STYLES: Record<string, { bg: string; text: string; label: string }> 
   debug: { bg: '#88888811', text: '#888888', label: 'DEBUG' },
 };
 
+const CATEGORY_STYLES: Record<string, { bg: string; text: string }> = {
+  discord:  { bg: '#5865f222', text: '#7289da' },
+  http:     { bg: '#88888822', text: '#aaaaaa' },
+  trial:    { bg: '#00cc6622', text: '#00cc66' },
+  team:     { bg: '#00aaff22', text: '#5bc0eb' },
+  auth:     { bg: '#ff990022', text: '#ffb347' },
+  welfare:  { bg: '#ff69b422', text: '#ff69b4' },
+  system:   { bg: '#88888833', text: '#cccccc' },
+  scrim:    { bg: '#9b59b622', text: '#c39bd3' },
+};
+
+const VALID_CATEGORIES = ['discord', 'http', 'trial', 'team', 'auth', 'welfare', 'system', 'scrim'] as const;
+
 function timeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
   if (diff < 60_000) return 'just now';
@@ -40,16 +71,25 @@ const ServerLogs = () => {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  // Filters
-  const [level, setLevel] = useState('');
-  const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  // Filters — initialised from localStorage so they survive navigation
+  const saved = loadPersistedFilters();
+  const [level, setLevel] = useState(saved.level ?? '');
+  const [category, setCategory] = useState(saved.category ?? '');
+  const [search, setSearch] = useState(saved.search ?? '');
+  const [startDate, setStartDate] = useState(saved.startDate ?? '');
+  const [endDate, setEndDate] = useState(saved.endDate ?? '');
+  const [statusCode, setStatusCode] = useState(saved.statusCode ?? '');
+  const [method, setMethod] = useState(saved.method ?? '');
   const [page, setPage] = useState(1);
 
   // Clear confirmation
   const [clearConfirm, setClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
+
+  // Persist filters to localStorage whenever they change
+  useEffect(() => {
+    persistFilters({ level, category, search, startDate, endDate, statusCode, method });
+  }, [level, category, search, startDate, endDate, statusCode, method]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -57,9 +97,12 @@ const ServerLogs = () => {
     try {
       const params = new URLSearchParams({ page: String(page), limit: '50' });
       if (level) params.set('level', level);
+      if (category) params.set('category', category);
       if (search) params.set('search', search);
       if (startDate) params.set('start_date', startDate);
       if (endDate) params.set('end_date', endDate);
+      if (statusCode) params.set('status_code', statusCode);
+      if (method) params.set('method', method);
 
       const data = await adminService.getServerLogs(params);
       setLogs(data.logs as unknown as ServerLog[]);
@@ -69,7 +112,7 @@ const ServerLogs = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, level, search, startDate, endDate]);
+  }, [page, level, category, search, startDate, endDate, statusCode, method]);
 
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
 
@@ -120,7 +163,7 @@ const ServerLogs = () => {
             Server Logs
           </h1>
           <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
-            Application warn/error events captured by Winston
+            Application events captured by Winston — filter by level, category, or date
           </p>
         </div>
 
@@ -191,6 +234,65 @@ const ServerLogs = () => {
           </select>
         </div>
 
+        {/* Category */}
+        <div className="flex flex-col gap-1 min-w-[120px]">
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Category</label>
+          <select
+            value={category}
+            onChange={e => setCategory(e.target.value)}
+            className="px-3 py-2 rounded-lg border text-sm outline-none"
+            style={selectStyle}
+          >
+            <option value="">All</option>
+            {VALID_CATEGORIES.map(c => (
+              <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Status code */}
+        <div className="flex flex-col gap-1 min-w-[110px]">
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Status</label>
+          <select
+            value={statusCode}
+            onChange={e => setStatusCode(e.target.value)}
+            className="px-3 py-2 rounded-lg border text-sm outline-none"
+            style={selectStyle}
+          >
+            <option value="">All</option>
+            <option value="2xx">2xx</option>
+            <option value="3xx">3xx</option>
+            <option value="4xx">4xx</option>
+            <option value="5xx">5xx</option>
+            <option value="400">400</option>
+            <option value="401">401</option>
+            <option value="403">403</option>
+            <option value="404">404</option>
+            <option value="429">429</option>
+            <option value="500">500</option>
+            <option value="502">502</option>
+            <option value="503">503</option>
+          </select>
+        </div>
+
+        {/* Method */}
+        <div className="flex flex-col gap-1 min-w-[100px]">
+          <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Method</label>
+          <select
+            value={method}
+            onChange={e => setMethod(e.target.value)}
+            className="px-3 py-2 rounded-lg border text-sm outline-none"
+            style={selectStyle}
+          >
+            <option value="">All</option>
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+        </div>
+
         {/* Search */}
         <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
           <label className="text-xs font-medium" style={{ color: homeTheme.text.muted }}>Search message or content</label>
@@ -236,7 +338,7 @@ const ServerLogs = () => {
           </button>
           <button
             type="button"
-            onClick={() => { setLevel(''); setSearch(''); setStartDate(''); setEndDate(''); setPage(1); }}
+            onClick={() => { setLevel(''); setCategory(''); setSearch(''); setStartDate(''); setEndDate(''); setStatusCode(''); setMethod(''); setPage(1); }}
             className="px-4 py-2 rounded-lg text-sm border"
             style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
           >
@@ -292,6 +394,19 @@ const ServerLogs = () => {
                 >
                   {style.label}
                 </span>
+
+                {/* Category badge */}
+                {log.category && (() => {
+                  const catStyle = CATEGORY_STYLES[log.category] || { bg: '#88888822', text: '#aaaaaa' };
+                  return (
+                    <span
+                      className="flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide mt-0.5 uppercase"
+                      style={{ backgroundColor: catStyle.bg, color: catStyle.text }}
+                    >
+                      {log.category}
+                    </span>
+                  );
+                })()}
 
                 {/* Message */}
                 <span

@@ -9,9 +9,17 @@ beforeAll(async () => {
   ctx = await createTestApp();
   const user = await ctx.pool.query('SELECT user_id FROM "User" WHERE username = $1', ['sneaky']);
   userId = user.rows[0]?.user_id;
+  await ctx.pool.query(
+    `INSERT INTO University (uni_name, email_domain, email_domains, url_slug)
+     VALUES ('Oxford Settings Uni', 'ox.ac.uk', ARRAY['ox.ac.uk'], 'oxford-settings-uni')
+     ON CONFLICT (url_slug) DO UPDATE
+       SET email_domain = EXCLUDED.email_domain,
+           email_domains = EXCLUDED.email_domains`
+  );
 });
 
 afterAll(async () => {
+  if (!ctx?.pool) return;
   await ctx.pool.end();
 });
 
@@ -155,6 +163,17 @@ describe('settings routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.university).toBeDefined();
+    await authed.pool.end();
+  });
+
+  it('matches a university by email suffix when changing university email', async () => {
+    const authed = await createTestApp({ testSessionUserId: userId });
+    const res = await request(authed.app)
+      .put('/api/settings/university-email')
+      .send({ university_email: 'sneaky@college.ox.ac.uk' });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.university.uni_name).toBe('Oxford Settings Uni');
     await authed.pool.end();
   });
 });

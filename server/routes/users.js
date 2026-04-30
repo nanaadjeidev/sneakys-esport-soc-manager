@@ -26,7 +26,7 @@ const GameIdParams = z.object({
 const UpdateProfileBody = z.object({
   display_name: z.string().max(100).optional(),
   bio: z.string().max(750).optional().nullable(),
-  social_links: z.record(z.string().nullable()).optional(),
+  social_links: z.record(z.string(), z.string().nullable()).optional(),
   real_name: z.string().max(100).optional().nullable(),
   show_real_name: z.boolean().optional(),
   graduation_year: z.coerce.number().int().min(1990).max(2100).optional().nullable(),
@@ -85,6 +85,28 @@ const profileImageUpload = multer({
       cb(new Error('Only jpeg, jpg, png, or webp files are allowed'));
     }
   },
+});
+
+/**
+ * GET /api/users/mini/:userId
+ * Public minimal profile — display_name and avatar_url only.
+ * Used by the /login page to show who sent an invite link.
+ */
+router.get('/mini/:userId', async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  if (!Number.isInteger(userId) || userId < 1) {
+    return res.status(400).json({ error: 'Invalid user ID' });
+  }
+  try {
+    const result = await req.db.query(
+      `SELECT display_name, avatar_url FROM "User" WHERE user_id = $1 LIMIT 1`,
+      [userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'User not found' });
+    res.json(result.rows[0]);
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch user' });
+  }
 });
 
 /**
@@ -785,7 +807,7 @@ router.delete('/me', async (req, res) => {
 
     // Destroy session
     req.session.destroy(() => {
-      res.clearCookie('connect.sid');
+      res.clearCookie('esports.sid');
       res.json({ success: true });
     });
   } catch (error) {

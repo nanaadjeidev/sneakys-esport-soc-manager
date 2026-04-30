@@ -4,6 +4,7 @@ import { heroes } from '../types/overwatch';
 import { champions } from '../types/league';
 import { operators } from '../types/siege';
 import { agents } from '../types/valorant';
+import { mrHeroes } from '../types/marvelrivals';
 
 export interface GameAsset {
   id: string;
@@ -38,6 +39,11 @@ export function getAssetsByIds(ids: string[], game: string): GameAsset[] {
     case 'valorant':
       return ids
         .map(id => agents.find(agent => agent.id === id))
+        .filter((asset): asset is GameAsset => asset !== undefined);
+
+    case 'marvel_rivals':
+      return ids
+        .map(id => mrHeroes.find(hero => hero.id === id))
         .filter((asset): asset is GameAsset => asset !== undefined);
 
     default:

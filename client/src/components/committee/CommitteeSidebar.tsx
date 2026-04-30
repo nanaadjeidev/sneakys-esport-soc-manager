@@ -11,11 +11,13 @@ interface CommitteeSidebarProps {
   canManageEvents?: boolean;
   canManageMeetings?: boolean;
   canManageMembers?: boolean;
+  mailUnreadCount?: number;
   isOpen?: boolean;
   onClose?: () => void;
+  onStartWalkthrough?: () => void;
 }
 
-const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, isOpen = false, onClose }: CommitteeSidebarProps) => {
+const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false, canManageWelfare = false, canManageEvents = false, canManageMeetings = false, canManageMembers = false, mailUnreadCount = 0, isOpen = false, onClose, onStartWalkthrough }: CommitteeSidebarProps) => {
   const navigate = useNavigate();
   const tabs = [
     {
@@ -45,7 +47,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
         </svg>
       ),
-      presidentOnly: true,
+      presidentOrAdmin: true,
     },
     {
       id: 'years',
@@ -85,6 +87,15 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
     },
     {
+      id: 'mail',
+      label: 'Society Mail',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+      ),
+    },
+    {
       id: 'tasks',
       label: 'Tasks',
       icon: (
@@ -101,7 +112,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
       ),
-      presidentOnly: true,
+      presidentOrAdmin: true,
     },
     {
       id: 'page',
@@ -222,7 +233,7 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-2">
+      <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
         {visibleTabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -249,7 +260,15 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
               }}
             >
               {tab.icon}
-              <span className="font-medium">{tab.label}</span>
+              <span className="font-medium flex-1">{tab.label}</span>
+              {tab.id === 'mail' && mailUnreadCount > 0 && (
+                <span
+                  className="text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0"
+                  style={{ backgroundColor: homeTheme.accents.primary, color: '#fff' }}
+                >
+                  {mailUnreadCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -257,6 +276,20 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
 
       {/* Footer label */}
       <div className="p-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+        {isPresident && onStartWalkthrough && (
+          <button
+            onClick={onStartWalkthrough}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium mb-3 transition-colors"
+            style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}
+            onMouseEnter={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}22`; }}
+            onMouseLeave={e => { e.currentTarget.style.backgroundColor = `${homeTheme.accents.primary}11`; }}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Setup Guide
+          </button>
+        )}
         <p className="text-xs text-center font-medium" style={{ color: homeTheme.text.muted }}>Committee Portal</p>
         <p className="text-xs text-center mt-0.5" style={{ color: homeTheme.text.muted }}>v{__APP_VERSION__}</p>
       </div>

@@ -151,6 +151,7 @@ export interface UniversityListItem {
   uni_id: number;
   uni_name: string;
   email_domain: string;
+  email_domains?: string[];
   logo_url: string | null;
 }
 

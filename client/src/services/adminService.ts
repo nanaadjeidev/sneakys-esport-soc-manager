@@ -22,9 +22,12 @@ export interface AdminUser {
 export interface AdminUniversity {
   uni_id: number;
   uni_name: string;
+  email_domain: string;
+  email_domains: string[];
   society_name: string | null;
   logo_url: string | null;
   url_slug: string | null;
+  president_discord_id: string | null;
   is_premium: boolean;
   premium_since: string | null;
   is_hidden: boolean;
@@ -178,9 +181,9 @@ export interface UniversityCommitteeMember {
 
 // ─── User Management ─────────────────────────────────────────────────────────
 
-export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; total: number }> {
+export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }> {
   const res = await fetch(`/api/admin/users?${params}`, { credentials: 'include' });
-  return parseResponse<{ users: AdminUser[]; total: number }>(res);
+  return parseResponse<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }>(res);
 }
 
 export async function getAdminUser(userId: number): Promise<{ user: AdminUser } | null> {
@@ -190,7 +193,7 @@ export async function getAdminUser(userId: number): Promise<{ user: AdminUser } 
 
 export async function updateUserUniversity(userId: number, uniId: number | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/university`, {
-    method: 'PUT',
+    method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ uni_id: uniId }),
@@ -208,6 +211,16 @@ export async function updateUserSecondaryUniversity(userId: number, secondaryUni
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function updateUserEmail(userId: number, universityEmail: string): Promise<{ user: { user_id: number; username: string; university_email: string; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/university-email`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ university_email: universityEmail }),
+  });
+  return parseResponse<{ user: { user_id: number; username: string; university_email: string; verified: boolean } }>(res);
+}
+
 export async function promoteUserAdmin(userId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/promote-admin`, {
     method: 'POST',
@@ -222,6 +235,16 @@ export async function demoteUserAdmin(userId: number): Promise<{ success: boolea
     credentials: 'include',
   });
   return parseResponse<{ success: boolean }>(res);
+}
+
+export async function verifyUserStudent(userId: number, universityEmail: string, uniId: number): Promise<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/verify-student`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ university_email: universityEmail, uni_id: uniId }),
+  });
+  return parseResponse<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }>(res);
 }
 
 export async function toggleUserAlumni(userId: number): Promise<{ success: boolean }> {
@@ -294,9 +317,9 @@ export async function setUniversityDisabled(uniId: number, disable: boolean): Pr
   return parseResponse<{ success: boolean }>(res);
 }
 
-export async function getUniversityCommittee(uniId: number): Promise<{ members: UniversityCommitteeMember[] }> {
+export async function getUniversityCommittee(uniId: number): Promise<{ committee: UniversityCommitteeMember[] }> {
   const res = await fetch(`/api/admin/universities/${uniId}/committee`, { credentials: 'include' });
-  return parseResponse<{ members: UniversityCommitteeMember[] }>(res);
+  return parseResponse<{ committee: UniversityCommitteeMember[] }>(res);
 }
 
 export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminRole[] }> {
@@ -304,12 +327,12 @@ export async function getUniversityRoles(uniId: number): Promise<{ roles: AdminR
   return parseResponse<{ roles: AdminRole[] }>(res);
 }
 
-export async function createUniversityRole(uniId: number, roleName: string): Promise<{ role: AdminRole }> {
+export async function createUniversityRole(uniId: number, roleName: string, isPresident = false): Promise<{ role: AdminRole }> {
   const res = await fetch(`/api/admin/universities/${uniId}/roles`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role_name: roleName }),
+    body: JSON.stringify({ role_name: roleName, is_president: isPresident }),
   });
   return parseResponse<{ role: AdminRole }>(res);
 }
@@ -360,15 +383,19 @@ export async function uploadUniversityLogo(file: File): Promise<{ logo_url: stri
     credentials: 'include',
     body: form,
   });
-  return parseResponse<{ logo_url: string }>(res);
+  const data = await parseResponse<{ success: boolean; path: string; filename: string }>(res);
+  return { logo_url: data.path };
 }
 
 export async function addUniversity(payload: {
   uni_name: string;
   email_domain?: string;
+  email_domains?: string[];
   logo_url?: string;
   society_name?: string | null;
+  url_slug?: string;
   open_enrollment?: boolean;
+  president_discord_id?: string;
 }): Promise<{ university: AdminUniversity }> {
   const res = await fetch('/api/admin/universities', {
     method: 'POST',

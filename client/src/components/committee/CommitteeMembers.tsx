@@ -5,12 +5,20 @@ import { useAuth } from '../../contexts/AuthContext';
 import AddMemberModal from './AddMemberModal';
 import HandoverModal from './HandoverModal';
 import * as committeeService from '../../services/committeeService';
+import type { PendingInvite } from '../../services/committeeService';
+
+interface Role {
+  role_id: number;
+  role_name: string;
+}
 
 interface Member {
   user_id: number;
   username: string;
   display_name: string;
   avatar_url: string | null;
+  verified: boolean;
+  university_email: string | null;
   role_id: number;
   role_name: string;
   role_description: string;
@@ -29,18 +37,31 @@ interface CommitteeMembersProps {
 const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
   const dialog = useDialog();
   const { user } = useAuth();
+  const [copiedMember, setCopiedMember] = useState(false);
+  const [copiedCommittee, setCopiedCommittee] = useState(false);
+  const [copiedInviteId, setCopiedInviteId] = useState<number | null>(null);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [editingInviteId, setEditingInviteId] = useState<number | null>(null);
+  const [editingInviteRoleId, setEditingInviteRoleId] = useState<number | null>(null);
+  const [savingInviteEdit, setSavingInviteEdit] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
+  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [removingMember, setRemovingMember] = useState<{ userId: number; roleId: number } | null>(null);
+  const [cancellingInvite, setCancellingInvite] = useState<number | null>(null);
   const [editingDescription, setEditingDescription] = useState<{ userId: number; roleId: number } | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState('');
   const [savingDescription, setSavingDescription] = useState(false);
 
   useEffect(() => {
     fetchMembers();
-  }, [uniId]);
+    if (isPresident) {
+      fetchPendingInvites();
+      committeeService.getRoles(uniId).then(d => setRoles((d.roles as unknown as Role[]) ?? [])).catch(() => {});
+    }
+  }, [uniId, isPresident]);
 
   const fetchMembers = async () => {
     try {
@@ -50,6 +71,48 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
       // Error is non-critical - list stays empty
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchPendingInvites = async () => {
+    try {
+      const data = await committeeService.getPendingInvites(uniId);
+      setPendingInvites(data.invites);
+    } catch {
+      // Non-critical
+    }
+  };
+
+  const handleSaveInviteRole = async (inviteId: number) => {
+    if (!editingInviteRoleId) return;
+    setSavingInviteEdit(true);
+    try {
+      await committeeService.updatePendingInvite(uniId, inviteId, editingInviteRoleId);
+      setPendingInvites(prev => prev.map(i =>
+        i.id === inviteId
+          ? { ...i, role_id: editingInviteRoleId, role_name: roles.find(r => r.role_id === editingInviteRoleId)?.role_name ?? i.role_name }
+          : i
+      ));
+      setEditingInviteId(null);
+      setEditingInviteRoleId(null);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to update invite', variant: 'danger' });
+    } finally {
+      setSavingInviteEdit(false);
+    }
+  };
+
+  const handleCancelInvite = async (inviteId: number) => {
+    const ok = await dialog.confirm({ message: 'Cancel this pending invite?', variant: 'warning' });
+    if (!ok) return;
+    setCancellingInvite(inviteId);
+    try {
+      await committeeService.cancelPendingInvite(uniId, inviteId);
+      setPendingInvites(prev => prev.filter(i => i.id !== inviteId));
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to cancel invite', variant: 'danger' });
+    } finally {
+      setCancellingInvite(null);
     }
   };
 
@@ -125,8 +188,42 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
             {members.length} active {members.length === 1 ? 'member' : 'members'}
           </p>
         </div>
-        {isPresident && (
-          <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap justify-end">
+          {user?.uni_slug && (
+            <>
+              {/* Member invite link — for sharing with students */}
+              <button
+                data-walkthrough="members-copy-member-link"
+                onClick={() => {
+                  const url = `${window.location.origin}/login?uni=${user.uni_slug}`;
+                  navigator.clipboard.writeText(url).then(() => {
+                    setCopiedMember(true);
+                    setTimeout(() => setCopiedMember(false), 2000);
+                  });
+                }}
+                className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
+                style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}22, ${homeTheme.accents.secondary}22)`, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+              >
+                {copiedMember ? 'Copied!' : 'Copy member invite link'}
+              </button>
+              {/* Committee invite link — for onboarding committee */}
+              <button
+                onClick={() => {
+                  const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
+                  navigator.clipboard.writeText(url).then(() => {
+                    setCopiedCommittee(true);
+                    setTimeout(() => setCopiedCommittee(false), 2000);
+                  });
+                }}
+                className="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200"
+                style={{ border: `1px solid ${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+              >
+                {copiedCommittee ? 'Copied!' : 'Copy committee invite link'}
+              </button>
+            </>
+          )}
+          {isPresident && (
+            <>
             <button
               onClick={() => setShowHandoverModal(true)}
               className="px-4 py-2 rounded-lg font-medium transition-all duration-300"
@@ -138,6 +235,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
               Handover Presidency
             </button>
             <button
+              data-walkthrough="members-add-btn"
               onClick={() => setShowAddModal(true)}
               className="px-4 py-2 rounded-lg font-medium text-white transition-all duration-300"
               style={{
@@ -146,8 +244,9 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
             >
               + Add Member
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Members by Role */}
@@ -302,10 +401,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                         onClick={() => handleRemoveMember(member.user_id, member.role_id)}
                         disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
                         className="hidden sm:block px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 shrink-0"
-                        style={{
-                          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                          color: '#ef4444',
-                        }}
+                        style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}
                         onMouseEnter={(e) => {
                           if (!(removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id)) {
                             e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.2)';
@@ -326,10 +422,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
                       onClick={() => handleRemoveMember(member.user_id, member.role_id)}
                       disabled={removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id}
                       className="sm:hidden w-full mt-3 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-                      style={{
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        color: '#ef4444',
-                      }}
+                      style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444' }}
                     >
                       {removingMember?.userId === member.user_id && removingMember?.roleId === member.role_id ? 'Removing...' : 'Remove'}
                     </button>
@@ -348,14 +441,147 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
         </div>
       )}
 
+      {/* Pending Invites */}
+      {isPresident && pendingInvites.length > 0 && (
+        <div
+          className="mt-6 rounded-xl border p-5"
+          style={{
+            backgroundColor: homeTheme.background.secondary,
+            borderColor: `${homeTheme.accents.primary}22`,
+          }}
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <h3 className="text-base font-bold" style={{ color: homeTheme.text.primary }}>
+              Pending Invites
+            </h3>
+            <span
+              className="text-xs px-2 py-0.5 rounded-full font-semibold"
+              style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}
+            >
+              {pendingInvites.length}
+            </span>
+          </div>
+          <p className="text-xs mb-4" style={{ color: homeTheme.text.muted }}>
+            These members will be auto-assigned to their role when they sign in with Discord.
+          </p>
+          <div className="space-y-2">
+            {pendingInvites.map((invite) => (
+              <div
+                key={invite.id}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}11`,
+                }}
+              >
+                {editingInviteId === invite.id ? (
+                  /* ── Edit role inline ── */
+                  <div className="flex-1 flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-medium shrink-0" style={{ color: homeTheme.text.primary }}>
+                      @{invite.discord_username}
+                    </span>
+                    <select
+                      value={editingInviteRoleId ?? invite.role_id}
+                      onChange={e => setEditingInviteRoleId(Number(e.target.value))}
+                      className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border text-sm outline-none"
+                      style={{
+                        backgroundColor: homeTheme.background.secondary,
+                        borderColor: `${homeTheme.accents.primary}44`,
+                        color: homeTheme.text.primary,
+                        fontSize: '14px',
+                      }}
+                    >
+                      {roles.map(r => (
+                        <option key={r.role_id} value={r.role_id}>{r.role_name}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => handleSaveInviteRole(invite.id)}
+                      disabled={savingInviteEdit}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-50"
+                      style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
+                    >
+                      {savingInviteEdit ? '...' : 'Save'}
+                    </button>
+                    <button
+                      onClick={() => { setEditingInviteId(null); setEditingInviteRoleId(null); }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.secondary }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                        style={{ background: `${homeTheme.accents.primary}22` }}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill={homeTheme.accents.primary}>
+                          <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z" />
+                        </svg>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>
+                          @{invite.discord_username}
+                        </p>
+                        <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>
+                          {invite.role_name}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {user?.uni_slug && (
+                        <button
+                          onClick={() => {
+                            const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;
+                            navigator.clipboard.writeText(url).then(() => {
+                              setCopiedInviteId(invite.id);
+                              setTimeout(() => setCopiedInviteId(null), 2000);
+                            });
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                          style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.accents.primary }}
+                          title="Copy login link to share"
+                        >
+                          {copiedInviteId === invite.id ? 'Copied!' : 'Copy link'}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => { setEditingInviteId(invite.id); setEditingInviteRoleId(invite.role_id); }}
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                        style={{ backgroundColor: `${homeTheme.accents.primary}11`, color: homeTheme.text.secondary }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleCancelInvite(invite.id)}
+                        disabled={cancellingInvite === invite.id}
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                        style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444' }}
+                      >
+                        {cancellingInvite === invite.id ? '...' : 'Delete'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Add Member Modal */}
       {showAddModal && (
         <AddMemberModal
           uniId={uniId}
+          inviteLink={user?.uni_slug ? `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}` : undefined}
           onClose={() => setShowAddModal(false)}
           onSuccess={() => {
             setShowAddModal(false);
             fetchMembers();
+            if (isPresident) fetchPendingInvites();
           }}
         />
       )}

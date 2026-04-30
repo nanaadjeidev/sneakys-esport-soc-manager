@@ -124,7 +124,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
 
     if (allEntries.length === 0) return null;
 
-    // Weighted average across all matches, normalized to 0-100
+    // Weighted average across all matches, normalised to 0-100
     const totalWeight = allEntries.reduce((sum, e) => sum + e.weight, 0);
     const weightedSum = allEntries.reduce((sum, e) => sum + e.score * e.weight, 0);
     const weightedAvg100 = totalWeight > 0 ? (weightedSum / totalWeight / 10) * 100 : 0;
@@ -190,12 +190,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   // Fetch signup details
   useEffect(() => {
     if (!isOpen) return;
+    if (!uniId) { setLoading(false); return; }
 
     const fetchSignup = async () => {
       try {
         setLoading(true);
         setError(null);
-        const data = await committeeService.getSignupDetail(uniId, player.id);
+        const data = await committeeService.getSignupDetail(Number(uniId), player.id);
         setSignup(data.signup as unknown as SignupData);
         setComments((data.comments || []) as Comment[]);
       } catch (err: any) {
@@ -229,13 +230,14 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   }, []);
 
   const handleAddComment = async () => {
+    if (!uniId) return;
     if (!newComment.trim()) return;
 
     try {
-      await committeeService.addSignupComment(uniId, player.id, newComment.trim());
+      await committeeService.addSignupComment(Number(uniId), player.id, newComment.trim());
       setNewComment('');
       // Refetch comments
-      const data = await committeeService.getSignupDetail(uniId, player.id);
+      const data = await committeeService.getSignupDetail(Number(uniId), player.id);
       setComments((data.comments || []) as Comment[]);
     } catch (err: any) {
       setError(err.message || 'Failed to add comment');

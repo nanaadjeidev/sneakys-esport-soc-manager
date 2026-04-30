@@ -66,7 +66,9 @@ function groupByRole(members: PublicCommitteeMember[]): GroupedRole[] {
   return grouped;
 }
 
-const MemberCard = ({
+// ── Grid layout (default): centered avatar cards grouped by role ──────────────
+
+const GridMemberCard = ({
   member,
   showNames,
   accentColor,
@@ -106,7 +108,7 @@ const MemberCard = ({
   return <div key={member.user_id}>{card}</div>;
 };
 
-const RoleGroup = ({
+const GridRoleGroup = ({
   group,
   showNames,
   accentColor,
@@ -121,17 +123,207 @@ const RoleGroup = ({
     <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
       {group.roleName}
     </h3>
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+    <div className="flex flex-wrap justify-center gap-4">
       {group.members.map(member => (
-        <MemberCard
-          key={`${member.user_id}-${member.role_id}`}
-          member={member}
-          showNames={showNames}
-          accentColor={accentColor}
-          cardColor={cardColor}
-        />
+        <div key={`${member.user_id}-${member.role_id}`} className="w-[calc(50%-0.5rem)] sm:w-36 md:w-40">
+          <GridMemberCard
+            member={member}
+            showNames={showNames}
+            accentColor={accentColor}
+            cardColor={cardColor}
+          />
+        </div>
       ))}
     </div>
+  </div>
+);
+
+// ── List layout: horizontal row per member, avatar left + info right ──────────
+
+const ListRoleGroup = ({
+  group,
+  showNames,
+  accentColor,
+  cardColor,
+}: {
+  group: GroupedRole;
+  showNames: boolean;
+  accentColor: string;
+  cardColor: string;
+}) => (
+  <div className="mb-8">
+    <h3 className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>
+      {group.roleName}
+    </h3>
+    <div className="space-y-2">
+      {group.members.map(member => {
+        const content = (
+          <div
+            className="flex items-center gap-3 p-3 rounded-xl border transition-all duration-150 hover:opacity-80"
+            style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+          >
+            <Avatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} size={10} />
+            <div className="flex-1 min-w-0">
+              {showNames ? (
+                <p className="text-sm font-semibold text-white truncate">{member.display_name}</p>
+              ) : (
+                <p className="text-sm text-gray-500">Committee Member</p>
+              )}
+              {member.custom_description && (
+                <p className="text-xs italic mt-0.5 line-clamp-2" style={{ color: `${accentColor}99` }}>
+                  "{member.custom_description}"
+                </p>
+              )}
+            </div>
+          </div>
+        );
+        if (showNames && member.username) {
+          return (
+            <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">
+              {content}
+            </Link>
+          );
+        }
+        return <div key={`${member.user_id}-${member.role_id}`}>{content}</div>;
+      })}
+    </div>
+  </div>
+);
+
+// ── Cards-with-role layout: flat grid, role pill inside each card ─────────────
+
+const CardsWithRoleGrid = ({
+  grouped,
+  showNames,
+  accentColor,
+  cardColor,
+}: {
+  grouped: GroupedRole[];
+  showNames: boolean;
+  accentColor: string;
+  cardColor: string;
+}) => {
+  const allWithRoles = grouped.flatMap(g =>
+    g.members.map(m => ({ ...m, roleName: g.roleName }))
+  );
+
+  return (
+    <div className="flex flex-wrap justify-center gap-4 mb-10">
+      {allWithRoles.map(member => {
+        const card = (
+          <div
+            className="rounded-xl p-4 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+            style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+          >
+            <Avatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} size={12} />
+            <span
+              className="mt-2 text-xs font-semibold px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: `${accentColor}22`, color: accentColor }}
+            >
+              {member.roleName}
+            </span>
+            {showNames ? (
+              <p className="mt-1.5 text-sm font-semibold text-white truncate w-full">{member.display_name}</p>
+            ) : (
+              <p className="mt-1.5 text-xs text-gray-500">Committee Member</p>
+            )}
+            {member.custom_description && (
+              <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
+                "{member.custom_description}"
+              </p>
+            )}
+          </div>
+        );
+        if (showNames && member.username) {
+          return (
+            <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block w-[calc(50%-0.5rem)] sm:w-36 md:w-40">
+              {card}
+            </Link>
+          );
+        }
+        return (
+          <div key={`${member.user_id}-${member.role_id}`} className="w-[calc(50%-0.5rem)] sm:w-36 md:w-40">
+            {card}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+// ── Past committee section (shared across layouts) ───────────────────────────
+
+const PastCommitteeSection = ({
+  pastYears,
+  showNames,
+  accentColor,
+  cardColor,
+  layout,
+  expandedPastYears,
+  onToggle,
+}: {
+  pastYears: CommitteeYearPublic[];
+  showNames: boolean;
+  accentColor: string;
+  cardColor: string;
+  layout: string;
+  expandedPastYears: Set<number>;
+  onToggle: (id: number) => void;
+}) => (
+  <div className="mt-10 space-y-3">
+    <h3 className="text-lg font-semibold text-gray-400 uppercase tracking-widest text-sm mb-4">
+      Past Committees
+    </h3>
+    {pastYears.map(year => {
+      const isOpen = expandedPastYears.has(year.year_id);
+      const pastGrouped = groupByRole(year.members ?? []);
+      return (
+        <div
+          key={year.year_id}
+          className="rounded-xl border overflow-hidden"
+          style={{ borderColor: `${accentColor}22` }}
+        >
+          <button
+            onClick={() => onToggle(year.year_id)}
+            className="w-full flex items-center justify-between px-5 py-4 text-left transition-colors"
+            style={{ backgroundColor: `${accentColor}0d` }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}1a`; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}0d`; }}
+          >
+            <span className="font-semibold text-white">{year.year_label} Committee</span>
+            <div className="flex items-center gap-3">
+              {year.members && year.members.length > 0 && (
+                <span className="text-xs" style={{ color: accentColor }}>
+                  {year.members.length} {year.members.length === 1 ? 'member' : 'members'}
+                </span>
+              )}
+              <span style={{ color: accentColor }}>
+                <ChevronIcon open={isOpen} />
+              </span>
+            </div>
+          </button>
+          {isOpen && (
+            <div className="px-5 py-5" style={{ backgroundColor: `${accentColor}08` }}>
+              {pastGrouped.length > 0 ? (
+                layout === 'list' ? (
+                  pastGrouped.map(group => (
+                    <ListRoleGroup key={group.roleId} group={group} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+                  ))
+                ) : layout === 'cards_with_role' ? (
+                  <CardsWithRoleGrid grouped={pastGrouped} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+                ) : (
+                  pastGrouped.map(group => (
+                    <GridRoleGroup key={group.roleId} group={group} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+                  ))
+                )
+              ) : (
+                <p className="text-sm text-gray-500">No member data for this year.</p>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    })}
   </div>
 );
 
@@ -154,6 +346,8 @@ const CommitteeMembersSection = ({
 
   const title = (section.config?.title as string) || 'Meet the Committee';
   const showNames = section.config?.show_names !== false;
+  const layout = (section.config?.layout as string) || 'grid';
+  const centered = section.config?.centered !== false;
 
   useEffect(() => {
     getUniversityCommittee(uniSlug)
@@ -179,7 +373,7 @@ const CommitteeMembersSection = ({
 
   if (isLoading) {
     return (
-      <div className="py-10 px-4 max-w-7xl mx-auto">
+      <div className={`py-10 px-4${centered ? ' max-w-7xl mx-auto' : ''}`}>
         <div className="h-8 w-48 rounded mb-8 animate-pulse" style={{ backgroundColor: `${accentColor}22` }} />
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {[...Array(6)].map((_, i) => (
@@ -205,7 +399,7 @@ const CommitteeMembersSection = ({
   const hasMore = grouped.length > INITIAL_ROLES_SHOWN;
 
   return (
-    <div className="py-10 px-4 max-w-7xl mx-auto">
+    <div className={`py-10 px-4${centered ? ' max-w-7xl mx-auto' : ''}`}>
       {/* Section title + year badge */}
       <div className="flex flex-wrap items-center gap-3 mb-8">
         <SectionHeading text={title} accentColor={accentColor} headingStyle={subtitleStyle} isPremium={isPremium} className="flex-1" />
@@ -220,15 +414,17 @@ const CommitteeMembersSection = ({
       </div>
 
       {/* Current committee */}
-      {visibleGroups.map(group => (
-        <RoleGroup
-          key={group.roleId}
-          group={group}
-          showNames={showNames}
-          accentColor={accentColor}
-          cardColor={cardColor}
-        />
-      ))}
+      {layout === 'list' ? (
+        visibleGroups.map(group => (
+          <ListRoleGroup key={group.roleId} group={group} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+        ))
+      ) : layout === 'cards_with_role' ? (
+        <CardsWithRoleGrid grouped={visibleGroups} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+      ) : (
+        visibleGroups.map(group => (
+          <GridRoleGroup key={group.roleId} group={group} showNames={showNames} accentColor={accentColor} cardColor={cardColor} />
+        ))
+      )}
 
       {hasMore && (
         <div className="text-center mt-2 mb-8">
@@ -246,59 +442,15 @@ const CommitteeMembersSection = ({
 
       {/* Past committees */}
       {pastYears.length > 0 && (
-        <div className="mt-10 space-y-3">
-          <h3 className="text-lg font-semibold text-gray-400 uppercase tracking-widest text-sm mb-4">
-            Past Committees
-          </h3>
-          {pastYears.map(year => {
-            const isOpen = expandedPastYears.has(year.year_id);
-            const pastGrouped = groupByRole(year.members ?? []);
-            return (
-              <div
-                key={year.year_id}
-                className="rounded-xl border overflow-hidden"
-                style={{ borderColor: `${accentColor}22` }}
-              >
-                <button
-                  onClick={() => togglePastYear(year.year_id)}
-                  className="w-full flex items-center justify-between px-5 py-4 text-left transition-colors"
-                  style={{ backgroundColor: `${accentColor}0d` }}
-                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}1a`; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = `${accentColor}0d`; }}
-                >
-                  <span className="font-semibold text-white">{year.year_label} Committee</span>
-                  <div className="flex items-center gap-3">
-                    {year.members && year.members.length > 0 && (
-                      <span className="text-xs" style={{ color: accentColor }}>
-                        {year.members.length} {year.members.length === 1 ? 'member' : 'members'}
-                      </span>
-                    )}
-                    <span style={{ color: accentColor }}>
-                      <ChevronIcon open={isOpen} />
-                    </span>
-                  </div>
-                </button>
-                {isOpen && (
-                  <div className="px-5 py-5" style={{ backgroundColor: `${accentColor}08` }}>
-                    {pastGrouped.length > 0 ? (
-                      pastGrouped.map(group => (
-                        <RoleGroup
-                          key={group.roleId}
-                          group={group}
-                          showNames={showNames}
-                          accentColor={accentColor}
-                          cardColor={cardColor}
-                        />
-                      ))
-                    ) : (
-                      <p className="text-sm text-gray-500">No member data for this year.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <PastCommitteeSection
+          pastYears={pastYears}
+          showNames={showNames}
+          accentColor={accentColor}
+          cardColor={cardColor}
+          layout={layout}
+          expandedPastYears={expandedPastYears}
+          onToggle={togglePastYear}
+        />
       )}
     </div>
   );

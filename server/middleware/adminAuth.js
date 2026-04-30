@@ -43,7 +43,7 @@ export const requirePlatformAdmin = async (req, res, next) => {
 
     if (!result.rows[0].is_platform_admin) {
       return res.status(403).json({
-        error: 'Unauthorized',
+        error: 'Unauthorised',
         message: 'Platform admin access required'
       });
     }

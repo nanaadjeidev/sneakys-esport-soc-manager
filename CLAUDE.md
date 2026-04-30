@@ -1,4 +1,6 @@
-# Claude Code Instructions — Sneaky's Esport Soc Manager
+See AGENTS.MD
+
+# AI Agent Instructions — Sneaky's Esport Soc Manager
 
 ## Core Development Principles
 
@@ -42,6 +44,7 @@ All features must be implemented with security as a primary concern, not an afte
   * Imported as components or inline SVG
 * Ensure all interactive elements are keyboard accessible.
 * Use semantic HTML.
+* Have appropriate ARIA tags for screen readers.
 
 ### State & Architecture
 
@@ -105,7 +108,7 @@ All features must be implemented with security as a primary concern, not an afte
   * Frontend component + API integration
   * Schema migration + service update
 * Never commit partial broken states.
-* Never push to remote unless explicitly instructed.
+* Always commit and push after completing a logical feature set — do not wait for explicit instruction.
 * Commit messages must follow:
 
   ```
@@ -113,6 +116,23 @@ All features must be implemented with security as a primary concern, not an afte
   fix: prevent unauthorised role escalation
   refactor: extract auth middleware
   ```
+
+### Branch Naming Conventions
+
+All branches must use one of the following prefixes:
+
+| Prefix | Purpose | Example |
+|---|---|---|
+| `feature/` | New functionality or enhancements | `feature/trial-live-scoring` |
+| `fix/` | Bug fixes that are not urgent | `fix/signup-deadline-validation` |
+| `refactor/` | Code restructuring with no behaviour change | `refactor/extract-auth-middleware` |
+| `hotfix/` | Urgent fixes that need to go out immediately | `hotfix/session-token-leak` |
+| `release/` | Release preparation and version bumps | `release/v1.4.0` |
+
+* Branch names must be lowercase and hyphen-separated.
+* Never commit directly to `main`.
+* `hotfix/` branches are branched from `main` and merged back to both `main` and the current development branch.
+* `release/` branches are branched from `main` and used only for final stabilisation — no new features.
 
 ---
 
@@ -127,6 +147,31 @@ All features must be implemented with security as a primary concern, not an afte
 * Refactor before complexity spreads.
 * No dead code.
 * No commented-out legacy blocks.
+
+### Route File Size Limit
+
+No single route file (`server/routes/**/*.js`) may exceed **1,000 lines**.
+
+When a route file approaches this limit, split it into domain sub-routers following the committee or admin split patterns:
+- Sub-routers use `express.Router()` (add `{ mergeParams: true }` only if the parent mounts with a param)
+- A thin `index.js` imports and mounts all sub-routers via `router.use('/', subRouter)`
+- Each sub-router defines only the Zod schemas it uses (no shared schema files)
+- Import paths inside sub-routers use `../../` prefix (one level deeper than the original monolith)
+
+### Error Response Convention
+
+All API error responses MUST use the `{ error: string }` shape:
+
+```javascript
+// Correct — use sendError helper from server/utils/errorResponse.js
+import { sendError } from '../../utils/errorResponse.js';
+sendError(res, 500, 'Failed to fetch universities');
+
+// Wrong — do not use { message } for errors
+res.status(500).json({ message: 'Failed to fetch universities' }); // wrong
+```
+
+`{ message: string }` is reserved for SUCCESS confirmations only (e.g. `{ message: 'Done' }`).
 
 ---
 
@@ -186,4 +231,16 @@ Before marking a feature complete:
 * SVG used where icons are required
 * Database migration written, run locally, and committed
 * UI tested at mobile viewport widths
+
+---
+
+## PR Checklist
+
+Before opening or updating a pull request, always update all of the following:
+
+1. **VERSION** — increment the version (use `-beta` suffix for unreleased work, e.g. `1.3.0-beta`).
+2. **ROUTES.md** — add or update any new or changed API endpoints.
+3. **PATCHNOTES.md** — add a new version entry at the top. Include only client-facing features and bug fixes visible to committee members and end users. Do not include admin-only routes, internal refactors, or infrastructure changes. Admin-only or internal items may appear under an "Internal Changes" section if relevant.
+4. **STORYBOARD.MD** — add a row to the High-Level Timeline and any relevant rows to the Major Feature Introduction Timeline.
+5. **README.md** — update "What The Platform Does" if any new capability has been introduced at the platform level.
 

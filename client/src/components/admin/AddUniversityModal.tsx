@@ -11,13 +11,21 @@ interface AddUniversityModalProps {
 const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalProps) => {
   const [formData, setFormData] = useState({
     uni_name: '',
-    email_domain: '',
+    society_name: '',
+    url_slug: '',
+    email_domains: '',
     logo_url: '',
     logo_file: null as File | null,
     open_enrollment: false,
+    president_discord_id: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const parsedEmailDomains = formData.email_domains
+    .split(/[\n,]+/)
+    .map((domain) => domain.trim().toLowerCase().replace(/^@+/, ''))
+    .filter(Boolean);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,13 +43,17 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
 
       await adminService.addUniversity({
         uni_name: formData.uni_name,
-        email_domain: formData.email_domain || undefined,
+        society_name: formData.society_name || null,
+        url_slug: formData.url_slug || undefined,
+        email_domain: parsedEmailDomains[0] || undefined,
+        email_domains: formData.open_enrollment ? undefined : parsedEmailDomains,
         logo_url: logoUrl,
         open_enrollment: formData.open_enrollment,
+        president_discord_id: formData.president_discord_id || undefined,
       });
 
       // Reset form and close modal
-      setFormData({ uni_name: '', email_domain: '', logo_url: '', logo_file: null, open_enrollment: false });
+      setFormData({ uni_name: '', society_name: '', url_slug: '', email_domains: '', logo_url: '', logo_file: null, open_enrollment: false, president_discord_id: '' });
       onSuccess();
       onClose();
     } catch (err) {
@@ -127,6 +139,60 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               />
             </div>
 
+            {/* Society Name */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                Esports Society Name (Optional)
+              </label>
+              <input
+                type="text"
+                name="society_name"
+                value={formData.society_name}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., Portsmouth Esports Society"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Shown publicly on the university card instead of the email domain
+              </p>
+            </div>
+
+            {/* URL Slug */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                URL Slug (Optional)
+              </label>
+              <input
+                type="text"
+                name="url_slug"
+                value={formData.url_slug}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 font-mono text-sm"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., university-of-portsmouth"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Used in the public profile URL. Auto-generated from the university name if left blank.
+              </p>
+            </div>
+
             {/* Open Enrollment Toggle */}
             <div
               className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer"
@@ -161,8 +227,8 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
               </label>
               <input
                 type="text"
-                name="email_domain"
-                value={formData.email_domain}
+                name="email_domains"
+                value={formData.email_domains}
                 onChange={handleChange}
                 required={!formData.open_enrollment}
                 className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2"
@@ -171,10 +237,10 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                   borderColor: `${homeTheme.accents.primary}33`,
                   color: homeTheme.text.primary
                 }}
-                placeholder="e.g., myport.ac.uk"
+                placeholder="e.g., myport.ac.uk, port.ac.uk"
               />
               <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
-                The academic email domain (e.g., myport.ac.uk, ox.ac.uk)
+                Enter one or more academic domains, separated by commas or new lines
               </p>
             </div>
             )}
@@ -244,6 +310,33 @@ const AddUniversityModal = ({ isOpen, onClose, onSuccess }: AddUniversityModalPr
                   File upload takes priority over URL
                 </p>
               )}
+            </div>
+
+            {/* President Discord ID */}
+            <div>
+              <label
+                className="block text-sm font-medium mb-2"
+                style={{ color: homeTheme.text.primary }}
+              >
+                President Discord ID (Optional)
+              </label>
+              <input
+                type="text"
+                name="president_discord_id"
+                value={formData.president_discord_id}
+                onChange={handleChange}
+                className="w-full px-4 py-2 rounded-lg border transition-colors focus:outline-none focus:ring-2 font-mono text-sm"
+                style={{
+                  backgroundColor: homeTheme.background.secondary,
+                  borderColor: `${homeTheme.accents.primary}33`,
+                  color: homeTheme.text.primary
+                }}
+                placeholder="e.g., 123456789012345678"
+                disabled={isSubmitting}
+              />
+              <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>
+                Discord user snowflake ID. If set, this user will immediately receive their university and president roles in the support server.
+              </p>
             </div>
           </div>
 

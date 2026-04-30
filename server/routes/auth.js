@@ -6,8 +6,89 @@ import { getValidDiscordToken, getUserGuilds, getUserProfile } from '../utils/di
 import { generateVerificationCode, sendVerificationEmail } from '../utils/email.js';
 import logger from '../utils/logger.js';
 import { ctx, getIp } from '../utils/logContext.js';
+import { findUniversityByEmail } from '../utils/universityEmailDomains.js';
 
 const router = express.Router();
+
+/**
+ * Checks for any pending committee invites for the given Discord username and
+ * assigns the user to those roles immediately. Safe to call on every session
+ * load - it exits quickly when there are no pending invites.
+ */
+async function applyPendingCommitteeInvites(db, userId, discordUsername) {
+  if (!discordUsername) return;
+  try {
+    const pendingInvites = await db.query(
+      `SELECT pcm.id, pcm.uni_id, pcm.role_id, cr.role_name, u.uni_name
+       FROM pending_committee_member pcm
+       JOIN committeerole cr ON cr.role_id = pcm.role_id
+       JOIN university u ON u.uni_id = pcm.uni_id
+       WHERE LOWER(pcm.discord_username) = LOWER($1)`,
+      [discordUsername]
+    );
+    for (const invite of pendingInvites.rows) {
+      const yearResult = await db.query(
+        'SELECT year_id FROM committee_year WHERE uni_id = $1 AND is_current = TRUE',
+        [invite.uni_id]
+      );
+      const currentYearId = yearResult.rows[0]?.year_id ?? null;
+      await db.query(
+        `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active, year_id)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE, $3) ON CONFLICT DO NOTHING`,
+        [userId, invite.role_id, currentYearId]
+      );
+      await db.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         VALUES ($1, $2, 'committee_position', $3, $4, '/committee')`,
+        [userId, invite.uni_id,
+         `Welcome to the committee!`,
+         `You've been automatically assigned as ${invite.role_name} at ${invite.uni_name}. Click to access your committee portal.`]
+      );
+      await db.query('DELETE FROM pending_committee_member WHERE id = $1', [invite.id]);
+      logger.info('auth.pending_committee.auto_assigned', { event: 'auth.pending_committee.auto_assigned', userId, uniId: invite.uni_id, roleName: invite.role_name });
+    }
+  } catch (err) {
+    logger.warn('auth.pending_committee.assign_failed', { event: 'auth.pending_committee.assign_failed', userId, error: err.message });
+  }
+}
+
+/**
+ * Checks for any pending team invites for the given Discord username and
+ * adds the user to those teams immediately. Safe to call on every login.
+ */
+async function applyPendingTeamInvites(db, userId, discordUsername) {
+  if (!discordUsername) return;
+  try {
+    const pending = await db.query(
+      `SELECT tpi.id, tpi.team_id, t.team_name, u.uni_id, u.uni_name
+       FROM team_pending_invite tpi
+       JOIN team t ON t.team_id = tpi.team_id
+       JOIN university u ON u.uni_id = t.uni_id
+       WHERE LOWER(tpi.discord_username) = LOWER($1)`,
+      [discordUsername]
+    );
+    for (const invite of pending.rows) {
+      await db.query(
+        `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)
+         VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+         ON CONFLICT DO NOTHING`,
+        [userId, invite.team_id]
+      );
+      await db.query(
+        `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+         VALUES ($1, $2, 'team_invite', $3, $4, $5)`,
+        [userId, invite.uni_id,
+         `You've been added to ${invite.team_name}!`,
+         `You were pre-invited to ${invite.team_name} at ${invite.uni_name}. Welcome to the team!`,
+         `/team/${invite.team_id}`]
+      );
+      await db.query('DELETE FROM team_pending_invite WHERE id = $1', [invite.id]);
+      logger.info('auth.pending_team.auto_added', { event: 'auth.pending_team.auto_added', userId, teamId: invite.team_id, teamName: invite.team_name });
+    }
+  } catch (err) {
+    logger.warn('auth.pending_team.assign_failed', { event: 'auth.pending_team.assign_failed', userId, error: err.message });
+  }
+}
 
 // --- Schemas ---
 
@@ -16,8 +97,8 @@ const CallbackQuery = z.object({
 });
 
 const SendVerificationCodeBody = z.object({
-  universityEmail: z.string({ required_error: 'university email is required' }).email('invalid email format'),
-  personalEmail: z.string().email('invalid email format').optional().nullable(),
+  universityEmail: z.string({ required_error: 'university email is required' }).trim().toLowerCase().email('invalid email format'),
+  personalEmail: z.string().trim().toLowerCase().email('invalid email format').optional().nullable(),
 });
 
 const VerifyCodeBody = z.object({
@@ -26,7 +107,7 @@ const VerifyCodeBody = z.object({
 
 const JoinOpenUniversityBody = z.object({
   uni_id: z.coerce.number({ required_error: 'uni_id is required' }).int().positive(),
-  personal_email: z.string({ required_error: 'personal_email is required' }).email('invalid email format'),
+  personal_email: z.string({ required_error: 'personal_email is required' }).trim().toLowerCase().email('invalid email format'),
 });
 
 // --- Routes ---
@@ -38,7 +119,7 @@ const DISCORD_TOKEN_URL = `${DISCORD_API_BASE}/oauth2/token`;
 const DISCORD_USER_URL = `${DISCORD_API_BASE}/users/@me`;
 
 // Route: GET /api/auth/discord
-// Initiates Discord OAuth flow by redirecting to Discord's authorization page
+// Initiates Discord OAuth flow by redirecting to Discord's authorisation page
 router.get('/discord', (req, res) => {
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
@@ -57,7 +138,7 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   const { code } = req.query;
 
   try {
-    // Exchange authorization code for access token
+    // Exchange authorisation code for access token
     const tokenResponse = await axios.post(
       DISCORD_TOKEN_URL,
       new URLSearchParams({
@@ -164,6 +245,77 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
     req.session.userId = user.user_id;
     req.session.discordId = user.discord_id;
 
+    // Fire-and-forget: auto-assign president role if this Discord ID was pre-registered on a university.
+    //
+    // Two cases handled:
+    //   1. New user with no uni_id: we look up by discord_id alone, set their uni_id,
+    //      assign the president committee role, then sync support server roles.
+    //   2. Returning user whose uni_id already matches: same role assignment + sync.
+    if (user.discord_id) {
+      (async () => {
+        try {
+          // Look up any university that has this discord_id pre-registered as president.
+          // If the user already has a uni_id, restrict to that university only.
+          const presidentMatch = await req.db.query(
+            `SELECT u.uni_id, cr.role_id, cr.role_name, u.uni_name
+             FROM University u
+             JOIN CommitteeRole cr ON cr.uni_id = u.uni_id AND cr.is_president = TRUE
+             WHERE u.president_discord_id = $1
+               AND ($2::int IS NULL OR u.uni_id = $2)`,
+            [user.discord_id, user.uni_id || null]
+          );
+          if (presidentMatch.rows.length === 0) return;
+
+          const match = presidentMatch.rows[0];
+
+          // Only assign if no active president already exists for that university
+          const existing = await req.db.query(
+            `SELECT ucr.user_id FROM UserCommitteeRole ucr
+             JOIN CommitteeRole cr ON cr.role_id = ucr.role_id
+             WHERE cr.uni_id = $1 AND cr.is_president = TRUE AND ucr.is_active = TRUE`,
+            [match.uni_id]
+          );
+          if (existing.rows.length > 0) return;
+
+          // If the user has no uni_id yet, set it now so they land in the right university
+          if (!user.uni_id) {
+            await req.db.query(
+              `UPDATE "User" SET uni_id = $1 WHERE user_id = $2`,
+              [match.uni_id, user.user_id]
+            );
+            user = { ...user, uni_id: match.uni_id };
+            logger.info('auth.president.uni_set', { event: 'auth.president.uni_set', userId: user.user_id, uniId: match.uni_id });
+          }
+
+          await req.db.query(
+            `INSERT INTO UserCommitteeRole (user_id, role_id, assigned_at, is_active)
+             VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
+             ON CONFLICT DO NOTHING`,
+            [user.user_id, match.role_id]
+          );
+          await req.db.query(
+            `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+             VALUES ($1, $2, 'committee_added', $3, $4, '/committee')`,
+            [user.user_id, match.uni_id, `Welcome, President!`, `You've been automatically assigned as President of ${match.uni_name}. Click to access your committee portal.`]
+          );
+
+          logger.info('auth.president.auto_assigned', { event: 'auth.president.auto_assigned', userId: user.user_id, uniId: match.uni_id });
+
+          // Sync support server roles so the president role is assigned immediately
+          req.app.locals.discordBot?.getFeature?.('supportServerSync')
+            ?.syncUserInSupportServer(user.discord_id);
+        } catch (err) {
+          logger.warn('auth.president.auto_assign_failed', { event: 'auth.president.auto_assign_failed', userId: user.user_id, error: err.message });
+        }
+      })();
+    }
+
+    // Fire-and-forget: auto-assign any pending committee roles for this Discord username
+    applyPendingCommitteeInvites(req.db, user.user_id, discordUser.username);
+
+    // Fire-and-forget: auto-add to any teams pre-invited by Discord username
+    applyPendingTeamInvites(req.db, user.user_id, discordUser.username);
+
     // Fire-and-forget: assign Discord verified role only for fully verified website members
     if (user.discord_id && user.uni_id && user.verified) {
       (async () => {
@@ -184,6 +336,27 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
             userId: user.user_id,
             uniId: user.uni_id,
             discordId: user.discord_id,
+            error: err.message,
+          });
+        }
+      })();
+    }
+
+    // Fire-and-forget: auto-assign committee roles based on Discord guild roles the
+    // user already holds. Covers returning members who gained Discord roles before
+    // or between logins. Only runs when the user is linked to a university so the
+    // correct guild can be resolved.
+    if (user.discord_id && user.uni_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync?.syncCommitteeRolesFromDiscord) return;
+          await memberSync.syncCommitteeRolesFromDiscord(user.uni_id, user.user_id, user.discord_id);
+        } catch (err) {
+          logger.warn('auth.discord_committee_sync.failed', {
+            event: 'auth.discord_committee_sync.failed',
+            userId: user.user_id,
+            uniId: user.uni_id,
             error: err.message,
           });
         }
@@ -225,10 +398,14 @@ router.get('/user', async (req, res) => {
 
   try {
     const result = await req.db.query(
-      `SELECT user_id, username, display_name, discord_id, avatar_url,
-              university_email, personal_email, uni_id, secondary_uni_id, active_uni_id,
-              verified, is_alumni, needs_reverification, is_platform_admin, created_at
-       FROM "User" WHERE user_id = $1`,
+      `SELECT u.user_id, u.username, u.display_name, u.discord_id, u.avatar_url,
+              u.university_email, u.personal_email, u.uni_id, u.secondary_uni_id, u.active_uni_id,
+              u.verified, u.is_alumni, u.needs_reverification, u.is_platform_admin, u.created_at,
+              COALESCE(auni.url_slug, uni.url_slug) AS uni_slug
+       FROM "User" u
+       LEFT JOIN university uni ON u.uni_id = uni.uni_id
+       LEFT JOIN university auni ON u.active_uni_id = auni.uni_id
+       WHERE u.user_id = $1`,
       [req.session.userId]
     );
 
@@ -238,7 +415,13 @@ router.get('/user', async (req, res) => {
       return res.status(401).json({ error: 'User not found' });
     }
 
-    res.json({ user: result.rows[0] });
+    const userRow = result.rows[0];
+
+    // Apply any pending committee invites for users who were pre-invited
+    // while already having an active session (fire-and-forget).
+    applyPendingCommitteeInvites(req.db, userRow.user_id, userRow.username);
+
+    res.json({ user: userRow });
   } catch (error) {
     logger.error('auth.user.fetch_failed', ctx(req, { event: 'auth.user.fetch_failed', error: error.message }));
     res.status(500).json({ error: 'Failed to fetch user information' });
@@ -361,16 +544,10 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
       return res.status(400).json({ error: 'This university email is already registered' });
     }
 
-    // Extract domain from university email
     const domain = universityEmail.split('@')[1];
+    const university = await findUniversityByEmail(req.db, universityEmail);
 
-    // Find university by email domain
-    const universityResult = await req.db.query(
-      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
-      [domain]
-    );
-
-    if (universityResult.rows.length === 0) {
+    if (!university) {
       return res.status(404).json({
         error: 'University not registered',
         errorType: 'UNIVERSITY_NOT_FOUND',
@@ -378,8 +555,6 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
         message: 'Your university is not yet registered on our platform.'
       });
     }
-
-    const university = universityResult.rows[0];
 
     // Generate verification code
     const verificationCode = generateVerificationCode();
@@ -403,7 +578,7 @@ router.post('/send-verification-code', validate(SendVerificationCodeBody), async
       event: 'auth.verification_code.sent',
       uniId: university.uni_id,
       uniName: university.uni_name,
-      emailDomain: domain,
+      emailDomain: university.matched_domain,
     }));
 
     res.json({
@@ -458,18 +633,11 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
       return res.status(400).json({ error: 'Invalid verification code' });
     }
 
-    // Extract domain and find university
-    const domain = user.pending_university_email.split('@')[1];
-    const universityResult = await req.db.query(
-      'SELECT uni_id, uni_name FROM University WHERE email_domain = $1',
-      [domain]
-    );
+    const university = await findUniversityByEmail(req.db, user.pending_university_email);
 
-    if (universityResult.rows.length === 0) {
+    if (!university) {
       return res.status(400).json({ error: 'University not found' });
     }
-
-    const university = universityResult.rows[0];
 
     // If switching universities, mark the user inactive on their old university's active teams
     if (user.current_uni_id && user.current_uni_id !== university.uni_id) {
@@ -539,6 +707,28 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
             userId: verifiedUser.user_id,
             uniId: verifiedUser.uni_id,
             discordId: verifiedUser.discord_id,
+            trigger: 'email_verification',
+            error: err.message,
+          });
+        }
+      })();
+    }
+
+    // Fire-and-forget: auto-assign committee roles based on Discord guild roles.
+    // This is the primary trigger point for new users — they get uni_id here for
+    // the first time after email verification, so their guild roles can now be
+    // checked against the committee role mappings.
+    if (verifiedUser.discord_id && verifiedUser.uni_id) {
+      (async () => {
+        try {
+          const memberSync = req.app.locals.discordBot?.getFeature?.('memberSync');
+          if (!memberSync?.syncCommitteeRolesFromDiscord) return;
+          await memberSync.syncCommitteeRolesFromDiscord(verifiedUser.uni_id, verifiedUser.user_id, verifiedUser.discord_id);
+        } catch (err) {
+          logger.warn('auth.discord_committee_sync.failed', {
+            event: 'auth.discord_committee_sync.failed',
+            userId: verifiedUser.user_id,
+            uniId: verifiedUser.uni_id,
             trigger: 'email_verification',
             error: err.message,
           });
@@ -648,7 +838,7 @@ const GetUniversitiesQuery = z.object({
 router.get('/universities-list', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT uni_id, uni_name, email_domain, logo_url
+      `SELECT uni_id, uni_name, email_domain, email_domains, logo_url
        FROM university
        WHERE is_disabled = FALSE
        ORDER BY uni_name ASC`
@@ -718,4 +908,3 @@ router.post('/alumni-apply', validate(AlumniApplicationBody), async (req, res) =
 });
 
 export default router;
-

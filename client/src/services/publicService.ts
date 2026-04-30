@@ -1,92 +1,15 @@
 import { parseResponse } from './api';
+import type {
+  UniversityProfile,
+  PageSection,
+  PublicTeam,
+  PublicEvent,
+  PublicAchievement,
+  ArticleSummary,
+  ArticleFull,
+} from '../types/universityProfile';
 
-export interface UniversityProfile {
-  uni_id: number;
-  uni_name: string;
-  society_name: string | null;
-  logo_url: string | null;
-  url_slug: string | null;
-  banner_image_url: string | null;
-  hero_image_url: string | null;
-  description: string | null;
-  is_premium: boolean;
-  page_config: UniversityPageConfig | null;
-  sections: UniversitySection[];
-}
-
-export interface UniversityPageConfig {
-  primary_color: string | null;
-  secondary_color: string | null;
-  theme: string | null;
-  hero_focal_x: number;
-  hero_focal_y: number;
-}
-
-export interface UniversitySection {
-  section_id: number;
-  section_type: string;
-  title: string | null;
-  config: Record<string, unknown>;
-  col_span: 'full' | 'half' | 'sidebar';
-  sidebar_side: 'left' | 'right' | null;
-  display_order: number;
-  is_visible: boolean;
-}
-
-export interface PublicTeam {
-  team_id: number;
-  team_name: string;
-  game_id: number;
-  game_name: string;
-  game_image_url: string | null;
-  logo_url: string | null;
-  is_active: boolean;
-  category_id: number | null;
-  category_name: string | null;
-  category_rank: number | null;
-  player_count: number;
-  exhibition_wins: number;
-  exhibition_losses: number;
-  exhibition_draws: number;
-}
-
-export interface PublicEvent {
-  event_id: number;
-  title: string;
-  description: string | null;
-  start_date: string;
-  end_date: string | null;
-  location: string | null;
-  event_type: string;
-  banner_url: string | null;
-  discord_event_id: string | null;
-  rsvp_count: number;
-  user_rsvp: boolean | null;
-}
-
-export interface PublicArticle {
-  article_id: number;
-  title: string;
-  slug: string;
-  summary: string | null;
-  content: string | null;
-  banner_url: string | null;
-  published_at: string | null;
-  author_username: string | null;
-}
-
-export interface PublicAchievement {
-  achievement_id: number;
-  competition: string;
-  placement: string;
-  season: string | null;
-  team_name: string | null;
-  link_url: string | null;
-  game_id: number | null;
-  game_name: string | null;
-  game_image_url: string | null;
-  team_id: number | null;
-}
+export type { UniversityProfile, PageSection, PublicTeam, PublicEvent, PublicAchievement, ArticleSummary, ArticleFull };
 
 export interface CommitteeMember {
   user_id: number;
@@ -113,23 +36,22 @@ export interface PlatformStats {
   total_teams: number;
   total_trials_run: number;
   total_matches_played: number;
+  support_server_invite: string | null;
+  owner_discord_id: string | null;
+  owner_discord_username: string | null;
 }
 
 export interface Game {
   game_id: number;
   game_name: string;
   game_image_url: string | null;
+  team_size?: number | null;
+  role_config?: Record<string, number> | null;
+  supports_characters?: boolean | null;
 }
 
-export interface InternalSection {
-  section_id: number;
-  section_type: string;
-  title: string | null;
-  config: Record<string, unknown>;
-  col_span: 'full' | 'half' | 'sidebar';
-  sidebar_side: 'left' | 'right' | null;
-  display_order: number;
-}
+// InternalSection is a subset of PageSection (used for members-only sections)
+export type InternalSection = PageSection;
 
 export async function getUniversityProfile(slug: string): Promise<UniversityProfile | null> {
   const res = await fetch(`/api/university/${slug}`);
@@ -146,14 +68,14 @@ export async function getUniversityEvents(slug: string): Promise<{ events: Publi
   return parseResponse<{ events: PublicEvent[] }>(res);
 }
 
-export async function getUniversityArticles(slug: string): Promise<{ articles: PublicArticle[] } | null> {
+export async function getUniversityArticles(slug: string): Promise<{ articles: ArticleSummary[] } | null> {
   const res = await fetch(`/api/university/${slug}/articles`);
-  return parseResponse<{ articles: PublicArticle[] }>(res);
+  return parseResponse<{ articles: ArticleSummary[] }>(res);
 }
 
-export async function getUniversityArticle(slug: string, articleSlug: string): Promise<{ article: PublicArticle } | null> {
+export async function getUniversityArticle(slug: string, articleSlug: string): Promise<{ article: ArticleFull } | null> {
   const res = await fetch(`/api/university/${slug}/articles/${articleSlug}`);
-  return parseResponse<{ article: PublicArticle }>(res);
+  return parseResponse<{ article: ArticleFull }>(res);
 }
 
 export async function getUniversityAchievements(slug: string): Promise<{ achievements: PublicAchievement[] } | null> {
@@ -171,9 +93,9 @@ export async function getUniversityMembersAuth(slug: string): Promise<{ members:
   return parseResponse<{ members: unknown[] }>(res);
 }
 
-export async function getUniversityInternalSections(slug: string): Promise<{ sections: InternalSection[] } | null> {
+export async function getUniversityInternalSections(slug: string): Promise<{ sections: PageSection[] } | null> {
   const res = await fetch(`/api/university/${slug}/internal-sections`, { credentials: 'include' });
-  return parseResponse<{ sections: InternalSection[] }>(res);
+  return parseResponse<{ sections: PageSection[] }>(res);
 }
 
 export interface CommitteeYearPublic {

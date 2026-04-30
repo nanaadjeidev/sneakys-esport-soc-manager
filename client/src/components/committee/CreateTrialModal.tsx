@@ -4,7 +4,6 @@ import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
 import * as committeeService from '../../services/committeeService';
 import * as publicService from '../../services/publicService';
-import * as adminService from '../../services/adminService';
 import * as templatesService from '../../services/templatesService';
 
 interface CharacterRoleMappings {
@@ -21,9 +20,10 @@ interface CreateTrialModalProps {
 interface Game {
   game_id: number;
   game_name: string;
-  image_url?: string | null;
-  team_size?: number;
-  role_config?: Record<string, number>;
+  game_image_url: string | null;
+  team_size?: number | null;
+  role_config?: Record<string, number> | null;
+  supports_characters?: boolean | null;
 }
 
 interface RoleConfig {
@@ -42,7 +42,7 @@ interface RoleEntry {
 interface CustomField {
   field_id: string;
   label: string;
-  type: 'text' | 'textarea' | 'select' | 'multiselect_characters' | 'rank_selector' | 'role_selector';
+  type: string;
   required: boolean;
   options?: string[];
   showOnCard?: boolean; // Whether to show this field on player card
@@ -114,23 +114,28 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     {
       field_id: 'current_rank',
       label: 'Current Rank',
-      type: 'text',
+      type: 'rank_selector',
       required: false,
-      options: []
+      options: [],
+      isPrimaryRank: true,
+      showOnCard: true,
+      cardOrder: 2
     },
     {
       field_id: 'peak_rank',
       label: 'Peak Rank',
-      type: 'text',
+      type: 'rank_selector',
       required: false,
       options: []
     },
     {
       field_id: 'roles_positions',
       label: 'Preferred Role',
-      type: 'text',
+      type: 'role_selector',
       required: false,
-      options: []
+      options: [],
+      showOnCard: true,
+      cardOrder: 3
     },
     {
       field_id: 'main_characters',
@@ -245,20 +250,17 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
     ));
   };
 
-  // Fetch game configuration (team size, default roles)
-  const fetchGameConfig = async (gameId: number) => {
-    try {
-      const data = await adminService.getAdminGame(gameId);
-      const config = {
-        teamSize: data.game.team_size || 5,
-        maxTeamSize: data.game.team_size || 6,
-        roleConfig: (data.game.role_config as Record<string, unknown>) || {}
-      };
-      setSelectedGameConfig(config);
-      setRoleEntries(roleConfigToEntries(config.roleConfig));
-    } catch {
-      // Non-critical - role config defaults will be used
-    }
+  // Load game configuration from the already-fetched games list (no admin route needed)
+  const fetchGameConfig = (gameId: number) => {
+    const game = games.find(g => g.game_id === gameId);
+    if (!game) return;
+    const config = {
+      teamSize: game.team_size || 5,
+      maxTeamSize: game.team_size || 6,
+      roleConfig: (game.role_config as RoleConfig) || {}
+    };
+    setSelectedGameConfig(config);
+    setRoleEntries(roleConfigToEntries(config.roleConfig));
   };
 
   const fetchManagedGames = async () => {
@@ -541,6 +543,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
 
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
+      setTimeout(() => {
+        const firstKey = Object.keys(errors)[0];
+        document.getElementById(`field-${firstKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 0);
       return;
     }
 
@@ -597,6 +603,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       max_signups: '',
       signup_deadline: '',
       auto_accept: true,
+      create_discord_scheduled_event: false,
     });
     setCustomFields(getDefaultFields());
     setValidationErrors({});
@@ -792,7 +799,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             )}
 
             {/* Game Selection */}
-            <div>
+            <div id="field-game_id">
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Game <span style={{ color: '#ef4444' }}>*</span>
               </label>
@@ -873,7 +880,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       Team Roles
                     </label>
                     <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                      Configure the roles for each team (default: {selectedGameConfig.teamSize}, max: {selectedGameConfig.maxTeamSize})
+                      Each role's slot count is how many of that role you are recruiting. Set count to 0 to let players express a preference for that role without reserving spots. Example for Overwatch 2: Tank at 1, DPS at 2, Support at 2, and Flex at 0 for players willing to fill any role.
                     </p>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -995,7 +1002,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                           </div>
                           {isFlex ? (
                             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                              Players who select all roles or none are treated as Flex. Set count to 0 for preference-only (no reserved Flex slots). This role can&apos;t be deleted.
+                              Flex means the player is comfortable in any role. Set count to 0 if you have no dedicated Flex spots but still want players to declare it. This role cannot be deleted.
                             </p>
                           ) : (
                           <input
@@ -1009,14 +1016,14 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               borderColor: `${homeTheme.accents.primary}22`,
                               color: homeTheme.text.secondary,
                             }}
-                            placeholder="Role description shown to applicants (optional) - e.g. 'Entry fraggers who open up sites'"
+                            placeholder="Role description shown to applicants (optional) - e.g. 'Frontline tank who creates space and soaks damage for the team'"
                           />
                           )}
                         </div>
                         );
                       })}
                       <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
-                        Set count to 0 to make a role selectable as a preference without requiring team slots. Descriptions appear as a tooltip on the signup form.
+                        Descriptions appear as a tooltip on the signup form when players choose their role.
                       </p>
                     </div>
                   )}
@@ -1109,7 +1116,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
             )}
 
             {/* Title */}
-            <div>
+            <div id="field-title">
               <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
                 Trial Title <span style={{ color: '#ef4444' }}>*</span>
               </label>
@@ -1715,6 +1722,13 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
           </div>
 
           {/* Footer */}
+          {error && (
+            <div className="px-6 pb-2">
+              <div className="p-3 rounded-lg border text-sm" style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', color: '#7f1d1d' }}>
+                {error}
+              </div>
+            </div>
+          )}
           <div className="p-6 border-t flex justify-between" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
             {/* Save as Template button */}
             <button

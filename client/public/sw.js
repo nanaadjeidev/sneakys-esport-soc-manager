@@ -27,10 +27,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  // Dismiss action — just close, no navigation
+  // Dismiss action - just close, no navigation
   if (event.action === 'dismiss') return;
 
-  // 'view' action or clicking the notification body — navigate to the URL
+  // 'view' action or clicking the notification body - navigate to the URL
   const url = event.notification.data?.url || '/';
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

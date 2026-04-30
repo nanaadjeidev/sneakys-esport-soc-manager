@@ -1,3 +1,5 @@
+import logger from '../../../utils/logger.js';
+
 const DEFAULT_SYNC_DEBOUNCE_MS = 1500;
 
 function parsePositiveInt(value) {
@@ -60,7 +62,7 @@ export function createTrialAutomationFeature() {
         const envConfig = resolveEnvConfig(uniId);
         try {
           const uniResult = await pool.query(
-            `SELECT discord_guild_id, discord_default_category_id,
+            `SELECT discord_guild_id, discord_default_guild_id, discord_default_category_id,
                     discord_staging_voice_id, discord_announcements_channel_id
              FROM University WHERE uni_id = $1`,
             [uniId]
@@ -73,7 +75,7 @@ export function createTrialAutomationFeature() {
           let trialOverrides = {};
           if (trialSessionId) {
             const tsResult = await pool.query(
-              `SELECT discord_category_id, discord_staging_voice_id,
+              `SELECT discord_guild_id, discord_category_id, discord_staging_voice_id,
                       discord_announcements_channel_id
                FROM TrialSession WHERE trial_session_id = $1`,
               [trialSessionId]
@@ -82,13 +84,14 @@ export function createTrialAutomationFeature() {
           }
 
           return {
-            guildId: uni?.discord_guild_id || envConfig.guildId,
+            // Trial-level guild_id takes priority; fall back to university default guild; then main guild
+            guildId: trialOverrides.discord_guild_id || uni?.discord_default_guild_id || uni?.discord_guild_id || envConfig.guildId,
             categoryId: trialOverrides.discord_category_id || uni?.discord_default_category_id || envConfig.categoryId,
             stagingVoiceId: trialOverrides.discord_staging_voice_id || uni?.discord_staging_voice_id || envConfig.stagingVoiceId,
             announcementsChannelId: trialOverrides.discord_announcements_channel_id || uni?.discord_announcements_channel_id || null,
           };
         } catch (err) {
-          console.warn('[DiscordTrialBot] DB config lookup failed, using env:', err.message);
+          logger.warn('trialAutomation.config.db_lookup_failed', { category: 'discord', error: err.message });
           return envConfig;
         }
       };
@@ -109,7 +112,7 @@ export function createTrialAutomationFeature() {
           });
         } catch (error) {
           if (!parent) throw error;
-          console.warn(`[DiscordTrialBot] Falling back to top-level channel for ${name}:`, error.message);
+          logger.warn('trial.channel.fallback_to_top_level', { category: 'discord', channelName: name, error: error.message });
           return guild.channels.create({ name, type });
         }
       };
@@ -233,7 +236,7 @@ export function createTrialAutomationFeature() {
           }
           await channel.permissionOverwrites.set(overwrites, 'Trial match started');
         } catch (err) {
-          console.warn(`[DiscordTrialBot] Failed to set permissions for channel ${channel?.name}:`, err.message);
+          logger.warn('trial.channel.permissions_failed', { category: 'discord', channelName: channel?.name, error: err.message });
         }
       };
 
@@ -254,7 +257,7 @@ export function createTrialAutomationFeature() {
           try {
             await member.voice.setChannel(targetChannel.id, 'Moved by trial match start');
           } catch (error) {
-            console.warn(`[DiscordTrialBot] Failed to move ${assignment.displayName} (${assignment.discordId}):`, error.message);
+            logger.warn('trial.member.move_failed', { category: 'discord', displayName: assignment.displayName, discordId: assignment.discordId, error: error.message });
           }
         }
       };
@@ -274,7 +277,7 @@ export function createTrialAutomationFeature() {
 
         const guild = await client.guilds.fetch(config.guildId).catch(() => null);
         if (!guild) {
-          console.warn(`[DiscordTrialBot] Guild ${config.guildId} not found for trial ${trialSessionId}`);
+          logger.warn('trial.guild.not_found', { category: 'discord', guildId: config.guildId, trialSessionId });
           return;
         }
 
@@ -363,7 +366,7 @@ export function createTrialAutomationFeature() {
               }
             }
           } catch (err) {
-            console.warn('[DiscordTrialBot] Failed to move unassigned players to staging:', err.message);
+            logger.warn('trial.staging.move_unassigned_failed', { category: 'discord', trialSessionId, error: err.message });
           }
         }
 
@@ -432,7 +435,7 @@ export function createTrialAutomationFeature() {
               });
             }
           } catch (embedErr) {
-            console.warn('[DiscordTrialBot] Failed to send match embed:', embedErr.message);
+            logger.warn('trial.announcement.embed_failed', { category: 'discord', trialSessionId, error: embedErr.message });
           }
         }
       };
@@ -457,7 +460,7 @@ export function createTrialAutomationFeature() {
           const nextChain = chain
             .then(() => matchStartNow(payload))
             .catch((error) => {
-              console.error(`[DiscordTrialBot] Match start sync failed for trial ${payload.trialSessionId} lobby ${payload.lobbyIndex}:`, error.message);
+              logger.error('trial.match.sync_failed', { category: 'discord', trialSessionId: payload.trialSessionId, lobbyIndex: payload.lobbyIndex, error: error.message });
               if (payload.onError) {
                 const msg = error.message?.includes('Missing Permissions')
                   ? 'Discord bot is missing permissions. Check the bot role has Manage Channels, Move Members, and Connect permissions in your Discord server.'
@@ -487,7 +490,7 @@ export function createTrialAutomationFeature() {
             stagingVoiceId: config.stagingVoiceId,
           });
         } catch (err) {
-          console.warn('[DiscordTrialBot] Failed to register trial channels:', err.message);
+          logger.warn('trial.channels.register_failed', { category: 'discord', trialSessionId, error: err.message });
         }
       };
 
@@ -623,7 +626,7 @@ export function createTrialAutomationFeature() {
           );
           discordRows = result.rows;
         } catch (err) {
-          console.warn('[DiscordTrialBot] moveSignupsToStaging DB error:', err.message);
+          logger.warn('trial.staging.db_error', { category: 'discord', trialSessionId, error: err.message });
           return;
         }
 
@@ -671,7 +674,7 @@ export function createTrialAutomationFeature() {
           const channel = guild.channels.cache.get(vcId);
           if (!channel) continue;
           await channel.delete('Trial finished').catch((err) => {
-            console.warn(`[DiscordTrialBot] Failed to delete channel ${vcId}:`, err.message);
+            logger.warn('trial.channel.delete_failed', { category: 'discord', channelId: vcId, trialSessionId, error: err.message });
           });
         }
 

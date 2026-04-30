@@ -7,6 +7,7 @@ import { createWelfareCommandsFeature } from './discordBot/features/welfareComma
 import { createCommitteeCommandsFeature } from './discordBot/features/committeeCommands.js';
 import { createSupportServerSyncFeature } from './discordBot/features/supportServerSync.js';
 import { createScrimAutomationFeature } from './discordBot/features/scrimAutomation.js';
+import { createScrimRolesFeature } from './discordBot/features/scrimRoles.js';
 
 export async function initDiscordTrialBot(pool) {
   const bot = await initDiscordBot({
@@ -20,6 +21,7 @@ export async function initDiscordTrialBot(pool) {
       createCommitteeCommandsFeature(),
       createSupportServerSyncFeature(),
       createScrimAutomationFeature(),
+      createScrimRolesFeature(),
     ],
   });
 

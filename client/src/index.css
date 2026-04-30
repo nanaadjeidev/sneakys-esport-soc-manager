@@ -60,6 +60,14 @@
     @apply m-0 p-0;
     background-color: var(--bg-primary);
     min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ensure page content isn't hidden behind the iOS home indicator now that
+     viewport-fit=cover is active. Fixed overlay components (tooltips, modals)
+     handle their own safe-area offsets via env(safe-area-inset-*). */
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   #root {
@@ -72,6 +80,28 @@
   input, select, textarea {
     font-size: 16px !important;
   }
+}
+
+/* MDEditor preview - restore list styles reset by Tailwind base */
+.wmde-markdown ul,
+.wmde-markdown-var ul {
+  list-style: disc;
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+.wmde-markdown ol,
+.wmde-markdown-var ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+.wmde-markdown ul ul,
+.wmde-markdown-var ul ul {
+  list-style: circle;
+}
+.wmde-markdown li,
+.wmde-markdown-var li {
+  margin: 0.2em 0;
 }
 
 /* Splatoon rank text styling */

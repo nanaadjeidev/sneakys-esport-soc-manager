@@ -14,10 +14,16 @@ interface User {
   display_name: string;
   university_email: string;
   university_name: string;
+  uni_id: number | null;
   verified: boolean;
   is_alumni: boolean;
   is_platform_admin: boolean;
   created_at: string;
+}
+
+interface University {
+  uni_id: number;
+  uni_name: string;
 }
 
 const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
@@ -28,10 +34,21 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [verifyingUserId, setVerifyingUserId] = useState<number | null>(null);
+  const [emailInput, setEmailInput] = useState('');
+  const [selectedUniId, setSelectedUniId] = useState<number | null>(null);
+  const [universities, setUniversities] = useState<University[]>([]);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifyLoading, setVerifyLoading] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       fetchUsers();
+      if (universities.length === 0) {
+        adminService.getAdminUniversities().then(data => {
+          setUniversities(data.universities as unknown as University[]);
+        }).catch(() => {});
+      }
     }
   }, [isOpen, searchTerm, page]);
 
@@ -77,6 +94,30 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
       fetchUsers();
     } catch (err) {
       await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to demote user', variant: 'danger' });
+    }
+  };
+
+  const handleVerifyStudent = async (userId: number) => {
+    if (!emailInput.trim()) {
+      setVerifyError('Please enter a student email address');
+      return;
+    }
+    if (!selectedUniId) {
+      setVerifyError('Please select a university');
+      return;
+    }
+    setVerifyLoading(true);
+    setVerifyError(null);
+    try {
+      await adminService.verifyUserStudent(userId, emailInput.trim(), selectedUniId);
+      setVerifyingUserId(null);
+      setEmailInput('');
+      setSelectedUniId(null);
+      fetchUsers();
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Failed to verify student');
+    } finally {
+      setVerifyLoading(false);
     }
   };
 
@@ -179,18 +220,60 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
                             Admin
                           </span>
                         )}
-                        {user.verified && (
-                          <span className="text-xs">✓</span>
+                        {user.verified ? (
+                          <span
+                            className="text-xs px-2 py-1 rounded"
+                            style={{ backgroundColor: '#00ff0011', color: '#66ff66' }}
+                          >
+                            Verified
+                          </span>
+                        ) : (
+                          <span
+                            className="text-xs px-2 py-1 rounded"
+                            style={{ backgroundColor: '#ffaa0011', color: '#ffaa44' }}
+                          >
+                            Unverified
+                          </span>
+                        )}
+                        {user.is_alumni && (
+                          <span
+                            className="text-xs px-2 py-1 rounded"
+                            style={{ backgroundColor: '#8888ff11', color: '#aaaaff' }}
+                          >
+                            Alumni
+                          </span>
                         )}
                       </div>
                       <p className="text-sm mb-1" style={{ color: homeTheme.text.secondary }}>
                         @{user.username}
                       </p>
                       <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                        {user.university_email} • {user.university_name}
+                        {user.university_email || 'No email set'} &bull; {user.university_name || 'No university'}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 flex-wrap justify-end">
+                      <button
+                        onClick={() => {
+                          if (verifyingUserId === user.user_id) {
+                            setVerifyingUserId(null);
+                            setEmailInput('');
+                            setSelectedUniId(null);
+                            setVerifyError(null);
+                          } else {
+                            setVerifyingUserId(user.user_id);
+                            setEmailInput(user.university_email || '');
+                            setSelectedUniId(user.uni_id);
+                            setVerifyError(null);
+                          }
+                        }}
+                        className="px-3 py-1 text-sm rounded border transition-colors"
+                        style={{
+                          borderColor: '#00cc6633',
+                          color: '#00cc66'
+                        }}
+                      >
+                        Set Student
+                      </button>
                       {!user.is_platform_admin ? (
                         <button
                           onClick={() => handlePromoteAdmin(user.user_id)}
@@ -216,6 +299,63 @@ const ManageUsersModal = ({ isOpen, onClose }: ManageUsersModalProps) => {
                       )}
                     </div>
                   </div>
+                  {verifyingUserId === user.user_id && (
+                    <div className="mt-3 pt-3 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      <p className="text-xs mb-2" style={{ color: homeTheme.text.secondary }}>
+                        Set student email and university. Email must match the university's domain.
+                      </p>
+                      <div className="flex gap-2 flex-wrap mb-2">
+                        <select
+                          value={selectedUniId ?? ''}
+                          onChange={(e) => { setSelectedUniId(e.target.value ? Number(e.target.value) : null); setVerifyError(null); }}
+                          className="flex-1 min-w-0 px-3 py-2 rounded border text-sm focus:outline-none focus:ring-2"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: verifyError && !selectedUniId ? '#ff000066' : `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                          }}
+                        >
+                          <option value="">Select university...</option>
+                          {universities.map(uni => (
+                            <option key={uni.uni_id} value={uni.uni_id}>{uni.uni_name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex gap-2 flex-wrap">
+                        <input
+                          type="email"
+                          placeholder="student@university.ac.uk"
+                          value={emailInput}
+                          onChange={(e) => { setEmailInput(e.target.value); setVerifyError(null); }}
+                          className="flex-1 min-w-0 px-3 py-2 rounded border text-sm focus:outline-none focus:ring-2"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: verifyError ? '#ff000066' : `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                            fontSize: '16px'
+                          }}
+                        />
+                        <button
+                          onClick={() => handleVerifyStudent(user.user_id)}
+                          disabled={verifyLoading}
+                          className="px-3 py-2 text-sm rounded border transition-colors disabled:opacity-50"
+                          style={{ borderColor: '#00cc6633', color: '#00cc66' }}
+                        >
+                          {verifyLoading ? 'Saving...' : 'Confirm'}
+                        </button>
+                        <button
+                          onClick={() => { setVerifyingUserId(null); setEmailInput(''); setSelectedUniId(null); setVerifyError(null); }}
+                          className="px-3 py-2 text-sm rounded border transition-colors"
+                          style={{ borderColor: '#ff000033', color: '#ff6666' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {verifyError && (
+                        <p className="text-xs mt-2" style={{ color: '#ff6666' }}>{verifyError}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

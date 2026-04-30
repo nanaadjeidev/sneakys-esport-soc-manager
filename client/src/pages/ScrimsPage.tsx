@@ -8,6 +8,11 @@ import { PostRequestModal } from '../components/scrims/PostRequestModal';
 import { RecordResultModal } from '../components/scrims/RecordResultModal';
 import { getScrimBoard, getMyMatches } from '../services/scrimsService';
 import { getGames } from '../services/publicService';
+import ParticleBackground from '../components/ParticleBackground';
+import GridBackground from '../components/GridBackground';
+import homeTheme from '../config/homeTheme';
+
+const REDUCED_GRAPHICS_KEY = 'reducedGraphics';
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
@@ -107,7 +112,7 @@ interface Game {
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
 const Spinner = () => (
-  <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mx-auto" />
+  <div className="w-8 h-8 rounded-full border-2 border-t-transparent animate-spin mx-auto" style={{ borderColor: `${homeTheme.accents.primary} transparent transparent transparent` }} />
 );
 
 type Panel = 'board' | 'mine';
@@ -117,6 +122,16 @@ type Panel = 'board' | 'mine';
 const ScrimsPage = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const [reducedGraphics, setReducedGraphics] = useState<boolean>(
+    () => localStorage.getItem(REDUCED_GRAPHICS_KEY) === 'true'
+  );
+  const toggleReducedGraphics = () => {
+    setReducedGraphics(prev => {
+      const next = !prev;
+      localStorage.setItem(REDUCED_GRAPHICS_KEY, String(next));
+      return next;
+    });
+  };
 
   const [requests, setRequests] = useState<ScrimRequest[]>([]);
   const [myMatches, setMyMatches] = useState<Match[]>([]);
@@ -194,11 +209,31 @@ const ScrimsPage = () => {
   const refresh = () => { fetchBoard(); fetchMyMatches(); };
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="relative min-h-screen" style={{ background: homeTheme.background.primary, color: 'var(--text-primary)' }}>
+
+      {!reducedGraphics && (
+        <GridBackground
+          gridSize={homeTheme.grid.size}
+          lineWidth={homeTheme.grid.lineWidth}
+          opacity={homeTheme.grid.opacity * 0.5}
+          showDots={homeTheme.grid.showDots}
+          parallaxSpeed={0}
+        />
+      )}
+      <ParticleBackground
+        particleCount={80}
+        particleSpeed={0.2}
+        connectionDistance={130}
+        particleSize={2}
+        parallaxSpeed={0.2}
+        reducedMode={reducedGraphics}
+      />
+
+      <div className="relative z-[2]">
 
       {/* ── Header ── */}
-      <div className="border-b" style={{ borderColor: 'var(--border)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
+      <div className="border-b" style={{ borderColor: `${homeTheme.accents.primary}22`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', backgroundColor: `${homeTheme.background.primary}cc` }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 sm:py-6">
           <div className="flex flex-wrap items-center gap-3">
             <button onClick={() => navigate('/')}
               className="flex items-center gap-1 text-sm hover:opacity-80 shrink-0"
@@ -218,12 +253,12 @@ const ScrimsPage = () => {
               <div className="flex gap-2 w-full sm:w-auto">
                 <button onClick={() => setPostMode('board')}
                   className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-semibold text-white min-h-[44px]"
-                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  style={{ background: `linear-gradient(135deg,${homeTheme.accents.primary},${homeTheme.accents.secondary})` }}>
                   Post Request
                 </button>
                 <button onClick={() => setPostMode('invite')}
                   className="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium border min-h-[44px]"
-                  style={{ color: 'var(--text-secondary)', borderColor: 'var(--border)' }}>
+                  style={{ color: homeTheme.text.secondary, borderColor: `${homeTheme.accents.primary}44` }}>
                   Challenge Team
                 </button>
               </div>
@@ -232,7 +267,7 @@ const ScrimsPage = () => {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6">
 
         {/* My matches fetch error banner */}
         {myMatchesError && (
@@ -254,7 +289,7 @@ const ScrimsPage = () => {
                 {p === 'board' ? 'Open Requests' : 'My Matches'}
                 {p === 'mine' && mineCount > 0 && (
                   <span className="ml-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold text-white"
-                    style={{ backgroundColor: '#6366f1' }}>{mineCount}</span>
+                    style={{ backgroundColor: homeTheme.accents.primary }}>{mineCount}</span>
                 )}
               </button>
             ))}
@@ -264,7 +299,7 @@ const ScrimsPage = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
           {/* ── Left: Open Board ── */}
-          <div className={`md:col-span-2 ${isCaptain && activePanel === 'mine' ? 'hidden md:block' : ''}`}>
+          <div className={`${isCaptain ? 'md:col-span-2' : 'col-span-full'} ${isCaptain && activePanel === 'mine' ? 'hidden md:block' : ''}`}>
 
             {/* Filter bar */}
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4">
@@ -320,7 +355,7 @@ const ScrimsPage = () => {
                   <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>My Matches</h2>
                   {mineCount > 0 && (
                     <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold text-white"
-                      style={{ backgroundColor: '#6366f1' }}>{mineCount}</span>
+                      style={{ backgroundColor: homeTheme.accents.primary }}>{mineCount}</span>
                   )}
                 </div>
 
@@ -409,6 +444,27 @@ const ScrimsPage = () => {
           onRecorded={() => { refresh(); setResultMatch(null); }}
         />
       )}
+      </div>{/* end z-[2] wrapper */}
+
+      {/* Reduced graphics toggle — fixed bottom-right */}
+      <div className="fixed bottom-5 right-5 z-20">
+        <button
+          onClick={toggleReducedGraphics}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium shadow-lg backdrop-blur-sm transition-all duration-200 hover:scale-105"
+          style={{
+            backgroundColor: reducedGraphics ? `${homeTheme.accents.primary}22` : 'var(--bg-secondary)',
+            border: `1px solid ${reducedGraphics ? homeTheme.accents.primary + '66' : homeTheme.accents.primary + '33'}`,
+            color: reducedGraphics ? homeTheme.accents.primary : homeTheme.text.secondary,
+            boxShadow: reducedGraphics ? `0 0 12px ${homeTheme.accents.primary}33` : '0 4px 16px rgba(0,0,0,0.3)',
+          }}
+          title={reducedGraphics ? 'Reduced graphics on — click to restore full effects' : 'Enable reduced graphics (better performance on slower devices)'}
+        >
+          <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+          </svg>
+          {reducedGraphics ? 'Low graphics' : 'Reduce graphics'}
+        </button>
+      </div>
     </div>
   );
 };

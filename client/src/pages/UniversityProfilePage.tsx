@@ -11,6 +11,7 @@ import {
   ArticleSummary,
   ArticleFull,
   PublicCommitteeMember,
+  ContactInfo,
 } from '../types/universityProfile';
 import type { CommitteeYearPublic } from '../services/publicService';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,6 +27,18 @@ import CustomImageSection from '../components/university/sections/CustomImageSec
 import DiscordWidgetSection from '../components/university/sections/DiscordWidgetSection';
 import DiscordAnnouncementsSection from '../components/university/sections/DiscordAnnouncementsSection';
 import CommitteeMembersSection from '../components/university/sections/CommitteeMembersSection';
+import CountdownSection from '../components/university/sections/CountdownSection';
+import FaqSection from '../components/university/sections/FaqSection';
+import AlumniSection from '../components/university/sections/AlumniSection';
+import GamesShowcaseSection from '../components/university/sections/GamesShowcaseSection';
+import GallerySection from '../components/university/sections/GallerySection';
+import VideoEmbedSection from '../components/university/sections/VideoEmbedSection';
+import TwitchLiveSection from '../components/university/sections/TwitchLiveSection';
+import YouTubeLiveSection from '../components/university/sections/YouTubeLiveSection';
+import SocialWallSection from '../components/university/sections/SocialWallSection';
+import CustomHtmlSection from '../components/university/sections/CustomHtmlSection';
+import TrophyCabinetSection from '../components/university/sections/TrophyCabinetSection';
+import MatchResultsSection from '../components/university/sections/MatchResultsSection';
 import PremiumBadge from '../components/shared/PremiumBadge';
 import { TeamHoverCard } from '../components/shared/TeamHoverCard';
 import { UserHoverCard } from '../components/shared/UserHoverCard';
@@ -349,6 +362,135 @@ const UniReportModal = ({
 };
 
 // ============================================================================
+// Contact Modal
+// ============================================================================
+const ContactModal = ({
+  contactInfo,
+  uniName,
+  accentColor,
+  onClose,
+}: {
+  contactInfo: ContactInfo;
+  uniName: string;
+  accentColor: string;
+  onClose: () => void;
+}) => {
+  const methods: { label: string; value: string; icon: string; href?: string }[] = [];
+
+  if (contactInfo.email) {
+    methods.push({
+      label: 'Email',
+      value: contactInfo.email,
+      icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+      href: `mailto:${contactInfo.email}`,
+    });
+  }
+  if (contactInfo.discord_invite) {
+    methods.push({
+      label: 'Discord Server',
+      value: 'Join the Discord',
+      icon: 'M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03z',
+      href: contactInfo.discord_invite,
+    });
+  }
+  if (contactInfo.discord_username) {
+    methods.push({
+      label: 'Discord Contact',
+      value: contactInfo.discord_username,
+      icon: 'M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.03.056a19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03z',
+    });
+  }
+  if (contactInfo.website) {
+    methods.push({
+      label: 'Website',
+      value: contactInfo.website.replace(/^https?:\/\//, ''),
+      icon: 'M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z',
+      href: contactInfo.website,
+    });
+  }
+  if (contactInfo.other) {
+    methods.push({
+      label: 'Other',
+      value: contactInfo.other,
+      icon: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.75)' }}>
+      <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-2xl"
+        style={{ backgroundColor: '#1e293b', border: '1px solid rgba(255,255,255,0.1)' }}>
+        {/* Header */}
+        <div className="px-6 py-5 border-b flex items-center justify-between"
+          style={{ borderColor: `${accentColor}33` }}>
+          <div>
+            <h2 className="text-base font-bold text-white">Contact {uniName}</h2>
+            <p className="text-xs mt-0.5 text-white/50">Reach out to this society</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-white/40 hover:text-white transition-colors">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Contact methods */}
+        <div className="p-6 space-y-3">
+          {methods.length === 0 ? (
+            <p className="text-sm text-center text-white/40 py-4">
+              This society hasn't added any contact information yet.
+            </p>
+          ) : (
+            methods.map((m, i) => (
+              <div key={i} className="flex items-center gap-4 p-4 rounded-xl"
+                style={{ backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: `${accentColor}22` }}>
+                  <svg className="w-5 h-5" fill="none" stroke={accentColor} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={m.icon} />
+                  </svg>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-white/40 font-medium">{m.label}</p>
+                  {m.href ? (
+                    <a
+                      href={m.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-medium truncate block hover:underline"
+                      style={{ color: accentColor }}
+                    >
+                      {m.value}
+                    </a>
+                  ) : (
+                    <p className="text-sm font-medium text-white truncate">{m.value}</p>
+                  )}
+                </div>
+                {m.href && (
+                  <a
+                    href={m.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2 rounded-lg transition-colors shrink-0"
+                    style={{ backgroundColor: `${accentColor}22`, color: accentColor }}
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                        d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                  </a>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
 // Main Page Component
 // ============================================================================
 const UniversityProfilePage = () => {
@@ -373,6 +515,7 @@ const UniversityProfilePage = () => {
   const [isDisabled, setIsDisabled] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [welfareReportOpen, setWelfareReportOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const accentColor = profile?.config?.accent_color || '#6366f1';
   const bgColor = profile?.config?.bg_color || '#0f172a';
@@ -557,12 +700,12 @@ const UniversityProfilePage = () => {
           {profile.logo_url && (
             <img src={profile.logo_url} alt={profile.uni_name} className="w-7 h-7 object-contain rounded shrink-0" />
           )}
-          <span className="font-bold whitespace-nowrap shrink-0" style={{ color: textColor }}>
-            {profile.uni_name}
-          </span>
-          {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
-
-          <div className="flex-1" />
+          <div className="flex-1 min-w-0 flex items-center gap-1.5">
+            <span className="font-bold truncate" style={{ color: textColor }}>
+              {profile.uni_name}
+            </span>
+            {profile.is_premium && <PremiumBadge variant="uni" size={12} />}
+          </div>
 
           {/* Social icons - lg+ only */}
           {hasSocials && (
@@ -574,6 +717,23 @@ const UniversityProfilePage = () => {
                 ))}
             </div>
           )}
+
+          {/* Contact this university - always visible, prominent */}
+          <button
+            onClick={() => setContactOpen(true)}
+            title="Contact this university"
+            aria-label="Contact this university"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors shrink-0"
+            style={{ backgroundColor: `${accentColor}22`, color: accentColor, border: `1px solid ${accentColor}44` }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = `${accentColor}33`; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = `${accentColor}22`; }}
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            <span className="hidden sm:inline">Contact this university</span>
+          </button>
 
           <ShareButton
             url={`/university/${uniSlug}`}
@@ -685,6 +845,16 @@ const UniversityProfilePage = () => {
         </div>
       </nav>
 
+      {/* Contact Modal */}
+      {contactOpen && profile && (
+        <ContactModal
+          contactInfo={profile.config?.contact_info || {}}
+          uniName={profile.uni_name}
+          accentColor={accentColor}
+          onClose={() => setContactOpen(false)}
+        />
+      )}
+
       {/* Report Modal */}
       {reportOpen && profile && (
         <UniReportModal uniSlug={uniSlug} onClose={() => setReportOpen(false)} accentColor={accentColor} />
@@ -703,7 +873,7 @@ const UniversityProfilePage = () => {
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
+        {tab === 'committee' && <CommitteeTab uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} layout={profile.config?.committee_tab_layout || 'grid'} />}
         {tab === 'members-only' && canSeeMembersOnly && <MembersTab profile={profile} sections={internalSections} members={uniMembers} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} />}
         {tab === 'members-only' && !canSeeMembersOnly && (
           <div className="max-w-7xl mx-auto px-4 py-12 text-center" style={{ color: textColor }}>
@@ -816,7 +986,7 @@ function renderSectionList(
   // Main content grid: applies col_span to each section
   const mainGrid = (
     <div className="flex-1 min-w-0 overflow-hidden">
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+      <div className="px-4 sm:px-6 md:px-8" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
         {mainSections.map(s => (
           <div
             key={s.section_id}
@@ -878,7 +1048,7 @@ function renderSection(
     case 'teams_grid':
       return <TeamsGridSection key={section.section_id} teams={teams} accentColor={accentColor} cardColor={cardColor} sectionConfig={section.config} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'achievement_list':
-      return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+      return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'events_feed':
       return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'rich_text':
@@ -891,6 +1061,30 @@ function renderSection(
       return <DiscordAnnouncementsSection key={section.section_id} section={section} accentColor={accentColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'committee_grid':
       return <CommitteeMembersSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'countdown':
+      return <CountdownSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'faq':
+      return <FaqSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'alumni':
+      return <AlumniSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'games_showcase':
+      return <GamesShowcaseSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} uniSlug={uniSlug} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'gallery':
+      return <GallerySection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'video_embed':
+      return <VideoEmbedSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'twitch_live':
+      return <TwitchLiveSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} />;
+    case 'youtube_live':
+      return <YouTubeLiveSection key={section.section_id} section={section} accentColor={accentColor} cardColor={cardColor} />;
+    case 'social_wall':
+      return null;
+    case 'custom_html':
+      return <CustomHtmlSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'trophy_cabinet':
+      return <TrophyCabinetSection key={section.section_id} section={section} achievements={achievements} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+    case 'match_results':
+      return <MatchResultsSection key={section.section_id} section={section} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     default:
       return null;
   }
@@ -926,11 +1120,13 @@ const CommitteeTab = ({
   accentColor,
   cardColor,
   textColor,
+  layout = 'grid',
 }: {
   uniSlug: string;
   accentColor: string;
   cardColor: string;
   textColor: string;
+  layout?: string;
 }) => {
   const [currentMembers, setCurrentMembers] = useState<PublicCommitteeMember[]>([]);
   const [currentYear, setCurrentYear] = useState<CommitteeYearPublic | null>(null);
@@ -993,35 +1189,93 @@ const CommitteeTab = ({
         <p className="text-center py-12" style={{ color: textColor, opacity: 0.5 }}>No committee members listed yet.</p>
       )}
 
-      {/* Current committee - grouped by role */}
-      {grouped.map(group => (
-        <div key={group.roleId} className="mb-10">
-          <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
-            {group.roleName}
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {group.members.map(member => {
-              const card = (
-                <div className="rounded-xl p-5 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
-                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
-                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
-                  <p className="mt-3 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
-                  {member.custom_description && (
-                    <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
-                      "{member.custom_description}"
-                    </p>
-                  )}
-                </div>
-              );
-              return member.username ? (
-                <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{card}</Link>
-              ) : (
-                <div key={`${member.user_id}-${member.role_id}`}>{card}</div>
-              );
-            })}
+      {/* Current committee */}
+      {layout === 'list' ? (
+        grouped.map(group => (
+          <div key={group.roleId} className="mb-8">
+            <h3 className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>
+              {group.roleName}
+            </h3>
+            <div className="space-y-2">
+              {group.members.map(member => {
+                const row = (
+                  <div
+                    className="flex items-center gap-3 p-3 rounded-xl border transition-all duration-150 hover:opacity-80"
+                    style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+                  >
+                    <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate" style={{ color: textColor }}>{member.display_name}</p>
+                      {member.custom_description && (
+                        <p className="text-xs italic mt-0.5 line-clamp-2" style={{ color: `${accentColor}99` }}>"{member.custom_description}"</p>
+                      )}
+                    </div>
+                  </div>
+                );
+                return member.username ? (
+                  <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{row}</Link>
+                ) : (
+                  <div key={`${member.user_id}-${member.role_id}`}>{row}</div>
+                );
+              })}
+            </div>
           </div>
+        ))
+      ) : layout === 'cards_with_role' ? (
+        <div className="flex flex-wrap gap-4 mb-10">
+          {grouped.flatMap(g => g.members.map(m => ({ ...m, roleName: g.roleName }))).map(member => {
+            const card = (
+              <div
+                className="rounded-xl p-4 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+                style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}
+              >
+                <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                <span className="mt-2 text-xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+                  {member.roleName}
+                </span>
+                <p className="mt-1.5 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                {member.custom_description && (
+                  <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>"{member.custom_description}"</p>
+                )}
+              </div>
+            );
+            return member.username ? (
+              <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block w-[calc(50%-0.5rem)] sm:w-36 md:w-40">{card}</Link>
+            ) : (
+              <div key={`${member.user_id}-${member.role_id}`} className="w-[calc(50%-0.5rem)] sm:w-36 md:w-40">{card}</div>
+            );
+          })}
         </div>
-      ))}
+      ) : (
+        grouped.map(group => (
+          <div key={group.roleId} className="mb-10">
+            <h3 className="text-sm font-semibold uppercase tracking-widest mb-4" style={{ color: accentColor }}>
+              {group.roleName}
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {group.members.map(member => {
+                const card = (
+                  <div className="rounded-xl p-5 flex flex-col items-center text-center border transition-all duration-200 hover:scale-105"
+                    style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
+                    <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                    <p className="mt-3 text-sm font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                    {member.custom_description && (
+                      <p className="mt-1 text-xs leading-relaxed italic" style={{ color: `${accentColor}99` }}>
+                        "{member.custom_description}"
+                      </p>
+                    )}
+                  </div>
+                );
+                return member.username ? (
+                  <Link key={`${member.user_id}-${member.role_id}`} to={`/user/${member.username}`} className="block">{card}</Link>
+                ) : (
+                  <div key={`${member.user_id}-${member.role_id}`}>{card}</div>
+                );
+              })}
+            </div>
+          </div>
+        ))
+      )}
 
       {/* Past committees */}
       {pastYears.length > 0 && (
@@ -1054,21 +1308,53 @@ const CommitteeTab = ({
                 </button>
                 {isOpen && (
                   <div className="px-5 py-5" style={{ backgroundColor: `${accentColor}08` }}>
-                    {pastGrouped.length > 0 ? pastGrouped.map(group => (
-                      <div key={group.roleId} className="mb-8">
-                        <h4 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>{group.roleName}</h4>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                          {group.members.map(member => (
+                    {pastGrouped.length > 0 ? (
+                      layout === 'list' ? (
+                        pastGrouped.map(group => (
+                          <div key={group.roleId} className="mb-6">
+                            <h4 className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: accentColor }}>{group.roleName}</h4>
+                            <div className="space-y-2">
+                              {group.members.map(member => (
+                                <div key={`${member.user_id}-${member.role_id}`}
+                                  className="flex items-center gap-3 p-3 rounded-xl border"
+                                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}22` }}>
+                                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                                  <p className="text-sm font-semibold truncate flex-1" style={{ color: textColor }}>{member.display_name}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      ) : layout === 'cards_with_role' ? (
+                        <div className="flex flex-wrap gap-3">
+                          {pastGrouped.flatMap(g => g.members.map(m => ({ ...m, roleName: g.roleName }))).map(member => (
                             <div key={`${member.user_id}-${member.role_id}`}
-                              className="rounded-xl p-4 flex flex-col items-center text-center border"
+                              className="w-[calc(50%-0.375rem)] sm:w-32 rounded-xl p-3 flex flex-col items-center text-center border"
                               style={{ backgroundColor: cardColor, borderColor: `${accentColor}18` }}>
                               <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
-                              <p className="mt-2 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                              <span className="mt-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>{member.roleName}</span>
+                              <p className="mt-1 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    )) : (
+                      ) : (
+                        pastGrouped.map(group => (
+                          <div key={group.roleId} className="mb-8">
+                            <h4 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: accentColor }}>{group.roleName}</h4>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                              {group.members.map(member => (
+                                <div key={`${member.user_id}-${member.role_id}`}
+                                  className="rounded-xl p-4 flex flex-col items-center text-center border"
+                                  style={{ backgroundColor: cardColor, borderColor: `${accentColor}18` }}>
+                                  <CommitteeTabAvatar src={member.avatar_url} name={member.display_name} accentColor={accentColor} />
+                                  <p className="mt-2 text-xs font-semibold truncate w-full" style={{ color: textColor }}>{member.display_name}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )
+                    ) : (
                       <p className="text-sm" style={{ color: textColor, opacity: 0.4 }}>No member data for this year.</p>
                     )}
                   </div>

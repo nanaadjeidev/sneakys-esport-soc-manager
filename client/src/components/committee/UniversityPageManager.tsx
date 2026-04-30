@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import homeTheme from '../../config/homeTheme';
+import { useDialog } from '../../contexts/DialogContext';
 import PageBuilder from './page/PageBuilder';
 import TeamVisibilityManager from './page/TeamVisibilityManager';
 import ArticlesManager from './page/ArticlesManager';
 import AchievementsManager from './page/AchievementsManager';
+import CommitteeDisplaySettings from './page/CommitteeDisplaySettings';
 
 interface Props {
   uniId: number;
 }
 
-type SubTab = 'builder' | 'teams' | 'articles' | 'achievements';
+type SubTab = 'builder' | 'teams' | 'articles' | 'achievements' | 'committee';
 
 const SUB_TABS: { id: SubTab; label: string; icon: JSX.Element }[] = [
   {
@@ -40,6 +42,15 @@ const SUB_TABS: { id: SubTab; label: string; icon: JSX.Element }[] = [
     ),
   },
   {
+    id: 'committee',
+    label: 'Committee',
+    icon: (
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    ),
+  },
+  {
     id: 'teams',
     label: 'Team Visibility',
     icon: (
@@ -52,7 +63,21 @@ const SUB_TABS: { id: SubTab; label: string; icon: JSX.Element }[] = [
 ];
 
 const UniversityPageManager = ({ uniId }: Props) => {
+  const dialog = useDialog();
   const [activeTab, setActiveTab] = useState<SubTab>('builder');
+  const [isBuilderDirty, setIsBuilderDirty] = useState(false);
+
+  const handleTabChange = async (tab: SubTab) => {
+    if (tab === activeTab) return;
+    if (activeTab === 'builder' && isBuilderDirty) {
+      const confirmed = await dialog.confirm({
+        message: 'You have unsaved changes in the page editor. Leave without saving?',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
+    }
+    setActiveTab(tab);
+  };
 
   return (
     <div>
@@ -61,7 +86,7 @@ const UniversityPageManager = ({ uniId }: Props) => {
         {SUB_TABS.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => handleTabChange(tab.id)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200"
             style={activeTab === tab.id
               ? { backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }
@@ -76,13 +101,16 @@ const UniversityPageManager = ({ uniId }: Props) => {
 
       {/* Sub-tab content - kept mounted to preserve unsaved state */}
       <div style={{ display: activeTab === 'builder' ? undefined : 'none' }}>
-        <PageBuilder uniId={uniId} />
+        <PageBuilder uniId={uniId} onDirtyChange={setIsBuilderDirty} />
       </div>
       <div style={{ display: activeTab === 'achievements' ? undefined : 'none' }}>
         <AchievementsManager uniId={uniId} />
       </div>
       <div style={{ display: activeTab === 'articles' ? undefined : 'none' }}>
         <ArticlesManager uniId={uniId} />
+      </div>
+      <div style={{ display: activeTab === 'committee' ? undefined : 'none' }}>
+        <CommitteeDisplaySettings uniId={uniId} />
       </div>
       <div style={{ display: activeTab === 'teams' ? undefined : 'none' }}>
         <TeamVisibilityManager uniId={uniId} />

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
 import { GameBadge, GameSelect } from '../shared/GameBadge';
 import type { GameOption } from '../shared/GameBadge';
@@ -101,6 +102,7 @@ interface Props {
 }
 
 const EventsManagement = ({ uniId, canManage }: Props) => {
+  const dialog = useDialog();
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -178,7 +180,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setLoadingDiscordEvents(true);
     try {
       const data = await committeeService.getDiscordEvents(uniId);
-      setDiscordEvents((data.events as DiscordScheduledEvent[]) || []);
+      setDiscordEvents((data.events as unknown as DiscordScheduledEvent[]) || []);
     } catch (err: any) {
       setImportError(err.message || 'Failed to fetch Discord events');
     } finally {
@@ -291,7 +293,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
   };
 
   const deleteEvent = async (ev: Event) => {
-    if (!confirm(`Delete "${ev.title}"?`)) return;
+    if (!await dialog.confirm({ message: `Delete "${ev.title}"?`, variant: 'danger' })) return;
     try {
       await committeeService.deleteEvent(uniId, ev.event_id);
       fetchEvents();
@@ -307,8 +309,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
     setRsvpLoading(true);
     try {
       const data = await committeeService.getEventRsvps(uniId, ev.event_id);
-      setRsvpGoing(data.going || []);
-      setRsvpTentative(data.tentative || []);
+      setRsvpGoing((data.going as RsvpUser[]) || []);
+      setRsvpTentative((data.tentative as RsvpUser[]) || []);
     } catch {
       // Non-critical
     } finally {
@@ -396,6 +398,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
               </button>
             )}
             <button
+              data-walkthrough="events-create-btn"
               onClick={openCreate}
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
               style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
@@ -491,7 +494,7 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       {/* Event Form Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
-          <div className="w-full max-w-lg rounded-2xl overflow-y-auto max-h-[90vh]" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
+          <div data-walkthrough="events-modal" className="w-full max-w-lg rounded-2xl overflow-y-auto max-h-[90vh]" style={{ backgroundColor: homeTheme.background.secondary, border: `1px solid ${homeTheme.accents.primary}33` }}>
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="text-lg font-bold" style={{ color: homeTheme.text.primary }}>

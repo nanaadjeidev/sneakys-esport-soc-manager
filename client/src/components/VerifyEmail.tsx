@@ -176,6 +176,11 @@ const VerifyEmail: React.FC = () => {
               ? 'Enter your university email to join your university\'s esports community'
               : `We sent a verification code to ${universityEmail}`}
           </p>
+          {step === 2 && (
+            <p className="text-yellow-300/80 text-xs mt-2">
+              Can't find it? Check your junk or spam folder.
+            </p>
+          )}
         </div>
 
         {step === 1 ? (
@@ -620,22 +625,27 @@ const VerifyEmail: React.FC = () => {
             {/* Body */}
             <div className="space-y-4 mb-6">
               <p className="text-gray-300">
-                Your university is not yet registered on our platform. To get your university added, please have your esports society president or committee contact us.
+                Your university is not yet registered on our platform. To get it added, email{' '}
+                <span className="font-semibold text-white">admin@esportsunihub.com</span> with the subject{' '}
+                <span className="font-mono text-white">New University Request (your university)</span> and include the following:
               </p>
 
               <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
                 <h4 className="text-sm font-semibold text-blue-300 mb-2">
-                  Registration Instructions:
+                  Required information:
                 </h4>
-                <ol className="text-sm text-gray-300 space-y-2 list-decimal list-inside">
-                  <li>Contact your university's esports society president</li>
-                  <li>Ask them to email us with university details</li>
-                  <li>We'll register your university within 24-48 hours</li>
-                </ol>
+                <ul className="text-sm text-gray-300 space-y-1.5 list-disc list-inside">
+                  <li>University official name</li>
+                  <li>Society name</li>
+                  <li>Email domain - <span className="font-mono text-white">{universityDomain}</span></li>
+                  <li>President's Discord username or ID</li>
+                  <li>Proof this user is president</li>
+                  <li>Society PNG logo</li>
+                </ul>
               </div>
 
               <div className="bg-white/5 rounded-lg p-4 border border-white/10">
-                <p className="text-xs text-gray-400 mb-2">Contact Email:</p>
+                <p className="text-xs text-gray-400 mb-2">Send your request to:</p>
                 <a
                   href="mailto:admin@esportsunihub.com"
                   className="text-lg font-semibold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent hover:from-purple-300 hover:to-pink-300 transition-all"
@@ -643,10 +653,6 @@ const VerifyEmail: React.FC = () => {
                   admin@esportsunihub.com
                 </a>
               </div>
-
-              <p className="text-xs text-gray-400 italic">
-                Include your university name, email domain ({universityDomain}), and society information in the email.
-              </p>
             </div>
 
             {/* Footer */}
@@ -666,7 +672,7 @@ const VerifyEmail: React.FC = () => {
                 Try Different Email
               </button>
               <a
-                href={`mailto:admin@esportsunihub.com?subject=University%20Registration%20Request&body=University%20Name:%0D%0AEmail%20Domain:%20${universityDomain}%0D%0ASociety%20Name:%0D%0AContact%20Person:%0D%0A`}
+                href={`mailto:admin@esportsunihub.com?subject=New%20University%20Request%20(${encodeURIComponent(universityDomain)})&body=University%20official%20name:%0D%0ASociety%20name:%0D%0AEmail%20domain:%20${universityDomain}%0D%0APresident's%20Discord%20username%20or%20ID:%0D%0A`}
                 className="flex-1 px-4 py-3 rounded-lg font-medium text-white transition-all duration-300 text-center border border-white/20 hover:bg-white/10"
               >
                 Send Email

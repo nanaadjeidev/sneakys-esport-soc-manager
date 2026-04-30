@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import Homepage from './components/Homepage';
 import UniversitiesPage from './components/UniversitiesPage';
 import TrialsPage from './components/TrialsPage';
@@ -23,11 +23,37 @@ import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
 import ErrorPage from './pages/ErrorPage';
+import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
+import { DemoTrialProvider } from './contexts/DemoTrialContext';
+import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
+
+/** Inner layout that can read from the DemoTrialProvider above it. */
+function DemoLayoutContent() {
+  return (
+    <>
+      <Outlet />
+      {/* Always mounted so the completion screen can show in both walkthrough and free-play modes */}
+      <DemoWalkthrough />
+    </>
+  );
+}
+
+/**
+ * Layout component that wraps both demo trial routes in a single shared
+ * DemoTrialProvider so walkthrough state persists across navigation.
+ */
+function DemoLayout() {
+  return (
+    <DemoTrialProvider>
+      <DemoLayoutContent />
+    </DemoTrialProvider>
+  );
+}
 
 /**
  * Main App component.
@@ -60,6 +86,7 @@ const App: React.FC = () => {
                 <Route path="/scrims" element={<ScrimsPage />} />
                 <Route path="/scrims/match/:matchId" element={<ScrimDashboardPage />} />
                 <Route path="/team/:team_id" element={<TeamPage />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/auth/verify-email" element={<VerifyEmail />} />
                 <Route path="/auth/success" element={<AuthSuccess />} />
                 <Route path="/auth/error" element={<AuthError />} />
@@ -87,6 +114,18 @@ const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+
+                {/* Demo routes - no auth required, shared provider for persistent walkthrough state */}
+                <Route element={<DemoLayout />}>
+                  <Route
+                    path="/committee/demo/trials/:trial_session_id/pre-trial"
+                    element={<PreTrialPage />}
+                  />
+                  <Route
+                    path="/committee/demo/trials/:trial_session_id/organise"
+                    element={<TrialsPage />}
+                  />
+                </Route>
 
                 {/* Pre-Trial Setup Page - Protected */}
                 <Route

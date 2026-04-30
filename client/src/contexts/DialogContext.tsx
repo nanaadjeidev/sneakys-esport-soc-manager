@@ -60,11 +60,12 @@ function DialogModal({ dialog, onClose }: { dialog: DialogState; onClose: (resul
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/80 backdrop-blur-md z-[10000] flex items-center justify-center p-4"
       onClick={handleBackdropClick}
     >
       <div
         ref={panelRef}
+        data-demo="demo-dialog"
         className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl border border-purple-500/20 shadow-2xl max-w-md w-full p-6"
       >
         {dialog.title && (

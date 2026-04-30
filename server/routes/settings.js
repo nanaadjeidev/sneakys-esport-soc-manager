@@ -3,17 +3,18 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { findUniversityByEmail } from '../utils/universityEmailDomains.js';
 
 const router = express.Router();
 
 // --- Schemas ---
 
 const PersonalEmailBody = z.object({
-  personal_email: z.string().email().or(z.string().length(0)).optional().nullable(),
+  personal_email: z.string().trim().toLowerCase().email().or(z.string().trim().length(0)).optional().nullable(),
 });
 
 const UniversityEmailBody = z.object({
-  university_email: z.string().email(),
+  university_email: z.string().trim().toLowerCase().email(),
 });
 
 const PreferencesBody = z.object({
@@ -55,7 +56,7 @@ router.get('/', requireAuth, async (req, res) => {
               u.notification_preferences, u.push_preferences, u.discord_preferences,
               u.hide_from_member_list,
               u.uni_id, u.secondary_uni_id, u.active_uni_id, u.verified,
-              uni.uni_name, uni.email_domain, uni.url_slug,
+              uni.uni_name, uni.email_domain, uni.email_domains, uni.url_slug,
               suni.uni_name AS secondary_uni_name
        FROM "User" u
        LEFT JOIN University uni ON u.uni_id = uni.uni_id
@@ -130,7 +131,6 @@ router.put('/notifications', requireAuth, validate(PreferencesBody), async (req,
     }));
     res.json({ success: true });
   } catch (error) {
-    console.error('NOTIFICATIONS UPDATE ERROR:', error);
     logger.error('settings.notifications.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update notification preferences' });
   }
@@ -147,28 +147,15 @@ router.put('/university-email', requireAuth, validate(UniversityEmailBody), asyn
   const email = university_email.trim().toLowerCase();
 
   try {
-    // Extract domain (support subdomains - match longest suffix)
     const emailDomain = email.split('@')[1];
+    const newUni = await findUniversityByEmail(req.db, email);
 
-    // Find a university whose email_domain matches the email
-    const uniResult = await req.db.query(
-      `SELECT uni_id, uni_name, email_domain, open_enrollment
-       FROM University
-       WHERE $1 LIKE '%@' || email_domain
-          OR $1 LIKE '%@%.' || email_domain
-       ORDER BY LENGTH(email_domain) DESC
-       LIMIT 1`,
-      [email]
-    );
-
-    if (uniResult.rows.length === 0) {
+    if (!newUni) {
       return res.status(400).json({
         error: 'No registered university found for this email domain',
         domain: emailDomain,
       });
     }
-
-    const newUni = uniResult.rows[0];
 
     // Get user's current university
     const userResult = await req.db.query(

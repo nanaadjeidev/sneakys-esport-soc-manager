@@ -76,3 +76,55 @@ export async function createWelfareTicket(pool, uniId, reporterId, overrides = {
   );
   return res.rows[0].ticket_id;
 }
+
+/**
+ * Creates a committee role in the database.
+ * @param {import('pg').Pool} pool 
+ * @param {string} uniId 
+ * @param {object} overrides 
+ * @returns {Promise<number>}
+ */
+export async function createCommitteeRole(pool, uniId, overrides = {}) {
+  const name = overrides.name ?? `Test Role ${Date.now()}`;
+  const isPresident = overrides.is_president ?? false;
+  const roleOrder = overrides.role_order ?? 99;
+  const res = await pool.query(
+    `INSERT INTO committeerole (uni_id, role_name, is_president, role_order)
+     VALUES ($1, $2, $3, $4) RETURNING role_id`,
+    [uniId, name, isPresident, roleOrder]
+  );
+  return res.rows[0].role_id;
+}
+
+/**
+ * Assigns a committee role to a user.
+ * @param {import('pg').Pool} pool 
+ * @param {string} userId 
+ * @param {number} roleId 
+ */
+export async function assignCommitteeRole(pool, userId, roleId) {
+  await pool.query(
+    `INSERT INTO usercommitteerole (user_id, role_id, is_active)
+     VALUES ($1, $2, TRUE)
+     ON CONFLICT DO NOTHING`,
+    [userId, roleId]
+  );
+}
+
+/**
+ * Creates a test user in the database.
+ * @param {import('pg').Pool} pool 
+ * @param {string} uniId 
+ * @param {object} overrides 
+ * @returns {Promise<string>}
+ */
+export async function createTestUser(pool, uniId, overrides = {}) {
+  const username = overrides.username ?? `testuser_${Date.now()}`;
+  const email = overrides.email ?? `${username}@test.example.com`;
+  const res = await pool.query(
+    `INSERT INTO "User" (username, display_name, personal_email, uni_id)
+     VALUES ($1, $1, $2, $3) RETURNING user_id`,
+    [username, email, uniId]
+  );
+  return res.rows[0].user_id;
+}

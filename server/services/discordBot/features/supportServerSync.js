@@ -18,6 +18,8 @@
  * Per-university roles are stored on university.support_server_role_id.
  */
 
+import logger from '../../../utils/logger.js';
+
 export function createSupportServerSyncFeature() {
   return {
     name: 'supportServerSync',
@@ -36,7 +38,8 @@ export function createSupportServerSyncFeature() {
              WHERE key IN (
                'support_server_id',
                'support_server_committee_role_id',
-               'support_server_admin_role_id'
+               'support_server_admin_role_id',
+               'support_server_president_role_id'
              )`
           );
           const map = {};
@@ -45,7 +48,7 @@ export function createSupportServerSyncFeature() {
           configFetchedAt = Date.now();
           return map;
         } catch (err) {
-          console.warn('[supportServerSync] Failed to load config:', err.message);
+          logger.warn('supportServerSync.config.load_failed', { error: err.message });
           return {};
         }
       };
@@ -59,7 +62,7 @@ export function createSupportServerSyncFeature() {
         try {
           await member.roles.add(roleId, 'Support server sync');
         } catch (err) {
-          console.warn(`[supportServerSync] Failed to add role ${roleId} to ${member.id}:`, err.message);
+          logger.warn('supportServerSync.role.add_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
@@ -69,15 +72,11 @@ export function createSupportServerSyncFeature() {
         try {
           await member.roles.remove(roleId, 'Support server sync');
         } catch (err) {
-          console.warn(`[supportServerSync] Failed to remove role ${roleId} from ${member.id}:`, err.message);
+          logger.warn('supportServerSync.role.remove_failed', { memberId: member.id, roleId, error: err.message });
         }
       };
 
       // ── Core sync logic: full reconcile for one member ──────────────────────
-      //
-      // Fetches the user's ground truth from the DB (university, committee
-      // status, admin status) then diffs against their current Discord roles,
-      // adding what they should have and removing what they shouldn't.
       const syncMember = async (member) => {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
@@ -85,9 +84,8 @@ export function createSupportServerSyncFeature() {
 
         const discordId = member.id;
 
-        // Look up user, their university, and all known university role IDs
         let userRow;
-        let allUniRoles; // Map<discord_role_id, uni_id> - all roles across all unis
+        let allUniRoles;
         try {
           const [userRes, uniRolesRes] = await Promise.all([
             pool.query(
@@ -104,36 +102,54 @@ export function createSupportServerSyncFeature() {
                WHERE support_server_role_id IS NOT NULL`
             ),
           ]);
-          if (userRes.rows.length === 0) return; // Not a registered user
+          if (userRes.rows.length === 0) return;
           userRow = userRes.rows[0];
           allUniRoles = new Set(uniRolesRes.rows.map(r => r.support_server_role_id));
         } catch (err) {
-          console.warn('[supportServerSync] DB lookup error:', err.message);
+          logger.warn('supportServerSync.db_lookup.failed', { discordId, error: err.message });
           return;
         }
 
         const { user_id, uni_id, is_platform_admin, correct_uni_role_id } = userRow;
         const committeeRoleId = cfg['support_server_committee_role_id'];
         const adminRoleId     = cfg['support_server_admin_role_id'];
+        const presidentRoleId = cfg['support_server_president_role_id'];
 
-        // ── Determine what the user SHOULD have ────────────────────────────
         const shouldHaveUniRole      = uni_id && correct_uni_role_id ? correct_uni_role_id : null;
         let shouldHaveCommitteeRole  = false;
         let shouldHaveAdminRole      = !!is_platform_admin;
+        let shouldHavePresidentRole  = false;
 
-        if (committeeRoleId && user_id) {
+        if (user_id) {
           try {
-            const res = await pool.query(
-              `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND is_active = TRUE LIMIT 1`,
+            const commiteeRes = await pool.query(
+              `SELECT ucr.is_active, cr.is_president
+               FROM usercommitteerole ucr
+               JOIN committeerole cr ON cr.role_id = ucr.role_id
+               WHERE ucr.user_id = $1 AND ucr.is_active = TRUE`,
               [user_id]
             );
-            shouldHaveCommitteeRole = res.rows.length > 0;
+            if (commiteeRes.rows.length > 0) {
+              shouldHaveCommitteeRole = true;
+              shouldHavePresidentRole = commiteeRes.rows.some(r => r.is_president);
+            }
           } catch (err) {
-            console.warn('[supportServerSync] Committee check error:', err.message);
+            logger.warn('supportServerSync.committee_check.failed', { user_id, error: err.message });
           }
         }
 
-        // ── University roles: add correct, remove stale ─────────────────────
+        if (presidentRoleId && !shouldHavePresidentRole) {
+          try {
+            const presRes = await pool.query(
+              `SELECT 1 FROM university WHERE president_discord_id = $1 LIMIT 1`,
+              [discordId]
+            );
+            shouldHavePresidentRole = presRes.rows.length > 0;
+          } catch (err) {
+            logger.warn('supportServerSync.president_check.failed', { discordId, error: err.message });
+          }
+        }
+
         for (const roleId of allUniRoles) {
           if (roleId === shouldHaveUniRole) {
             await safeAddRole(member, roleId);
@@ -142,7 +158,6 @@ export function createSupportServerSyncFeature() {
           }
         }
 
-        // ── Committee role ──────────────────────────────────────────────────
         if (committeeRoleId) {
           if (shouldHaveCommitteeRole) {
             await safeAddRole(member, committeeRoleId);
@@ -151,7 +166,14 @@ export function createSupportServerSyncFeature() {
           }
         }
 
-        // ── Admin role ──────────────────────────────────────────────────────
+        if (presidentRoleId) {
+          if (shouldHavePresidentRole) {
+            await safeAddRole(member, presidentRoleId);
+          } else {
+            await safeRemoveRole(member, presidentRoleId);
+          }
+        }
+
         if (adminRoleId) {
           if (shouldHaveAdminRole) {
             await safeAddRole(member, adminRoleId);
@@ -160,7 +182,6 @@ export function createSupportServerSyncFeature() {
           }
         }
 
-        // Record membership (idempotent)
         try {
           await pool.query(
             `INSERT INTO support_server_member (discord_id, joined_at)
@@ -169,11 +190,34 @@ export function createSupportServerSyncFeature() {
             [discordId]
           );
         } catch (err) {
-          console.warn('[supportServerSync] Failed to record membership:', err.message);
+          logger.warn('supportServerSync.membership.record_failed', { discordId, error: err.message });
         }
       };
 
-      // ── Re-sync by discord_id (called externally when platform state changes)
+      // ── Sync every current member of the support server (manual trigger) ───
+      const syncAllSupportServerMembers = async () => {
+        const cfg = await getConfig();
+        const supportServerId = cfg['support_server_id'];
+        if (!supportServerId) return 0;
+
+        const guild = client.guilds.cache.get(supportServerId);
+        if (!guild) return 0;
+
+        const members = await guild.members.fetch();
+        let count = 0;
+        for (const member of members.values()) {
+          if (member.user.bot) continue;
+          try {
+            await syncMember(member);
+            count++;
+          } catch (err) {
+            logger.warn('supportServerSync.sync_all.member_error', { memberId: member.id, error: err.message });
+          }
+        }
+        logger.info('supportServerSync.sync_all.complete', { count });
+        return count;
+      };
+
       const syncUserInSupportServer = async (discordId) => {
         if (!discordId) return;
         const cfg = await getConfig();
@@ -184,12 +228,11 @@ export function createSupportServerSyncFeature() {
         if (!guild) return;
 
         const member = await guild.members.fetch(discordId).catch(() => null);
-        if (!member) return; // User is not in the support server - nothing to do
+        if (!member) return;
 
         await syncMember(member);
       };
 
-      // ── Re-sync by platform user_id (convenience for routes that have user_id)
       const syncUserByPlatformId = async (userId) => {
         try {
           const res = await pool.query(
@@ -199,7 +242,7 @@ export function createSupportServerSyncFeature() {
           const discordId = res.rows[0]?.discord_id;
           if (discordId) await syncUserInSupportServer(discordId);
         } catch (err) {
-          console.warn('[supportServerSync] syncUserByPlatformId error:', err.message);
+          logger.warn('supportServerSync.sync_by_platform_id.failed', { userId, error: err.message });
         }
       };
 
@@ -208,7 +251,7 @@ export function createSupportServerSyncFeature() {
         try {
           await syncMember(member);
         } catch (err) {
-          console.warn('[supportServerSync] guildMemberAdd error:', err.message);
+          logger.warn('supportServerSync.guildMemberAdd.error', { memberId: member.id, error: err.message });
         }
       });
 
@@ -221,12 +264,11 @@ export function createSupportServerSyncFeature() {
             [member.id]
           );
         } catch (err) {
-          console.warn('[supportServerSync] guildMemberRemove error:', err.message);
+          logger.warn('supportServerSync.guildMemberRemove.error', { memberId: member.id, error: err.message });
         }
       });
 
-      // ── Startup backfill: sync all current support server members ───────────
-      // Handles members who joined before the bot started listening for events.
+      // ── Startup backfill ────────────────────────────────────────────────────
       client.once('ready', async () => {
         try {
           const cfg = await getConfig();
@@ -237,24 +279,24 @@ export function createSupportServerSyncFeature() {
           if (!guild) return;
 
           const members = await guild.members.fetch();
-          console.log(`[supportServerSync] Backfilling ${members.size} existing support server members`);
+          logger.info('supportServerSync.backfill.start', { memberCount: members.size });
 
           for (const member of members.values()) {
             if (member.user.bot) continue;
             try {
               await syncMember(member);
             } catch (err) {
-              console.warn(`[supportServerSync] Backfill error for ${member.id}:`, err.message);
+              logger.warn('supportServerSync.backfill.member_error', { memberId: member.id, error: err.message });
             }
           }
 
-          console.log('[supportServerSync] Startup backfill complete');
+          logger.info('supportServerSync.backfill.complete');
         } catch (err) {
-          console.warn('[supportServerSync] Startup backfill failed:', err.message);
+          logger.warn('supportServerSync.backfill.failed', { error: err.message });
         }
       });
 
-      console.log('[supportServerSync] Listening for support server member events');
+      logger.info('supportServerSync.init', { event: 'supportServerSync.listening' });
 
       // ── Create a Discord role in the support server for a new university ───
       const createUniversityRole = async (uniId, uniName, colour) => {
@@ -278,15 +320,14 @@ export function createSupportServerSyncFeature() {
             `UPDATE university SET support_server_role_id = $1 WHERE uni_id = $2`,
             [role.id, uniId]
           );
-          console.log(`[supportServerSync] Created support server role ${role.id} for uni ${uniId}`);
+          logger.info('supportServerSync.role.created', { roleId: role.id, uniId });
           return role.id;
         } catch (err) {
-          console.warn(`[supportServerSync] Failed to create role for uni ${uniId}:`, err.message);
+          logger.warn('supportServerSync.role.create_failed', { uniId, error: err.message });
           return null;
         }
       };
 
-      // ── Delete the Discord role when a university is removed ────────────────
       const deleteUniversityRole = async (uniId) => {
         const cfg = await getConfig();
         const supportServerId = cfg['support_server_id'];
@@ -306,16 +347,17 @@ export function createSupportServerSyncFeature() {
           const role = guild.roles.cache.get(roleId);
           if (role) {
             await role.delete(`University deleted: uni_id=${uniId}`);
-            console.log(`[supportServerSync] Deleted support server role ${roleId} for uni ${uniId}`);
+            logger.info('supportServerSync.role.deleted', { roleId, uniId });
           }
         } catch (err) {
-          console.warn(`[supportServerSync] Failed to delete role for uni ${uniId}:`, err.message);
+          logger.warn('supportServerSync.role.delete_failed', { uniId, error: err.message });
         }
       };
 
       return {
         syncUserInSupportServer,
         syncUserByPlatformId,
+        syncAllSupportServerMembers,
         invalidateConfig,
         createUniversityRole,
         deleteUniversityRole,

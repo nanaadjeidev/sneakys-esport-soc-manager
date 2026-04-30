@@ -111,7 +111,7 @@ const AdminOverview = () => {
   const fetchStats = async () => {
     try {
       const data = await adminService.getAdminStats();
-      setStats(data.stats as unknown as Stats);
+      setStats((data as any).stats as Stats);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load statistics');
     } finally {

@@ -9,12 +9,14 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 - Manages universities, users, committee roles, and society configuration
 - Runs committee workflows for teams, meetings, events, page content, and welfare tickets
 - Supports full trial lifecycle management from signup to live lobbies and final team export
+- Includes guided committee setup and demo trial walkthroughs to help new societies learn the platform
 - Provides reusable trial templates with custom fields, role mappings, and sharing workflows
-- Supports public-facing university pages with articles, achievements, events, committee listings, and member listings
+- Supports public-facing university pages with articles, achievements, events, committee listings, member listings, linked contact methods, and a public changelog view surfaced through the site
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
+- Includes committee-to-committee society mail for inter-university communication and coordination
 - Stores user profile customization, game profiles, spotlight content, and privacy preferences
-- Integrates with Discord for onboarding, guild linking, committee sync, event import, and operational utilities
-- Includes platform admin tooling for backups, audit logs, reports, templates, reverification, and moderation
+- Integrates with Discord for onboarding, guild linking, bidirectional committee role sync (platform ↔ Discord guild roles, including automatic assignment on login), multi-game server support (game-specific servers for trial and scrim channels), event import, and operational utilities
+- Includes platform admin tooling for changelog publishing, backups, audit logs, reports, templates, reverification, and moderation
 
 ## Repository Layout
 
@@ -62,8 +64,16 @@ sneakys-esport-soc-manager/
 
 | Version | Status | Release Date | Summary |
 | --- | --- | --- | --- |
-| `1.0.0-beta` | Current documented release | 2026-03-01 documentation refresh | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
-| `1.1.0-beta` | Scrim improvements, Alumni system | 2026-03-01 | Updating scrim flow, sign up flow|
+| `1.0.0-beta` | Initial documented beta baseline | 2026-03-01 | Stable baseline covering university management, committee tooling, trials, templates, public pages, scrims, Discord integration, notifications, and platform administration |
+| `1.1.0-beta` | Scrim improvements and alumni flows | 2026-03-01 | Expanded scrim workflows and sign-up related improvements |
+| `1.1.1-beta` | Feature release | 2026-03-23 | Adds the public/admin changelog system, committee society mail, linked public contact information, and supporting tests/migrations |
+| `1.1.2-beta` | Previous documented release | 2026-03-23 | Adds changelog editing and follow-up UI fixes for mobile layouts, sidebar overflow, contact actions, and markdown-editor list styling |
+| `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
+| `1.2.1-beta` | Previous documented release | 2026-03-27 | Adds guided setup and demo trial walkthroughs, committee pre-invites by Discord username, pending invite management, and follow-up trials flow fixes |
+| `1.2.2-beta` | Previous documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, client-side type cleanup, and internal admin portal fixes |
+| `1.2.3-beta` | Previous documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |
+| `1.2.4-beta` | Previous documented release | 2026-04-07 | Automatically assigns platform committee roles from Discord guild roles on login and email verification; fixes Zod v4 `z.record()` crash in profile and signup validation |
+| `1.2.5-beta` | Current documented release | 2026-04-08 | Adds multi-domain university email support, notification-email deep links into settings, stronger email deliverability, and fixes the unverified dashboard banner and scrolling navbar transparency |
 
 ## Getting Started
 
@@ -162,6 +172,8 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 
 - University public pages
 - Public articles, achievements, committee listing, events, and members
+- Public society contact methods and linked contact information on university pages
+- Public platform changelog surfaced through the site
 - Public trial signup pages
 - Public team pages
 
@@ -178,14 +190,17 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 - Committee members, roles, permissions, years, and handover flows
 - Team and category management
 - Event and meeting operations
+- Society mail for committee-to-committee communication between universities
 - Welfare ticket handling
 - Trials setup, signups, rankings, live lobbies, and finishing workflows
-- Page builder and article management
+- Guided setup and demo walkthroughs for onboarding new committee members
+- Page builder, article management, and linked contact info management
 - Discord integration controls
 
 ### Platform Admin Experience
 
 - University and user administration
+- Platform changelog publishing and editing
 - Template moderation
 - Reports and audit logs
 - Backups and server stats

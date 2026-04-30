@@ -18,6 +18,7 @@ This file is the root-level route inventory for the application. It documents th
 | `GET` | `/api/games/:game_id/characters` | Public | Returns active characters for a game from the database, mainly for forms and pickers. |
 | `GET` | `/api/universities` | Public | Returns visible universities with branding, premium status, and aggregate counts such as member and team totals. |
 | `GET` | `/api/characters/:game` | Public | Returns static character data from JSON datasets for supported games such as Valorant, Overwatch, Siege, League, and Splatoon. |
+| `GET` | `/api/changelog` | Public | Returns published platform changelog entries, newest first, for the site's changelog view. |
 | `POST` | `/api/report-match` | Public | Accepts a match result payload and acknowledges it. This acts as a generic report intake endpoint. |
 | `GET` | `/api/trials/init?game=:game` | Public | Returns lobby configuration and sample or static player data used by the trials interface bootstrap flow. |
 
@@ -74,6 +75,7 @@ All routes below require platform admin access.
 | `POST` | `/api/admin/users/:user_id/promote-admin` | Grants platform admin privileges to a user. |
 | `POST` | `/api/admin/users/:user_id/demote-admin` | Removes platform admin privileges from a user. |
 | `PATCH` | `/api/admin/users/:user_id/toggle-alumni` | Toggles alumni state for a user. |
+| `PATCH` | `/api/admin/users/:user_id/verify-student` | Sets or updates the verified student email for a user account. |
 | `DELETE` | `/api/admin/users/:user_id` | Deletes or deactivates a user account via admin controls. |
 | `PATCH` | `/api/admin/users/:user_id/university` | Changes a user's primary university. |
 | `POST` | `/api/admin/users/:user_id/assign-manager` | Assigns a user as a university manager. |
@@ -123,6 +125,10 @@ All routes below require platform admin access.
 | `GET` | `/api/admin/templates` | Lists trial templates for moderation and operational review. |
 | `PUT` | `/api/admin/templates/:id/flags` | Updates moderation or visibility flags for a template. |
 | `DELETE` | `/api/admin/templates/:id` | Removes a template via admin moderation controls. |
+| `GET` | `/api/admin/changelog` | Lists all changelog entries for admin management, including publisher metadata. |
+| `POST` | `/api/admin/changelog` | Publishes a new changelog entry and triggers the related platform notifications. |
+| `PUT` | `/api/admin/changelog/:changelog_id` | Updates an existing changelog entry. |
+| `DELETE` | `/api/admin/changelog/:changelog_id` | Deletes a changelog entry by ID. |
 | `GET` | `/api/admin/backups` | Lists available backups. |
 | `GET` | `/api/admin/backups/disk-status` | Returns storage and capacity information for backup management. |
 | `POST` | `/api/admin/backups/trigger` | Triggers a backup job manually. |
@@ -130,9 +136,13 @@ All routes below require platform admin access.
 | `DELETE` | `/api/admin/backups/:id` | Deletes a backup artifact. |
 | `GET` | `/api/admin/server-stats` | Returns system or process-level server metrics for admin monitoring. |
 | `GET` | `/api/admin/support-server` | Returns support Discord server configuration. |
-| `PUT` | `/api/admin/support-server` | Updates support Discord server configuration. |
-| `PUT` | `/api/admin/support-server/channels` | Updates support server channel mappings. |
-| `POST` | `/api/admin/support-server/test-message` | Sends or schedules a support server test action for configuration validation. |
+| `PUT` | `/api/admin/support-server` | Updates support Discord server configuration keys such as guild ID, invite URL, role IDs, and channel IDs. |
+| `PUT` | `/api/admin/support-server/university/:uni_id/role` | Sets the support server Discord role ID for a specific university. |
+| `POST` | `/api/admin/support-server/university/:uni_id/create-role` | Auto-creates a Discord role in the support server for a university, using the university accent color if available. |
+| `PUT` | `/api/admin/support-server/game/:game_id/role` | Sets the Discord ping role ID for a specific game used in the scrim roles channel. |
+| `POST` | `/api/admin/support-server/games/create-all-roles` | Creates Discord roles in the support server for all games that do not yet have one. |
+| `POST` | `/api/admin/support-server/sync-all` | Triggers a full sync of platform users to support server roles. |
+| `POST` | `/api/admin/support-server/post-scrim-roles` | Posts or refreshes scrim role listings in the configured support server channel. |
 
 ### Scrims And Reverification Admin
 
@@ -164,6 +174,10 @@ These routes generally require a valid session plus committee membership for the
 | `GET` | `/api/committee/:uni_id/all-members` | Session, committee member | Lists all university members, including non-committee users, for roster and internal management views. |
 | `GET` | `/api/committee/:uni_id/members` | Session, committee member | Lists active committee members with their assigned roles and metadata. |
 | `POST` | `/api/committee/:uni_id/members` | Session, President | Assigns a committee role to a user. |
+| `GET` | `/api/committee/:uni_id/members/pending` | Session, President | Lists pending committee membership invites awaiting acceptance. |
+| `POST` | `/api/committee/:uni_id/members/pending` | Session, President | Creates a pending invite for a user to join the committee. |
+| `DELETE` | `/api/committee/:uni_id/members/pending/:invite_id` | Session, President | Cancels and removes a pending committee invite. |
+| `PATCH` | `/api/committee/:uni_id/members/pending/:invite_id` | Session, President | Updates the role associated with a pending invite. |
 | `DELETE` | `/api/committee/:uni_id/members/:user_id/:role_id` | Session, President | Removes an active committee role assignment from a user. |
 | `POST` | `/api/committee/:uni_id/handover` | Session, President | Performs a president handover flow to a target user with confirmation checks. |
 | `GET` | `/api/committee/:uni_id/years` | Session, committee member | Lists committee years and current year metadata. |
@@ -191,6 +205,9 @@ These routes generally require a valid session plus committee membership for the
 | `PATCH` | `/api/committee/:uni_id/roles/discord-mappings` | Session, President | Updates Discord role mapping configuration for committee roles. |
 | `POST` | `/api/committee/:uni_id/roles/:id/permissions` | Session, President | Grants a permission to a committee role. |
 | `DELETE` | `/api/committee/:uni_id/roles/:id/permissions/:permission_id` | Session, President | Removes a permission from a role. |
+| `GET` | `/api/committee/:uni_id/roles/setup-status` | Session, committee member | Returns whether the roles setup wizard has been completed or dismissed for the university. |
+| `POST` | `/api/committee/:uni_id/roles/setup-dismiss` | Session, President | Dismisses the roles setup prompt without completing the wizard. |
+| `POST` | `/api/committee/:uni_id/roles/bulk-create` | Session, President | Creates multiple committee roles in a single request from a predefined template list. |
 | `GET` | `/api/committee/:uni_id/audit-log` | Session, committee member | Returns audit log entries relevant to committee operations. |
 
 ### Teams And Team Categories
@@ -221,6 +238,18 @@ These routes generally require a valid session plus committee membership for the
 | `GET` | `/api/committee/:uni_id/tasks/:task_id/comments` | Session, committee member | Lists comments for a task. |
 | `POST` | `/api/committee/:uni_id/tasks/:task_id/comments` | Session, committee member | Adds a comment to a task. |
 
+### Society Mail
+
+| Method | Route | Auth | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/api/committee/:uni_id/mail/inbox` | Session, committee member | Returns the shared non-archived inbox for the university's committee-to-committee society mail. |
+| `GET` | `/api/committee/:uni_id/mail/sent` | Session, committee member | Returns non-archived outgoing society mail sent by the university. |
+| `GET` | `/api/committee/:uni_id/mail/unread-count` | Session, committee member | Returns the unread inbox count used for committee UI badges and alerts. |
+| `GET` | `/api/committee/:uni_id/mail/universities` | Session, committee member | Returns active visible universities that can be targeted when composing society mail. |
+| `POST` | `/api/committee/:uni_id/mail` | Session, committee member | Sends society mail to another university, optionally as a reply in an existing thread. |
+| `PATCH` | `/api/committee/:uni_id/mail/:mail_id/read` | Session, committee member | Marks an inbox message as read. |
+| `PATCH` | `/api/committee/:uni_id/mail/:mail_id/archive` | Session, committee member | Archives a message from the sender or recipient side depending on which university owns the view. |
+
 ### Page Builder, Achievements, And Articles
 
 | Method | Route | Auth | What it does |
@@ -233,6 +262,9 @@ These routes generally require a valid session plus committee membership for the
 | `POST` | `/api/committee/:uni_id/page/achievements` | Session, committee member | Creates a new achievement. |
 | `PUT` | `/api/committee/:uni_id/page/achievements/:achievement_id` | Session, committee member | Updates an achievement. |
 | `DELETE` | `/api/committee/:uni_id/page/achievements/:achievement_id` | Session, committee member | Deletes an achievement. |
+| `POST` | `/api/committee/:uni_id/page/achievements/import-nse` | Session, committee member | Imports achievement records from an NSE data source into the university's achievement list. |
+| `POST` | `/api/committee/:uni_id/page/achievements/bulk` | Session, committee member | Creates multiple achievements in a single request. |
+| `POST` | `/api/committee/:uni_id/page/achievements/bulk-delete` | Session, committee member | Deletes multiple achievements by ID list in a single request. |
 | `GET` | `/api/committee/:uni_id/page/articles` | Session, committee member | Lists articles for the university page editor. |
 | `POST` | `/api/committee/:uni_id/page/articles` | Session, committee member | Creates a new article. |
 | `GET` | `/api/committee/:uni_id/page/articles/:id` | Session, committee member | Returns one article for editing. |
@@ -240,6 +272,10 @@ These routes generally require a valid session plus committee membership for the
 | `PATCH` | `/api/committee/:uni_id/page/articles/:id/publish` | Session, committee member | Publishes or unpublishes an article. |
 | `DELETE` | `/api/committee/:uni_id/page/articles/:id` | Session, committee member | Deletes an article. |
 | `POST` | `/api/committee/:uni_id/page/upload-image` | Session, committee member | Uploads an image used by the page builder or articles. |
+| `GET` | `/api/committee/:uni_id/page/contact` | Session, committee member | Returns the linked contact information configured for the university page, such as email, Discord, website, and other contact methods. |
+| `PUT` | `/api/committee/:uni_id/page/contact` | Session, `manage_teams` | Creates or updates the linked contact information shown on the university page. |
+| `GET` | `/api/committee/:uni_id/page/walkthrough-status` | Session, `admin` permission | Returns whether the committee setup walkthrough has been completed for the university. |
+| `POST` | `/api/committee/:uni_id/page/walkthrough-complete` | Session, `admin` permission | Marks the committee setup walkthrough as completed. |
 
 ### Events And Meetings
 
@@ -340,10 +376,13 @@ Base path: `/api/committee/:uni_id/discord`
 | `DELETE` | `/api/committee/:uni_id/discord/hide-message/:message_id` | Session, committee member, President or admin | Unhides or removes a hidden-message record. |
 | `POST` | `/api/committee/:uni_id/discord/users/sync-all` | Session, committee member, President or admin | Triggers a full user sync to Discord-related mappings. |
 | `POST` | `/api/committee/:uni_id/discord/notify-unsigned` | Session, President | Notifies users who have not completed a required signup or Discord-linked action. |
-| `POST` | `/api/committee/:uni_id/discord/setup-trial-category` | Session, committee member | Provisions or configures Discord trial category resources. |
-| `POST` | `/api/committee/:uni_id/discord/setup-staging-voice` | Session, committee member | Provisions or configures a Discord staging voice channel. |
-| `POST` | `/api/committee/:uni_id/discord/assign-team-roles` | Session, committee member | Applies Discord team role assignment workflows. |
-| `POST` | `/api/committee/:uni_id/discord/remove-team-roles` | Session, committee member | Removes Discord team role assignments. |
+| `PUT` | `/api/committee/:uni_id/discord/trials/:trial_session_id/set-category` | Session, committee member | Associates an existing Discord category with a trial session. |
+| `PUT` | `/api/committee/:uni_id/discord/trials/:trial_session_id/set-staging` | Session, committee member | Associates an existing Discord voice channel as the staging channel for a trial session. |
+| `POST` | `/api/committee/:uni_id/discord/trials/:trial_session_id/create-channels` | Session, committee member | Creates all required Discord channels for a trial session. |
+| `POST` | `/api/committee/:uni_id/discord/trials/:trial_session_id/create-staging` | Session, committee member | Creates a trial-specific Discord staging voice channel. |
+| `POST` | `/api/committee/:uni_id/discord/create-category` | Session, committee member, President or admin | Creates a new Discord category in the university guild for trial use. |
+| `POST` | `/api/committee/:uni_id/discord/create-staging-voice` | Session, committee member, President or admin | Creates a new Discord staging voice channel in the university guild. |
+| `POST` | `/api/committee/:uni_id/discord/create-announcements` | Session, committee member, President or admin | Creates a Discord announcements channel in the university guild. |
 
 ## Public Trials Routes
 
@@ -382,6 +421,9 @@ Base path: `/api/university`
 
 | Method | Route | Auth | What it does |
 | --- | --- | --- | --- |
+| `GET` | `/api/university/twitch-live` | Public, rate limited | Fetches live stream state from the Twitch API for a given channel, used by the public university page live section. |
+| `GET` | `/api/university/youtube-live` | Public, rate limited | Fetches live stream state from the YouTube API for a given channel, used by the public university page live section. |
+| `GET` | `/api/university/oembed` | Public, rate limited | Returns oEmbed metadata for supported embed URLs used by article editors and external platforms. |
 | `GET` | `/api/university/:slug` | Public | Returns the public page configuration and summary content for a university. |
 | `GET` | `/api/university/:slug/teams` | Public | Returns public team listings for a university. |
 | `GET` | `/api/university/:slug/events` | Public | Returns public events for a university. |
@@ -397,6 +439,8 @@ Base path: `/api/university`
 | `GET` | `/api/university/:slug/members` | Public | Returns the public member directory when enabled by page settings. |
 | `POST` | `/api/university/:slug/report-player` | Public, rate limited | Submits a report about a player associated with the university. |
 | `POST` | `/api/university/:slug/report` | Public, rate limited | Submits a general report related to a university page or its content. |
+| `GET` | `/api/university/:slug/games-showcase` | Public | Returns the games showcase section listing for a university's public page. |
+| `GET` | `/api/university/:slug/match-results` | Public | Returns recent scrim or match result data for a university's public page. |
 
 ## User Routes
 
@@ -405,6 +449,7 @@ Base path: `/api/users`
 | Method | Route | Auth | What it does |
 | --- | --- | --- | --- |
 | `GET` | `/api/users/me` | Session | Returns the current user's profile and related summary data. |
+| `GET` | `/api/users/mini/:userId` | Session | Returns a minimal user object used for lightweight lookups such as inline mentions or typeahead suggestions. |
 | `GET` | `/api/users/:username` | Public | Returns a public user profile by username. |
 | `GET` | `/api/users/me/profile-private` | Session | Returns private profile data used only by the signed-in owner. |
 | `PUT` | `/api/users/me/profile` | Session | Updates the user's main profile fields. |

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
 import type {
@@ -491,6 +492,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 const MeetingsManagement = ({ uniId, canManage }: Props) => {
+  const dialog = useDialog();
   const [statusFilter, setStatusFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [totalMeetings, setTotalMeetings] = useState(0);
@@ -576,7 +578,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
 
   const handleDelete = async () => {
     if (!detailMeeting) return;
-    if (!window.confirm(`Delete "${detailMeeting.title}"? This cannot be undone.`)) return;
+    if (!await dialog.confirm({ message: `Delete "${detailMeeting.title}"? This cannot be undone.`, variant: 'danger' })) return;
     setActionLoading('delete');
     setActionError(null);
     try {

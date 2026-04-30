@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -26,6 +26,7 @@ import {
   getPageSections,
   updatePageConfig,
   updatePageSections,
+  getPageAchievements,
 } from '../../../services/committeePageService';
 import { getTeamCategories } from '../../../services/committeeService';
 import { getUniversityTeams } from '../../../services/publicService';
@@ -33,7 +34,7 @@ import { getUniversityTeams } from '../../../services/publicService';
 type Audience = 'external' | 'internal';
 type ColSpan = 'full' | 'half' | 'sidebar';
 
-interface Props { uniId: number; }
+interface Props { uniId: number; onDirtyChange?: (dirty: boolean) => void; }
 
 interface SectionItem extends PageSection {
   tempId: string;
@@ -93,19 +94,104 @@ const SectionIcon = ({ type, className = 'w-4 h-4' }: { type: SectionType; class
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
         </svg>
       );
+    case 'countdown':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      );
+    case 'faq':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      );
+    case 'alumni':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+        </svg>
+      );
+    case 'games_showcase':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
+        </svg>
+      );
+    case 'gallery':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      );
+    case 'video_embed':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      );
+    case 'twitch_live':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z" />
+        </svg>
+      );
+    case 'youtube_live':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+        </svg>
+      );
+    case 'social_wall':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+        </svg>
+      );
+    case 'custom_html':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+      );
+    case 'trophy_cabinet':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+        </svg>
+      );
+    case 'match_results':
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      );
   }
 };
 
-const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boolean }[] = [
+const SECTION_PALETTE: { type: SectionType; label: string; requiresDiscord?: boolean; requiresPremium?: boolean }[] = [
   { type: 'hero',                   label: 'Hero Banner'          },
   { type: 'teams_grid',             label: 'Teams Grid'           },
   { type: 'committee_grid',         label: 'Committee Members'    },
   { type: 'achievement_list',       label: 'Achievements'         },
+  { type: 'trophy_cabinet',         label: 'Trophy Cabinet'       },
+  { type: 'match_results',          label: 'Match Results'        },
   { type: 'events_feed',            label: 'Events Feed'          },
+  { type: 'games_showcase',         label: 'Games Showcase'       },
   { type: 'rich_text',              label: 'Text Block'           },
+  { type: 'faq',                    label: 'FAQ'                  },
+  { type: 'alumni',                 label: 'Alumni / Hall of Fame'},
+  { type: 'countdown',              label: 'Countdown'            },
+  { type: 'gallery',                label: 'Gallery'              },
+  { type: 'video_embed',            label: 'Video Embed'          },
+  { type: 'twitch_live',            label: 'Twitch Live'          },
+  { type: 'youtube_live',           label: 'YouTube Live'         },
+
   { type: 'custom_image',           label: 'Image'                },
   { type: 'discord_widget',         label: 'Discord Widget'       },
   { type: 'discord_announcements',  label: 'Discord Announcements', requiresDiscord: true },
+  { type: 'custom_html',            label: 'Custom HTML',          requiresPremium: true },
 ];
 
 const SECTION_LABELS: Record<SectionType, string> = {
@@ -118,6 +204,18 @@ const SECTION_LABELS: Record<SectionType, string> = {
   custom_image: 'Image',
   discord_widget: 'Discord Widget',
   discord_announcements: 'Discord Announcements',
+  countdown: 'Countdown',
+  faq: 'FAQ',
+  alumni: 'Alumni / Hall of Fame',
+  games_showcase: 'Games Showcase',
+  gallery: 'Gallery',
+  video_embed: 'Video Embed',
+  twitch_live: 'Twitch Live',
+  youtube_live: 'YouTube Live',
+  social_wall: 'Social Wall',
+  custom_html: 'Custom HTML',
+  trophy_cabinet: 'Trophy Cabinet',
+  match_results: 'Match Results',
 };
 
 // ---- Colour picker pair ----
@@ -206,6 +304,63 @@ const CategorySelector = ({
         </option>
       ))}
     </select>
+  );
+};
+
+// ---- Achievement Selector (for trophy_cabinet config) ----
+interface AchievementOption { achievement_id: number; competition: string; placement: string; game_name: string | null; season: string | null; }
+
+const AchievementSelector = ({
+  uniId,
+  selectedIds,
+  onChange,
+}: {
+  uniId: number;
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) => {
+  const [achievements, setAchievements] = useState<AchievementOption[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    getPageAchievements(uniId)
+      .then(d => setAchievements(d.achievements as AchievementOption[]))
+      .finally(() => setLoading(false));
+  }, [uniId]);
+
+  if (loading) return <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>Loading achievements…</p>;
+  if (achievements.length === 0) return (
+    <p className="text-xs py-1" style={{ color: homeTheme.text.muted }}>
+      No achievements found. Add them in the Achievements manager.
+    </p>
+  );
+
+  const toggle = (id: number) => {
+    onChange(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]);
+  };
+
+  return (
+    <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+      {achievements.map(a => {
+        const checked = selectedIds.includes(a.achievement_id);
+        const label = [a.placement, a.competition, a.game_name, a.season].filter(Boolean).join(' · ');
+        return (
+          <label
+            key={a.achievement_id}
+            className="flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-sm transition-colors"
+            style={{ backgroundColor: checked ? `${homeTheme.accents.primary}18` : 'transparent' }}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggle(a.achievement_id)}
+              className="shrink-0"
+            />
+            <span style={{ color: checked ? homeTheme.text.primary : homeTheme.text.muted }}>{label}</span>
+          </label>
+        );
+      })}
+    </div>
   );
 };
 
@@ -511,6 +666,289 @@ const SortableTile = ({
             </div>
           </div>
         );
+      case 'countdown':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title (e.g. &quot;Tryouts Open In&quot;)"
+              value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Target date & time</label>
+              <input type="datetime-local" className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                value={(section.config?.target_date as string)?.slice(0, 16) || ''}
+                onChange={e => onConfigChange('target_date', e.target.value)} />
+            </div>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Message shown after countdown expires"
+              value={(section.config?.expired_message as string) || ''}
+              onChange={e => onConfigChange('expired_message', e.target.value)} />
+          </div>
+        );
+      case 'faq': {
+        const items = (section.config?.items as { question: string; answer: string }[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>FAQ items (one Q&amp;A per entry)</p>
+            {items.map((item, i) => (
+              <div key={i} className="space-y-2 p-3 rounded border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Question" value={item.question}
+                  onChange={e => { const u = [...items]; u[i] = { ...u[i], question: e.target.value }; onConfigChange('items', u); }} />
+                <textarea className="w-full px-3 py-2 rounded border outline-none text-sm resize-none" style={inputStyle}
+                  rows={2} placeholder="Answer" value={item.answer}
+                  onChange={e => { const u = [...items]; u[i] = { ...u[i], answer: e.target.value }; onConfigChange('items', u); }} />
+                <button type="button" className="text-xs px-2 py-1 rounded" style={{ color: '#f87171', border: '1px solid #f8717133' }}
+                  onClick={() => onConfigChange('items', items.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="w-full py-2 rounded border text-xs" style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+              onClick={() => onConfigChange('items', [...items, { question: '', answer: '' }])}>
+              + Add FAQ item
+            </button>
+          </div>
+        );
+      }
+      case 'alumni': {
+        const entries = (section.config?.entries as { name: string; role?: string; years?: string; achievement?: string; link_url?: string }[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            {entries.map((entry, i) => (
+              <div key={i} className="space-y-2 p-3 rounded border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Name *" value={entry.name}
+                  onChange={e => { const u = [...entries]; u[i] = { ...u[i], name: e.target.value }; onConfigChange('entries', u); }} />
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Role (e.g. Former President)" value={entry.role || ''}
+                  onChange={e => { const u = [...entries]; u[i] = { ...u[i], role: e.target.value }; onConfigChange('entries', u); }} />
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Years (e.g. 2020–2022)" value={entry.years || ''}
+                  onChange={e => { const u = [...entries]; u[i] = { ...u[i], years: e.target.value }; onConfigChange('entries', u); }} />
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Achievement or note" value={entry.achievement || ''}
+                  onChange={e => { const u = [...entries]; u[i] = { ...u[i], achievement: e.target.value }; onConfigChange('entries', u); }} />
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Link URL (optional)" value={entry.link_url || ''}
+                  onChange={e => { const u = [...entries]; u[i] = { ...u[i], link_url: e.target.value }; onConfigChange('entries', u); }} />
+                <button type="button" className="text-xs px-2 py-1 rounded" style={{ color: '#f87171', border: '1px solid #f8717133' }}
+                  onClick={() => onConfigChange('entries', entries.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="w-full py-2 rounded border text-xs" style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+              onClick={() => onConfigChange('entries', [...entries, { name: '' }])}>
+              + Add alumni member
+            </button>
+          </div>
+        );
+      }
+      case 'games_showcase':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Automatically shows all games your active teams compete in. No manual setup needed.
+            </p>
+          </div>
+        );
+      case 'gallery': {
+        const galleryImages = (section.config?.images as { url: string; caption?: string }[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title (optional)" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            {galleryImages.map((img, i) => (
+              <div key={i} className="space-y-1.5 p-3 rounded border" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                <ImageUpload uniId={uniId} placeholder="Image URL *"
+                  value={img.url}
+                  onChange={v => { const u = [...galleryImages]; u[i] = { ...u[i], url: v }; onConfigChange('images', u); }} />
+                <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                  placeholder="Caption (optional)" value={img.caption || ''}
+                  onChange={e => { const u = [...galleryImages]; u[i] = { ...u[i], caption: e.target.value }; onConfigChange('images', u); }} />
+                <button type="button" className="text-xs px-2 py-1 rounded" style={{ color: '#f87171', border: '1px solid #f8717133' }}
+                  onClick={() => onConfigChange('images', galleryImages.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="w-full py-2 rounded border text-xs" style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+              onClick={() => onConfigChange('images', [...galleryImages, { url: '' }])}>
+              + Add image
+            </button>
+          </div>
+        );
+      }
+      case 'video_embed':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title (optional)" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm font-mono" style={inputStyle}
+              placeholder="YouTube or Twitch video URL"
+              value={(section.config?.video_url as string) || ''}
+              onChange={e => onConfigChange('video_url', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Supports: YouTube (youtube.com/watch?v=..., youtu.be/...) and Twitch VODs / channels.
+            </p>
+          </div>
+        );
+      case 'twitch_live':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm font-mono" style={inputStyle}
+              placeholder="Twitch channel name or URL"
+              value={(section.config?.channel as string) || ''}
+              onChange={e => onConfigChange('channel', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Shows a live card when the channel is streaming. Hidden automatically when offline.
+            </p>
+          </div>
+        );
+      case 'youtube_live':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm font-mono" style={inputStyle}
+              placeholder="YouTube channel URL or @handle"
+              value={(section.config?.channel as string) || ''}
+              onChange={e => onConfigChange('channel', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Shows a live card when the channel has an active live stream. Hidden automatically when offline.
+              Requires YOUTUBE_API_KEY to be configured on the server.
+            </p>
+          </div>
+        );
+      case 'social_wall': {
+        const socialUrls = (section.config?.urls as string[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title (optional)" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Paste Twitter/X or TikTok post URLs (up to 6). Posts are fetched server-side via oEmbed.
+            </p>
+            {socialUrls.map((url, i) => (
+              <div key={i} className="flex gap-2">
+                <input className="flex-1 px-3 py-2 rounded border outline-none text-sm font-mono" style={inputStyle}
+                  placeholder="https://twitter.com/..." value={url}
+                  onChange={e => { const u = [...socialUrls]; u[i] = e.target.value; onConfigChange('urls', u); }} />
+                <button type="button" className="px-2 py-1 rounded text-xs shrink-0" style={{ color: '#f87171', border: '1px solid #f8717133' }}
+                  onClick={() => onConfigChange('urls', socialUrls.filter((_, j) => j !== i))}>
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            ))}
+            {socialUrls.length < 6 && (
+              <button type="button" className="w-full py-2 rounded border text-xs" style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.accents.primary }}
+                onClick={() => onConfigChange('urls', [...socialUrls, ''])}>
+                + Add post URL
+              </button>
+            )}
+          </div>
+        );
+      }
+      case 'custom_html':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <div className="flex items-center gap-2 text-xs px-3 py-2 rounded" style={{ backgroundColor: `${homeTheme.accents.primary}18`, color: homeTheme.accents.primary }}>
+              <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Premium only - hidden for non-premium pages.
+            </div>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title (optional)" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <textarea className="w-full px-3 py-2 rounded border outline-none text-sm resize-none font-mono" style={inputStyle}
+              rows={8} placeholder="<div>Your custom HTML here...</div>"
+              value={(section.config?.html as string) || ''}
+              onChange={e => onConfigChange('html', e.target.value)} />
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Frame height (px, 100–1200)</label>
+              <input type="number" min={100} max={1200} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                value={(section.config?.height as number) || 300}
+                onChange={e => onConfigChange('height', parseInt(e.target.value, 10) || 300)} />
+            </div>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Rendered inside a sandboxed iframe. Cannot access cookies, sessions, or the parent page.
+            </p>
+          </div>
+        );
+      case 'trophy_cabinet': {
+        const selectedAchievements = (section.config?.selected_achievements as number[]) || [];
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max achievements to show (1–50)</label>
+              <input type="number" min={1} max={50} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                value={(section.config?.limit as number) || 12}
+                onChange={e => onConfigChange('limit', parseInt(e.target.value, 10) || 12)} />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs" style={{ color: homeTheme.text.muted }}>
+                  Select achievements to display
+                </label>
+                {selectedAchievements.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-xs underline"
+                    style={{ color: homeTheme.text.muted }}
+                    onClick={() => onConfigChange('selected_achievements', [])}
+                  >
+                    Clear selection
+                  </button>
+                )}
+              </div>
+              <AchievementSelector
+                uniId={uniId}
+                selectedIds={selectedAchievements}
+                onChange={ids => onConfigChange('selected_achievements', ids)}
+              />
+              {selectedAchievements.length === 0 && (
+                <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+                  No achievements selected - all visible achievements will be shown.
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      }
+      case 'match_results':
+        return (
+          <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
+            <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+              placeholder="Section title" value={(section.config?.title as string) || ''}
+              onChange={e => onConfigChange('title', e.target.value)} />
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max results to show (1–50)</label>
+              <input type="number" min={1} max={50} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
+                value={(section.config?.limit as number) || 10}
+                onChange={e => onConfigChange('limit', parseInt(e.target.value, 10) || 10)} />
+            </div>
+            <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+              Shows confirmed scrim and exhibition results for all your active teams.
+            </p>
+          </div>
+        );
       case 'committee_grid':
         return (
           <div className="space-y-3 p-4 rounded-lg mt-3" style={{ backgroundColor: homeTheme.background.primary }}>
@@ -520,6 +958,33 @@ const SortableTile = ({
               value={(section.config?.title as string) || ''}
               onChange={e => onConfigChange('title', e.target.value)}
             />
+            <div>
+              <p className="text-xs mb-2" style={{ color: homeTheme.text.muted }}>Display layout</p>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { value: 'grid',           label: 'Grid',           desc: 'Cards by role' },
+                  { value: 'list',           label: 'List',           desc: 'Rows, side by side' },
+                  { value: 'cards_with_role', label: 'Role cards',    desc: 'Role in each card' },
+                ] as const).map(opt => {
+                  const active = ((section.config?.layout as string) || 'grid') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onConfigChange('layout', opt.value)}
+                      className="flex flex-col items-center gap-1 p-2 rounded-lg border-2 text-center transition-all"
+                      style={{
+                        borderColor: active ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`,
+                        backgroundColor: active ? `${homeTheme.accents.primary}18` : 'transparent',
+                      }}
+                    >
+                      <span className="text-xs font-semibold" style={{ color: active ? homeTheme.accents.primary : homeTheme.text.secondary }}>{opt.label}</span>
+                      <span className="text-xs leading-tight" style={{ color: homeTheme.text.muted }}>{opt.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -534,6 +999,17 @@ const SortableTile = ({
             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
               When unchecked, members are shown as anonymous committee figures (useful for privacy).
             </p>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={section.config?.centered !== false}
+                onChange={e => onConfigChange('centered', e.target.checked)}
+                className="w-4 h-4 rounded"
+              />
+              <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                Centre-align section content
+              </span>
+            </label>
           </div>
         );
       default:
@@ -698,7 +1174,7 @@ const SortableTile = ({
 };
 
 // ---- Main PageBuilder ----
-const PageBuilder = ({ uniId }: Props) => {
+const PageBuilder = ({ uniId, onDirtyChange }: Props) => {
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [config, setConfig] = useState<Partial<PageConfig>>({});
   const [loading, setLoading] = useState(true);
@@ -710,6 +1186,8 @@ const PageBuilder = ({ uniId }: Props) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('external');
   const [uniIsPremium, setUniIsPremium] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const initialLoadDone = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -725,8 +1203,29 @@ const PageBuilder = ({ uniId }: Props) => {
       setSections(s as SectionItem[]);
       setConfig((cfg as any).config || {});
       setUniIsPremium((cfg as any).is_premium || false);
-    }).finally(() => setLoading(false));
+    }).finally(() => {
+      setLoading(false);
+      initialLoadDone.current = true;
+    });
   }, [uniId]);
+
+  // Mark dirty whenever sections or config change after initial load
+  useEffect(() => {
+    if (!initialLoadDone.current) return;
+    setIsDirty(true);
+    onDirtyChange?.(true);
+  }, [sections, config]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Browser close / refresh guard
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
 
   const handleDragStart = () => {
     setExpandedId(null);
@@ -798,6 +1297,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedSections(true);
       setTimeout(() => setSavedSections(false), 2000);
     } catch (err) {
@@ -828,6 +1328,7 @@ const PageBuilder = ({ uniId }: Props) => {
     setConfig(c => ({ ...c, social_links: normalizedSocials }));
     try {
       await updatePageConfig(uniId, configToSave as any);
+      markClean();
       setSavedConfig(true);
       setTimeout(() => setSavedConfig(false), 2000);
     } catch (err) {
@@ -876,6 +1377,7 @@ const PageBuilder = ({ uniId }: Props) => {
           return prev.map((s, i) => saved[i] ? { ...s, section_id: saved[i].section_id } : s);
         });
       }
+      markClean();
       setSavedAll(true);
       setTimeout(() => setSavedAll(false), 2000);
     } catch (err) {
@@ -896,6 +1398,8 @@ const PageBuilder = ({ uniId }: Props) => {
     localStorage.setItem(`uni_preview_${uniId}`, JSON.stringify(previewData));
     window.open(`/university-preview/${uniId}`, '_blank');
   };
+
+  const markClean = () => { setIsDirty(false); onDirtyChange?.(false); };
 
   if (loading) return <div className="text-center py-8" style={{ color: homeTheme.text.muted }}>Loading...</div>;
 
@@ -1426,11 +1930,16 @@ const PageBuilder = ({ uniId }: Props) => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors border"
               style={{
                 backgroundColor: `${homeTheme.accents.primary}11`,
-                borderColor: `${homeTheme.accents.primary}22`,
+                borderColor: p.requiresPremium ? 'rgba(251,191,36,0.3)' : `${homeTheme.accents.primary}22`,
                 color: homeTheme.text.secondary,
               }}>
               <SectionIcon type={p.type} className="w-3.5 h-3.5" />
               <span>+ {p.label}</span>
+              {p.requiresPremium && (
+                <span className="text-xs px-1.5 py-0 rounded font-semibold" style={{ backgroundColor: 'rgba(251,191,36,0.15)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)' }}>
+                  Premium
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -1488,6 +1997,7 @@ const PageBuilder = ({ uniId }: Props) => {
             </SortableContext>
           </DndContext>
         )}
+
       </div>
     </div>
     </>

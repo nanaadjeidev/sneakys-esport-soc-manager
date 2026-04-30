@@ -5,6 +5,8 @@ import SectionHeading from './SectionHeading';
 interface AchievementListSectionProps {
   achievements: PublicAchievement[];
   accentColor?: string;
+  cardColor?: string;
+  textColor?: string;
   subtitleStyle?: string | null;
   isPremium?: boolean;
 }
@@ -25,7 +27,21 @@ const competitionBg = (competition: string): string => {
   return '#4f46e522';
 };
 
-const AchievementListSection = ({ achievements, accentColor = '#6366f1', subtitleStyle, isPremium = false }: AchievementListSectionProps) => {
+/** Returns true if the given #rrggbb hex colour is perceptually dark. */
+const isHexDark = (hex: string): boolean => {
+  const h = hex.replace('#', '');
+  if (h.length < 6) return true;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
+};
+
+const AchievementListSection = ({ achievements, accentColor = '#6366f1', cardColor = '#1e293b', textColor = '#e2e8f0', subtitleStyle, isPremium = false }: AchievementListSectionProps) => {
+  const cardIsDark = isHexDark(cardColor);
+  const onCard      = cardIsDark ? '#ffffff' : '#0f172a';
+  const onCardMuted = cardIsDark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)';
+
   if (achievements.length === 0) {
     return (
       <div className="text-center py-12 text-gray-400">
@@ -42,7 +58,7 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1', subtitl
           <div
             key={a.achievement_id}
             className="rounded-xl p-5 border flex flex-col gap-2"
-            style={{ backgroundColor: '#1e293b', borderColor: `${competitionColor(a.competition)}44` }}
+            style={{ backgroundColor: cardColor, borderColor: `${competitionColor(a.competition)}44` }}
           >
             <div className="flex items-center justify-between">
               <span
@@ -55,7 +71,7 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1', subtitl
                 {a.competition}
               </span>
               {a.game_name && (
-                <span className="inline-flex items-center gap-1 text-xs text-gray-400">
+                <span className="inline-flex items-center gap-1 text-xs" style={{ color: onCardMuted }}>
                   {a.game_image_url && (
                     <img src={a.game_image_url} alt={a.game_name} className="w-4 h-4 rounded object-contain shrink-0" />
                   )}
@@ -68,14 +84,14 @@ const AchievementListSection = ({ achievements, accentColor = '#6366f1', subtitl
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <div>
-                <p className="text-xl font-bold text-white">{a.placement}</p>
+                <p className="text-xl font-bold" style={{ color: onCard }}>{a.placement}</p>
                 {a.season && (
-                  <p className="text-xs text-gray-400">{a.season}</p>
+                  <p className="text-xs" style={{ color: onCardMuted }}>{a.season}</p>
                 )}
               </div>
             </div>
             {a.team_name && (
-              <p className="text-sm text-gray-300">
+              <p className="text-sm" style={{ color: onCardMuted }}>
                 {a.team_id ? (
                   <Link
                     to={`/team/${a.team_id}`}

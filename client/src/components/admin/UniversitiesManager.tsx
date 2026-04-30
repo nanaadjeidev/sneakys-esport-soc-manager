@@ -13,7 +13,10 @@ interface University {
   uni_name: string;
   society_name: string | null;
   email_domain: string;
+  email_domains: string[];
   logo_url: string | null;
+  url_slug: string | null;
+  president_discord_id?: string | null;
   created_at: string;
   member_count?: number;
   team_count?: number;
@@ -26,11 +29,21 @@ interface University {
 interface UniversityFormData {
   uni_name: string;
   society_name: string;
-  email_domain: string;
+  email_domains: string;
   logo_url: string;
   logo_file?: File | null;
   open_enrollment: boolean;
+  president_discord_id: string;
 }
+
+const parseEmailDomains = (value: string): string[] => (
+  [...new Set(
+    value
+      .split(/[\n,]+/)
+      .map((domain) => domain.trim().toLowerCase().replace(/^@+/, ''))
+      .filter(Boolean)
+  )]
+);
 
 const UniversitiesManager = () => {
   const dialog = useDialog();
@@ -52,9 +65,10 @@ const UniversitiesManager = () => {
   const [formData, setFormData] = useState<UniversityFormData>({
     uni_name: '',
     society_name: '',
-    email_domain: '',
+    email_domains: '',
     logo_url: '',
     open_enrollment: false,
+    president_discord_id: '',
   });
   const [formErrors, setFormErrors] = useState<Partial<UniversityFormData>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -72,7 +86,7 @@ const UniversitiesManager = () => {
       const filtered = universities.filter(
         (uni) =>
           uni.uni_name.toLowerCase().includes(query) ||
-          uni.email_domain.toLowerCase().includes(query)
+          uni.email_domains.some((domain) => domain.toLowerCase().includes(query))
       );
       setFilteredUniversities(filtered);
     }
@@ -93,15 +107,17 @@ const UniversitiesManager = () => {
   const validateForm = (): boolean => {
     const errors: Partial<UniversityFormData> = {};
 
+    const parsedDomains = parseEmailDomains(formData.email_domains);
+
     if (!formData.uni_name.trim()) {
       errors.uni_name = 'University name is required';
     }
 
     if (!formData.open_enrollment) {
-      if (!formData.email_domain.trim()) {
-        errors.email_domain = 'Email domain is required';
-      } else if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(formData.email_domain)) {
-        errors.email_domain = 'Invalid email domain format';
+      if (parsedDomains.length === 0) {
+        errors.email_domains = 'At least one email domain is required';
+      } else if (parsedDomains.some((domain) => !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain))) {
+        errors.email_domains = 'One or more email domains are invalid';
       }
     }
 
@@ -122,12 +138,15 @@ const UniversitiesManager = () => {
         logoUrl = uploadData.logo_url;
       }
 
+      const parsedDomains = parseEmailDomains(formData.email_domains);
       await adminService.addUniversity({
         uni_name: formData.uni_name,
         society_name: formData.society_name || null,
-        email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+        email_domain: formData.open_enrollment ? undefined : parsedDomains[0],
+        email_domains: formData.open_enrollment ? undefined : parsedDomains,
         logo_url: logoUrl,
         open_enrollment: formData.open_enrollment,
+        president_discord_id: formData.president_discord_id || undefined,
       });
 
       await fetchUniversities();
@@ -153,11 +172,15 @@ const UniversitiesManager = () => {
         logoUrl = uploadData.logo_url;
       }
 
+      const parsedDomains = parseEmailDomains(formData.email_domains);
       await adminService.updateUniversity(selectedUniversity.uni_id, {
         uni_name: formData.uni_name,
         society_name: formData.society_name || null,
-        email_domain: formData.open_enrollment ? undefined : formData.email_domain,
+        email_domain: formData.open_enrollment ? undefined : parsedDomains[0],
+        email_domains: formData.open_enrollment ? undefined : parsedDomains,
         logo_url: logoUrl,
+        open_enrollment: formData.open_enrollment,
+        president_discord_id: formData.president_discord_id || null,
       } as Partial<import('../../services/adminService').AdminUniversity>);
 
       await fetchUniversities();
@@ -197,9 +220,10 @@ const UniversitiesManager = () => {
     setFormData({
       uni_name: university.uni_name,
       society_name: university.society_name || '',
-      email_domain: university.email_domain,
+      email_domains: university.email_domains.join(', '),
       logo_url: university.logo_url || '',
       open_enrollment: university.open_enrollment ?? false,
+      president_discord_id: university.president_discord_id || '',
     });
     setFormErrors({});
     setShowEditModal(true);
@@ -214,9 +238,10 @@ const UniversitiesManager = () => {
     setFormData({
       uni_name: '',
       society_name: '',
-      email_domain: '',
+      email_domains: '',
       logo_url: '',
       open_enrollment: false,
+      president_discord_id: '',
     });
     setFormErrors({});
   };
@@ -412,6 +437,7 @@ const UniversitiesManager = () => {
           onSubmit={handleEditUniversity}
           onCancel={closeEditModal}
           submitText="Save Changes"
+          isEdit
         />
       </Modal>
 
@@ -421,10 +447,11 @@ const UniversitiesManager = () => {
         onClose={() => setShowDeleteDialog(false)}
         onConfirm={handleDeleteUniversity}
         title="Delete University"
-        message={`Are you sure you want to delete ${selectedUniversity?.uni_name}? This action cannot be undone and will affect all associated users and teams.`}
+        message={`This will permanently delete ${selectedUniversity?.uni_name} and all associated data including users, teams, and roles. This action cannot be undone.`}
         confirmText="Delete"
         cancelText="Cancel"
         isDangerous={true}
+        confirmPhrase={selectedUniversity?.uni_name}
       />
 
       {/* Assign Role Modal */}
@@ -475,6 +502,17 @@ interface UniversityCardProps {
 }
 
 const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRole, onTogglePremium, onToggleHidden, onToggleDisabled }: UniversityCardProps) => {
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const handleCopyInviteLink = () => {
+    if (!university.url_slug) return;
+    const link = `${window.location.origin}/login?uni=${university.url_slug}&type=president`;
+    navigator.clipboard.writeText(link).then(() => {
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
+    });
+  };
+
   const borderColor = university.is_disabled
     ? 'rgba(239,68,68,0.35)'
     : university.is_hidden
@@ -560,10 +598,10 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
       {/* Society Name / Email Domain */}
       <div className="mb-4">
         <p className="text-xs mb-1" style={{ color: homeTheme.text.muted }}>
-          {university.society_name ? 'Society' : 'Email Domain'}
+          {university.society_name ? 'Society' : 'Email Domains'}
         </p>
         <p className={`text-sm ${!university.society_name ? 'font-mono' : ''}`} style={{ color: homeTheme.text.secondary }}>
-          {university.society_name || university.email_domain}
+          {university.society_name || university.email_domains.join(', ')}
         </p>
       </div>
 
@@ -714,6 +752,33 @@ const UniversityCard = ({ university, onEdit, onDelete, onAssignRole, onCreateRo
             Delete
           </button>
         </div>
+        {university.url_slug && (
+          <button
+            onClick={handleCopyInviteLink}
+            className="w-full px-4 py-2 rounded-lg font-medium text-sm transition-colors flex items-center justify-center gap-2"
+            style={{
+              backgroundColor: copiedInvite ? 'rgba(34,197,94,0.15)' : `${homeTheme.accents.primary}11`,
+              color: copiedInvite ? '#22c55e' : homeTheme.text.secondary,
+              border: `1px solid ${copiedInvite ? 'rgba(34,197,94,0.3)' : `${homeTheme.accents.primary}22`}`,
+            }}
+          >
+            {copiedInvite ? (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Invite Link Copied
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                Copy President Invite Link
+              </>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -728,6 +793,7 @@ interface UniversityFormProps {
   onSubmit: () => void;
   onCancel: () => void;
   submitText: string;
+  isEdit?: boolean;
 }
 
 const UniversityForm = ({
@@ -738,6 +804,7 @@ const UniversityForm = ({
   onSubmit,
   onCancel,
   submitText,
+  isEdit = false,
 }: UniversityFormProps) => {
   const handleChange = (field: keyof UniversityFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -825,26 +892,28 @@ const UniversityForm = ({
       {!formData.open_enrollment && (
       <div>
         <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
-          Email Domain *
+          Email Domains *
         </label>
-        <input
-          type="text"
-          value={formData.email_domain}
-          onChange={(e) => handleChange('email_domain', e.target.value.toLowerCase())}
-          placeholder="e.g., myport.ac.uk"
-          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono"
+        <textarea
+          value={formData.email_domains}
+          onChange={(e) => handleChange('email_domains', e.target.value.toLowerCase())}
+          placeholder="e.g., myport.ac.uk, port.ac.uk"
+          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono min-h-[88px]"
           style={{
             backgroundColor: homeTheme.background.primary,
-            borderColor: formErrors.email_domain ? '#ef4444' : `${homeTheme.accents.primary}33`,
+            borderColor: formErrors.email_domains ? '#ef4444' : `${homeTheme.accents.primary}33`,
             color: homeTheme.text.primary,
           }}
           disabled={isSubmitting}
         />
-        {formErrors.email_domain && (
+        {formErrors.email_domains && (
           <p className="text-xs mt-1" style={{ color: '#ef4444' }}>
-            {formErrors.email_domain}
+            {formErrors.email_domains}
           </p>
         )}
+        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+          Separate multiple domains with commas or new lines. Suffix matches are allowed, so `student@exeter.ox.ac.uk` matches `ox.ac.uk`.
+        </p>
       </div>
       )}
 
@@ -909,6 +978,31 @@ const UniversityForm = ({
             File upload takes priority over URL
           </p>
         )}
+      </div>
+
+      {/* President Discord ID */}
+      <div>
+        <label className="block text-sm font-medium mb-2" style={{ color: homeTheme.text.primary }}>
+          President Discord ID (Optional)
+        </label>
+        <input
+          type="text"
+          value={formData.president_discord_id}
+          onChange={(e) => handleChange('president_discord_id', e.target.value.trim())}
+          placeholder="e.g., 123456789012345678"
+          className="w-full px-4 py-2 rounded-lg border outline-none transition-colors font-mono text-sm"
+          style={{
+            backgroundColor: homeTheme.background.primary,
+            borderColor: `${homeTheme.accents.primary}33`,
+            color: homeTheme.text.primary,
+          }}
+          disabled={isSubmitting}
+        />
+        <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
+          {isEdit
+            ? 'Update to assign a new future president. If they already have an account they will be assigned immediately.'
+            : 'When this person signs in via Discord, they are automatically assigned the President role.'}
+        </p>
       </div>
 
       {/* Actions */}

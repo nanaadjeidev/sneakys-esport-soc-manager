@@ -255,12 +255,30 @@ describe('discord routes', () => {
       const res = await request(authedApp.app)
         .post(`/api/committee/${uniId}/discord/link`)
         .send({ guild_id: 'guild-123' });
-      
+
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      
+
       const uni = await ctx.pool.query('SELECT discord_guild_id FROM University WHERE uni_id = $1', [uniId]);
       expect(uni.rows[0].discord_guild_id).toBe('guild-123');
+    });
+
+    it('returns bot_not_in_guild with invite URL pre-scoped to the selected guild', async () => {
+      const originalClientId = process.env.DISCORD_CLIENT_ID;
+      process.env.DISCORD_CLIENT_ID = 'test-client-id';
+
+      authedApp.app.locals.discordBot.client.guilds.cache.has.mockReturnValue(false);
+
+      const res = await request(authedApp.app)
+        .post(`/api/committee/${uniId}/discord/link`)
+        .send({ guild_id: 'guild-123' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('bot_not_in_guild');
+      expect(res.body.inviteUrl).toContain('guild_id=guild-123');
+      expect(res.body.inviteUrl).toContain('test-client-id');
+
+      process.env.DISCORD_CLIENT_ID = originalClientId;
     });
   });
 
@@ -340,7 +358,7 @@ describe('discord routes', () => {
   describe('Committee guild link', () => {
     it('links committee guild (premium)', async () => {
       await ctx.pool.query('UPDATE University SET is_premium = TRUE WHERE uni_id = $1', [uniId]);
-      
+
       authedApp.app.locals.discordBot.client.guilds.cache.has.mockReturnValue(true);
       authedApp.app.locals.discordBot.client.guilds.cache.get.mockReturnValue({
         id: 'cguild-123',
@@ -351,10 +369,49 @@ describe('discord routes', () => {
       const res = await request(authedApp.app)
         .post(`/api/committee/${uniId}/discord/committee-link`)
         .send({ guild_id: 'cguild-123' });
-      
+
       expect(res.status).toBe(200);
       const uni = await ctx.pool.query('SELECT committee_guild_id FROM University WHERE uni_id = $1', [uniId]);
       expect(uni.rows[0].committee_guild_id).toBe('cguild-123');
+    });
+
+    it('returns bot_not_in_guild with invite URL pre-scoped to the selected committee guild', async () => {
+      const originalClientId = process.env.DISCORD_CLIENT_ID;
+      process.env.DISCORD_CLIENT_ID = 'test-client-id';
+
+      await ctx.pool.query('UPDATE University SET is_premium = TRUE WHERE uni_id = $1', [uniId]);
+      authedApp.app.locals.discordBot.client.guilds.cache.has.mockReturnValue(false);
+
+      const res = await request(authedApp.app)
+        .post(`/api/committee/${uniId}/discord/committee-link`)
+        .send({ guild_id: 'cguild-456' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('bot_not_in_guild');
+      expect(res.body.inviteUrl).toContain('guild_id=cguild-456');
+      expect(res.body.inviteUrl).toContain('test-client-id');
+
+      process.env.DISCORD_CLIENT_ID = originalClientId;
+    });
+  });
+
+  describe('game-servers routes', () => {
+    it.each([
+      ['GET', 'game-servers'],
+      ['POST', 'game-servers'],
+      ['DELETE', 'game-servers/1'],
+      ['GET', 'game-servers/1/channels'],
+      ['GET', 'game-servers/1/roles'],
+    ])('%s /%s rejects unauthenticated', async (method, path) => {
+      const res = await request(ctx.app)[method.toLowerCase()](`/api/committee/${uniId}/discord/${path}`);
+      expect(res.status).toBe(401);
+    });
+
+    it('GET /game-servers returns servers array', async () => {
+      const res = await request(authedApp.app).get(`/api/committee/${uniId}/discord/game-servers`);
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty('servers');
+      expect(Array.isArray(res.body.servers)).toBe(true);
     });
   });
 });

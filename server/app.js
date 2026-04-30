@@ -12,7 +12,7 @@ import fs from 'fs';
 import logger from './utils/logger.js';
 import { DbLogTransport } from './utils/dbLogTransport.js';
 import authRoutes from './routes/auth.js';
-import adminRoutes from './routes/admin.js';
+import adminRoutes from './routes/admin/index.js';
 import committeeRoutes from './routes/committee.js';
 import trialsRoutes from './routes/trials.js';
 import templatesRoutes from './routes/templates.js';
@@ -27,6 +27,7 @@ import statsRoutes from './routes/stats.js';
 import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import errorsRoutes from './routes/errors.js';
+import changelogRoutes from './routes/changelog.js';
 import cron from 'node-cron';
 import { runBackup } from './utils/backup.js';
 import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
@@ -91,7 +92,7 @@ const loadCharacterData = (gameName) => {
   const dataPath = path.join(__dirname, '../data', `${dataFile}.json`);
 
   if (!fs.existsSync(dataPath)) {
-    console.warn(`Character data file not found for game: ${gameName}`);
+    logger.warn('app.character_data.file_not_found', { gameName });
     return null;
   }
 
@@ -420,7 +421,15 @@ export async function createApp({
   app.set('trust proxy', 1);
 
   const { Pool } = pg;
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    max: 20,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+  });
+  pool.on('error', (err) => {
+    logger.error('db.pool.error', { event: 'db.pool.error', error: err.message });
+  });
 
   logger.add(new DbLogTransport(pool, { level: 'warn' }));
 
@@ -440,7 +449,7 @@ export async function createApp({
       fs.mkdirSync(BACKUPS_DIR, { recursive: true });
     }
   } catch (err) {
-    logger.error('[startup] Failed to initialize backups directory', { error: err.message });
+    logger.error('[startup] Failed to initialise backups directory', { error: err.message });
   }
 
   // Run pending migrations before accepting any traffic
@@ -483,13 +492,18 @@ export async function createApp({
   const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
   const SESSION_MAX_AGE_S = 90 * 24 * 60 * 60;
 
+  const pgSessionStore = new PgSession({
+    pool: pool,
+    tableName: 'session',
+    ttl: SESSION_MAX_AGE_S,
+    pruneSessionInterval: 60 * 60,
+    createTableIfMissing: true,
+    errorLog: (...args) => logger.error('session.store.error', { event: 'session.store.error', error: String(args[0]) }),
+  });
+
   const sessionMiddleware = session({
-    store: new PgSession({
-      pool: pool,
-      tableName: 'session',
-      ttl: SESSION_MAX_AGE_S,
-      pruneSessionInterval: 60 * 60,
-    }),
+    store: pgSessionStore,
+    name: 'esports.sid',
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -524,17 +538,23 @@ export async function createApp({
     next();
   });
 
+  // Methods that are almost exclusively scanner/probe traffic — suppress from DB unless 5xx
+  const SCANNER_METHODS = new Set(['PROPFIND', 'TRACE', 'CONNECT', 'TRACK', 'SEARCH', 'MKCOL', 'LOCK', 'UNLOCK']);
+
   app.use((req, res, next) => {
     const start = Date.now();
     res.on('finish', () => {
       const ms = Date.now() - start;
       const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'http';
+      // Skip scanner noise below error level — they bloat the log with no signal
+      if (SCANNER_METHODS.has(req.method) && res.statusCode < 500) return;
       logger.log(level, `${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`, {
         method: req.method,
         url: req.originalUrl,
         status: res.statusCode,
         ms,
         ip: getRealIp(req),
+        category: 'http',
       });
     });
     next();
@@ -590,11 +610,12 @@ export async function createApp({
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/errors', errorsRoutes);
+  app.use('/api/changelog', changelogRoutes);
 
   app.get('/api/games', async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT game_id, game_name, image_url FROM game ORDER BY game_name`
+        `SELECT game_id, game_name, image_url, team_size, role_config, supports_characters FROM game ORDER BY game_name`
       );
       res.json({ games: result.rows });
     } catch (error) {

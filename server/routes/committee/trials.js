@@ -185,7 +185,7 @@ router.post('/', validate(UniIdParams, 'params'), validate(TrialBody), async (re
             }
           }
         }
-      } catch (discordErr) { console.warn('[committee/trials] Discord event creation failed:', discordErr.message); }
+      } catch (discordErr) { logger.warn('committee.trial.discord_event_failed', ctx(req, { error: discordErr.message })); }
     }
 
     logger.info('committee.trial.session_created', ctx(req, { event: 'committee.trial.session_created', uniId: uni_id, sessionId: trial.trial_session_id, gameId: game_id }));

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
+import { useDemoTrialContext } from '../../contexts/DemoTrialContext';
 import * as committeeService from '../../services/committeeService';
 
 interface PlayerMain {
@@ -182,8 +183,35 @@ const PlayerCard: React.FC<{
   );
 };
 
+// ─── Demo mode mock data ───────────────────────────────────────────────────────
+
+const DEMO_SIGNUPS_PRETRIAL = [
+  { signup_id: 1, player_name: 'Sarah Collins', in_game_name: 'Pharaoh', current_rank: 'Gold 2', roles: 'Tank', seeding: 7.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 2, player_name: 'Marcus Webb', in_game_name: 'Shield', current_rank: 'Gold 1', roles: 'Tank', seeding: 7.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 3, player_name: 'Jake Turner', in_game_name: 'Swift', current_rank: 'Platinum 3', roles: 'DPS', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 4, player_name: 'Lily Chen', in_game_name: 'Viper', current_rank: 'Gold 3', roles: 'DPS', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 5, player_name: 'Ravi Patel', in_game_name: 'Phantom', current_rank: 'Platinum 2', roles: 'DPS', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 6, player_name: 'Chloe Adams', in_game_name: 'Snap', current_rank: 'Gold 2', roles: 'DPS', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 7, player_name: 'Dean Wright', in_game_name: 'Barrel', current_rank: 'Silver 1', roles: 'DPS', seeding: 4.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 8, player_name: 'Emma Scott', in_game_name: 'Lifeline', current_rank: 'Platinum 1', roles: 'Support', seeding: 8.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 9, player_name: 'Raj Kumar', in_game_name: 'Medic', current_rank: 'Silver 1', roles: 'Support', seeding: 5.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 10, player_name: 'Yuna Park', in_game_name: 'Spark', current_rank: 'Diamond 4', roles: 'Support', seeding: 8.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 11, player_name: 'Tom Harris', in_game_name: 'Hymn', current_rank: 'Gold 2', roles: 'Support', seeding: 6.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+  { signup_id: 12, player_name: 'Nina Costa', in_game_name: 'Pulse', current_rank: 'Silver 2', roles: 'Support', seeding: 4.0, pre_trial_rank: null, mains: [], signed_up_at: new Date().toISOString() },
+] as any[];
+
+const DEMO_METRICS_PRETRIAL = [
+  { id: 'comms', name: 'Communication', roles: [], weight: 2 },
+  { id: 'gamesense', name: 'Game Sense', roles: [], weight: 2 },
+  { id: 'mechanical', name: 'Mechanical Skill', roles: [], weight: 1 },
+  { id: 'space', name: 'Space Creation', roles: ['Tank'], weight: 2 },
+  { id: 'accuracy', name: 'Accuracy', roles: ['DPS'], weight: 2 },
+  { id: 'healing', name: 'Healing Output', roles: ['Support'], weight: 2 },
+];
+
 const PreTrialPage: React.FC = () => {
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
+  const { isDemo: isDemoMode, demoMaxRounds, setDemoMaxRounds, skipWalkthrough, setSkipWalkthrough, resetDemoStageForNewRun } = useDemoTrialContext();
   const navigate = useNavigate();
   const dialog = useDialog();
 
@@ -207,22 +235,29 @@ const PreTrialPage: React.FC = () => {
   const [discordCategoryId, setDiscordCategoryId] = useState('');
   const [discordStagingVoiceId, setDiscordStagingVoiceId] = useState('');
   const [discordAnnouncementsId, setDiscordAnnouncementsId] = useState('');
-  const [discordChannels, setDiscordChannels] = useState<{
-    categories: { id: string; name: string }[];
-    voiceChannels: { id: string; name: string }[];
-    textChannels: { id: string; name: string }[];
-    usedCategoryIds?: string[];
-  } | null>(null);
+  const [discordChannels, setDiscordChannels] = useState<import('../../services/committeeService').DiscordChannelMap | null>(null);
+  const [discordGuildIdOverride, setDiscordGuildIdOverride] = useState<string | null>(null);
+  const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
   const [discordExpanded, setDiscordExpanded] = useState(false);
   const [useDiscord, setUseDiscord] = useState(true);
   const [createCategoryState, setCreateCategoryState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createStagingState, setCreateStagingState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createAnnouncementsState, setCreateAnnouncementsState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [createChannelError, setCreateChannelError] = useState<string | null>(null);
+  const [startTrialError, setStartTrialError] = useState<string | null>(null);
+  const [startingTrial, setStartingTrial] = useState(false);
 
   useEffect(() => {
     fetchPreTrialData();
   }, [uni_id, trial_session_id]);
+
+  // Scroll to top whenever the start-trial error banner appears so the user
+  // sees it even if they were scrolled down to the Discord / player sections.
+  useEffect(() => {
+    if (startTrialError) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [startTrialError]);
 
   // Auto-select first mode when game changes
   useEffect(() => {
@@ -237,9 +272,19 @@ const PreTrialPage: React.FC = () => {
   }, [trial?.game_name]);
 
   const fetchPreTrialData = async () => {
+    if (isDemoMode) {
+      setTrial({ trial_session_id: 1, title: 'Spring OW2 Trials', status: 'open', game_id: 1, game_name: 'Overwatch 2' } as any);
+      setSignups(DEMO_SIGNUPS_PRETRIAL);
+      setMetricsConfig(DEMO_METRICS_PRETRIAL);
+      setTeamSize(5);
+      setLobbyCount(1);
+      setAvailableRoles(['Tank', 'DPS', 'Support']);
+      setLoading(false);
+      return;
+    }
     try {
       const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
-      setTrial(data.trial);
+      setTrial(data.trial as unknown as Trial);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
 
@@ -249,14 +294,15 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Load metric info from template settings
-      if (data.templateSettings?.metrics?.length > 0) {
-        setMetricsConfig(data.templateSettings.metrics.map((m: any) => ({
+      const ts = data.templateSettings;
+      if (ts?.metrics && ts.metrics.length > 0) {
+        setMetricsConfig(ts.metrics.map((m) => ({
           id: m.id || m.field_id || `metric_${Math.random().toString(36).slice(2, 8)}`,
           name: m.name || m.label || '',
           roles: m.roles || [],
           weight: m.weight ?? 1,
         })));
-        setMetricWeight(data.templateSettings.metric_weight ?? 0);
+        setMetricWeight(ts.metric_weight ?? 0);
       }
 
       // Load discord config from university defaults
@@ -267,10 +313,12 @@ const PreTrialPage: React.FC = () => {
           setDiscordCategoryId(dc.defaultCategoryId || '');
           setDiscordStagingVoiceId(dc.defaultStagingVoiceId || '');
           setDiscordAnnouncementsId(dc.defaultAnnouncementsId || '');
+          setDiscordGuildIdOverride(dc.defaultGuildId || null);
+          setSelectedServerId(dc.defaultGuildId || null);
           setDiscordExpanded(true);
           // Fetch available channels
           try {
-            const channels = await committeeService.getDiscordChannels(parseInt(uni_id));
+            const channels = await committeeService.getDiscordChannels(parseInt(uni_id!));
             setDiscordChannels(channels);
           } catch {
             // Non-critical
@@ -279,7 +327,8 @@ const PreTrialPage: React.FC = () => {
       }
 
       // Sort by seeding descending (unrated players last)
-      const sorted = [...data.signups].sort((a: Signup, b: Signup) => {
+      const signups = data.signups as unknown as Signup[];
+      const sorted = [...signups].sort((a: Signup, b: Signup) => {
         if (a.seeding == null && b.seeding == null) return 0;
         if (a.seeding == null) return 1;
         if (b.seeding == null) return -1;
@@ -326,12 +375,19 @@ const PreTrialPage: React.FC = () => {
   };
 
   const handleStartTrials = async () => {
+    if (isDemoMode) {
+      resetDemoStageForNewRun();
+      navigate(`/committee/demo/trials/1/organise`);
+      return;
+    }
     const warningMessage = discordCategoryId
       ? 'Are you sure you want to start trials? This will lock signups and open the trials organiser.\n\nAll existing channels in the selected Discord category will be deleted to make room for trial channels.'
       : 'Are you sure you want to start trials? This will lock signups and open the trials organiser.';
     const ok = await dialog.confirm({ message: warningMessage, variant: 'warning' });
     if (!ok) return;
 
+    setStartTrialError(null);
+    setStartingTrial(true);
     try {
       await committeeService.startTrial(parseInt(uni_id!), parseInt(trial_session_id!), {
         lobby_count: lobbyCount,
@@ -340,6 +396,7 @@ const PreTrialPage: React.FC = () => {
         rank_bias: rankBias,
         metric_weight: metricWeight,
         metrics_config: metricsConfig,
+        discord_guild_id: (useDiscord && discordCategoryId && discordGuildIdOverride) || null,
         discord_category_id: (useDiscord && discordCategoryId) || null,
         discord_staging_voice_id: (useDiscord && discordStagingVoiceId) || null,
         discord_announcements_channel_id: (useDiscord && discordAnnouncementsId) || null,
@@ -347,7 +404,9 @@ const PreTrialPage: React.FC = () => {
       });
       navigate(`/committee/${uni_id}/trials/${trial_session_id}/organise`);
     } catch (err) {
-      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to start trials', variant: 'danger' });
+      const message = err instanceof Error ? err.message : 'Failed to start trials';
+      setStartTrialError(message);
+      setStartingTrial(false);
     }
   };
 
@@ -468,14 +527,67 @@ const PreTrialPage: React.FC = () => {
               </button>
             ) : (
               <button
+                data-demo="demo-start"
                 onClick={handleStartTrials}
-                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+                disabled={startingTrial}
+                className="flex-shrink-0 px-4 py-2 rounded-lg font-medium transition-colors text-sm flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ backgroundColor: '#f59e0b', color: 'white' }}
               >
-                Start Trials
+                {startingTrial && (
+                  <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                  </svg>
+                )}
+                {startingTrial ? 'Starting...' : 'Start Trials'}
               </button>
             )}
           </div>
+
+          {/* Start trial error banner */}
+          {startTrialError && (
+            <div
+              className="mt-4 flex items-start gap-3 px-4 py-3 rounded-lg border"
+              style={{ backgroundColor: '#ef444415', borderColor: '#ef444444' }}
+            >
+              <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#ef4444' }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium" style={{ color: '#ef4444' }}>Failed to start trials</p>
+                <p className="text-sm mt-0.5" style={{ color: '#fca5a5' }}>{startTrialError}</p>
+              </div>
+              <button
+                onClick={() => setStartTrialError(null)}
+                className="flex-shrink-0 p-0.5 rounded transition-colors hover:bg-red-500/20"
+                style={{ color: '#ef4444' }}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          {/* Not-enough-players warning — shown at top so it's immediately visible */}
+          {tooManyLobbies && (
+            <div
+              className="mb-4 p-4 rounded-xl border"
+              style={{ backgroundColor: '#ef444415', borderColor: '#ef444440' }}
+            >
+              <div className="flex gap-3">
+                <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div className="text-sm" style={{ color: '#ef4444' }}>
+                  <p className="font-medium mb-1">Not enough players for {lobbyCount} {lobbyCount === 1 ? 'lobby' : 'lobbies'}</p>
+                  <p>
+                    {lobbyCount} {lobbyCount === 1 ? 'lobby' : 'lobbies'} of {teamSize}v{teamSize} needs <strong>{playersNeeded} players</strong>, but only <strong>{signups.length}</strong> {signups.length === 1 ? 'is' : 'are'} signed up. Reduce the lobby count or accept more signups.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Config strip */}
           {trial?.status !== 'in_progress' && (
@@ -543,6 +655,69 @@ const PreTrialPage: React.FC = () => {
                     : '1 operator manages 1 team in a lobby'}
                 </span>
               </div>
+
+              {/* Demo-only: walkthrough toggle + rounds stepper */}
+              {isDemoMode && (
+                <>
+                  <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Walkthrough</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!skipWalkthrough}
+                      onClick={() => setSkipWalkthrough(!skipWalkthrough)}
+                      className="relative w-10 h-5 rounded-full transition-colors flex-shrink-0"
+                      style={{
+                        backgroundColor: !skipWalkthrough ? homeTheme.accents.primary : `${homeTheme.text.muted}33`,
+                        border: `1px solid ${!skipWalkthrough ? homeTheme.accents.primary : `${homeTheme.text.muted}44`}`,
+                      }}
+                    >
+                      <span
+                        className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all"
+                        style={{ left: !skipWalkthrough ? 'calc(100% - 18px)' : 2 }}
+                      />
+                    </button>
+                  </div>
+                  <div className="w-px h-5 hidden sm:block" style={{ backgroundColor: `${homeTheme.text.muted}30` }} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Rounds</span>
+                    <div className="flex items-center rounded-lg overflow-hidden"
+                      style={{ border: `1px solid ${homeTheme.accents.primary}33` }}>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds - 1)}
+                        disabled={demoMaxRounds <= 1 || !skipWalkthrough}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: (demoMaxRounds <= 1 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#8722;
+                      </button>
+                      <span
+                        className="w-6 text-center text-sm font-semibold"
+                        style={{ color: homeTheme.text.primary, backgroundColor: homeTheme.background.primary }}
+                      >
+                        {demoMaxRounds}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDemoMaxRounds(demoMaxRounds + 1)}
+                        disabled={demoMaxRounds >= 5 || !skipWalkthrough}
+                        className="w-7 h-7 flex items-center justify-center text-sm font-bold transition-colors"
+                        style={{
+                          backgroundColor: homeTheme.background.secondary,
+                          color: (demoMaxRounds >= 5 || !skipWalkthrough) ? `${homeTheme.text.muted}44` : homeTheme.text.secondary,
+                        }}
+                      >
+                        &#43;
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -550,6 +725,7 @@ const PreTrialPage: React.FC = () => {
         {/* Duration Config */}
         {trial?.status !== 'in_progress' && (
           <div
+            data-demo="demo-metrics"
             className="mb-6 p-5 rounded-xl border"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -696,7 +872,7 @@ const PreTrialPage: React.FC = () => {
                   {metricsConfig.map(m => (
                     <div key={m.id} className="rounded-lg px-3 py-2" style={{ background: `${homeTheme.accents.primary}10`, border: `1px solid ${homeTheme.accents.primary}25` }}>
                       {/* Name + weight + remove row */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={m.name}
@@ -704,7 +880,7 @@ const PreTrialPage: React.FC = () => {
                             x.id === m.id ? { ...x, name: e.target.value } : x
                           ))}
                           placeholder="Metric name"
-                          className="flex-1 px-2.5 py-1 rounded text-xs outline-none"
+                          className="flex-1 min-w-0 px-2.5 py-1 rounded text-xs outline-none"
                           style={{ background: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
                         />
                         <div className="flex items-center gap-1 shrink-0">
@@ -717,7 +893,7 @@ const PreTrialPage: React.FC = () => {
                                 onClick={() => setMetricsConfig(prev => prev.map(x =>
                                   x.id === m.id ? { ...x, weight: w } : x
                                 ))}
-                                className="w-6 h-6 rounded text-xs font-medium transition-all"
+                                className="w-7 h-7 rounded text-xs font-medium transition-all"
                                 style={{
                                   backgroundColor: (m.weight || 1) >= w ? homeTheme.accents.primary : `${homeTheme.accents.primary}15`,
                                   color: (m.weight || 1) >= w ? 'white' : homeTheme.text.muted,
@@ -768,6 +944,19 @@ const PreTrialPage: React.FC = () => {
                   ))}
                 </div>
               )}
+              {(() => {
+                const base = metricsConfig.filter(m => m.roles.length === 0).length;
+                const overloaded = availableRoles.length === 0
+                  ? (metricsConfig.length > 6 ? [{ role: 'all roles', count: metricsConfig.length }] : [])
+                  : availableRoles
+                      .map(r => ({ role: r, count: base + metricsConfig.filter(m => m.roles.length > 0 && m.roles.includes(r)).length }))
+                      .filter(x => x.count > 6);
+                return overloaded.length > 0 ? (
+                  <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ backgroundColor: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: '#fbbf24' }}>
+                    <strong>Too many metrics for {overloaded.map(x => `${x.role} (${x.count})`).join(', ')}:</strong> organisers may find it difficult to rate everyone thoroughly before the next match. From testing, keeping it to 6 or fewer per role makes for a smoother session.
+                  </div>
+                ) : null;
+              })()}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -931,6 +1120,7 @@ const PreTrialPage: React.FC = () => {
         {/* Discord Integration Section */}
         {trial?.status !== 'in_progress' && (
           <div
+            data-demo="demo-discord"
             className="mb-6 rounded-xl border overflow-hidden"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -982,6 +1172,57 @@ const PreTrialPage: React.FC = () => {
                   </p>
                 ) : discordChannels ? (
                   <>
+                  {/* Server selector */}
+                  {(() => {
+                    // Derive server list from all channel types — a server with no
+                    // Discord categories (type 4) but with voice/text channels would
+                    // be invisible if we only scanned allCategories.
+                    const allChans = [
+                      ...(discordChannels.allCategories || discordChannels.categories),
+                      ...(discordChannels.allVoiceChannels || discordChannels.voiceChannels),
+                      ...(discordChannels.allTextChannels || discordChannels.textChannels),
+                    ];
+                    const servers = Array.from(
+                      new Map(allChans.filter(c => c.guild_id).map(c => [
+                        c.guild_id!,
+                        { guild_id: c.guild_id!, guild_name: c.guild_name || null, guild_type: c.guild_type || 'main', game_name: c.game_name || null },
+                      ])).values()
+                    );
+                    if (servers.length <= 1) return null;
+                    return (
+                      <div>
+                        <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+                          Server
+                        </label>
+                        <select
+                          value={selectedServerId || ''}
+                          onChange={(e) => {
+                            const id = e.target.value || null;
+                            setSelectedServerId(id);
+                            setDiscordGuildIdOverride(id);
+                            setDiscordCategoryId('');
+                            setDiscordStagingVoiceId('');
+                            setDiscordAnnouncementsId('');
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border text-sm"
+                          style={{
+                            backgroundColor: homeTheme.background.primary,
+                            borderColor: `${homeTheme.accents.primary}33`,
+                            color: homeTheme.text.primary,
+                          }}
+                        >
+                          <option value="">All servers</option>
+                          {servers.map(s => (
+                            <option key={s.guild_id} value={s.guild_id}>
+                              {s.guild_type === 'game' && s.game_name
+                                ? `${s.game_name} — ${s.guild_name || s.guild_id}`
+                                : s.guild_name || 'Main server'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -989,7 +1230,15 @@ const PreTrialPage: React.FC = () => {
                       </label>
                       <select
                         value={discordCategoryId}
-                        onChange={(e) => setDiscordCategoryId(e.target.value)}
+                        onChange={(e) => {
+                          const newId = e.target.value;
+                          setDiscordCategoryId(newId);
+                          // When no server is explicitly picked, derive guild from the category
+                          if (!selectedServerId && newId) {
+                            const cat = (discordChannels.allCategories || discordChannels.categories).find(c => c.id === newId);
+                            if (cat?.guild_id) setDiscordGuildIdOverride(cat.guild_id);
+                          }
+                        }}
                         className="w-full px-3 py-2 rounded-lg border text-sm"
                         style={{
                           backgroundColor: homeTheme.background.primary,
@@ -998,14 +1247,16 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None (top-level)</option>
-                        {discordChannels.categories.map(c => {
-                          const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
-                          return (
-                            <option key={c.id} value={c.id} disabled={inUse}>
-                              {c.name}{inUse ? ' (in use)' : ''}
-                            </option>
-                          );
-                        })}
+                        {(discordChannels.allCategories || discordChannels.categories)
+                          .filter(c => !selectedServerId || c.guild_id === selectedServerId)
+                          .map(c => {
+                            const inUse = discordChannels.usedCategoryIds?.includes(c.id) && c.id !== discordCategoryId;
+                            return (
+                              <option key={c.id} value={c.id} disabled={inUse}>
+                                {c.name}{inUse ? ' (in use)' : ''}
+                              </option>
+                            );
+                          })}
                       </select>
                       {!discordCategoryId && (
                         <button
@@ -1044,9 +1295,27 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {discordChannels.voiceChannels.map(c => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
+                        {(() => {
+                          const allCats = discordChannels.allCategories || discordChannels.categories;
+                          const allVoice = (discordChannels.allVoiceChannels || discordChannels.voiceChannels)
+                            .filter(c => !selectedServerId || c.guild_id === selectedServerId || !c.guild_id);
+                          const catMap = new Map(allCats.map(c => [c.id, c.name]));
+                          const groups = new Map<string, { catName: string | null; channels: typeof allVoice }>();
+                          allVoice.forEach(ch => {
+                            const key = ch.parentId || '__none__';
+                            if (!groups.has(key)) groups.set(key, { catName: ch.parentId ? (catMap.get(ch.parentId) || null) : null, channels: [] });
+                            groups.get(key)!.channels.push(ch);
+                          });
+                          return Array.from(groups.values()).map((group, gi) =>
+                            group.catName ? (
+                              <optgroup key={gi} label={group.catName}>
+                                {group.channels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                              </optgroup>
+                            ) : (
+                              group.channels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)
+                            )
+                          );
+                        })()}
                       </select>
                       {!discordStagingVoiceId && (
                         <button
@@ -1085,9 +1354,27 @@ const PreTrialPage: React.FC = () => {
                         }}
                       >
                         <option value="">None</option>
-                        {discordChannels.textChannels.map(c => (
-                          <option key={c.id} value={c.id}>#{c.name}</option>
-                        ))}
+                        {(() => {
+                          const allCats = discordChannels.allCategories || discordChannels.categories;
+                          const allText = (discordChannels.allTextChannels || discordChannels.textChannels)
+                            .filter(c => !selectedServerId || c.guild_id === selectedServerId || !c.guild_id);
+                          const catMap = new Map(allCats.map(c => [c.id, c.name]));
+                          const groups = new Map<string, { catName: string | null; channels: typeof allText }>();
+                          allText.forEach(ch => {
+                            const key = ch.parentId || '__none__';
+                            if (!groups.has(key)) groups.set(key, { catName: ch.parentId ? (catMap.get(ch.parentId) || null) : null, channels: [] });
+                            groups.get(key)!.channels.push(ch);
+                          });
+                          return Array.from(groups.values()).map((group, gi) =>
+                            group.catName ? (
+                              <optgroup key={gi} label={group.catName}>
+                                {group.channels.map(c => <option key={c.id} value={c.id}>#{c.name}</option>)}
+                              </optgroup>
+                            ) : (
+                              group.channels.map(c => <option key={c.id} value={c.id}>#{c.name}</option>)
+                            )
+                          );
+                        })()}
                       </select>
                       {!discordAnnouncementsId && (
                         <button
@@ -1127,6 +1414,7 @@ const PreTrialPage: React.FC = () => {
         )}
 
         {/* Player List */}
+        <div data-demo="demo-seeding">
         {signups.length === 0 ? (
           <div
             className="text-center py-12 rounded-xl border"
@@ -1157,6 +1445,7 @@ const PreTrialPage: React.FC = () => {
           </div>
         )}
       </div>
+        </div>{/* end demo-seeding */}
     </div>
   );
 };

@@ -52,6 +52,20 @@ export interface CommitteeTeamPlayer {
   joined_at: string;
 }
 
+export interface TeamPendingInvite {
+  id: number;
+  discord_username: string;
+  invited_at: string;
+  invited_by_name: string | null;
+}
+
+export interface DiscordRole {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+}
+
 export interface TeamCategory {
   category_id: number;
   uni_id: number;
@@ -103,24 +117,35 @@ export interface TrialSignup {
 }
 
 export interface TrialObserverToken {
-  token_id: number;
+  token_id: string;
   label: string | null;
   token: string;
   created_at: string;
+  expires_at: string | null;
+  is_revoked: boolean;
 }
 
 export interface WelfareTicket {
   ticket_id: number;
-  title: string;
-  description: string | null;
-  status: string;
-  priority: string;
-  assigned_to: number | null;
-  assigned_username: string | null;
-  created_by: number;
-  reporter_username: string;
+  ticket_ref: string;
+  subject: string;
+  description: string;
+  category: string;
+  urgency: 'low' | 'medium' | 'high';
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  is_anonymous: boolean;
   created_at: string;
   updated_at: string;
+  resolved_at: string | null;
+  discord_thread_id: string | null;
+  subject_user_id: number | null;
+  subject_username: string | null;
+  subject_display_name: string | null;
+  reporter_id: number | null;
+  reporter_username: string | null;
+  reporter_display_name: string | null;
+  assigned_to: number | null;
+  assigned_display_name: string | null;
 }
 
 export interface WelfareNote {
@@ -190,11 +215,17 @@ export interface HandoverPayload {
 
 export interface AuditLogEntry {
   log_id: number;
+  action_type: string;
+  target_type: string | null;
+  target_id: number | null;
+  details: any;
+  created_at: string;
   user_id: number;
   username: string;
-  action: string;
-  details: Record<string, unknown> | null;
-  created_at: string;
+  display_name: string;
+  avatar_url: string | null;
+  target_username: string | null;
+  target_display_name: string | null;
 }
 
 export interface UniversityUser {
@@ -326,6 +357,50 @@ export async function removeMemberRole(uniId: number, userId: number, roleId: nu
     credentials: 'include',
   });
   return parseResponse<void>(res);
+}
+
+// ─── Pending Committee Invites ────────────────────────────────────────────────
+
+export interface PendingInvite {
+  id: number;
+  discord_username: string;
+  role_id: number;
+  role_name: string;
+  invited_by_name: string | null;
+  created_at: string;
+}
+
+export async function getPendingInvites(uniId: number): Promise<{ invites: PendingInvite[] }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending`, { credentials: 'include' });
+  return parseResponse<{ invites: PendingInvite[] }>(res);
+}
+
+export async function addPendingInvite(uniId: number, discordUsername: string, roleId: number): Promise<{ success: boolean; id: number }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_username: discordUsername, role_id: roleId }),
+  });
+  return parseResponse<{ success: boolean; id: number }>(res);
+}
+
+export async function cancelPendingInvite(uniId: number, inviteId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending/${inviteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function updatePendingInvite(uniId: number, inviteId: number, roleId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/members/pending/${inviteId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role_id: roleId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
 }
 
 export async function updateMemberDescription(uniId: number, userId: number, roleId: number, custom_description: string | null): Promise<{ success: boolean }> {
@@ -462,6 +537,68 @@ export async function setTeamCaptain(uniId: number, teamId: number, userId: numb
   return parseResponse<{ success: boolean }>(res);
 }
 
+export async function setTeamDiscordRole(uniId: number, teamId: number, discordRoleId: string | null, discordRoleGuildId?: string | null): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/discord-role`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_role_id: discordRoleId, discord_role_guild_id: discordRoleGuildId ?? null }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setTeamScrimChannel(uniId: number, teamId: number, scrimChannelId: string | null): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/scrim-channel`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scrim_channel_id: scrimChannelId }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function setTeamScrimNotifications(
+  uniId: number,
+  teamId: number,
+  notifications: { open_requests: boolean; incoming_challenges: boolean }
+): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/scrim-notifications`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scrim_notifications: notifications }),
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function getTeamPendingInvites(uniId: number, teamId: number): Promise<{ invites: TeamPendingInvite[] }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites`, { credentials: 'include' });
+  return parseResponse<{ invites: TeamPendingInvite[] }>(res);
+}
+
+export async function addTeamPendingInvite(uniId: number, teamId: number, discordUsername: string): Promise<{ success: boolean; direct_add: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discord_username: discordUsername }),
+  });
+  return parseResponse<{ success: boolean; direct_add: boolean }>(res);
+}
+
+export async function removeTeamPendingInvite(uniId: number, teamId: number, inviteId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/pending-invites/${inviteId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getDiscordRoles(uniId: number): Promise<{ roles: DiscordRole[] }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/roles`, { credentials: 'include' });
+  return parseResponse<{ roles: DiscordRole[] }>(res);
+}
+
 export async function assignTeamCategory(uniId: number, teamId: number, categoryId: number | null, categoryRank?: number | null): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/teams/${teamId}/category`, {
     method: 'PUT',
@@ -570,7 +707,7 @@ export async function createTrial(uniId: number, payload: Record<string, unknown
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ trial: TrialSession }>(res);
+  return parseResponse<{ success: boolean; trial_session_id: number; public_url: string; message: string }>(res);
 }
 
 export async function updateTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -768,12 +905,40 @@ export async function unlinkDiscordGuild(uniId: number): Promise<void> {
   return parseResponse<void>(res);
 }
 
+export interface DiscordChannelEntry {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  categoryName?: string | null;
+  guild_id?: string;
+  guild_name?: string;
+  guild_type?: 'main' | 'game';
+  game_id?: number | null;
+  game_name?: string | null;
+}
+
 export interface DiscordChannelMap {
-  categories: { id: string; name: string }[];
-  voiceChannels: { id: string; name: string; parentId?: string | null }[];
-  textChannels: { id: string; name: string; parentId?: string | null }[];
-  forumChannels?: { id: string; name: string; parentId?: string | null }[];
+  categories: DiscordChannelEntry[];
+  voiceChannels: DiscordChannelEntry[];
+  textChannels: DiscordChannelEntry[];
+  forumChannels?: DiscordChannelEntry[];
   usedCategoryIds?: string[];
+  // Multi-server fields
+  allCategories?: DiscordChannelEntry[];
+  allVoiceChannels?: DiscordChannelEntry[];
+  allTextChannels?: DiscordChannelEntry[];
+  allForumChannels?: DiscordChannelEntry[];
+}
+
+export interface GameDiscordServer {
+  id: number;
+  game_id: number;
+  game_name: string;
+  guild_id: string;
+  guild_name: string | null;
+  guild_icon: string | null;
+  linked_at: string;
+  bot_present?: boolean;
 }
 
 export async function getDiscordChannels(uniId: number): Promise<DiscordChannelMap> {
@@ -781,14 +946,48 @@ export async function getDiscordChannels(uniId: number): Promise<DiscordChannelM
   return parseResponse<DiscordChannelMap>(res);
 }
 
+export async function getGameDiscordServers(uniId: number): Promise<{ servers: GameDiscordServer[] }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers`, { credentials: 'include' });
+  return parseResponse<{ servers: GameDiscordServer[] }>(res);
+}
+
+export async function linkGameDiscordServer(uniId: number, gameId: number, guildId: string): Promise<{ success: boolean; server: GameDiscordServer }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ game_id: gameId, guild_id: guildId }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (data.error === 'bot_not_in_guild') {
+      throw new BotNotInGuildError(data.inviteUrl);
+    }
+  }
+  return parseResponse<{ success: boolean; server: GameDiscordServer }>(res);
+}
+
+export async function unlinkGameDiscordServer(uniId: number, gameId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getGameDiscordChannels(uniId: number, gameId: number): Promise<DiscordChannelMap & { guild_id: string; guild_name: string; game_id: number; game_name: string }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}/channels`, { credentials: 'include' });
+  return parseResponse<DiscordChannelMap & { guild_id: string; guild_name: string; game_id: number; game_name: string }>(res);
+}
+
+export async function getGameDiscordRoles(uniId: number, gameId: number): Promise<{ roles: DiscordRole[]; guild_id: string; guild_name: string }> {
+  const res = await fetch(`/api/committee/${uniId}/discord/game-servers/${gameId}/roles`, { credentials: 'include' });
+  return parseResponse<{ roles: DiscordRole[]; guild_id: string; guild_name: string }>(res);
+}
+
 export async function getDiscordCommitteeChannels(uniId: number): Promise<DiscordChannelMap> {
   const res = await fetch(`/api/committee/${uniId}/discord/committee-channels`, { credentials: 'include' });
   return parseResponse<DiscordChannelMap>(res);
-}
-
-export async function getDiscordRoles(uniId: number): Promise<{ roles: { id: string; name: string }[] }> {
-  const res = await fetch(`/api/committee/${uniId}/discord/roles`, { credentials: 'include' });
-  return parseResponse<{ roles: { id: string; name: string }[] }>(res);
 }
 
 export async function getDiscordEvents(uniId: number): Promise<{ events: DiscordEvent[] }> {
@@ -944,7 +1143,7 @@ export async function createEvent(uniId: number, payload: Record<string, unknown
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ event: unknown }>(res);
+  return parseResponse<{ event: { event_id: number } & Record<string, unknown> }>(res);
 }
 
 export async function updateEvent(uniId: number, eventId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -1030,9 +1229,40 @@ export async function getAuditLog(uniId: number, limit: number, offset: number):
 
 // ─── Trial Session Live Management ───────────────────────────────────────────
 
-export async function getPreTrialData(uniId: number, trialSessionId: number): Promise<Record<string, unknown>> {
+export interface PreTrialDiscordConfig {
+  guildId: string | null;
+  defaultGuildId?: string | null;
+  defaultCategoryId?: string;
+  defaultStagingVoiceId?: string;
+  defaultAnnouncementsId?: string;
+}
+
+export interface PreTrialMetric {
+  id?: string;
+  field_id?: string;
+  name?: string;
+  label?: string;
+  roles?: string[];
+  weight?: number;
+}
+
+export interface PreTrialTemplateSettings {
+  metrics?: PreTrialMetric[];
+  metric_weight?: number;
+}
+
+export interface PreTrialData {
+  trial: TrialSession | null;
+  teamSize: number | null;
+  roleNames: string[];
+  templateSettings: PreTrialTemplateSettings | null;
+  discordConfig: PreTrialDiscordConfig | null;
+  signups: Record<string, unknown>[];
+}
+
+export async function getPreTrialData(uniId: number, trialSessionId: number): Promise<PreTrialData> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/pre-trial`, { credentials: 'include' });
-  return parseResponse<Record<string, unknown>>(res);
+  return parseResponse<PreTrialData>(res);
 }
 
 export async function startTrial(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -1050,14 +1280,14 @@ export async function getActiveTrialSession(uniId: number, trialSessionId: numbe
   return parseResponse<Record<string, unknown>>(res);
 }
 
-export async function saveTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
+export async function saveTeams(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean; createdTeams: any[]; warnings: string[] }> {
   const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/save-teams`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseResponse<{ success: boolean }>(res);
+  return parseResponse<{ success: boolean; createdTeams: any[]; warnings: string[] }>(res);
 }
 
 export async function summonToStaging(uniId: number, trialSessionId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -1239,6 +1469,7 @@ export interface CreateMeetingPayload {
   voice_channel_id?: string | null;
   notify_channel_id?: string | null;
   invitee_user_ids: number[];
+  manual_attendees?: string[];
   reminders: { hours_before: number; label: string }[];
 }
 
@@ -1446,6 +1677,38 @@ export async function reviewAlumniApplication(
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, review_notes: reviewNotes || null }),
+  });
+  return parseResponse(res);
+}
+
+// ─── Quick role setup wizard ──────────────────────────────────────────────────
+
+export async function getRoleSetupStatus(uniId: number): Promise<{ show: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/setup-status`, { credentials: 'include' });
+  return parseResponse(res);
+}
+
+export async function dismissRoleSetup(uniId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/setup-dismiss`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse(res);
+}
+
+export interface BulkRoleEntry {
+  role_name: string;
+  role_description?: string;
+  role_order?: number;
+  permissions?: string[];
+}
+
+export async function bulkCreateRoles(uniId: number, roles: BulkRoleEntry[]): Promise<{ created: { role_id: number; role_name: string }[] }> {
+  const res = await fetch(`/api/committee/${uniId}/roles/bulk-create`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ roles }),
   });
   return parseResponse(res);
 }
