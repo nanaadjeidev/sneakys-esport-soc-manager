@@ -145,7 +145,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [profilesError, setProfilesError] = useState('');
   const [showProfileForm, setShowProfileForm] = useState(false);
   const [editingProfile, setEditingProfile] = useState<WelfareSubjectProfile | null>(null);
-  const [profileForm, setProfileForm] = useState({ display_name: '', linked_user_id: '', notes: '' });
+  const [profileForm, setProfileForm] = useState({ display_name: '', linked_username: '', notes: '' });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileFormError, setProfileFormError] = useState('');
   const [expandedProfileId, setExpandedProfileId] = useState<number | null>(null);
@@ -365,12 +365,12 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       setEditingProfile(profile);
       setProfileForm({
         display_name: profile.display_name,
-        linked_user_id: String(profile.linked_user_id ?? ''),
+        linked_username: profile.linked_username ?? '',
         notes: profile.notes ?? '',
       });
     } else {
       setEditingProfile(null);
-      setProfileForm({ display_name: '', linked_user_id: '', notes: '' });
+      setProfileForm({ display_name: '', linked_username: '', notes: '' });
     }
     setProfileFormError('');
     setShowProfileForm(true);
@@ -388,7 +388,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setProfileFormError('');
     const payload = {
       display_name: profileForm.display_name.trim(),
-      linked_user_id: profileForm.linked_user_id ? parseInt(profileForm.linked_user_id) : null,
+      linked_username: profileForm.linked_username.trim() || null,
       notes: profileForm.notes.trim() || null,
     };
     try {
@@ -759,12 +759,12 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                 </div>
                 <div>
                   <label className="text-xs font-medium block mb-1" style={{ color: homeTheme.text.muted }}>
-                    Linked Platform User ID <span style={{ color: homeTheme.text.muted }}>(optional)</span>
+                    Platform username <span style={{ color: homeTheme.text.muted }}>(optional — links to a society member)</span>
                   </label>
                   <input className="w-full px-3 py-2 rounded-lg border outline-none text-sm" style={inputStyle}
-                    value={profileForm.linked_user_id} type="number"
-                    onChange={e => setProfileForm(f => ({ ...f, linked_user_id: e.target.value }))}
-                    placeholder="User ID (if on platform)" />
+                    value={profileForm.linked_username}
+                    onChange={e => setProfileForm(f => ({ ...f, linked_username: e.target.value }))}
+                    placeholder="e.g. sneaky123" />
                 </div>
               </div>
               <div>

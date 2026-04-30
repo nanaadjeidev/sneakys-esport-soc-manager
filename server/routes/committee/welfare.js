@@ -75,7 +75,7 @@ const WelfareUpdateBody = z.object({
 
 const ProfileBody = z.object({
   display_name: z.string().min(1).max(200).transform(s => sanitizeText(s)),
-  linked_user_id: z.coerce.number().int().positive().optional().nullable(),
+  linked_username: z.string().max(50).optional().nullable(),
   notes: z.string().max(5000).optional().nullable().transform(s => (s ? sanitizeText(s) : s)),
 });
 
@@ -427,24 +427,27 @@ router.get('/welfare-subject-profiles', validate(UniParam, 'params'), async (req
 router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(ProfileBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
-  const { display_name, linked_user_id, notes } = req.body;
+  const { display_name, linked_username, notes } = req.body;
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    // If linking a user, verify they belong to this uni
-    if (linked_user_id) {
-      const membership = await req.db.query(
-        `SELECT 1 FROM university_member WHERE user_id = $1 AND uni_id = $2`,
-        [linked_user_id, uni_id]
+    let linkedUserId = null;
+    if (linked_username) {
+      const userRow = await req.db.query(
+        `SELECT u.user_id FROM "User" u
+         JOIN university_member um ON um.user_id = u.user_id
+         WHERE u.username = $1 AND um.uni_id = $2 AND u.is_deleted = FALSE LIMIT 1`,
+        [linked_username.trim(), uni_id]
       );
-      if (!membership.rows[0]) return sendError(res, 400, 'User is not a member of this society');
+      if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
+      linkedUserId = userRow.rows[0].user_id;
     }
 
     const result = await req.db.query(
       `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id, notes, created_by)
        VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [uni_id, display_name, linked_user_id || null, notes || null, req.session.userId]
+      [uni_id, display_name, linkedUserId, notes || null, req.session.userId]
     );
     logger.info('welfare.profile.created', ctx(req, { profileId: result.rows[0].profile_id, uniId: uni_id }));
     res.status(201).json({ profile: result.rows[0] });
@@ -460,33 +463,40 @@ router.post('/welfare-subject-profiles', validate(UniParam, 'params'), validate(
 router.patch('/welfare-subject-profiles/:profile_id', validate(ProfileParams, 'params'), validate(ProfileBody.partial()), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, profile_id } = req.params;
-  const { display_name, linked_user_id, notes } = req.body;
+  const { display_name, linked_username, notes } = req.body;
+  const hasLinkedUsername = Object.prototype.hasOwnProperty.call(req.body, 'linked_username');
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    if (linked_user_id) {
-      const membership = await req.db.query(
-        `SELECT 1 FROM university_member WHERE user_id = $1 AND uni_id = $2`,
-        [linked_user_id, uni_id]
-      );
-      if (!membership.rows[0]) return sendError(res, 400, 'User is not a member of this society');
+    let linkedUserId = undefined; // undefined = don't touch the column
+    if (hasLinkedUsername) {
+      if (!linked_username) {
+        linkedUserId = null; // explicitly clearing the link
+      } else {
+        const userRow = await req.db.query(
+          `SELECT u.user_id FROM "User" u
+           JOIN university_member um ON um.user_id = u.user_id
+           WHERE u.username = $1 AND um.uni_id = $2 AND u.is_deleted = FALSE LIMIT 1`,
+          [linked_username.trim(), uni_id]
+        );
+        if (!userRow.rows[0]) return sendError(res, 400, `No member found with username "${linked_username.trim()}"`);
+        linkedUserId = userRow.rows[0].user_id;
+      }
     }
 
     const result = await req.db.query(
       `UPDATE welfare_subject_profile
        SET display_name   = COALESCE($1, display_name),
-           linked_user_id = CASE WHEN $2::integer IS NOT NULL THEN $2::integer
-                                 WHEN $2 IS NULL AND $3 THEN NULL
-                                 ELSE linked_user_id END,
+           linked_user_id = CASE WHEN $2 THEN $3::integer ELSE linked_user_id END,
            notes          = COALESCE($4, notes),
            updated_at     = NOW()
        WHERE profile_id = $5 AND uni_id = $6
        RETURNING *`,
       [
         display_name || null,
-        linked_user_id ?? null,
-        Object.prototype.hasOwnProperty.call(req.body, 'linked_user_id'),
+        hasLinkedUsername,
+        linkedUserId ?? null,
         notes ?? null,
         profile_id,
         uni_id,

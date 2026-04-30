@@ -935,7 +935,7 @@ export async function getWelfareSubjectProfiles(uniId: number): Promise<{ profil
 
 export async function createWelfareSubjectProfile(
   uniId: number,
-  payload: { display_name: string; linked_user_id?: number | null; notes?: string | null }
+  payload: { display_name: string; linked_username?: string | null; notes?: string | null }
 ): Promise<{ profile: WelfareSubjectProfile }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles`, {
     method: 'POST',
@@ -949,7 +949,7 @@ export async function createWelfareSubjectProfile(
 export async function updateWelfareSubjectProfile(
   uniId: number,
   profileId: number,
-  payload: { display_name?: string; linked_user_id?: number | null; notes?: string | null }
+  payload: { display_name?: string; linked_username?: string | null; notes?: string | null }
 ): Promise<{ profile: WelfareSubjectProfile }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}`, {
     method: 'PATCH',
