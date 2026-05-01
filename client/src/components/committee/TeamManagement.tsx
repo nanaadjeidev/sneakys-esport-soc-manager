@@ -799,7 +799,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
             </div>
 
             {/* Body */}
-            <div className="p-5 overflow-y-auto space-y-6">
+            <div className="p-5 overflow-y-auto overflow-x-hidden space-y-6">
 
               {/* Roster */}
               <div>
@@ -979,7 +979,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                 ) : (discordRoles.length === 0 && gameServerRoles.length === 0) ? (
                   <p className="text-xs" style={{ color: homeTheme.text.muted }}>No Discord server linked, or bot unavailable.</p>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <select
                       value={selectedDiscordRoleId ?? ''}
                       onChange={e => {
@@ -989,7 +989,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                         handleSaveDiscordRole(roleId, guildId);
                       }}
                       disabled={savingDiscordRole}
-                      className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                      className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border outline-none text-sm"
                       style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
                     >
                       <option value="">No role linked</option>
@@ -1037,12 +1037,12 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                   </p>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <select
                         value={selectedScrimChannelId ?? ''}
                         onChange={e => handleSaveScrimChannel(e.target.value || null)}
                         disabled={savingScrimChannel}
-                        className="flex-1 px-2 py-1.5 rounded-lg border outline-none text-sm"
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border outline-none text-sm"
                         style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
                       >
                         <option value="">No channel set</option>
