@@ -621,7 +621,7 @@ export async function deleteOldServerLogs(olderThanDays: number): Promise<{ dele
 // ─── Admin Stats ─────────────────────────────────────────────────────────────
 
 export async function getAdminStats(): Promise<AdminStats> {
-  const res = await fetch('/api/admin/stats', { credentials: 'include' });
+  const res = await fetch('/api/admin/analytics', { credentials: 'include' });
   return parseResponse<AdminStats>(res);
 }
 
