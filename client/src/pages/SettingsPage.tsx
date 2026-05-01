@@ -460,6 +460,7 @@ const SettingsPage = () => {
       } as Settings) : prev);
       setUniEmail('');
       setVerifyCode('');
+      await refreshUser();
     } catch (e) {
       setUniFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Verification failed' });
     } finally {
