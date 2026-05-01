@@ -70,7 +70,6 @@ const WelfareUpdateBody = z.object({
   status: z.enum(['open', 'in_progress', 'resolved', 'closed']).optional(),
   urgency: z.enum(['low', 'medium', 'high']).optional(),
   assigned_to: z.coerce.number().int().positive().optional().nullable(),
-  subject_profile_id: z.coerce.number().int().positive().optional().nullable(),
 });
 
 const ProfileBody = z.object({
@@ -108,7 +107,7 @@ router.get('/welfare-tickets', async (req, res) => {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
-    const { status, category, page = '1', limit = '25', unlinked, search } = req.query;
+    const { status, category, page = '1', limit = '25', unlinked, search, not_linked_to_profile } = req.query;
     const limitNum = Math.min(Math.max(parseInt(limit) || 25, 1), 100);
     const offset = (Math.max(parseInt(page) || 1, 1) - 1) * limitNum;
 
@@ -118,7 +117,16 @@ router.get('/welfare-tickets', async (req, res) => {
 
     if (status) { conditions.push(`wt.status = $${p++}`); values.push(status); }
     if (category) { conditions.push(`wt.category = $${p++}`); values.push(category); }
-    if (unlinked === 'true') { conditions.push('wt.subject_profile_id IS NULL'); }
+    if (unlinked === 'true') {
+      conditions.push('NOT EXISTS (SELECT 1 FROM welfare_ticket_profile WHERE ticket_id = wt.ticket_id)');
+    }
+    if (not_linked_to_profile) {
+      const nlpId = parseInt(not_linked_to_profile);
+      if (!isNaN(nlpId)) {
+        conditions.push(`NOT EXISTS (SELECT 1 FROM welfare_ticket_profile WHERE ticket_id = wt.ticket_id AND profile_id = $${p++})`);
+        values.push(nlpId);
+      }
+    }
     if (search && search.trim()) {
       conditions.push(`(wt.subject ILIKE $${p} OR wt.ticket_ref ILIKE $${p} OR wt.description ILIKE $${p})`);
       values.push(`%${search.trim()}%`);
@@ -130,11 +138,14 @@ router.get('/welfare-tickets', async (req, res) => {
     const [ticketResult, countResult, uniResult] = await Promise.all([
       req.db.query(
         `SELECT wt.*,
-                ua.display_name  AS assigned_display_name,
-                sp.display_name  AS subject_profile_name
+                ua.display_name AS assigned_display_name,
+                (SELECT json_agg(json_build_object('profile_id', sp.profile_id, 'display_name', sp.display_name)
+                                 ORDER BY sp.display_name)
+                 FROM welfare_ticket_profile wtp
+                 JOIN welfare_subject_profile sp ON sp.profile_id = wtp.profile_id
+                 WHERE wtp.ticket_id = wt.ticket_id) AS linked_profiles
          FROM welfare_ticket wt
          LEFT JOIN "User" ua ON wt.assigned_to = ua.user_id
-         LEFT JOIN welfare_subject_profile sp ON wt.subject_profile_id = sp.profile_id
          WHERE ${where} ORDER BY wt.created_at DESC
          LIMIT $${p} OFFSET $${p + 1}`,
         [...values, limitNum, offset]
@@ -217,12 +228,18 @@ router.post('/welfare-tickets', validate(UniParam, 'params'), validate(WelfareCr
     const result = await req.db.query(
       `INSERT INTO welfare_ticket
          (ticket_ref, uni_id, subject, description, category, urgency,
-          subject_user_id, subject_profile_id, reporter_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+          subject_user_id, reporter_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [ticketRef, uni_id, subject, description, category, urgency,
-       subjectUserId, subjectProfileId, req.session.userId]
+       subjectUserId, req.session.userId]
     );
     const ticket = result.rows[0];
+    if (subjectProfileId) {
+      await req.db.query(
+        `INSERT INTO welfare_ticket_profile (ticket_id, profile_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [ticket.ticket_id, subjectProfileId]
+      );
+    }
     logger.info('welfare.ticket.created', ctx(req, { category: 'welfare', ticketRef, uniId: uni_id }));
     res.status(201).json({ ticket });
   } catch (error) {
@@ -237,36 +254,79 @@ router.post('/welfare-tickets', validate(UniParam, 'params'), validate(WelfareCr
 router.patch('/welfare-tickets/:ticket_id', validate(UniTicketParams, 'params'), validate(WelfareUpdateBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id } = req.params;
-  const { status, urgency, assigned_to, subject_profile_id } = req.body;
+  const { status, urgency, assigned_to } = req.body;
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
     const result = await req.db.query(
       `UPDATE welfare_ticket
-       SET status             = COALESCE($1, status),
-           urgency            = COALESCE($2, urgency),
-           assigned_to        = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END,
-           subject_profile_id = CASE WHEN $4::integer IS NOT NULL THEN $4::integer
-                                     WHEN $4 IS NULL AND $5 THEN NULL
-                                     ELSE subject_profile_id END,
-           updated_at         = NOW()
-       WHERE ticket_id = $6 AND uni_id = $7 RETURNING *`,
-      [
-        status || null,
-        urgency || null,
-        assigned_to || null,
-        subject_profile_id ?? null,
-        Object.prototype.hasOwnProperty.call(req.body, 'subject_profile_id'),
-        ticket_id,
-        uni_id,
-      ]
+       SET status      = COALESCE($1, status),
+           urgency     = COALESCE($2, urgency),
+           assigned_to = CASE WHEN $3::integer IS NOT NULL THEN $3::integer ELSE assigned_to END,
+           updated_at  = NOW()
+       WHERE ticket_id = $4 AND uni_id = $5 RETURNING *`,
+      [status || null, urgency || null, assigned_to || null, ticket_id, uni_id]
     );
     logger.info('welfare.ticket.updated', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id }));
     res.json({ ticket: result.rows[0] });
   } catch (error) {
     logger.error('welfare.ticket.update_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, uniId: uni_id, error: error.message }));
     sendError(res, 500, 'Failed to update ticket');
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/link-profile
+ * Link a ticket to a subject profile (many-to-many).
+ */
+router.post('/welfare-tickets/:ticket_id/link-profile', validate(UniTicketParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+  const profileId = parseInt(req.body?.profile_id);
+  if (!profileId || isNaN(profileId)) return sendError(res, 400, 'profile_id is required');
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const [ticketRow, profileRow] = await Promise.all([
+      req.db.query('SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2', [ticket_id, uni_id]),
+      req.db.query('SELECT profile_id, display_name FROM welfare_subject_profile WHERE profile_id = $1 AND uni_id = $2', [profileId, uni_id]),
+    ]);
+    if (!ticketRow.rows[0]) return sendError(res, 404, 'Ticket not found');
+    if (!profileRow.rows[0]) return sendError(res, 404, 'Profile not found');
+
+    await req.db.query(
+      `INSERT INTO welfare_ticket_profile (ticket_id, profile_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [ticket_id, profileId]
+    );
+    logger.info('welfare.ticket.profile_linked', ctx(req, { ticketId: ticket_id, profileId, uniId: uni_id }));
+    res.json({ message: 'Linked' });
+  } catch (error) {
+    sendError(res, 500, 'Failed to link profile');
+  }
+});
+
+/**
+ * DELETE /api/committee/:uni_id/welfare-tickets/:ticket_id/link-profile/:profile_id
+ * Unlink a ticket from a subject profile.
+ */
+router.delete('/welfare-tickets/:ticket_id/link-profile/:profile_id', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id, profile_id } = req.params;
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    const result = await req.db.query(
+      `DELETE FROM welfare_ticket_profile WHERE ticket_id = $1 AND profile_id = $2 RETURNING ticket_id`,
+      [ticket_id, profile_id]
+    );
+    if (!result.rows[0]) return sendError(res, 404, 'Link not found');
+    logger.info('welfare.ticket.profile_unlinked', ctx(req, { ticketId: ticket_id, profileId: profile_id, uniId: uni_id }));
+    res.json({ message: 'Unlinked' });
+  } catch (error) {
+    sendError(res, 500, 'Failed to unlink profile');
   }
 });
 
@@ -486,10 +546,10 @@ router.get('/welfare-subject-profiles', validate(UniParam, 'params'), async (req
               u.display_name AS linked_user_display_name,
               COALESCE(u.username, sp.pending_linked_username) AS linked_username,
               (sp.linked_user_id IS NOT NULL) AS is_registered,
-              COUNT(wt.ticket_id)::int AS ticket_count
+              COUNT(wtp.ticket_id)::int AS ticket_count
        FROM welfare_subject_profile sp
        LEFT JOIN "User" u ON sp.linked_user_id = u.user_id
-       LEFT JOIN welfare_ticket wt ON wt.subject_profile_id = sp.profile_id
+       LEFT JOIN welfare_ticket_profile wtp ON wtp.profile_id = sp.profile_id
        WHERE sp.uni_id = $1
        GROUP BY sp.profile_id, u.display_name, u.username
        ORDER BY sp.display_name ASC`,
@@ -644,11 +704,15 @@ router.get('/welfare-subject-profiles/:profile_id/tickets', validate(ProfilePara
     const result = await req.db.query(
       `SELECT wt.*,
               ua.display_name AS assigned_display_name,
-              sp.display_name AS subject_profile_name
+              (SELECT json_agg(json_build_object('profile_id', sp2.profile_id, 'display_name', sp2.display_name)
+                               ORDER BY sp2.display_name)
+               FROM welfare_ticket_profile wtp2
+               JOIN welfare_subject_profile sp2 ON sp2.profile_id = wtp2.profile_id
+               WHERE wtp2.ticket_id = wt.ticket_id) AS linked_profiles
        FROM welfare_ticket wt
+       JOIN welfare_ticket_profile wtp ON wtp.ticket_id = wt.ticket_id
        LEFT JOIN "User" ua ON wt.assigned_to = ua.user_id
-       LEFT JOIN welfare_subject_profile sp ON wt.subject_profile_id = sp.profile_id
-       WHERE wt.subject_profile_id = $1 AND wt.uni_id = $2
+       WHERE wtp.profile_id = $1 AND wt.uni_id = $2
        ORDER BY wt.created_at DESC`,
       [profile_id, uni_id]
     );
@@ -676,8 +740,9 @@ router.get('/welfare-subject-profiles/:profile_id/evidence', validate(ProfilePar
               wt.ticket_ref, wt.subject AS ticket_subject
        FROM welfare_ticket_attachment wta
        JOIN welfare_ticket wt ON wta.ticket_id = wt.ticket_id
+       JOIN welfare_ticket_profile wtp ON wtp.ticket_id = wt.ticket_id
        LEFT JOIN "User" u ON wta.uploaded_by = u.user_id
-       WHERE wt.subject_profile_id = $1 AND wt.uni_id = $2
+       WHERE wtp.profile_id = $1 AND wt.uni_id = $2
        ORDER BY wt.created_at DESC, wta.created_at ASC`,
       [profile_id, uni_id]
     );
