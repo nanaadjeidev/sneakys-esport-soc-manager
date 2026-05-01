@@ -34,6 +34,7 @@ const WelfareRequestPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [ticketRef, setTicketRef] = useState<string | null>(null);
+  const [submittedAnonymously, setSubmittedAnonymously] = useState(false);
 
   const [form, setForm] = useState({
     subject_username: '',
@@ -80,6 +81,7 @@ const WelfareRequestPage: React.FC = () => {
       const data = await res.json();
       if (!res.ok) { setFormError(data.error || 'Submission failed.'); return; }
       setTicketRef(data.ticket_ref);
+      setSubmittedAnonymously(form.is_anonymous);
       setSubmitted(true);
     } catch {
       setFormError('Submission failed. Please try again.');
@@ -139,8 +141,12 @@ const WelfareRequestPage: React.FC = () => {
         )}
         <p className="text-sm max-w-sm" style={{ color: homeTheme.text.muted }}>
           Your request has been received. The welfare team will review it confidentially.
-          {form.is_anonymous && ' Your identity has not been shared.'}
         </p>
+        {submittedAnonymously && (
+          <p className="text-sm max-w-sm" style={{ color: homeTheme.text.muted }}>
+            Your identity has not been shared with the welfare team.
+          </p>
+        )}
         <button
           onClick={() => navigate(`/university/${slug}`)}
           className="text-sm underline mt-2"
@@ -162,7 +168,7 @@ const WelfareRequestPage: React.FC = () => {
           </p>
           <h1 className="text-2xl font-bold mb-2" style={{ color: homeTheme.text.primary }}>Welfare Request</h1>
           <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-            Submit a welfare concern about a member. All requests are handled confidentially by the welfare team.
+            Submit a welfare concern to the welfare team. All requests are handled confidentially.
           </p>
         </div>
 
@@ -172,7 +178,7 @@ const WelfareRequestPage: React.FC = () => {
           {/* Who is this about */}
           <div>
             <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>
-              Who is this about? <span className="opacity-60">(optional — username)</span>
+              Who is this about? <span className="opacity-60">(optional, username)</span>
             </label>
             <input
               type="text"
@@ -254,7 +260,7 @@ const WelfareRequestPage: React.FC = () => {
               onChange={e => setForm(f => ({ ...f, is_anonymous: e.target.checked }))}
             />
             <span className="text-sm" style={{ color: homeTheme.text.secondary }}>
-              Submit anonymously — the welfare team will not see who submitted this request.
+              Submit anonymously. The welfare team will not see who submitted this request.
             </span>
           </label>
 
