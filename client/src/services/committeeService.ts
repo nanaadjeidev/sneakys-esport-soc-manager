@@ -138,6 +138,7 @@ export interface WelfareTicket {
   updated_at: string;
   resolved_at: string | null;
   discord_thread_id: string | null;
+  discord_guild_id: string | null;
   subject_user_id: number | null;
   subject_username: string | null;
   subject_display_name: string | null;
@@ -853,9 +854,9 @@ export async function deleteTrialObserver(uniId: number, trialSessionId: number,
 
 // ─── Welfare ─────────────────────────────────────────────────────────────────
 
-export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }> {
+export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null; discord_guild_id?: string | null; committee_guild_id?: string | null; uni_slug?: string | null }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
-  return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }>(res);
+  return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null; discord_guild_id?: string | null; committee_guild_id?: string | null; uni_slug?: string | null }>(res);
 }
 
 export async function getUnlinkedWelfareTickets(uniId: number): Promise<{ tickets: WelfareTicket[] }> {

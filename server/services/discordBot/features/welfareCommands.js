@@ -235,9 +235,9 @@ export function createWelfareCommandsFeature() {
           const ticketRef = `WLF-${year}-${String(seqRes.rows[0].n).padStart(3, '0')}`;
 
           await pool.query(
-            `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id)
-             VALUES ($1, $2, $3, $4, 'other', 'medium', $5)`,
-            [ticketRef, uni.uni_id, subject, description, thread.id]
+            `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id, discord_guild_id)
+             VALUES ($1, $2, $3, $4, 'other', 'medium', $5, $6)`,
+            [ticketRef, uni.uni_id, subject, description, thread.id, thread.guildId]
           );
 
           logger.info('discord.welfare.forum_post_imported', { category: 'discord', subject, ticketRef, uniId: uni.uni_id });

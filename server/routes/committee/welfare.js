@@ -141,7 +141,7 @@ router.get('/welfare-tickets', async (req, res) => {
       ),
       req.db.query(`SELECT COUNT(*) FROM welfare_ticket wt WHERE ${where}`, values),
       req.db.query(
-        `SELECT is_premium, welfare_forum_channel_id, discord_guild_id FROM university WHERE uni_id = $1`,
+        `SELECT is_premium, welfare_forum_channel_id, discord_guild_id, committee_guild_id, url_slug FROM university WHERE uni_id = $1`,
         [uni_id]
       ),
     ]);
@@ -153,6 +153,8 @@ router.get('/welfare-tickets', async (req, res) => {
       uni_is_premium: uniRow.is_premium || false,
       welfare_forum_channel_id: uniRow.welfare_forum_channel_id || null,
       discord_guild_id: uniRow.discord_guild_id || null,
+      committee_guild_id: uniRow.committee_guild_id || null,
+      uni_slug: uniRow.url_slug || null,
     });
   } catch (error) {
     logger.error('welfare.ticket.list_failed', ctx(req, { category: 'welfare', uniId: uni_id, error: error?.message || String(error) }));
