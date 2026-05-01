@@ -491,9 +491,12 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [importError, setImportError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '' });
+  const [form, setForm] = useState({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '', create_discord_thread: false });
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  const [creatingThread, setCreatingThread] = useState(false);
+  const [threadError, setThreadError] = useState('');
 
   // ── Detail panel ─────────────────────────────────────────────────────────────
   const [selected, setSelected] = useState<WelfareTicket | null>(null);
@@ -654,14 +657,41 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
     setFormSaving(true);
     setFormError('');
     try {
-      await committeeService.createWelfareTicket(uniId, form as any);
+      const { ticket } = await committeeService.createWelfareTicket(uniId, {
+        subject: form.subject,
+        description: form.description,
+        category: form.category,
+        urgency: form.urgency,
+        subject_username: form.subject_username || undefined,
+      });
+      if (form.create_discord_thread && ticket?.ticket_id && welfareForumChannelId) {
+        try {
+          await committeeService.createWelfareDiscordThread(uniId, ticket.ticket_id);
+        } catch {
+          // Thread creation failure is non-fatal; ticket was already created
+        }
+      }
       setShowForm(false);
-      setForm({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '' });
+      setForm({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '', create_discord_thread: false });
       fetchTickets();
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'An error occurred');
     } finally {
       setFormSaving(false);
+    }
+  };
+
+  const handleCreateThread = async (ticketId: number) => {
+    setCreatingThread(true);
+    setThreadError('');
+    try {
+      const { discord_thread_id, discord_guild_id } = await committeeService.createWelfareDiscordThread(uniId, ticketId);
+      setSelected(prev => prev ? { ...prev, discord_thread_id, discord_guild_id } : prev);
+      setTickets(prev => prev.map(t => t.ticket_id === ticketId ? { ...t, discord_thread_id, discord_guild_id } : t));
+    } catch (e) {
+      setThreadError(e instanceof Error ? e.message : 'Failed to create thread');
+    } finally {
+      setCreatingThread(false);
     }
   };
 
@@ -1020,6 +1050,18 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                   onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
                   placeholder="Full details of the welfare concern..." />
               </div>
+              {uniIsPremium && welfareForumChannelId && (
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.create_discord_thread}
+                    onChange={e => setForm(f => ({ ...f, create_discord_thread: e.target.checked }))}
+                  />
+                  <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                    Also create a Discord forum thread for this ticket
+                  </span>
+                </label>
+              )}
               {formError && <p className="text-sm" style={{ color: '#f87171' }}>{formError}</p>}
               <button onClick={submitNewTicket} disabled={formSaving || !form.subject.trim() || !form.description.trim()}
                 className="px-5 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
@@ -1426,6 +1468,24 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                   </div>
                 );
               })()}
+
+              {/* Create Discord thread for tickets without one */}
+              {!selected.discord_thread_id && uniIsPremium && welfareForumChannelId && (
+                <div>
+                  {threadError && <p className="text-xs mb-1" style={{ color: '#f87171' }}>{threadError}</p>}
+                  <button
+                    onClick={() => handleCreateThread(selected.ticket_id)}
+                    disabled={creatingThread}
+                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg disabled:opacity-50"
+                    style={{ backgroundColor: 'rgba(88,101,242,0.12)', color: '#7289da' }}
+                  >
+                    <svg viewBox="0 0 24 24" width={12} height={12} fill="currentColor">
+                      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/>
+                    </svg>
+                    {creatingThread ? 'Creating...' : 'Create Discord Thread'}
+                  </button>
+                </div>
+              )}
 
               {/* Description */}
               <div>

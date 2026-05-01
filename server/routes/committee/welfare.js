@@ -162,6 +162,75 @@ router.get('/welfare-tickets', async (req, res) => {
   }
 });
 
+const WelfareCreateBody = z.object({
+  subject: z.string().min(1).max(200).transform(s => sanitizeText(s.trim())),
+  description: z.string().min(1).max(3000).transform(s => sanitizeText(s.trim())),
+  category: z.enum(['mental_health', 'conflict', 'attendance', 'academic', 'other']).default('other'),
+  urgency: z.enum(['low', 'medium', 'high']).default('medium'),
+  subject_username: z.string().max(100).optional().nullable(),
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets
+ * Create a new welfare ticket from the committee dashboard.
+ */
+router.post('/welfare-tickets', validate(UniParam, 'params'), validate(WelfareCreateBody), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id } = req.params;
+  const { subject, description, category, urgency, subject_username } = req.body;
+
+  try {
+    const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+    if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+    let subjectUserId = null;
+    let subjectProfileId = null;
+    if (subject_username) {
+      const userRow = await req.db.query(
+        `SELECT user_id FROM "User" WHERE username = $1 AND uni_id = $2 AND is_deleted = FALSE LIMIT 1`,
+        [subject_username.trim(), uni_id]
+      );
+      if (userRow.rows[0]) {
+        subjectUserId = userRow.rows[0].user_id;
+        const existing = await req.db.query(
+          `SELECT profile_id FROM welfare_subject_profile WHERE linked_user_id = $1 AND uni_id = $2 LIMIT 1`,
+          [subjectUserId, uni_id]
+        );
+        if (existing.rows[0]) {
+          subjectProfileId = existing.rows[0].profile_id;
+        } else {
+          const nameRow = await req.db.query(`SELECT display_name FROM "User" WHERE user_id = $1`, [subjectUserId]);
+          const name = nameRow.rows[0]?.display_name || subject_username.trim();
+          const prof = await req.db.query(
+            `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id) VALUES ($1, $2, $3) RETURNING profile_id`,
+            [uni_id, name, subjectUserId]
+          );
+          subjectProfileId = prof.rows[0].profile_id;
+        }
+      }
+    }
+
+    const year = new Date().getFullYear();
+    const seqRes = await req.db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
+    const ticketRef = `WLF-${year}-${String(seqRes.rows[0].n).padStart(3, '0')}`;
+
+    const result = await req.db.query(
+      `INSERT INTO welfare_ticket
+         (ticket_ref, uni_id, subject, description, category, urgency,
+          subject_user_id, subject_profile_id, reporter_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [ticketRef, uni_id, subject, description, category, urgency,
+       subjectUserId, subjectProfileId, req.session.userId]
+    );
+    const ticket = result.rows[0];
+    logger.info('welfare.ticket.created', ctx(req, { category: 'welfare', ticketRef, uniId: uni_id }));
+    res.status(201).json({ ticket });
+  } catch (error) {
+    logger.error('welfare.ticket.create_failed', ctx(req, { category: 'welfare', uniId: uni_id, error: error?.message }));
+    sendError(res, 500, 'Failed to create welfare ticket');
+  }
+});
+
 /**
  * PATCH /api/committee/:uni_id/welfare-tickets/:ticket_id
  */
@@ -615,6 +684,73 @@ router.get('/welfare-subject-profiles/:profile_id/evidence', validate(ProfilePar
     res.json({ attachments: result.rows });
   } catch (error) {
     sendError(res, 500, 'Failed to fetch profile evidence');
+  }
+});
+
+/**
+ * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/create-thread
+ * Create a Discord forum thread for an existing welfare ticket.
+ * Requires the university to have a welfare_forum_channel_id configured.
+ */
+router.post('/welfare-tickets/:ticket_id/create-thread', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, ticket_id } = req.params;
+
+  const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
+  if (!canManage) return res.status(403).json({ error: 'No permission' });
+
+  try {
+    // Fetch ticket + university info together
+    const [ticketRes, uniRes] = await Promise.all([
+      req.db.query(
+        `SELECT ticket_id, ticket_ref, subject, description, discord_thread_id
+         FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2`,
+        [ticket_id, uni_id]
+      ),
+      req.db.query(
+        `SELECT welfare_forum_channel_id, discord_guild_id, committee_guild_id
+         FROM university WHERE uni_id = $1`,
+        [uni_id]
+      ),
+    ]);
+
+    if (!ticketRes.rows.length) return sendError(res, 404, 'Ticket not found');
+    const ticket = ticketRes.rows[0];
+    const uni = uniRes.rows[0];
+
+    if (ticket.discord_thread_id) {
+      return sendError(res, 409, 'This ticket already has a Discord thread linked');
+    }
+    if (!uni?.welfare_forum_channel_id) {
+      return sendError(res, 400, 'No welfare forum channel configured in Discord Settings');
+    }
+
+    const botClient = req.app.locals.discordBot?.client;
+    if (!botClient) return sendError(res, 503, 'Discord bot is unavailable');
+
+    const channel = botClient.channels.cache.get(uni.welfare_forum_channel_id);
+    if (!channel) {
+      return sendError(res, 400, 'Welfare forum channel not found — make sure the bot is in the correct server');
+    }
+
+    const thread = await channel.threads.create({
+      name: ticket.subject.slice(0, 100),
+      message: {
+        content: `**${ticket.ticket_ref}** — ${ticket.subject}\n\n${ticket.description.slice(0, 1800)}`,
+      },
+    });
+
+    await req.db.query(
+      `UPDATE welfare_ticket SET discord_thread_id = $1, discord_guild_id = $2, updated_at = NOW()
+       WHERE ticket_id = $3`,
+      [thread.id, thread.guildId, ticket_id]
+    );
+
+    logger.info('welfare.thread.created', ctx(req, { category: 'welfare', ticketId: ticket_id, threadId: thread.id }));
+    res.json({ discord_thread_id: thread.id, discord_guild_id: thread.guildId });
+  } catch (error) {
+    logger.error('welfare.thread.create_failed', ctx(req, { category: 'welfare', ticketId: ticket_id, error: error?.message }));
+    sendError(res, 500, 'Failed to create Discord thread');
   }
 });
 

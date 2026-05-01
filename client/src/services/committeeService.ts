@@ -864,7 +864,7 @@ export async function getUnlinkedWelfareTickets(uniId: number): Promise<{ ticket
   return parseResponse<{ tickets: WelfareTicket[] }>(res);
 }
 
-export async function createWelfareTicket(uniId: number, payload: { title: string; description?: string | null; priority?: string }): Promise<{ ticket: WelfareTicket }> {
+export async function createWelfareTicket(uniId: number, payload: { subject: string; description: string; category?: string; urgency?: string; subject_username?: string }): Promise<{ ticket: WelfareTicket }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets`, {
     method: 'POST',
     credentials: 'include',
@@ -872,6 +872,14 @@ export async function createWelfareTicket(uniId: number, payload: { title: strin
     body: JSON.stringify(payload),
   });
   return parseResponse<{ ticket: WelfareTicket }>(res);
+}
+
+export async function createWelfareDiscordThread(uniId: number, ticketId: number): Promise<{ discord_thread_id: string; discord_guild_id: string }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/create-thread`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ discord_thread_id: string; discord_guild_id: string }>(res);
 }
 
 export async function updateWelfareTicket(uniId: number, ticketId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
