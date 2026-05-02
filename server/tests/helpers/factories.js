@@ -67,7 +67,7 @@ export async function createWelfareTicket(pool, uniId, reporterId, overrides = {
   const description = overrides.description ?? 'Test welfare description content';
   const status = overrides.status ?? 'open';
   const urgency = overrides.urgency ?? 'low';
-  const category = overrides.category ?? 'other';
+  const category = overrides.category ?? 'mental_health';
   const ticketRef = overrides.ticket_ref ?? `REF-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 
   const res = await pool.query(

@@ -59,7 +59,7 @@ describe('Committee Welfare Domain', () => {
         .send({
           subject: 'Test Report',
           description: 'Detailed description',
-          category: 'other',
+          category: 'mental_health',
           urgency: 'low',
           is_anonymous: false
         });

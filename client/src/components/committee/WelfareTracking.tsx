@@ -24,10 +24,9 @@ interface WelfareActivity {
 
 const CATEGORY_LABELS: Record<string, string> = {
   mental_health: 'Mental Health',
-  conflict: 'Conflict',
-  attendance: 'Attendance',
-  academic: 'Academic',
-  other: 'Other',
+  conflict:      'Conflict',
+  cheating:      'Cheating',
+  rule_breaking: 'Rule Breaking',
 };
 
 const URGENCY_STYLE: Record<string, { bg: string; text: string }> = {
@@ -526,7 +525,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
   const [importError, setImportError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '', create_discord_thread: false });
+  const [form, setForm] = useState({ subject: '', description: '', category: 'mental_health', urgency: 'medium', subject_username: '', create_discord_thread: false });
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -698,7 +697,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
         }
       }
       setShowForm(false);
-      setForm({ subject: '', description: '', category: 'other', urgency: 'medium', subject_username: '', create_discord_thread: false });
+      setForm({ subject: '', description: '', category: 'mental_health', urgency: 'medium', subject_username: '', create_discord_thread: false });
       fetchTickets();
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'An error occurred');

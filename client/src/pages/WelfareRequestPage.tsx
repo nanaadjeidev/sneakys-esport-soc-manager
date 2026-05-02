@@ -12,9 +12,8 @@ interface UniInfo {
 const CATEGORY_OPTIONS = [
   { value: 'mental_health', label: 'Mental Health' },
   { value: 'conflict',      label: 'Conflict' },
-  { value: 'attendance',    label: 'Attendance' },
-  { value: 'academic',      label: 'Academic' },
-  { value: 'other',         label: 'Other' },
+  { value: 'cheating',      label: 'Cheating' },
+  { value: 'rule_breaking', label: 'Rule Breaking' },
 ];
 
 const URGENCY_OPTIONS = [
@@ -40,7 +39,7 @@ const WelfareRequestPage: React.FC = () => {
     subject_username: '',
     subject: '',
     description: '',
-    category: 'other',
+    category: 'mental_health',
     urgency: 'medium',
     is_anonymous: false,
   });

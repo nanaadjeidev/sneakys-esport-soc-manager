@@ -900,7 +900,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     subject_username,
     subject,
     description,
-    category = 'other',
+    category = 'mental_health',
     urgency = 'medium',
     is_anonymous = false,
   } = req.body;
@@ -911,7 +911,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
   if (!description || typeof description !== 'string' || description.trim().length === 0 || description.length > 3000) {
     return res.status(400).json({ error: 'description is required and must be 3000 characters or fewer' });
   }
-  const VALID_CATS = ['mental_health', 'conflict', 'attendance', 'academic', 'other'];
+  const VALID_CATS = ['mental_health', 'conflict', 'cheating', 'rule_breaking'];
   if (!VALID_CATS.includes(category)) {
     return res.status(400).json({ error: 'Invalid category' });
   }

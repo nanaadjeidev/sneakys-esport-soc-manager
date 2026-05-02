@@ -1,9 +1,8 @@
 const CATEGORY_LABELS = {
   mental_health: 'Mental Health',
-  conflict: 'Conflict',
-  attendance: 'Attendance',
-  academic: 'Academic',
-  other: 'Other',
+  conflict:      'Conflict',
+  cheating:      'Cheating',
+  rule_breaking: 'Rule Breaking',
 };
 
 const URGENCY_EMOJI = { high: '🔴', medium: '🟡', low: '🟢' };
@@ -246,7 +245,7 @@ export function createWelfareCommandsFeature() {
 
           await pool.query(
             `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id, discord_guild_id)
-             VALUES ($1, $2, $3, $4, 'other', 'medium', $5, $6)`,
+             VALUES ($1, $2, $3, $4, 'mental_health', 'medium', $5, $6)`,
             [ticketRef, uni.uni_id, subject, description, thread.id, thread.guildId]
           );
 

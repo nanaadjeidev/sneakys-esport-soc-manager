@@ -186,7 +186,7 @@ router.get('/welfare-tickets', async (req, res) => {
 const WelfareCreateBody = z.object({
   subject: z.string().min(1).max(200).transform(s => sanitizeText(s.trim())),
   description: z.string().min(1).max(3000).transform(s => sanitizeText(s.trim())),
-  category: z.enum(['mental_health', 'conflict', 'attendance', 'academic', 'other']).default('other'),
+  category: z.enum(['mental_health', 'conflict', 'cheating', 'rule_breaking']).default('mental_health'),
   urgency: z.enum(['low', 'medium', 'high']).default('medium'),
   subject_username: z.string().max(100).optional().nullable(),
 });
