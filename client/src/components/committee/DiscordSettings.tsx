@@ -114,6 +114,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     voiceChannels: ChannelOption[];
     textChannels: ChannelOption[];
     forumChannels: ChannelOption[];
+    allCategories?: ChannelOption[];
+    allVoiceChannels?: ChannelOption[];
     allTextChannels?: ChannelOption[];
     allForumChannels?: ChannelOption[];
   } | null>(null);
