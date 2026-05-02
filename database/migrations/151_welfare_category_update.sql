@@ -1,14 +1,13 @@
 -- Update welfare ticket categories to: mental_health, conflict, cheating, rule_breaking
--- Migrate existing rows to nearest equivalent before altering constraint
+-- Drop constraint first so UPDATEs can write the new category values without violating the old check
 
--- Remap removed categories to new ones
+ALTER TABLE welfare_ticket
+  DROP CONSTRAINT IF EXISTS welfare_ticket_category_check;
+
+-- Remap removed categories to nearest equivalents
 UPDATE welfare_ticket SET category = 'conflict'      WHERE category = 'attendance';
 UPDATE welfare_ticket SET category = 'rule_breaking' WHERE category = 'academic';
 UPDATE welfare_ticket SET category = 'rule_breaking' WHERE category = 'other';
-
--- Replace the CHECK constraint
-ALTER TABLE welfare_ticket
-  DROP CONSTRAINT IF EXISTS welfare_ticket_category_check;
 
 ALTER TABLE welfare_ticket
   ADD CONSTRAINT welfare_ticket_category_check
