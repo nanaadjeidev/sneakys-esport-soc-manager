@@ -389,6 +389,17 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   }
 });
 
+// Route: GET /api/auth/session-check — dev-only, no sensitive data
+if (process.env.NODE_ENV !== 'production') {
+  router.get('/session-check', (req, res) => {
+    res.json({
+      sessionId: req.sessionID ? req.sessionID.substring(0, 8) + '...' : null,
+      hasUserId: !!req.session?.userId,
+      cookieExpires: req.session?.cookie?.expires,
+    });
+  });
+}
+
 // Route: GET /api/auth/user
 // Returns the currently authenticated user's information
 router.get('/user', async (req, res) => {

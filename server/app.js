@@ -500,12 +500,15 @@ export async function createApp({
     createTableIfMissing: true,
     errorLog: (...args) => logger.error('session.store.error', { event: 'session.store.error', error: String(args[0]) }),
   });
+  pgSessionStore.on('error', (err) => {
+    logger.error('session.store.fatal', { event: 'session.store.fatal', error: err.message });
+  });
 
   const sessionMiddleware = session({
     store: pgSessionStore,
     name: 'esports.sid',
     secret: process.env.SESSION_SECRET,
-    resave: false,
+    resave: true,
     saveUninitialized: false,
     rolling: true,
     cookie: {
