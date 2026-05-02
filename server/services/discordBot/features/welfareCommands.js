@@ -274,7 +274,7 @@ export function createWelfareCommandsFeature() {
             [uni.uni_id, query, `%${query}%`]
           );
           const choices = res.rows.map(t => ({
-            name: `${t.ticket_ref} — ${t.subject.slice(0, 60)}${t.subject.length > 60 ? '…' : ''} [${t.status.replace('_', ' ')}]`,
+            name: `${t.ticket_ref} - ${t.subject.slice(0, 60)}${t.subject.length > 60 ? '…' : ''} [${t.status.replace('_', ' ')}]`,
             value: t.ticket_ref,
           }));
           await interaction.respond(choices);
@@ -472,7 +472,7 @@ export function createWelfareCommandsFeature() {
             const prevNote = ticket.discord_thread_id && ticket.discord_thread_id !== threadId
               ? ` (replaced previous thread <#${ticket.discord_thread_id}>)`
               : '';
-            return interaction.editReply(`Linked **${ticket.ticket_ref}** — ${ticket.subject} to this thread${prevNote}.`);
+            return interaction.editReply(`Linked **${ticket.ticket_ref}** - ${ticket.subject} to this thread${prevNote}.`);
           }
         } catch (err) {
           logger.error('discord.welfare.handler_error', { category: 'discord', subcommand: sub, error: err.message });

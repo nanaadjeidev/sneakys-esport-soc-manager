@@ -440,13 +440,13 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     const mainChannels = mainGuild ? extractGuildChannels(mainGuild, { guild_type: 'main' }) : { categories: [], voiceChannels: [], textChannels: [], forumChannels: [] };
 
     res.json({
-      // Legacy flat fields — main guild only (used by trial/defaults selectors)
+      // Legacy flat fields - main guild only (used by trial/defaults selectors)
       categories: mainChannels.categories,
       voiceChannels: mainChannels.voiceChannels,
       textChannels: mainChannels.textChannels,
       forumChannels: mainChannels.forumChannels,
       usedCategoryIds,
-      // Multi-server fields — used by announcement channel picker and team discord settings
+      // Multi-server fields - used by announcement channel picker and team discord settings
       allCategories,
       allVoiceChannels,
       allTextChannels,

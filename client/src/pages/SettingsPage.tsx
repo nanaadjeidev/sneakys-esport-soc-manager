@@ -257,7 +257,7 @@ const SettingsPage = () => {
   const uniSectionRef = useRef<HTMLDivElement>(null);
 
   // Scroll to + briefly highlight the notifications section when arriving via email link.
-  // Must depend on isLoading — the element doesn't exist while the loading spinner is shown.
+  // Must depend on isLoading - the element doesn't exist while the loading spinner is shown.
   useEffect(() => {
     if (isLoading) return;
     if (window.location.hash !== '#email-notifications') return;

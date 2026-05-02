@@ -29,7 +29,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // ============================================================================
-// Multer — welfare attachments
+// Multer - welfare attachments
 // ============================================================================
 const attachmentsDir = path.join(__dirname, '../../uploads/welfare-attachments');
 if (!fs.existsSync(attachmentsDir)) fs.mkdirSync(attachmentsDir, { recursive: true });
@@ -458,7 +458,7 @@ router.post('/welfare-tickets/:ticket_id/attachments', validate(UniTicketParams,
         return sendError(res, 404, 'Ticket not found');
       }
 
-      // Atomic conditional insert — only succeeds if fewer than 10 attachments exist
+      // Atomic conditional insert - only succeeds if fewer than 10 attachments exist
       const result = await req.db.query(
         `INSERT INTO welfare_ticket_attachment
            (ticket_id, uni_id, uploaded_by, original_name, stored_name, mime_type, file_size)
@@ -485,7 +485,7 @@ router.post('/welfare-tickets/:ticket_id/attachments', validate(UniTicketParams,
 
 /**
  * GET /api/committee/:uni_id/welfare-tickets/:ticket_id/attachments/:attachment_id/file
- * Serves the file — only accessible to committee members with manage_welfare
+ * Serves the file - only accessible to committee members with manage_welfare
  */
 router.get(
   '/welfare-tickets/:ticket_id/attachments/:attachment_id/file',
@@ -819,13 +819,13 @@ router.post('/welfare-tickets/:ticket_id/create-thread', async (req, res) => {
 
     const channel = botClient.channels.cache.get(uni.welfare_forum_channel_id);
     if (!channel) {
-      return sendError(res, 400, 'Welfare forum channel not found — make sure the bot is in the correct server');
+      return sendError(res, 400, 'Welfare forum channel not found - make sure the bot is in the correct server');
     }
 
     const thread = await channel.threads.create({
       name: ticket.subject.slice(0, 100),
       message: {
-        content: `**${ticket.ticket_ref}** — ${ticket.subject}\n\n${ticket.description.slice(0, 1800)}`,
+        content: `**${ticket.ticket_ref}** - ${ticket.subject}\n\n${ticket.description.slice(0, 1800)}`,
       },
     });
 

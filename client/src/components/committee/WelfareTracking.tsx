@@ -187,7 +187,7 @@ const ProfileModal = ({
       setTickets(prev => prev.filter(t => t.ticket_id !== ticketId));
       if (unlinked) setNotLinkedTickets(prev => [unlinked, ...prev]);
     } catch {
-      // error is non-critical — user can try again
+      // error is non-critical - user can try again
     }
   };
 
@@ -396,7 +396,7 @@ const ProfileModal = ({
                       .filter(t => !linkTicketSearch.trim() || t.ticket_ref.toLowerCase().includes(linkTicketSearch.toLowerCase()) || t.subject.toLowerCase().includes(linkTicketSearch.toLowerCase()))
                       .map(t => (
                       <option key={t.ticket_id} value={t.ticket_id}>
-                        {t.ticket_ref} — {t.subject.length > 55 ? t.subject.slice(0, 55) + '…' : t.subject}
+                        {t.ticket_ref} - {t.subject.length > 55 ? t.subject.slice(0, 55) + '…' : t.subject}
                       </option>
                     ))}
                   </select>
@@ -642,7 +642,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       const data = await committeeService.getWelfareTicketActivity(uniId, ticketId);
       setActivity((data.activity || []) as WelfareActivity[]);
     } catch {
-      // supplementary — silent fail
+      // supplementary - silent fail
     } finally {
       setActivityLoading(false);
     }
@@ -656,7 +656,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
       const data = await committeeService.getWelfareAttachments(uniId, ticketId);
       setAttachments(data.attachments || []);
     } catch {
-      // supplementary — silent fail
+      // supplementary - silent fail
     } finally {
       setAttachmentsLoading(false);
     }
@@ -1040,7 +1040,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
               style={{ backgroundColor: importResult.imported > 0 ? 'rgba(34,197,94,0.1)' : 'rgba(234,179,8,0.1)', color: importResult.imported > 0 ? '#4ade80' : '#facc15' }}>
               <div>
                 {importResult.totalFound !== undefined && importResult.totalFound > 0
-                  ? `Found ${importResult.totalFound} post${importResult.totalFound !== 1 ? 's' : ''} — imported ${importResult.imported}, ${importResult.skipped} already existed.`
+                  ? `Found ${importResult.totalFound} post${importResult.totalFound !== 1 ? 's' : ''} - imported ${importResult.imported}, ${importResult.skipped} already existed.`
                   : `Imported ${importResult.imported} ticket${importResult.imported !== 1 ? 's' : ''}, ${importResult.skipped} already existed.`
                 }
               </div>
@@ -1529,7 +1529,7 @@ const WelfareTracking = ({ uniId }: WelfareTrackingProps) => {
                   })()
                 ) : (
                   <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    No subject profiles exist yet — create one in the Profiles tab.
+                    No subject profiles exist yet - create one in the Profiles tab.
                   </p>
                 )}
               </div>

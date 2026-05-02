@@ -385,7 +385,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
       const data = await committeeService.getDiscordRoles(uniId);
       setDiscordRoles(data.roles);
     } catch {
-      // Discord not linked or bot unavailable — roles list stays empty
+      // Discord not linked or bot unavailable - roles list stays empty
     } finally {
       setLoadingRoles(false);
     }
@@ -507,7 +507,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
 
   const handleCopyInviteLink = () => {
     const url = `${window.location.origin}/team/${team.team_id}`;
-    const msg = `Join our team — ${team.team_name}!\nSign up at ${url} with your Discord account. If you're pre-invited, you'll be added automatically.`;
+    const msg = `Join our team - ${team.team_name}!\nSign up at ${url} with your Discord account. If you're pre-invited, you'll be added automatically.`;
     navigator.clipboard.writeText(msg).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -999,7 +999,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                         </optgroup>
                       )}
                       {gameServerRoles.length > 0 && (
-                        <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
+                        <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` - ${gameServerGuildName}` : ''}`}>
                           {gameServerRoles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </optgroup>
                       )}
@@ -1047,7 +1047,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                       >
                         <option value="">No channel set</option>
                         {gameServerTextChannels.length > 0 && (
-                          <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` — ${gameServerGuildName}` : ''}`}>
+                          <optgroup label={`${team.game_name} Server${gameServerGuildName ? ` - ${gameServerGuildName}` : ''}`}>
                             {gameServerTextChannels.map(c => (
                               <option key={c.id} value={c.id}>
                                 {c.categoryName ? `${c.categoryName} / #${c.name}` : `#${c.name}`}
@@ -1074,7 +1074,7 @@ const TeamCard = ({ team, onUpdate, uniId, gameServer }: TeamCardProps) => {
                         Link a {team.game_name} game server in Discord Settings to also pick channels from that server.
                       </p>
                     )}
-                    {/* Notification config — only shown when a channel is selected */}
+                    {/* Notification config - only shown when a channel is selected */}
                     {selectedScrimChannelId && (
                       <div className="mt-4">
                         <p className="text-xs font-semibold mb-2" style={{ color: homeTheme.text.primary }}>Notify on:</p>

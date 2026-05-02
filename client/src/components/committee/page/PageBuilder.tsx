@@ -730,7 +730,7 @@ const SortableTile = ({
                   placeholder="Role (e.g. Former President)" value={entry.role || ''}
                   onChange={e => { const u = [...entries]; u[i] = { ...u[i], role: e.target.value }; onConfigChange('entries', u); }} />
                 <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
-                  placeholder="Years (e.g. 2020–2022)" value={entry.years || ''}
+                  placeholder="Years (e.g. 2020-2022)" value={entry.years || ''}
                   onChange={e => { const u = [...entries]; u[i] = { ...u[i], years: e.target.value }; onConfigChange('entries', u); }} />
                 <input className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
                   placeholder="Achievement or note" value={entry.achievement || ''}
@@ -879,7 +879,7 @@ const SortableTile = ({
               value={(section.config?.html as string) || ''}
               onChange={e => onConfigChange('html', e.target.value)} />
             <div>
-              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Frame height (px, 100–1200)</label>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Frame height (px, 100-1200)</label>
               <input type="number" min={100} max={1200} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
                 value={(section.config?.height as number) || 300}
                 onChange={e => onConfigChange('height', parseInt(e.target.value, 10) || 300)} />
@@ -897,7 +897,7 @@ const SortableTile = ({
               placeholder="Section title" value={(section.config?.title as string) || ''}
               onChange={e => onConfigChange('title', e.target.value)} />
             <div>
-              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max achievements to show (1–50)</label>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max achievements to show (1-50)</label>
               <input type="number" min={1} max={50} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
                 value={(section.config?.limit as number) || 12}
                 onChange={e => onConfigChange('limit', parseInt(e.target.value, 10) || 12)} />
@@ -939,7 +939,7 @@ const SortableTile = ({
               placeholder="Section title" value={(section.config?.title as string) || ''}
               onChange={e => onConfigChange('title', e.target.value)} />
             <div>
-              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max results to show (1–50)</label>
+              <label className="text-xs mb-1 block" style={{ color: homeTheme.text.muted }}>Max results to show (1-50)</label>
               <input type="number" min={1} max={50} className="w-full px-3 py-2 rounded border outline-none text-sm" style={inputStyle}
                 value={(section.config?.limit as number) || 10}
                 onChange={e => onConfigChange('limit', parseInt(e.target.value, 10) || 10)} />

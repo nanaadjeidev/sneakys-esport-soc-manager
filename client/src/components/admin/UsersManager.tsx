@@ -1032,7 +1032,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
         <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: 'rgba(234,179,8,0.05)', border: '1px solid rgba(234,179,8,0.2)' }}>
           <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Change University Email</p>
           <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-            Changing the email will unverify the user — they will need to re-verify. Email must match the university's domain.
+            Changing the email will unverify the user - they will need to re-verify. Email must match the university's domain.
           </p>
           <div className="flex gap-2">
             <input

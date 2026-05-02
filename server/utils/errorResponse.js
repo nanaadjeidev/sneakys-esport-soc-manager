@@ -7,7 +7,7 @@
  * Convention:
  *   - Use sendError() in ALL catch blocks and validation failures.
  *   - Use res.json({ message: '...' }) for SUCCESS confirmations only.
- *   - The { error: string } shape is canonical — do not use { message } for errors.
+ *   - The { error: string } shape is canonical - do not use { message } for errors.
  */
 export function sendError(res, status, message) {
   return res.status(status).json({ error: message });

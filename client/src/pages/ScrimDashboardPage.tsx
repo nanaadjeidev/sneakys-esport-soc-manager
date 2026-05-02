@@ -91,7 +91,7 @@ const GameResultModal = ({
             <h2 className="text-base font-bold text-white">Game {gameNumber} Result</h2>
             {bestOf && winsNeeded && (
               <p className="text-xs text-white/40">
-                {currentChallengerWins}–{currentChallengedWins} · First to {winsNeeded} wins
+                {currentChallengerWins}-{currentChallengedWins} · First to {winsNeeded} wins
               </p>
             )}
           </div>

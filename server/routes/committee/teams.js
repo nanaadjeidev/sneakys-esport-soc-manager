@@ -421,7 +421,7 @@ router.post('/teams/:team_id/pending-invites', validate(UniTeamParams, 'params')
       [discord_username]
     );
     if (existing.rows.length > 0) {
-      // User already exists — add them directly rather than pending
+      // User already exists - add them directly rather than pending
       const existingUserId = existing.rows[0].user_id;
       await req.db.query(
         `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)

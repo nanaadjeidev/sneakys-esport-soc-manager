@@ -378,7 +378,7 @@ const TeamCategoriesManager = ({ uniId }: TeamCategoriesManagerProps) => {
                           type="number"
                           min={1}
                           defaultValue={t.category_rank ?? ''}
-                          placeholder="–"
+                          placeholder="-"
                           onBlur={e => handleUpdateRank(t.team_id, e.target.value)}
                           className="w-12 px-1.5 py-0.5 rounded border text-xs text-center outline-none"
                           style={{

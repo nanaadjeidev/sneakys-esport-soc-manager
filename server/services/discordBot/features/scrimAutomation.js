@@ -330,7 +330,7 @@ export function createScrimAutomationFeature() {
           return;
         }
 
-        // Fetch team, uni, game details (discord_role_id added in migration 134 — degrade gracefully)
+        // Fetch team, uni, game details (discord_role_id added in migration 134 - degrade gracefully)
         let details;
         try {
           const detailRes = await (db || pool).query(

@@ -541,7 +541,7 @@ export async function createApp({
     next();
   });
 
-  // Methods that are almost exclusively scanner/probe traffic — suppress from DB unless 5xx
+  // Methods that are almost exclusively scanner/probe traffic - suppress from DB unless 5xx
   const SCANNER_METHODS = new Set(['PROPFIND', 'TRACE', 'CONNECT', 'TRACK', 'SEARCH', 'MKCOL', 'LOCK', 'UNLOCK']);
 
   app.use((req, res, next) => {
@@ -549,7 +549,7 @@ export async function createApp({
     res.on('finish', () => {
       const ms = Date.now() - start;
       const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'http';
-      // Skip scanner noise below error level — they bloat the log with no signal
+      // Skip scanner noise below error level - they bloat the log with no signal
       if (SCANNER_METHODS.has(req.method) && res.statusCode < 500) return;
       logger.log(level, `${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`, {
         method: req.method,

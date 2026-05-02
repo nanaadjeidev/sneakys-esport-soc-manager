@@ -588,7 +588,7 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       );
     }
 
-    // Update user's university — clear email, verification, and any stale active_uni_id
+    // Update user's university - clear email, verification, and any stale active_uni_id
     // so the user isn't silently routed back to their old university's committee portal.
     await req.db.query(
       `UPDATE "User"

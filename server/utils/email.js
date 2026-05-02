@@ -8,7 +8,7 @@ const SETTINGS_URL = `${PLATFORM_URL}/settings#email-notifications`;
 
 /**
  * Strip HTML tags and decode common entities to produce a plain-text fallback.
- * Spam filters heavily penalise HTML-only emails — every send must include text/plain.
+ * Spam filters heavily penalise HTML-only emails - every send must include text/plain.
  */
 function htmlToText(html) {
   return html
@@ -100,7 +100,7 @@ function getEmailHTML(code, universityText) {
           </div>
           <p><strong>This code expires in 15 minutes.</strong></p>
           <p>If you didn't request this, you can safely ignore this email.</p>
-          <p>— The ${PLATFORM_NAME} Team</p>
+          <p> -  The ${PLATFORM_NAME} Team</p>
         </div>
         <div class="footer">
           <p><a href="${SETTINGS_URL}">Manage email preferences</a> &middot; ${PLATFORM_NAME}</p>
@@ -112,7 +112,7 @@ function getEmailHTML(code, universityText) {
 }
 
 function getEmailText(code, universityText) {
-  return `Verify your email — ${PLATFORM_NAME}
+  return `Verify your email - ${PLATFORM_NAME}
 
 Welcome to the University Esports Platform${universityText}!
 
@@ -124,7 +124,7 @@ This code expires in 15 minutes.
 
 If you didn't request this, you can safely ignore this email.
 
-— The ${PLATFORM_NAME} Team
+ -  The ${PLATFORM_NAME} Team
 ${PLATFORM_URL}
 
 Manage email preferences: ${SETTINGS_URL}`;
@@ -149,7 +149,7 @@ async function sendViaSMTP(email, code, universityName) {
   await transporter.sendMail({
     from: fromAddress(),
     to: email,
-    subject: `Verify your email — ${PLATFORM_NAME}`,
+    subject: `Verify your email - ${PLATFORM_NAME}`,
     html: getEmailHTML(code, universityText),
     text: getEmailText(code, universityText),
     headers: baseHeaders(),
@@ -169,7 +169,7 @@ async function sendViaResend(email, code, universityName) {
   const { data, error } = await resend.emails.send({
     from,
     to: email,
-    subject: `Verify your email — ${PLATFORM_NAME}`,
+    subject: `Verify your email - ${PLATFORM_NAME}`,
     html: getEmailHTML(code, universityText),
     text: getEmailText(code, universityText),
     headers: baseHeaders(),

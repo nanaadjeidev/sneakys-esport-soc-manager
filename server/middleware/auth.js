@@ -5,7 +5,7 @@
  * to enforce committee membership and president-level access.
  *
  * Implementations based on server/routes/discord-integration.js lines 15-67.
- * Zero behaviour change — this is a structural move only.
+ * Zero behaviour change - this is a structural move only.
  */
 
 /**
