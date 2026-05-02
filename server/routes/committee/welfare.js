@@ -43,15 +43,15 @@ const attachmentStorage = multer.diskStorage({
   },
 });
 
-const allowedAttachmentTypes = /jpeg|jpg|png|gif|webp|pdf/;
+const allowedAttachmentTypes = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
 
 const uploadAttachment = multer({
   storage: attachmentStorage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
   fileFilter: (_req, file, cb) => {
-    const ext = allowedAttachmentTypes.test(path.extname(file.originalname).toLowerCase());
-    const mime = allowedAttachmentTypes.test(file.mimetype);
-    if (ext && mime) return cb(null, true);
+    const extAllowed = /^\.(jpe?g|png|gif|webp|pdf)$/.test(path.extname(file.originalname).toLowerCase());
+    const mimeAllowed = allowedAttachmentTypes.test(file.mimetype);
+    if (extAllowed && mimeAllowed) return cb(null, true);
     cb(new Error('Only images and PDFs are allowed'));
   },
 });
@@ -90,6 +90,16 @@ const AttachmentParams = z.object({
   uni_id: z.coerce.number().int().positive(),
   ticket_id: z.coerce.number().int().positive(),
   attachment_id: z.coerce.number().int().positive(),
+});
+
+const UnlinkProfileParams = z.object({
+  uni_id: z.coerce.number().int().positive(),
+  ticket_id: z.coerce.number().int().positive(),
+  profile_id: z.coerce.number().int().positive(),
+});
+
+const NoteBody = z.object({
+  content: z.string().min(1).max(5000).transform(s => sanitizeText(s.trim())),
 });
 
 // ============================================================================
@@ -311,7 +321,7 @@ router.post('/welfare-tickets/:ticket_id/link-profile', validate(UniTicketParams
  * DELETE /api/committee/:uni_id/welfare-tickets/:ticket_id/link-profile/:profile_id
  * Unlink a ticket from a subject profile.
  */
-router.delete('/welfare-tickets/:ticket_id/link-profile/:profile_id', async (req, res) => {
+router.delete('/welfare-tickets/:ticket_id/link-profile/:profile_id', validate(UnlinkProfileParams, 'params'), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id, profile_id } = req.params;
   try {
@@ -340,6 +350,12 @@ router.get('/welfare-tickets/:ticket_id/activity', validate(UniTicketParams, 'pa
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
+    const ticketRow = await req.db.query(
+      'SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2',
+      [ticket_id, uni_id]
+    );
+    if (!ticketRow.rows[0]) return sendError(res, 404, 'Ticket not found');
+
     const result = await req.db.query(
       `SELECT a.*, u.display_name
        FROM welfare_ticket_activity a
@@ -356,17 +372,23 @@ router.get('/welfare-tickets/:ticket_id/activity', validate(UniTicketParams, 'pa
 /**
  * POST /api/committee/:uni_id/welfare-tickets/:ticket_id/notes
  */
-router.post('/welfare-tickets/:ticket_id/notes', validate(UniTicketParams, 'params'), async (req, res) => {
+router.post('/welfare-tickets/:ticket_id/notes', validate(UniTicketParams, 'params'), validate(NoteBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, ticket_id } = req.params;
   try {
     const canManage = await hasPermission(req.db, req.session.userId, uni_id, 'manage_welfare');
     if (!canManage) return res.status(403).json({ error: 'No permission' });
 
+    const ticketRow = await req.db.query(
+      'SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2',
+      [ticket_id, uni_id]
+    );
+    if (!ticketRow.rows[0]) return sendError(res, 404, 'Ticket not found');
+
     const result = await req.db.query(
       `INSERT INTO welfare_ticket_activity (ticket_id, user_id, type, content)
        VALUES ($1, $2, 'note', $3) RETURNING *`,
-      [ticket_id, req.session.userId, sanitizeText(req.body.content)]
+      [ticket_id, req.session.userId, req.body.content]
     );
     logger.info('welfare.ticket.note_added', ctx(req, { category: 'welfare', ticketId: ticket_id }));
     res.json({ activity: result.rows[0] });
@@ -426,28 +448,30 @@ router.post('/welfare-tickets/:ticket_id/attachments', validate(UniTicketParams,
         return res.status(403).json({ error: 'No permission' });
       }
 
-      // Verify ticket belongs to this uni and count existing attachments
-      const [ticketRow, countRow] = await Promise.all([
-        req.db.query('SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2', [ticket_id, uni_id]),
-        req.db.query('SELECT COUNT(*) FROM welfare_ticket_attachment WHERE ticket_id = $1', [ticket_id]),
-      ]);
-
+      // Verify ticket belongs to this uni
+      const ticketRow = await req.db.query(
+        'SELECT ticket_id FROM welfare_ticket WHERE ticket_id = $1 AND uni_id = $2',
+        [ticket_id, uni_id]
+      );
       if (!ticketRow.rows[0]) {
         fs.unlink(req.file.path, () => {});
         return sendError(res, 404, 'Ticket not found');
       }
 
-      if (parseInt(countRow.rows[0].count) >= 10) {
-        fs.unlink(req.file.path, () => {});
-        return sendError(res, 400, 'Maximum 10 attachments per ticket');
-      }
-
+      // Atomic conditional insert — only succeeds if fewer than 10 attachments exist
       const result = await req.db.query(
         `INSERT INTO welfare_ticket_attachment
            (ticket_id, uni_id, uploaded_by, original_name, stored_name, mime_type, file_size)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+         SELECT $1, $2, $3, $4, $5, $6, $7
+         WHERE (SELECT COUNT(*) FROM welfare_ticket_attachment WHERE ticket_id = $1) < 10
+         RETURNING *`,
         [ticket_id, uni_id, req.session.userId, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size]
       );
+
+      if (!result.rows[0]) {
+        fs.unlink(req.file.path, () => {});
+        return sendError(res, 400, 'Maximum 10 attachments per ticket');
+      }
 
       logger.info('welfare.attachment.uploaded', ctx(req, { ticketId: ticket_id, filename: req.file.filename }));
       res.json({ attachment: result.rows[0] });

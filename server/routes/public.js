@@ -10,6 +10,7 @@ import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
 import { sendPushToUser } from '../utils/push.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -979,7 +980,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING ticket_id`,
       [
-        ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
+        ticketRef, uni.uni_id, sanitizeText(subject.trim()), sanitizeText(description.trim()), category, urgency,
         subjectUserId,
         anonFlag ? null : req.session.userId,
         anonFlag ? req.session.userId : null,
