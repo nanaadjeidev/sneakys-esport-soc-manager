@@ -75,6 +75,7 @@ All routes below require platform admin access.
 | `POST` | `/api/admin/users/:user_id/promote-admin` | Grants platform admin privileges to a user. |
 | `POST` | `/api/admin/users/:user_id/demote-admin` | Removes platform admin privileges from a user. |
 | `PATCH` | `/api/admin/users/:user_id/toggle-alumni` | Toggles alumni state for a user. |
+| `PATCH` | `/api/admin/users/:user_id/unverify` | Revokes a user's email verification status and creates an audit log entry. |
 | `PATCH` | `/api/admin/users/:user_id/verify-student` | Sets or updates the verified student email for a user account. |
 | `DELETE` | `/api/admin/users/:user_id` | Deletes or deactivates a user account via admin controls. |
 | `PATCH` | `/api/admin/users/:user_id/university` | Changes a user's primary university. |
@@ -116,7 +117,7 @@ All routes below require platform admin access.
 
 | Method | Route | What it does |
 | --- | --- | --- |
-| `GET` | `/api/admin/stats` | Returns admin dashboard summary statistics. |
+| `GET` | `/api/admin/analytics` | Returns platform-wide statistics for the admin dashboard including university, user, team, and committee counts. |
 | `GET` | `/api/admin/audit-logs` | Returns platform audit log records. |
 | `GET` | `/api/admin/reports` | Lists moderation and abuse reports. |
 | `PUT` | `/api/admin/reports/:report_id` | Updates report state such as review or resolution status. |
@@ -223,6 +224,11 @@ These routes generally require a valid session plus committee membership for the
 | `PUT` | `/api/committee/:uni_id/teams/:team_id/captain` | Session, committee member | Assigns or changes the team captain. |
 | `GET` | `/api/committee/:uni_id/teams/:team_id/discord-role` | Session, committee member | Returns the Discord role mapping for a team. |
 | `PUT` | `/api/committee/:uni_id/teams/:team_id/discord-role` | Session, committee member | Updates the Discord role mapping for a team. |
+| `PUT` | `/api/committee/:uni_id/teams/:team_id/scrim-channel` | Session, `manage_teams` | Sets or clears the scrim-request Discord channel for a team. The channel should belong to the game's linked Discord server. |
+| `PUT` | `/api/committee/:uni_id/teams/:team_id/scrim-notifications` | Session, `manage_teams` | Updates the scrim notification config for a team, controlling which event types (open requests, incoming challenges) are posted to the team's scrim channel. |
+| `GET` | `/api/committee/:uni_id/teams/:team_id/pending-invites` | Session, `manage_teams` | Lists pending Discord-username invites for a team for users invited before they had a platform account. |
+| `POST` | `/api/committee/:uni_id/teams/:team_id/pending-invites` | Session, `manage_teams` | Creates a pending invite for a Discord username. If the username already has a platform account the user is added to the team directly and `direct_add: true` is returned. |
+| `DELETE` | `/api/committee/:uni_id/teams/:team_id/pending-invites/:invite_id` | Session, `manage_teams` | Removes a pending team invite by ID. |
 | `GET` | `/api/committee/:uni_id/team-categories` | Session, committee member | Lists team categories used by the university. |
 | `POST` | `/api/committee/:uni_id/team-categories` | Session, committee member | Creates a team category. |
 | `PUT` | `/api/committee/:uni_id/teams/:team_id/category` | Session, committee member | Assigns or changes the category for a team. |
@@ -249,6 +255,9 @@ These routes generally require a valid session plus committee membership for the
 | `POST` | `/api/committee/:uni_id/mail` | Session, committee member | Sends society mail to another university, optionally as a reply in an existing thread. |
 | `PATCH` | `/api/committee/:uni_id/mail/:mail_id/read` | Session, committee member | Marks an inbox message as read. |
 | `PATCH` | `/api/committee/:uni_id/mail/:mail_id/archive` | Session, committee member | Archives a message from the sender or recipient side depending on which university owns the view. |
+| `GET` | `/api/committee/:uni_id/mail/blocks` | Session, committee member | Returns the list of universities that this university has blocked from sending society mail. |
+| `POST` | `/api/committee/:uni_id/mail/blocks` | Session, committee member | Blocks a university from sending society mail to this university. |
+| `DELETE` | `/api/committee/:uni_id/mail/blocks/:blocked_uni_id` | Session, committee member | Removes a society mail block, allowing the target university to send mail again. |
 
 ### Page Builder, Achievements, And Articles
 
@@ -303,12 +312,38 @@ These routes generally require a valid session plus committee membership for the
 
 ### Welfare
 
+#### Welfare Tickets
+
 | Method | Route | Auth | What it does |
 | --- | --- | --- | --- |
-| `GET` | `/api/committee/:uni_id/welfare-tickets` | Session, committee member | Lists welfare tickets for the university. |
-| `PATCH` | `/api/committee/:uni_id/welfare-tickets/:ticket_id` | Session, committee member | Updates a welfare ticket status or assignment state. |
-| `GET` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/activity` | Session, committee member | Returns activity history for a welfare ticket. |
-| `POST` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/notes` | Session, committee member | Adds a note to a welfare ticket. |
+| `GET` | `/api/committee/:uni_id/welfare-tickets` | Session, `manage_welfare` | Lists welfare tickets for the university with optional filtering by status, category, linked profile, and search term. Returns pagination, linked profiles, and university Discord configuration. |
+| `POST` | `/api/committee/:uni_id/welfare-tickets` | Session, `manage_welfare` | Creates a new welfare ticket from the committee dashboard. Optionally links or auto-creates a subject profile for a named platform user. |
+| `PATCH` | `/api/committee/:uni_id/welfare-tickets/:ticket_id` | Session, `manage_welfare` | Updates a welfare ticket's status, urgency, or assigned committee member. |
+| `GET` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/activity` | Session, `manage_welfare` | Returns the chronological activity history for a welfare ticket. |
+| `POST` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/notes` | Session, `manage_welfare` | Adds a committee-internal note to a welfare ticket's activity feed. |
+| `POST` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/link-profile` | Session, `manage_welfare` | Links a ticket to an existing welfare subject profile using the many-to-many join table. |
+| `DELETE` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/link-profile/:profile_id` | Session, `manage_welfare` | Removes the link between a ticket and a subject profile. |
+| `POST` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/create-thread` | Session, `manage_welfare` | Creates a Discord forum thread for the ticket in the university's configured welfare forum channel. Requires the Discord bot to be available and a `welfare_forum_channel_id` to be set. Returns the new thread ID. |
+
+#### Welfare Ticket Attachments
+
+| Method | Route | Auth | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/attachments` | Session, `manage_welfare` | Lists all file attachments for a welfare ticket with uploader names and metadata. |
+| `POST` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/attachments` | Session, `manage_welfare`, multipart upload | Uploads a file attachment (image or PDF, max 10 MB) to a welfare ticket. Enforces a maximum of 10 attachments per ticket. |
+| `GET` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/attachments/:attachment_id/file` | Session, `manage_welfare` | Streams the stored attachment file with the correct content type. Files are served inline. |
+| `DELETE` | `/api/committee/:uni_id/welfare-tickets/:ticket_id/attachments/:attachment_id` | Session, `manage_welfare` | Deletes an attachment record and removes the physical file from disk. |
+
+#### Welfare Subject Profiles
+
+| Method | Route | Auth | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/api/committee/:uni_id/welfare-subject-profiles` | Session, `manage_welfare` | Lists all welfare subject profiles for the university with linked user details and ticket counts. |
+| `POST` | `/api/committee/:uni_id/welfare-subject-profiles` | Session, `manage_welfare` | Creates a welfare subject profile. If a `linked_username` is provided and the user exists in the university, the profile is immediately linked to their account; otherwise a pending username is stored. |
+| `PATCH` | `/api/committee/:uni_id/welfare-subject-profiles/:profile_id` | Session, `manage_welfare` | Updates a welfare subject profile's display name, real name, student ID, aliases, notes, or linked user. Passing a null `linked_username` clears the current link. |
+| `DELETE` | `/api/committee/:uni_id/welfare-subject-profiles/:profile_id` | Session, `manage_welfare` | Permanently deletes a welfare subject profile and its join table links. |
+| `GET` | `/api/committee/:uni_id/welfare-subject-profiles/:profile_id/tickets` | Session, `manage_welfare` | Returns all welfare tickets linked to a subject profile with assignment and linked-profile metadata. |
+| `GET` | `/api/committee/:uni_id/welfare-subject-profiles/:profile_id/evidence` | Session, `manage_welfare` | Returns all file attachments across every ticket linked to a profile, grouped with ticket reference and subject context. Used to show a combined evidence view on the profile modal. |
 
 ### Committee Trials Setup And Management
 
@@ -383,6 +418,11 @@ Base path: `/api/committee/:uni_id/discord`
 | `POST` | `/api/committee/:uni_id/discord/create-category` | Session, committee member, President or admin | Creates a new Discord category in the university guild for trial use. |
 | `POST` | `/api/committee/:uni_id/discord/create-staging-voice` | Session, committee member, President or admin | Creates a new Discord staging voice channel in the university guild. |
 | `POST` | `/api/committee/:uni_id/discord/create-announcements` | Session, committee member, President or admin | Creates a Discord announcements channel in the university guild. |
+| `GET` | `/api/committee/:uni_id/discord/game-servers` | Session, committee member | Lists all game-specific Discord servers linked to this university, with bot presence status for each. |
+| `POST` | `/api/committee/:uni_id/discord/game-servers` | Session, committee member, President or admin | Links a game-specific Discord server to the university. Validates that the bot is present and the calling user has Manage Server permission in the target guild. |
+| `DELETE` | `/api/committee/:uni_id/discord/game-servers/:game_id` | Session, committee member, President or admin | Removes a game-specific Discord server link for the university. |
+| `GET` | `/api/committee/:uni_id/discord/game-servers/:game_id/channels` | Session, committee member | Returns Discord channels available in the game-specific server for a given game. |
+| `GET` | `/api/committee/:uni_id/discord/game-servers/:game_id/roles` | Session, committee member | Returns Discord roles available in the game-specific server for a given game. |
 
 ## Public Trials Routes
 
@@ -437,7 +477,7 @@ Base path: `/api/university`
 | `GET` | `/api/university/:slug/announcements` | Public | Returns announcement content for a university page. |
 | `GET` | `/api/university/:slug/committee` | Public | Returns the public committee listing. |
 | `GET` | `/api/university/:slug/members` | Public | Returns the public member directory when enabled by page settings. |
-| `POST` | `/api/university/:slug/report-player` | Public, rate limited | Submits a report about a player associated with the university. |
+| `POST` | `/api/university/:slug/report-player` | Session, rate limited | Submits a welfare ticket about a university member. Supports anonymous submission — when `is_anonymous` is true the reporter's identity is stored only in `anonymous_reporter_id` and never exposed to committee. Auto-creates or links a welfare subject profile for the named subject user. |
 | `POST` | `/api/university/:slug/report` | Public, rate limited | Submits a general report related to a university page or its content. |
 | `GET` | `/api/university/:slug/games-showcase` | Public | Returns the games showcase section listing for a university's public page. |
 | `GET` | `/api/university/:slug/match-results` | Public | Returns recent scrim or match result data for a university's public page. |
