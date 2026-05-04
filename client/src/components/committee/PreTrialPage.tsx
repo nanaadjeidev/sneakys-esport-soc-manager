@@ -26,7 +26,7 @@ interface Signup {
   in_game_name: string;
   current_rank: string;
   roles: string;
-  /** Committee-assigned 1–10 seeding. Never reflects live TrueSkill data. */
+  /** Committee-assigned 1-10 seeding. Never reflects live TrueSkill data. */
   seeding: number | null;
   pre_trial_rank: number | null;
   mains: PlayerMain[];
@@ -569,6 +569,26 @@ const PreTrialPage: React.FC = () => {
             </div>
           )}
 
+          {/* Not-enough-players warning - shown at top so it's immediately visible */}
+          {tooManyLobbies && (
+            <div
+              className="mb-4 p-4 rounded-xl border"
+              style={{ backgroundColor: '#ef444415', borderColor: '#ef444440' }}
+            >
+              <div className="flex gap-3">
+                <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="#ef4444" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div className="text-sm" style={{ color: '#ef4444' }}>
+                  <p className="font-medium mb-1">Not enough players for {lobbyCount} {lobbyCount === 1 ? 'lobby' : 'lobbies'}</p>
+                  <p>
+                    {lobbyCount} {lobbyCount === 1 ? 'lobby' : 'lobbies'} of {teamSize}v{teamSize} needs <strong>{playersNeeded} players</strong>, but only <strong>{signups.length}</strong> {signups.length === 1 ? 'is' : 'are'} signed up. Reduce the lobby count or accept more signups.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Config strip */}
           {trial?.status !== 'in_progress' && (
             <div
@@ -924,6 +944,19 @@ const PreTrialPage: React.FC = () => {
                   ))}
                 </div>
               )}
+              {(() => {
+                const base = metricsConfig.filter(m => m.roles.length === 0).length;
+                const overloaded = availableRoles.length === 0
+                  ? (metricsConfig.length > 6 ? [{ role: 'all roles', count: metricsConfig.length }] : [])
+                  : availableRoles
+                      .map(r => ({ role: r, count: base + metricsConfig.filter(m => m.roles.length > 0 && m.roles.includes(r)).length }))
+                      .filter(x => x.count > 6);
+                return overloaded.length > 0 ? (
+                  <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ backgroundColor: 'rgba(234,179,8,0.1)', border: '1px solid rgba(234,179,8,0.3)', color: '#fbbf24' }}>
+                    <strong>Too many metrics for {overloaded.map(x => `${x.role} (${x.count})`).join(', ')}:</strong> organisers may find it difficult to rate everyone thoroughly before the next match. From testing, keeping it to 6 or fewer per role makes for a smoother session.
+                  </div>
+                ) : null;
+              })()}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -1141,7 +1174,7 @@ const PreTrialPage: React.FC = () => {
                   <>
                   {/* Server selector */}
                   {(() => {
-                    // Derive server list from all channel types — a server with no
+                    // Derive server list from all channel types - a server with no
                     // Discord categories (type 4) but with voice/text channels would
                     // be invisible if we only scanned allCategories.
                     const allChans = [
@@ -1182,7 +1215,7 @@ const PreTrialPage: React.FC = () => {
                           {servers.map(s => (
                             <option key={s.guild_id} value={s.guild_id}>
                               {s.guild_type === 'game' && s.game_name
-                                ? `${s.game_name} — ${s.guild_name || s.guild_id}`
+                                ? `${s.game_name} - ${s.guild_name || s.guild_id}`
                                 : s.guild_name || 'Main server'}
                             </option>
                           ))}

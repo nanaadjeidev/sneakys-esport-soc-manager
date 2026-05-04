@@ -2096,7 +2096,7 @@ const TrialsPage: React.FC = () => {
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
       // Use demo-advance-walkthrough (not demo-advance-phase) so the stage does NOT
-      // jump to 'trial-results' — only handleFinishTrial should trigger that transition.
+      // jump to 'trial-results' - only handleFinishTrial should trigger that transition.
       window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
       const newRound = currentRound + 1;
       setCurrentRound(newRound);

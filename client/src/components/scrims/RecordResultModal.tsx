@@ -118,7 +118,7 @@ export const RecordResultModal = ({ match, onClose, onRecorded }: Props) => {
                 placeholder="0"
               />
             </div>
-            <span className="text-white/30 font-bold text-lg shrink-0 pt-5">–</span>
+            <span className="text-white/30 font-bold text-lg shrink-0 pt-5">-</span>
             <div className="flex-1 flex flex-col gap-1">
               <label className="text-xs font-medium text-center truncate" style={{ color: 'var(--text-muted)' }}>
                 {match.challenged_name}

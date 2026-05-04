@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import logger from '../utils/logger.js';
@@ -44,6 +45,16 @@ const requireAuth = (req, res, next) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   next();
 };
+
+// 3 exports per user per hour
+const dataExportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.session.userId),
+  message: { error: 'Too many export requests. Please wait before requesting another export.' },
+});
 
 /**
  * GET /api/settings
@@ -349,6 +360,109 @@ router.put('/discord-preferences', requireAuth, validate(DiscordPreferencesBody)
   } catch (error) {
     logger.error('settings.discord_preferences.update_failed', ctx(req, { error: error.message }));
     res.status(500).json({ error: 'Failed to update Discord preferences' });
+  }
+});
+
+/**
+ * GET /api/settings/data-export
+ * Returns a JSON bundle of all personal data held for the requesting user.
+ * The response triggers a file download via Content-Disposition.
+ */
+router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
+  const userId = req.session.userId;
+
+  try {
+    const [
+      profileRes,
+      gameProfilesRes,
+      teamMembershipsRes,
+      committeeRolesRes,
+      trialSignupsRes,
+      notificationsRes,
+      templateUpvotesRes,
+    ] = await Promise.all([
+      req.db.query(
+        `SELECT user_id, username, display_name, bio, personal_email, university_email,
+                real_name, show_real_name, pronouns, graduation_year, course, preferred_playstyle,
+                banner_color, accent_color, social_links, hide_from_member_list,
+                is_premium, created_at
+         FROM "User" WHERE user_id = $1`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT g.game_name, ugp.rank_label, ugp.role_label, ugp.tracker_url, ugp.updated_at
+         FROM user_game_profile ugp
+         JOIN game g ON g.game_id = ugp.game_id
+         WHERE ugp.user_id = $1`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT t.team_name, t.team_type, tu.joined_at
+         FROM teamuser tu
+         JOIN team t ON t.team_id = tu.team_id
+         WHERE tu.user_id = $1`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT cr.role_name, ucr.assigned_at, ucr.is_active,
+                u.uni_name
+         FROM usercommitteerole ucr
+         JOIN committeerole cr ON cr.role_id = ucr.role_id
+         JOIN university u ON u.uni_id = cr.uni_id
+         WHERE ucr.user_id = $1`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT ts.title AS session_name, g.game_name, tsu.signed_up_at, tsu.status
+         FROM trialsignup tsu
+         JOIN trialsession ts ON ts.trial_session_id = tsu.trial_session_id
+         JOIN game g ON g.game_id = ts.game_id
+         WHERE tsu.user_id = $1`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT notification_type, title, body, is_read, created_at
+         FROM notification
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 500`,
+        [userId]
+      ),
+      req.db.query(
+        `SELECT tt.template_name, tu.created_at AS upvoted_at
+         FROM templateupvote tu
+         JOIN trialtemplate tt ON tt.template_id = tu.template_id
+         WHERE tu.user_id = $1`,
+        [userId]
+      ),
+    ]);
+
+    if (!profileRes.rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const exportPayload = {
+      exported_at: new Date().toISOString(),
+      profile: profileRes.rows[0],
+      game_profiles: gameProfilesRes.rows,
+      team_memberships: teamMembershipsRes.rows,
+      committee_roles: committeeRolesRes.rows,
+      trial_signups: trialSignupsRes.rows,
+      notifications: notificationsRes.rows,
+      template_upvotes: templateUpvotesRes.rows,
+    };
+
+    logger.info('settings.data_export.requested', ctx(req, {
+      event: 'settings.data_export.requested',
+    }));
+
+    const filename = `data-export-${profileRes.rows[0].username}-${Date.now()}.json`;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.json(exportPayload);
+  } catch (error) {
+    logger.error('settings.data_export.failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to generate data export' });
   }
 });
 

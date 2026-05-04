@@ -317,7 +317,7 @@ describe('POST /api/university/:slug/report-player', () => {
       .send({
         subject: 'Test welfare concern',
         description: 'This is a test welfare report with sufficient detail.',
-        category: 'other',
+        category: 'mental_health',
         urgency: 'low',
       });
     expect(res.status).toBe(200);

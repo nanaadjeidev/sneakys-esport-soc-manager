@@ -5,66 +5,12 @@
  */
 
 import express from 'express';
+import { requireCommitteeMember, requirePresidentRole, requirePresidentOrAdmin } from '../middleware/auth.js';
 import { getValidDiscordToken, getUserGuilds } from '../utils/discord.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 
 const router = express.Router({ mergeParams: true });
-
-// Shared auth + committee check
-async function requireCommitteeMember(req, res, next) {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-  const { uni_id } = req.params;
-  const result = await req.db.query(
-    `SELECT EXISTS (
-       SELECT 1 FROM usercommitteerole ucr
-       JOIN committeerole cr ON ucr.role_id = cr.role_id
-       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-     ) as is_member`,
-    [req.session.userId, uni_id]
-  );
-  if (!result.rows[0].is_member) {
-    return res.status(403).json({ error: 'Not a committee member' });
-  }
-  next();
-}
-
-async function requirePresidentRole(req, res, next) {
-  const { uni_id } = req.params;
-  const result = await req.db.query(
-    `SELECT EXISTS (
-       SELECT 1 FROM usercommitteerole ucr
-       JOIN committeerole cr ON ucr.role_id = cr.role_id
-       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-         AND cr.is_president = TRUE
-     ) as is_president`,
-    [req.session.userId, uni_id]
-  );
-  if (!result.rows[0].is_president) {
-    return res.status(403).json({ error: 'President only' });
-  }
-  next();
-}
-
-async function requirePresidentOrAdmin(req, res, next) {
-  const { uni_id } = req.params;
-  const result = await req.db.query(
-    `SELECT EXISTS (
-       SELECT 1 FROM usercommitteerole ucr
-       JOIN committeerole cr ON ucr.role_id = cr.role_id
-       LEFT JOIN rolepermission rp ON rp.role_id = cr.role_id
-       WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE
-         AND (cr.is_president = TRUE OR rp.permission_type = 'admin')
-     ) as has_access`,
-    [req.session.userId, uni_id]
-  );
-  if (!result.rows[0].has_access) {
-    return res.status(403).json({ error: 'President or admin only' });
-  }
-  next();
-}
 
 /**
  * GET /status
@@ -494,13 +440,13 @@ router.get('/channels', requireCommitteeMember, async (req, res) => {
     const mainChannels = mainGuild ? extractGuildChannels(mainGuild, { guild_type: 'main' }) : { categories: [], voiceChannels: [], textChannels: [], forumChannels: [] };
 
     res.json({
-      // Legacy flat fields — main guild only (used by trial/defaults selectors)
+      // Legacy flat fields - main guild only (used by trial/defaults selectors)
       categories: mainChannels.categories,
       voiceChannels: mainChannels.voiceChannels,
       textChannels: mainChannels.textChannels,
       forumChannels: mainChannels.forumChannels,
       usedCategoryIds,
-      // Multi-server fields — used by announcement channel picker and team discord settings
+      // Multi-server fields - used by announcement channel picker and team discord settings
       allCategories,
       allVoiceChannels,
       allTextChannels,

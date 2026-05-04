@@ -89,7 +89,7 @@ const profileImageUpload = multer({
 
 /**
  * GET /api/users/mini/:userId
- * Public minimal profile — display_name and avatar_url only.
+ * Public minimal profile - display_name and avatar_url only.
  * Used by the /login page to show who sent an invite link.
  */
 router.get('/mini/:userId', async (req, res) => {
@@ -807,7 +807,7 @@ router.delete('/me', async (req, res) => {
 
     // Destroy session
     req.session.destroy(() => {
-      res.clearCookie('connect.sid');
+      res.clearCookie('esports.sid');
       res.json({ success: true });
     });
   } catch (error) {

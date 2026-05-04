@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import ParticleBackground from '../components/ParticleBackground';
 
@@ -71,7 +71,7 @@ const LoginPage: React.FC = () => {
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden" style={{ backgroundColor: '#0a0a14' }}>
       <ParticleBackground particleCount={60} particleSpeed={0.25} />
 
-      {/* Glow orbs — give the backdrop-filter something vivid to blur through */}
+      {/* Glow orbs - give the backdrop-filter something vivid to blur through */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 1 }}>
         <div style={{
           position: 'absolute', top: '15%', left: '50%', transform: 'translateX(-60%)',
@@ -106,7 +106,7 @@ const LoginPage: React.FC = () => {
         }}
       />
 
-      {/* Soft vignette — lighter so orbs bleed through at edges */}
+      {/* Soft vignette - lighter so orbs bleed through at edges */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{ background: 'radial-gradient(ellipse at center, transparent 30%, rgba(10,10,20,0.75) 100%)', zIndex: 3 }}
@@ -128,7 +128,7 @@ const LoginPage: React.FC = () => {
           className="absolute top-0 left-8 right-8 h-px rounded-full pointer-events-none"
           style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)' }}
         />
-        {/* Inviter row — only shown when ?by= is present */}
+        {/* Inviter row - only shown when ?by= is present */}
         {inviter && (
           <div className="flex items-center gap-2 mb-5">
             {inviter.avatar_url ? (
@@ -142,7 +142,7 @@ const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {/* Logo mark — always shown; university logo takes priority over generic icon */}
+        {/* Logo mark - always shown; university logo takes priority over generic icon */}
         {uni?.logo_url ? (
           <img
             src={uni.logo_url}
@@ -190,7 +190,11 @@ const LoginPage: React.FC = () => {
         </button>
 
         <p className="mt-6 text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>
-          By signing in you agree to our community guidelines.
+          By signing in you agree to our community guidelines and{' '}
+          <Link to="/privacy" className="underline hover:opacity-80 transition-opacity">
+            Privacy Policy
+          </Link>
+          . A session cookie will be set to keep you logged in.
         </p>
       </div>
     </div>

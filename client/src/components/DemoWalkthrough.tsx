@@ -35,7 +35,7 @@ const STEPS: StepDef[] = [
   {
     target: 'demo-seeding',
     title: 'Initial seeding',
-    desc: "Give each player a starting rating from 1–10 before the trial begins. This makes the first round of matches fairer, before the AI has had enough data to calibrate the skill level of each player in the lobby.",
+    desc: "Give each player a starting rating from 1-10 before the trial begins. This makes the first round of matches fairer, before the AI has had enough data to calibrate the skill level of each player in the lobby.",
     hint: "You can skip seeding and let everyone start equal, or carry over ratings from a previous trial.",
   },
   {
@@ -208,7 +208,7 @@ const DemoWalkthrough: React.FC = () => {
     }
   }, [isWalkthroughComplete, demoComplete, showComplete, resetWalkthrough, markDemoCompleted]);
 
-  // In free-play mode (skipWalkthrough), never show step overlays — only the completion screen.
+  // In free-play mode (skipWalkthrough), never show step overlays - only the completion screen.
   const step = (skipWalkthrough || walkthroughStep >= STEPS.length || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
@@ -501,7 +501,7 @@ const DemoWalkthrough: React.FC = () => {
           {step.desc}
         </p>
 
-        {/* Hint — optionally mobile-only */}
+        {/* Hint - optionally mobile-only */}
         {step.hint && (!step.hintMobileOnly || window.innerWidth < MOBILE_BREAKPOINT) && (
           <p
             className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg"

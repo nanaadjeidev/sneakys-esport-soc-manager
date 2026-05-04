@@ -22,6 +22,8 @@ import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
+import WelfareRequestPage from './pages/WelfareRequestPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import ErrorPage from './pages/ErrorPage';
 import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -31,6 +33,7 @@ import { DemoTrialProvider } from './contexts/DemoTrialContext';
 import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
+import CookieNotice from './components/CookieNotice';
 
 /** Inner layout that can read from the DemoTrialProvider above it. */
 function DemoLayoutContent() {
@@ -67,6 +70,7 @@ const App: React.FC = () => {
           <DialogProvider>
             <Router>
               <ReverificationBanner />
+              <CookieNotice />
               <Routes>
                 <Route path="/" element={<Homepage />} />
                 <Route path="/universities" element={<UniversitiesPage />} />
@@ -80,6 +84,7 @@ const App: React.FC = () => {
                 <Route path="/university/:slug/committee" element={<UniversityProfilePage />} />
                 <Route path="/university-preview/:uni_id" element={<UniversityPreviewPage />} />
                 <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
+                <Route path="/university/:slug/welfare-request" element={<WelfareRequestPage />} />
                 <Route path="/university/:slug" element={<UniversityProfilePage />} />
                 <Route path="/templates" element={<TemplateBoardPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />
@@ -94,6 +99,7 @@ const App: React.FC = () => {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/privacy" element={<PrivacyPolicyPage />} />
 
                 {/* Admin Routes - Protected */}
                 <Route

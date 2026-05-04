@@ -138,6 +138,7 @@ export interface WelfareTicket {
   updated_at: string;
   resolved_at: string | null;
   discord_thread_id: string | null;
+  discord_guild_id: string | null;
   subject_user_id: number | null;
   subject_username: string | null;
   subject_display_name: string | null;
@@ -146,6 +147,41 @@ export interface WelfareTicket {
   reporter_display_name: string | null;
   assigned_to: number | null;
   assigned_display_name: string | null;
+  linked_profiles: { profile_id: number; display_name: string }[] | null;
+}
+
+export interface WelfareSubjectProfile {
+  profile_id: number;
+  uni_id: number;
+  display_name: string;
+  real_name: string | null;
+  student_id: string | null;
+  linked_user_id: number | null;
+  linked_user_display_name: string | null;
+  linked_username: string | null;
+  is_registered: boolean;
+  pending_linked_username: string | null;
+  aliases: string | null;
+  notes: string | null;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+  ticket_count: number;
+}
+
+export interface ProfileEvidenceItem extends WelfareAttachment {
+  ticket_ref: string;
+  ticket_subject: string;
+}
+
+export interface WelfareAttachment {
+  attachment_id: number;
+  ticket_id: number;
+  original_name: string;
+  mime_type: string;
+  file_size: number;
+  created_at: string;
+  uploader_name: string | null;
 }
 
 export interface WelfareNote {
@@ -817,12 +853,17 @@ export async function deleteTrialObserver(uniId: number, trialSessionId: number,
 
 // ─── Welfare ─────────────────────────────────────────────────────────────────
 
-export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }> {
+export async function getWelfareTickets(uniId: number, params: URLSearchParams): Promise<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null; discord_guild_id?: string | null; committee_guild_id?: string | null; uni_slug?: string | null }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets?${params}`, { credentials: 'include' });
-  return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null }>(res);
+  return parseResponse<{ tickets: WelfareTicket[]; total: number; uni_is_premium?: boolean; welfare_forum_channel_id?: string | null; discord_guild_id?: string | null; committee_guild_id?: string | null; uni_slug?: string | null }>(res);
 }
 
-export async function createWelfareTicket(uniId: number, payload: { title: string; description?: string | null; priority?: string }): Promise<{ ticket: WelfareTicket }> {
+export async function getUnlinkedWelfareTickets(uniId: number): Promise<{ tickets: WelfareTicket[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets?unlinked=true&limit=100`, { credentials: 'include' });
+  return parseResponse<{ tickets: WelfareTicket[] }>(res);
+}
+
+export async function createWelfareTicket(uniId: number, payload: { subject: string; description: string; category?: string; urgency?: string; subject_username?: string }): Promise<{ ticket: WelfareTicket }> {
   const res = await fetch(`/api/committee/${uniId}/welfare-tickets`, {
     method: 'POST',
     credentials: 'include',
@@ -830,6 +871,14 @@ export async function createWelfareTicket(uniId: number, payload: { title: strin
     body: JSON.stringify(payload),
   });
   return parseResponse<{ ticket: WelfareTicket }>(res);
+}
+
+export async function createWelfareDiscordThread(uniId: number, ticketId: number): Promise<{ discord_thread_id: string; discord_guild_id: string }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/create-thread`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return parseResponse<{ discord_thread_id: string; discord_guild_id: string }>(res);
 }
 
 export async function updateWelfareTicket(uniId: number, ticketId: number, payload: Record<string, unknown>): Promise<{ success: boolean }> {
@@ -863,6 +912,111 @@ export async function importWelfareFromDiscord(uniId: number): Promise<{ importe
     credentials: 'include',
   });
   return parseResponse<{ imported: number }>(res);
+}
+
+// ─── Welfare attachments ──────────────────────────────────────────────────────
+
+export async function getWelfareAttachments(uniId: number, ticketId: number): Promise<{ attachments: WelfareAttachment[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments`, { credentials: 'include' });
+  return parseResponse<{ attachments: WelfareAttachment[] }>(res);
+}
+
+export async function uploadWelfareAttachment(uniId: number, ticketId: number, file: File): Promise<{ attachment: WelfareAttachment }> {
+  const body = new FormData();
+  body.append('file', file);
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments`, {
+    method: 'POST',
+    credentials: 'include',
+    body,
+  });
+  return parseResponse<{ attachment: WelfareAttachment }>(res);
+}
+
+export function welfareAttachmentFileUrl(uniId: number, ticketId: number, attachmentId: number): string {
+  return `/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments/${attachmentId}/file`;
+}
+
+export async function deleteWelfareAttachment(uniId: number, ticketId: number, attachmentId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/attachments/${attachmentId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+// ─── Welfare subject profiles ─────────────────────────────────────────────────
+
+export async function getWelfareSubjectProfiles(uniId: number): Promise<{ profiles: WelfareSubjectProfile[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles`, { credentials: 'include' });
+  return parseResponse<{ profiles: WelfareSubjectProfile[] }>(res);
+}
+
+export async function createWelfareSubjectProfile(
+  uniId: number,
+  payload: { display_name: string; linked_username?: string | null; notes?: string | null }
+): Promise<{ profile: WelfareSubjectProfile }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ profile: WelfareSubjectProfile }>(res);
+}
+
+export async function updateWelfareSubjectProfile(
+  uniId: number,
+  profileId: number,
+  payload: { display_name?: string; linked_username?: string | null; notes?: string | null }
+): Promise<{ profile: WelfareSubjectProfile }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ profile: WelfareSubjectProfile }>(res);
+}
+
+export async function deleteWelfareSubjectProfile(uniId: number, profileId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
+}
+
+export async function getWelfareProfileTickets(uniId: number, profileId: number): Promise<{ tickets: WelfareTicket[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}/tickets`, { credentials: 'include' });
+  return parseResponse<{ tickets: WelfareTicket[] }>(res);
+}
+
+export async function getWelfareProfileEvidence(uniId: number, profileId: number): Promise<{ attachments: ProfileEvidenceItem[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-subject-profiles/${profileId}/evidence`, { credentials: 'include' });
+  return parseResponse<{ attachments: ProfileEvidenceItem[] }>(res);
+}
+
+export async function getTicketsNotLinkedToProfile(uniId: number, profileId: number): Promise<{ tickets: WelfareTicket[] }> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets?not_linked_to_profile=${profileId}&limit=200`, { credentials: 'include' });
+  return parseResponse<{ tickets: WelfareTicket[] }>(res);
+}
+
+export async function linkWelfareTicketToProfile(uniId: number, ticketId: number, profileId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/link-profile`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ profile_id: profileId }),
+  });
+  return parseResponse<void>(res);
+}
+
+export async function unlinkWelfareTicketFromProfile(uniId: number, ticketId: number, profileId: number): Promise<void> {
+  const res = await fetch(`/api/committee/${uniId}/welfare-tickets/${ticketId}/link-profile/${profileId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<void>(res);
 }
 
 // ─── Discord ─────────────────────────────────────────────────────────────────

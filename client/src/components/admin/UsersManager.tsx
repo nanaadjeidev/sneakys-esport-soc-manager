@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { useDialog } from '../../contexts/DialogContext';
 import Modal from './shared/Modal';
@@ -45,15 +45,20 @@ interface UserDetails extends User {
 const UsersManager = () => {
   const dialog = useDialog();
   const [users, setUsers] = useState<User[]>([]);
-  const [filteredUsers, setFilteredUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Search and filter states
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterVerified, setFilterVerified] = useState<string>('all');
   const [filterAdmin, setFilterAdmin] = useState<string>('all');
   const [filterUniversity, setFilterUniversity] = useState<string>('all');
+
+  // Pagination
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
 
   // Modal states
   const [showUserModal, setShowUserModal] = useState(false);
@@ -74,10 +79,42 @@ const UsersManager = () => {
   const [savingSecondaryUni, setSavingSecondaryUni] = useState(false);
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
+  // Debounce search input; also reset to page 1 when search changes
   useEffect(() => {
-    fetchUsers();
-    fetchUniversities();
-  }, []);
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  // Reset to page 1 when filters change
+  const handleFilterVerified = (v: string) => { setFilterVerified(v); setPage(1); };
+  const handleFilterAdmin = (v: string) => { setFilterAdmin(v); setPage(1); };
+  const handleFilterUniversity = (v: string) => { setFilterUniversity(v); setPage(1); };
+
+  const fetchUsers = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    const params = new URLSearchParams({ page: String(page), limit: '50' });
+    if (debouncedSearch) params.set('search', debouncedSearch);
+    if (filterVerified !== 'all') params.set('verified', String(filterVerified === 'verified'));
+    if (filterAdmin !== 'all') params.set('is_admin', String(filterAdmin === 'admin'));
+    if (filterUniversity === 'none') params.set('no_uni', 'true');
+    else if (filterUniversity !== 'all') params.set('uni_id', filterUniversity);
+    try {
+      const data = await adminService.getAdminUsers(params);
+      setUsers(data.users as unknown as User[]);
+      setTotalCount(data.pagination.total);
+      setTotalPages(data.pagination.pages);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load users');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [page, debouncedSearch, filterVerified, filterAdmin, filterUniversity]);
+
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
   const fetchUniversities = async () => {
     try {
@@ -86,58 +123,7 @@ const UsersManager = () => {
     } catch { /* non-critical */ }
   };
 
-  useEffect(() => {
-    // Filter users based on search query and filters
-    let filtered = users;
-
-    // Search filter
-    if (searchQuery.trim() !== '') {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (user) =>
-          user.username.toLowerCase().includes(query) ||
-          user.display_name.toLowerCase().includes(query) ||
-          user.discord_id.includes(query) ||
-          user.university_email?.toLowerCase().includes(query) ||
-          user.personal_email?.toLowerCase().includes(query)
-      );
-    }
-
-    // Verified filter
-    if (filterVerified !== 'all') {
-      filtered = filtered.filter((user) =>
-        filterVerified === 'verified' ? user.verified : !user.verified
-      );
-    }
-
-    // Admin filter
-    if (filterAdmin !== 'all') {
-      filtered = filtered.filter((user) =>
-        filterAdmin === 'admin' ? user.is_platform_admin : !user.is_platform_admin
-      );
-    }
-
-    // University filter
-    if (filterUniversity !== 'all') {
-      filtered = filtered.filter((user) =>
-        filterUniversity === 'none' ? !user.uni_id : user.uni_id === parseInt(filterUniversity)
-      );
-    }
-
-    setFilteredUsers(filtered);
-  }, [searchQuery, filterVerified, filterAdmin, filterUniversity, users]);
-
-  const fetchUsers = async () => {
-    try {
-      const data = await adminService.getAdminUsers(new URLSearchParams());
-      setUsers(data.users as unknown as User[]);
-      setFilteredUsers(data.users as unknown as User[]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  useEffect(() => { fetchUniversities(); }, []);
 
   const fetchUserDetails = async (userId: number) => {
     setIsLoadingUser(true);
@@ -276,9 +262,24 @@ const UsersManager = () => {
     }
   };
 
-  const uniqueUniversities = Array.from(
-    new Set(users.filter((u) => u.uni_id).map((u) => ({ id: u.uni_id!, name: u.university_name! })))
-  ).filter((v, i, a) => a.findIndex((t) => t.id === v.id) === i);
+  const handleManualVerify = async (email: string, uniId: number) => {
+    if (!selectedUser) return;
+    await adminService.verifyUserStudent(selectedUser.user_id, email, uniId);
+    await fetchUsers();
+    await fetchUserDetails(selectedUser.user_id);
+  };
+
+  const handleUnverify = async () => {
+    if (!selectedUser) return;
+    try {
+      await adminService.unverifyUser(selectedUser.user_id);
+      await fetchUsers();
+      await fetchUserDetails(selectedUser.user_id);
+    } catch (err) {
+      await dialog.alert({ message: err instanceof Error ? err.message : 'Failed to revoke verification', variant: 'danger' });
+    }
+  };
+
 
   return (
     <div>
@@ -329,7 +330,7 @@ const UsersManager = () => {
         <div className="flex flex-wrap gap-3">
           <select
             value={filterVerified}
-            onChange={(e) => setFilterVerified(e.target.value)}
+            onChange={(e) => handleFilterVerified(e.target.value)}
             className="px-4 py-2 rounded-lg border outline-none transition-colors"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -344,7 +345,7 @@ const UsersManager = () => {
 
           <select
             value={filterAdmin}
-            onChange={(e) => setFilterAdmin(e.target.value)}
+            onChange={(e) => handleFilterAdmin(e.target.value)}
             className="px-4 py-2 rounded-lg border outline-none transition-colors"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -359,7 +360,7 @@ const UsersManager = () => {
 
           <select
             value={filterUniversity}
-            onChange={(e) => setFilterUniversity(e.target.value)}
+            onChange={(e) => handleFilterUniversity(e.target.value)}
             className="px-4 py-2 rounded-lg border outline-none transition-colors"
             style={{
               backgroundColor: homeTheme.background.secondary,
@@ -369,9 +370,9 @@ const UsersManager = () => {
           >
             <option value="all">All Universities</option>
             <option value="none">No University</option>
-            {uniqueUniversities.map((uni) => (
-              <option key={uni.id} value={uni.id}>
-                {uni.name}
+            {universities.map((uni) => (
+              <option key={uni.uni_id} value={uni.uni_id}>
+                {uni.uni_name}
               </option>
             ))}
           </select>
@@ -379,7 +380,7 @@ const UsersManager = () => {
 
         {/* Results Count */}
         <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-          Showing {filteredUsers.length} of {users.length} users
+          {isLoading ? 'Loading...' : `Showing ${users.length} of ${totalCount} users (page ${page} of ${totalPages})`}
         </p>
       </div>
 
@@ -402,18 +403,43 @@ const UsersManager = () => {
         >
           Error: {error}
         </div>
-      ) : filteredUsers.length === 0 ? (
+      ) : users.length === 0 ? (
         <div className="text-center py-12">
           <p style={{ color: homeTheme.text.secondary }}>
             No users match your search criteria
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredUsers.map((user) => (
-            <UserRow key={user.user_id} user={user} onClick={() => fetchUserDetails(user.user_id)} />
-          ))}
-        </div>
+        <>
+          <div className="space-y-3">
+            {users.map((user) => (
+              <UserRow key={user.user_id} user={user} onClick={() => fetchUserDetails(user.user_id)} />
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-2 mt-6">
+              <button
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-40"
+                style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+              >
+                Previous
+              </button>
+              <span className="text-sm" style={{ color: homeTheme.text.muted }}>
+                {page} / {totalPages}
+              </span>
+              <button
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-40"
+                style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary, border: `1px solid ${homeTheme.accents.primary}33` }}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {/* User Detail Modal */}
@@ -443,6 +469,8 @@ const UsersManager = () => {
             onSwitchUniversity={() => setShowSwitchUniDialog(true)}
             onTogglePremium={handleToggleUserPremium}
             onChangeEmail={handleChangeEmail}
+            onManualVerify={handleManualVerify}
+            onUnverify={handleUnverify}
           />
         </Modal>
       )}
@@ -568,10 +596,23 @@ const UserRow = ({ user, onClick }: UserRowProps) => {
                 Admin
               </span>
             )}
-            {user.verified && (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+            {user.verified ? (
+              <span
+                className="text-xs px-2 py-0.5 rounded flex items-center gap-1"
+                style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981' }}
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Verified
+              </span>
+            ) : (
+              <span
+                className="text-xs px-2 py-0.5 rounded"
+                style={{ backgroundColor: 'rgba(239,68,68,0.12)', color: '#ef4444' }}
+              >
+                Unverified
+              </span>
             )}
           </div>
           <p className="text-sm mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -628,12 +669,34 @@ interface UserDetailViewProps {
   onSwitchUniversity: () => void;
   onTogglePremium: () => void;
   onChangeEmail: (email: string) => Promise<void>;
+  onManualVerify: (email: string, uniId: number) => Promise<void>;
+  onUnverify: () => Promise<void>;
 }
 
-const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium, onChangeEmail }: UserDetailViewProps) => {
+const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTargetChange, secondaryUniTarget, onSecondaryUniTargetChange, onSetSecondaryUniversity, savingSecondaryUni, onPromoteAdmin, onDemoteAdmin, onToggleAlumni, onDeleteUser, onSwitchUniversity, onTogglePremium, onChangeEmail, onManualVerify, onUnverify }: UserDetailViewProps) => {
   const [emailInput, setEmailInput] = useState(user.university_email || '');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [savingEmail, setSavingEmail] = useState(false);
+
+  const [verifyEmail, setVerifyEmail] = useState(user.university_email || '');
+  const [verifyUniId, setVerifyUniId] = useState<number | ''>(user.uni_id ?? '');
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [savingVerify, setSavingVerify] = useState(false);
+
+  const handleVerifySubmit = async () => {
+    const trimmed = verifyEmail.trim().toLowerCase();
+    if (!trimmed) { setVerifyError('Email is required'); return; }
+    if (!verifyUniId) { setVerifyError('University is required'); return; }
+    setSavingVerify(true);
+    setVerifyError(null);
+    try {
+      await onManualVerify(trimmed, Number(verifyUniId));
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Failed to verify user');
+    } finally {
+      setSavingVerify(false);
+    }
+  };
 
   const handleEmailSubmit = async () => {
     const trimmed = emailInput.trim().toLowerCase();
@@ -814,6 +877,88 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
           </button>
         </div>
 
+        {/* Verification */}
+        <div
+          className="rounded-lg p-4 space-y-3"
+          style={{
+            backgroundColor: user.verified ? 'rgba(16,185,129,0.05)' : 'rgba(239,68,68,0.05)',
+            border: `1px solid ${user.verified ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}`,
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Email Verification</p>
+            <span
+              className="text-xs px-2 py-1 rounded font-medium"
+              style={{
+                backgroundColor: user.verified ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
+                color: user.verified ? '#10b981' : '#ef4444',
+              }}
+            >
+              {user.verified ? 'Verified' : 'Unverified'}
+            </span>
+          </div>
+
+          {user.verified ? (
+            <>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Revoking verification will require the user to re-verify their email before accessing verified-only features.
+              </p>
+              <button
+                onClick={onUnverify}
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                style={{ backgroundColor: 'rgba(239,68,68,0.15)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.25)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.15)'; }}
+              >
+                Revoke Verification
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                Manually verify this user by setting their university email and confirming their university. The email must match the university's domain.
+              </p>
+              <div className="space-y-2">
+                <select
+                  value={verifyUniId}
+                  onChange={(e) => { setVerifyUniId(e.target.value === '' ? '' : Number(e.target.value)); setVerifyError(null); }}
+                  className="w-full px-3 py-2 rounded-lg text-sm border outline-none"
+                  style={{ backgroundColor: homeTheme.background.secondary, borderColor: verifyError ? 'rgba(239,68,68,0.5)' : `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                >
+                  <option value="">Select university...</option>
+                  {universities.map(u => (
+                    <option key={u.uni_id} value={u.uni_id}>{u.uni_name}</option>
+                  ))}
+                </select>
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={verifyEmail}
+                    onChange={(e) => { setVerifyEmail(e.target.value); setVerifyError(null); }}
+                    placeholder="student@university.ac.uk"
+                    className="flex-1 px-3 py-2 rounded-lg text-sm border outline-none"
+                    style={{
+                      backgroundColor: homeTheme.background.secondary,
+                      borderColor: verifyError ? 'rgba(239,68,68,0.5)' : `${homeTheme.accents.primary}33`,
+                      color: homeTheme.text.primary,
+                      fontSize: '16px',
+                    }}
+                  />
+                  <button
+                    onClick={handleVerifySubmit}
+                    disabled={savingVerify || !verifyEmail.trim() || !verifyUniId}
+                    className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40 transition-opacity"
+                    style={{ backgroundColor: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}
+                  >
+                    {savingVerify ? 'Saving...' : 'Verify'}
+                  </button>
+                </div>
+              </div>
+              {verifyError && <p className="text-xs" style={{ color: '#ef4444' }}>{verifyError}</p>}
+            </>
+          )}
+        </div>
+
         {/* Existing actions row */}
         <div className="flex flex-wrap gap-3">
           {!user.is_platform_admin ? (
@@ -887,7 +1032,7 @@ const UserDetailView = ({ user, universities, switchUniTarget, onSwitchUniTarget
         <div className="rounded-lg p-4 space-y-3" style={{ backgroundColor: 'rgba(234,179,8,0.05)', border: '1px solid rgba(234,179,8,0.2)' }}>
           <p className="text-sm font-semibold" style={{ color: homeTheme.text.primary }}>Change University Email</p>
           <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-            Changing the email will unverify the user — they will need to re-verify. Email must match the university's domain.
+            Changing the email will unverify the user - they will need to re-verify. Email must match the university's domain.
           </p>
           <div className="flex gap-2">
             <input

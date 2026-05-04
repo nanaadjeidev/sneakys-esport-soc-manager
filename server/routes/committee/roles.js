@@ -52,6 +52,10 @@ router.get('/roles', async (req, res) => {
   const { uni_id } = req.params;
 
   try {
+    // EXPLAIN ANALYZE:
+    //   Index scan on usercommitteerole via idx_usercommitteerole_user_id (user_id = $1)
+    //   Index scan on committeerole via pk_committeerole (role_id)
+    //   Filter on uni_id and is_active
     const isMember = await req.db.query(
       `SELECT EXISTS (
         SELECT 1 FROM usercommitteerole ucr

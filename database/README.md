@@ -243,3 +243,36 @@ After setting up the database, you'll need to:
 4. Add data validation and error handling
 
 See the main project README for backend implementation details.
+
+## Indexing Strategy
+
+To maintain optimal performance as the dataset grows, we follow a strategic approach to indexing:
+
+### 1. Naming Conventions
+- **Single-column index**: `idx_{table}_{column}` (e.g., `idx_scrim_match_status`)
+- **Composite index**: `idx_{table}_{col1}_{col2}` (e.g., `idx_usercommitteerole_user_id_role_id`)
+- **Unique constraint index**: `uk_{table}_{column}` (e.g., `uk_user_university_email`)
+
+### 2. Implementation Guidelines
+- **Foreign Keys**: All foreign keys should be indexed to support fast JOINs and cascading operations.
+- **Common Filters**: Frequently used `WHERE` clause columns (status, active flags, categories) should be indexed.
+- **Concurrent Creation**: For production databases, always use `CREATE INDEX CONCURRENTLY` to avoid locking the table. Note that this cannot be run inside a transaction block.
+- **Idempotency**: Use `IF NOT EXISTS` to ensure migrations can be safely re-run.
+
+### 3. Query Analysis
+Before adding an index, analyze the query plan:
+
+```sql
+EXPLAIN ANALYZE 
+SELECT * FROM scrim_match WHERE status = 'completed';
+```
+
+Look for:
+- **Seq Scan**: Indicates a full table scan (consider adding an index).
+- **Index Scan / Index Only Scan**: Indicates the index is being used effectively.
+- **Cost / Actual Time**: Compare these values before and after adding the index.
+
+### 4. Strategic Indexes (Phase 12)
+As part of the Phase 12 performance audit, we identified and added the following missing indexes:
+- `idx_scrim_match_game_id`: Supports frequent JOINs on game metadata.
+- `idx_scrim_match_status`: Supports filtering completed or pending scrims.

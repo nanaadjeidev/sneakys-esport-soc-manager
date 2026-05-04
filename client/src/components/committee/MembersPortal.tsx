@@ -601,10 +601,10 @@ const MembersPortal: React.FC<MembersPortalProps> = ({ uniId }) => {
             Manage university members and review alumni applications
           </p>
         </div>
-        {user?.university?.url_slug && (
+        {user?.uni_slug && (
           <button
             onClick={() => {
-              const url = `${window.location.origin}/login?uni=${user.university!.url_slug}`;
+              const url = `${window.location.origin}/login?uni=${user.uni_slug}`;
               navigator.clipboard.writeText(url).then(() => {
                 setCopiedMemberLink(true);
                 setTimeout(() => setCopiedMemberLink(false), 2000);

@@ -13,7 +13,7 @@ const clientErrorLimiter = rateLimit({
 
 // Stack traces from the real app always reference one of these origins.
 // Unauthenticated reports that don't match are treated as fabricated and discarded.
-const TRUSTED_ORIGINS = ['esportsunihub.com', 'localhost'];
+const TRUSTED_ORIGINS = ['esportsunihub.com'];
 
 function looksLikeRealStack(stack) {
   const s = String(stack ?? '');

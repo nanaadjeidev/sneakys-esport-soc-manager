@@ -46,6 +46,9 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-11` | Performance and UX polish: particle system now scales by viewport width and hardware tier (CPU cores + RAM), reduced graphics mode added to homepage, template editor redesigned for clarity and mobile compatibility, email settings hash-scroll bug fixed; `v1.2.6-beta` |
 | `2026-04-12` | Demo trial mode expanded into a free-play option: users can now skip the guided walkthrough and explore the organiser freely, choose the number of rounds (1–5) from the pre-trial page, and receive a completion screen either way; a "Try demo first" prompt was added to the Pre-Trial Setup entry point for first-time committee users; continued under `v1.2.6-beta` |
 | `2026-04-13` to `2026-04-14` | Multi-game Discord server support landed: universities can link separate Discord servers per game, and trial and scrim workflows can draw channels from those servers; pre-trial setup gained a server picker with category-grouped channels; scrim boards gained per-game announcement channel config; society mail gained author-attributed content blocks; team management moved into a dedicated Manage Team modal; President role order is now locked; `v1.3.0-beta` |
+| `2026-04-18` | Test coverage phase: committee, admin, Discord and trials test suites fully refactored and expanded; `adminRoutes.test.js` split into focused per-area files; SQL indexes added for all high-traffic join columns (`145_add_missing_indexes.sql`); EXPLAIN ANALYZE query plan comments added to key routes; `v1.3.1-beta` |
+| `2026-04-19` to `2026-05-04` | Welfare system overhaul: subject profiles, evidence file uploads, multi-profile ticket linking with dual-enrollment support, Discord thread creation from the platform, `/welfare link` bot command, and a shareable anonymous public request form; welfare categories replaced with cheating and rule_breaking; auth reliability fixes; `v2.0.0` |
+| `2026-05-04` | Data protection additions: Privacy Policy page at `/privacy`, personal data export from Settings (covers profile, game profiles, teams, committee roles, trial signups, notifications, and template upvotes as JSON); `v2.1.0-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -107,6 +110,12 @@ This section is useful if you need to explain not just "what phase happened when
 | Multi-game Discord server support | `2026-04-13` | Universities can link separate Discord servers per game; trial channel picker and scrim notification config can draw from game-specific servers rather than only the main university server |
 | Pre-trial Discord server picker | `2026-04-13` | Committee sees a server picker with channels grouped by Discord category before starting a trial session, replacing the flat unfiltered channel list |
 | Per-game scrim announcement channels | `2026-04-13` | Scrim boards can route Discord announcements to game-specific channels; each game's announcement channel is configurable independently |
+| Welfare subject profiles | `2026-04-19` | Committee can view a unified profile per subject consolidating real name, student ID, aliases, all linked tickets, and combined evidence — including for unregistered students |
+| Welfare evidence uploads | `2026-04-19` | File attachments can be added to welfare tickets; all evidence for a subject is surfaced together in the profile view |
+| Multi-profile ticket linking and dual-enrollment welfare support | `2026-04-19` | A single ticket can be linked to more than one subject profile; students enrolled at multiple universities are handled correctly across both profiles |
+| Discord welfare thread creation from platform | `2026-04-19` | Committee can create a private Discord thread for a welfare case directly from the platform; the thread link is saved to the ticket |
+| `/welfare link` bot command | `2026-04-19` | Students can attach their Discord account to an open welfare request using the bot command, enabling identification without breaking submission anonymity |
+| Shareable anonymous welfare request form | `2026-04-19` | A public submission page is available so committees can share a direct link for welfare reports outside the main platform |
 
 ## Detailed Storyboard
 
@@ -161,6 +170,7 @@ Direct Git evidence:
 - `2026-02-08` `5a7e333` - `TrueSkill ratings`
 - `2026-02-11` `db1b3b1` - `Trial enhancements`
 - `2026-02-13` `d8b61a0` - `discord and ratings`
+
 - `2026-02-19` `aa8afbd` - `A lot of stuff I forgot to commit`
 - `2026-02-19` `4a81320` - `docker stuff`
 - `2026-02-19` `1f2f48f` - `Schema.sql update`
@@ -474,7 +484,7 @@ After the engineering hardening phase, the history swings back toward feature wo
 
 Evidence on `2026-03-18`:
 
-- richer signup cards with rank icons and character details
+- richer signup cards with rank icons and resolved character details
 - pre-trial endpoint and numeric rating input
 - seeding isolation and metric/template fixes
 - multiple migrations and query-shape changes
@@ -696,6 +706,33 @@ Meaning:
 Report angle:
 
 - "The demo trial was extended into a self-directed mode where users control pacing, round count, and overlay visibility, and new committee users are now nudged toward the demo before running their first real trial. These changes shipped as part of v1.2.6-beta."
+
+## Trials Recommendation Engine
+
+### Round Recommendations
+
+Team recommendations proceed through four phases. First, an information score is calculated for each player-role pairing using the formula sigma raised to explorationWeight, multiplied by (0.3 plus 0.7 times comfort divided by 10), where sigma represents uncertainty in a player's role proficiency. The explorationWeight parameter decreases from 1.0 to 0.3 as the trial advances, with a minimum of 0.3 to ensure continuous information gathering. Second, players with a below-average match count receive a fairness rotation boost scaled by SIGMA_DEFAULT multiplied by 0.15, prioritising those who previously spectated. Third, a greedy assignment fills role slots by selecting the highest-scoring available player-role pair. Fourth, a serpentine draft allocates players to teams based on average mu, followed by up to 20 swap iterations to minimise the difference between team averages. Only role-relevant metrics are rateable; for example, a Tank player cannot be assessed on healing output.
+
+The tapering of exploration weight reflects the core design philosophy: early rounds prioritise information gathering over balance, while later rounds emphasise impartiality and competitive balance, as individual ability is more accurately assessed in balanced matches.
+
+The Manual Adjust modal operates on local state and propagates changes only on save, allowing multiple operators to edit simultaneously without conflict. Players can be moved between role slots or into the unassigned pool, with character selections adding to future role comfort scores. A client-side Auto Assign feature handles remaining unassigned players by sorting on role comfort with trial rating as a tiebreaker, without applying exploration weight or swap balancing. Players can also be right-clicked from the unassigned pool to be placed directly into a position or marked as not present, excluding them from future rounds.
+
+The real-time layer uses Socket.IO on a dedicated /trials namespace, with authentication verified during the HTTP upgrade. Per-session server memory maintains presence, lobby locks with a five-minute TTL, team and lobby claims, metric modal state, and a rolling 100-message chat buffer. Lobby writes use jsonb_set to target specific paths, supporting concurrent edits without full state overwrites. Socket state is memory-only, meaning a server restart clears all state and multi-instance deployment is not currently supported; a Redis-backed solution is planned. Discord voice presence is integrated into the socket loop, displaying a live indicator of participants in the staging channel before match commitment, with teams subsequently moved into bot-created voice channels. Metric scores are classified as draft or final, with score adjustments broadcast in real time to all operators; only final submissions are written to the database.
+
+### Final Team Recommendations
+
+Once all trial rounds are complete, `generateFinalTeams` produces the recommended competitive roster splits (A Team, B Team, and so on). The algorithm differs substantially from round recommendations because the goal shifts from information maximisation to accurate skill ranking.
+
+**Blended player score.** Each player's base score is their `trialRating` (0–100, derived from the precision-weighted average of per-role TrueSkill mu values across the trial). Two optional biases can adjust this:
+
+- `rankBias` (0–100%): blends in the player's pre-trial rank order, normalised to a 0–100 scale using the highest observed rank as the denominator. A bias of 30 means the final score is 70% trial rating and 30% normalised rank, allowing pre-existing competitive rank to influence placement when the trial alone provides insufficient signal.
+- `metricWeight` (0–100%): blends in the average of all operator-submitted final metric scores for that player. This reflects qualitative assessments (game sense, communication, consistency) that TrueSkill win/loss alone cannot capture.
+
+**Per-slot role strictness.** Each role slot in the template carries a `strictness` value (0–100). At zero strictness the slot score equals the overall blended score. At full strictness the slot score becomes the player's role-specific TrueSkill mu (scaled linearly to 0–100 as mu × 2, with comfort used as a fallback if no role data exists). Intermediate values interpolate between the two. This lets templates specify, for instance, that the Main Tank slot should weight role history heavily while a Flex slot should draw purely on overall rating.
+
+**Ranked sequential team filling.** Unlike round recommendations, which aim for balanced lobbies, final team generation uses a strict top-down assignment. Team A is filled completely before any player is considered for Team B, and Team B before Team C, and so on. Within each team, slots are filled by iterating role slots in template order and greedily selecting the available player with the highest slot score for that position. This guarantees that A Team always represents the strongest evaluated players and that the lettered tier ordering is meaningful. There is no serpentine draft, no swap balancing, and no fairness rotation — those mechanisms are exclusive to in-trial round generation where balance serves the goal of gathering accurate data.
+
+**Output.** Each team is returned with its name (A Team, B Team, …), its player list with role assignments, and an `avgRating` computed from the unweighted average of each player's overall blended score, rounded to one decimal place. This is what the operator sees in the Save Teams panel and what is written to the database when the trial is finalised.
 
 ## Release and Merge Milestones
 

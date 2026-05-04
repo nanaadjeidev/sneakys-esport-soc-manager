@@ -15,7 +15,7 @@ const __dirname = path.dirname(__filename);
 
 // Database connection
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://esports_admin:dev_password_123@localhost:5432/esports_manager'
+  connectionString: process.env.DATABASE_URL
 });
 
 // All 30 Splatlands Collection weapons

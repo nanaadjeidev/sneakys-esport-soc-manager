@@ -181,9 +181,9 @@ export interface UniversityCommitteeMember {
 
 // ─── User Management ─────────────────────────────────────────────────────────
 
-export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; total: number }> {
+export async function getAdminUsers(params: URLSearchParams): Promise<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }> {
   const res = await fetch(`/api/admin/users?${params}`, { credentials: 'include' });
-  return parseResponse<{ users: AdminUser[]; total: number }>(res);
+  return parseResponse<{ users: AdminUser[]; pagination: { page: number; limit: number; total: number; pages: number } }>(res);
 }
 
 export async function getAdminUser(userId: number): Promise<{ user: AdminUser } | null> {
@@ -245,6 +245,14 @@ export async function verifyUserStudent(userId: number, universityEmail: string,
     body: JSON.stringify({ university_email: universityEmail, uni_id: uniId }),
   });
   return parseResponse<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }>(res);
+}
+
+export async function unverifyUser(userId: number): Promise<{ user: { user_id: number; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/unverify`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+  return parseResponse<{ user: { user_id: number; verified: boolean } }>(res);
 }
 
 export async function toggleUserAlumni(userId: number): Promise<{ success: boolean }> {
@@ -613,7 +621,7 @@ export async function deleteOldServerLogs(olderThanDays: number): Promise<{ dele
 // ─── Admin Stats ─────────────────────────────────────────────────────────────
 
 export async function getAdminStats(): Promise<AdminStats> {
-  const res = await fetch('/api/admin/stats', { credentials: 'include' });
+  const res = await fetch('/api/admin/analytics', { credentials: 'include' });
   return parseResponse<AdminStats>(res);
 }
 

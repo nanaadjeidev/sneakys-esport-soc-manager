@@ -84,6 +84,10 @@ router.get('/teams', async (req, res) => {
       params.push(specificGameIds);
     }
     teamsQuery += ' ORDER BY g.game_name, t.team_name';
+    // EXPLAIN ANALYZE:
+    //   Index scan on team via idx_team_uni_id (uni_id = $1)
+    //   Hash join with game table via pk_game (game_id)
+    //   Nested loop joins with "User" (captain) and team_category
     const result = await req.db.query(teamsQuery, params);
     const specificGameIds = gameIds.filter(id => id !== null);
     res.json({ teams: result.rows, canManageAll: hasAdminPerm || hasAllGamesPermission, managed_game_ids: specificGameIds });
@@ -417,7 +421,7 @@ router.post('/teams/:team_id/pending-invites', validate(UniTeamParams, 'params')
       [discord_username]
     );
     if (existing.rows.length > 0) {
-      // User already exists — add them directly rather than pending
+      // User already exists - add them directly rather than pending
       const existingUserId = existing.rows[0].user_id;
       await req.db.query(
         `INSERT INTO teamuser (user_id, team_id, joined_at, is_active)

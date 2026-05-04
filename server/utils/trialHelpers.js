@@ -266,16 +266,16 @@ export function buildGameConfig(trial) {
   const isFlexDefault = role => role.toLowerCase() === 'flex';
   const roleSlots = Object.keys(roleConfig).length > 0
     ? Object.entries(roleConfig)
-        .map(([role, value]) => ({
-          role: role,
-          count: typeof value === 'object' && value !== null
-            ? Number(value.count || 0)
-            : Number(value || 0),
-          strictness: typeof value === 'object' && value !== null
-            ? (value.strictness ?? (isFlexDefault(role) ? 0 : 0))
-            : (isFlexDefault(role) ? 0 : 0),
-        }))
-        .filter(slot => Number.isFinite(slot.count) && slot.count > 0)
+      .map(([role, value]) => ({
+        role: role,
+        count: typeof value === 'object' && value !== null
+          ? Number(value.count || 0)
+          : Number(value || 0),
+        strictness: typeof value === 'object' && value !== null
+          ? (value.strictness ?? (isFlexDefault(role) ? 0 : 0))
+          : (isFlexDefault(role) ? 0 : 0),
+      }))
+      .filter(slot => Number.isFinite(slot.count) && slot.count > 0)
     : [];
 
   // Safety fallback: avoid empty-slot games (which render as 0v0 and block assignment)

@@ -1,5 +1,35 @@
 # Patch Notes
 
+## v2.1.0-beta - 2026-05-04
+
+### New Features
+
+- A Privacy Policy page is now available at `/privacy` and linked from the homepage footer and Settings page. It explains what data is collected, how it is used, retention periods, and how to exercise your data rights.
+- Users can now download a full copy of their personal data from the Privacy section of Settings. The export covers your profile, game profiles, team memberships, committee roles, trial signups, notifications, and template upvotes, and downloads as a JSON file. Welfare tickets are excluded from the export as they are handled separately by your university committee.
+- The sign-in page now includes a link to the Privacy Policy alongside the existing community guidelines notice, and informs users that a session cookie will be set on login.
+- A cookie information notice now appears at the bottom of the site for first-time visitors. It explains that only a session cookie is used and links to the Privacy Policy. It can be dismissed and does not reappear.
+
+---
+
+## v2.0.0 - 2026-05-04
+
+### New Features
+
+- Welfare tickets now support file attachments. Evidence can be uploaded directly to a ticket and is presented together in the subject profile view so committee members see everything in one place.
+- A subject profile view is now available in the welfare tracker. It consolidates a student's real name, student ID, known aliases, all linked tickets, and combined evidence uploads across every case — including for students who are not registered on the platform.
+- A single welfare ticket can now be linked to more than one subject profile. Students enrolled at multiple universities are handled correctly, with both profiles receiving the linked ticket.
+- Committee members can now create a private Discord thread for a welfare case directly from the platform. The thread link is saved to the ticket and shown in the case view.
+- Students can use the `/welfare link` command in Discord to attach their account to an open welfare request, allowing the committee to identify them without breaking their anonymity at submission time.
+- A shareable welfare request form is now available as a public page. Committees can share the link directly so that reports can be submitted without navigating through the main platform.
+- Welfare categories have been updated. The previous attendance, academic, and other categories have been replaced with cheating and rule_breaking, which better reflect how welfare cases are used in practice.
+
+### Bug Fixes
+
+- Fixed the email re-verification banner not clearing after verifying your email address. The banner now disappears immediately on the same page rather than requiring a manual reload.
+- Fixed horizontal scroll appearing inside team management modal dropdowns on narrow screens.
+
+---
+
 ## v1.3.0-beta - 2026-04-14
 
 ### New Features

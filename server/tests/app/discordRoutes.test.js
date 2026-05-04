@@ -394,4 +394,24 @@ describe('discord routes', () => {
       process.env.DISCORD_CLIENT_ID = originalClientId;
     });
   });
+
+  describe('game-servers routes', () => {
+    it.each([
+      ['GET', 'game-servers'],
+      ['POST', 'game-servers'],
+      ['DELETE', 'game-servers/1'],
+      ['GET', 'game-servers/1/channels'],
+      ['GET', 'game-servers/1/roles'],
+    ])('%s /%s rejects unauthenticated', async (method, path) => {
+      const res = await request(ctx.app)[method.toLowerCase()](`/api/committee/${uniId}/discord/${path}`);
+      expect(res.status).toBe(401);
+    });
+
+    it('GET /game-servers returns servers array', async () => {
+      const res = await request(authedApp.app).get(`/api/committee/${uniId}/discord/game-servers`);
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveProperty('servers');
+      expect(Array.isArray(res.body.servers)).toBe(true);
+    });
+  });
 });

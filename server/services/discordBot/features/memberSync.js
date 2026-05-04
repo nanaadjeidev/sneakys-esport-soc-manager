@@ -330,7 +330,7 @@ export function createMemberSyncFeature() {
 
       // Auto-assign committee roles on the platform when a user signs in or
       // verifies their email, based on Discord roles they already hold in the
-      // university guild. Only inserts roles not already held — idempotent.
+      // university guild. Only inserts roles not already held - idempotent.
       const syncCommitteeRolesFromDiscord = async (uniId, userId, discordId) => {
         try {
           const uniRes = await pool.query(

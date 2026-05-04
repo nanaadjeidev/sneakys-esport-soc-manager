@@ -432,11 +432,23 @@ const SimpleCard = ({ title, items }: { title: string; items: readonly string[] 
   </div>
 );
 
+const REDUCED_GRAPHICS_KEY = 'reducedGraphics';
+
 const AboutPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as (typeof tabs)[number]['id'] | null) ?? 'overview';
   const [stats, setStats] = useState<PlatformStats | null>(null);
+  const [reducedGraphics, setReducedGraphics] = useState<boolean>(
+    () => localStorage.getItem(REDUCED_GRAPHICS_KEY) === 'true'
+  );
+  const toggleReducedGraphics = () => {
+    setReducedGraphics(prev => {
+      const next = !prev;
+      localStorage.setItem(REDUCED_GRAPHICS_KEY, String(next));
+      return next;
+    });
+  };
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]['id']>(
     tabs.some(t => t.id === initialTab) ? initialTab : 'overview',
   );
@@ -479,19 +491,22 @@ const AboutPage = () => {
 
   return (
     <div className="relative min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
-      <GridBackground
-        gridSize={homeTheme.grid.size}
-        lineWidth={homeTheme.grid.lineWidth}
-        opacity={homeTheme.grid.opacity * 0.5}
-        showDots={homeTheme.grid.showDots}
-        parallaxSpeed={0}
-      />
+      {!reducedGraphics && (
+        <GridBackground
+          gridSize={homeTheme.grid.size}
+          lineWidth={homeTheme.grid.lineWidth}
+          opacity={homeTheme.grid.opacity * 0.5}
+          showDots={homeTheme.grid.showDots}
+          parallaxSpeed={0}
+        />
+      )}
       <ParticleBackground
         particleCount={120}
         particleSpeed={0.2}
         connectionDistance={150}
         particleSize={2.5}
         parallaxSpeed={0.3}
+        reducedMode={reducedGraphics}
       />
 
       <div className="relative z-[2]">
@@ -916,6 +931,26 @@ const AboutPage = () => {
           © 2025 Sneaky&apos;s Esports Uni Hub. Built for university esports communities.
         </p>
       </footer>
+      </div>
+
+      {/* Reduced graphics toggle - fixed bottom-right */}
+      <div className="fixed bottom-5 right-5 z-20">
+        <button
+          onClick={toggleReducedGraphics}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium shadow-lg backdrop-blur-sm transition-all duration-200 hover:scale-105"
+          style={{
+            backgroundColor: reducedGraphics ? `${homeTheme.accents.primary}22` : 'var(--bg-secondary)',
+            border: `1px solid ${reducedGraphics ? homeTheme.accents.primary + '66' : homeTheme.accents.primary + '33'}`,
+            color: reducedGraphics ? homeTheme.accents.primary : homeTheme.text.secondary,
+            boxShadow: reducedGraphics ? `0 0 12px ${homeTheme.accents.primary}33` : '0 4px 16px rgba(0,0,0,0.3)',
+          }}
+          title={reducedGraphics ? 'Reduced graphics on - click to restore full effects' : 'Enable reduced graphics (better performance on slower devices)'}
+        >
+          <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+          </svg>
+          {reducedGraphics ? 'Low graphics' : 'Reduce graphics'}
+        </button>
       </div>
     </div>
   );
