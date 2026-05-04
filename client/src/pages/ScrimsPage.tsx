@@ -446,7 +446,7 @@ const ScrimsPage = () => {
       )}
       </div>{/* end z-[2] wrapper */}
 
-      {/* Reduced graphics toggle — fixed bottom-right */}
+      {/* Reduced graphics toggle - fixed bottom-right */}
       <div className="fixed bottom-5 right-5 z-20">
         <button
           onClick={toggleReducedGraphics}
@@ -457,7 +457,7 @@ const ScrimsPage = () => {
             color: reducedGraphics ? homeTheme.accents.primary : homeTheme.text.secondary,
             boxShadow: reducedGraphics ? `0 0 12px ${homeTheme.accents.primary}33` : '0 4px 16px rgba(0,0,0,0.3)',
           }}
-          title={reducedGraphics ? 'Reduced graphics on — click to restore full effects' : 'Enable reduced graphics (better performance on slower devices)'}
+          title={reducedGraphics ? 'Reduced graphics on - click to restore full effects' : 'Enable reduced graphics (better performance on slower devices)'}
         >
           <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />

@@ -528,7 +528,7 @@ const SocietyMail = ({ uniId }: SocietyMailProps) => {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {/* Block sender — only shown on received messages */}
+              {/* Block sender - only shown on received messages */}
               {selectedMail.from_uni_id && (() => {
                 const existingBlock = blocks.find(b => b.blocked_uni_id === selectedMail.from_uni_id);
                 const isBusy = blockingUniId === selectedMail.from_uni_id;

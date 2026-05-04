@@ -300,7 +300,7 @@ router.post('/universities', validate(UniversityBody), async (req, res) => {
     const presidentRoleId = presidentRoleResult.rows[0].role_id;
 
     // If a president_discord_id was provided, eagerly assign the role if the user already exists.
-    // Search by discord_id alone — the user's uni_id won't match a brand-new university yet.
+    // Search by discord_id alone - the user's uni_id won't match a brand-new university yet.
     if (president_discord_id) {
       const presidentUser = await req.db.query(
         `SELECT user_id, uni_id FROM "User" WHERE discord_id = $1 LIMIT 1`,
@@ -537,7 +537,7 @@ router.put('/universities/:uni_id', validate(UniIdParams, 'params'), validate(Un
       );
       if (presidentRoleResult.rows.length > 0) {
         const presidentRoleId = presidentRoleResult.rows[0].role_id;
-        // Search by discord_id alone — the user's uni_id may not match this university yet
+        // Search by discord_id alone - the user's uni_id may not match this university yet
         const presidentUser = await req.db.query(
           `SELECT user_id, uni_id as current_uni_id FROM "User" WHERE discord_id = $1 LIMIT 1`,
           [president_discord_id]

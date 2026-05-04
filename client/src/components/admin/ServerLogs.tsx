@@ -71,7 +71,7 @@ const ServerLogs = () => {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  // Filters — initialised from localStorage so they survive navigation
+  // Filters - initialised from localStorage so they survive navigation
   const saved = loadPersistedFilters();
   const [level, setLevel] = useState(saved.level ?? '');
   const [category, setCategory] = useState(saved.category ?? '');
@@ -163,7 +163,7 @@ const ServerLogs = () => {
             Server Logs
           </h1>
           <p className="text-sm mt-1" style={{ color: homeTheme.text.muted }}>
-            Application events captured by Winston — filter by level, category, or date
+            Application events captured by Winston - filter by level, category, or date
           </p>
         </div>
 

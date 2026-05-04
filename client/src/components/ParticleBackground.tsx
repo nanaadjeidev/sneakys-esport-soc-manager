@@ -129,7 +129,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     }
   }, [mode]);
 
-  // Scroll effect — update both state (for CSS parallax) and ref (for event handlers)
+  // Scroll effect - update both state (for CSS parallax) and ref (for event handlers)
   useEffect(() => {
     const handleScroll = () => {
       scrollYRef.current = window.scrollY;
@@ -149,7 +149,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
 
     let animationFrameId: number;
 
-    // Set canvas size — extend to 3× viewport height so particles populate
+    // Set canvas size - extend to 3× viewport height so particles populate
     // the areas revealed as parallax scrolling pulls the canvas upward.
     // We set both the bitmap dimensions AND the CSS display size explicitly
     // so they always match 1:1 (CSS percentage resolution on canvas inside
@@ -165,7 +165,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     };
 
     // ── Hardware capability tier (computed once, doesn't change mid-session) ──
-    // hardwareConcurrency: logical CPU cores — universally supported.
+    // hardwareConcurrency: logical CPU cores - universally supported.
     // deviceMemory: bucketed RAM in GB (Chrome/Edge only; fall back to 4 if absent).
     // We take the lower of the two multipliers so a low-RAM high-core device (common
     // on Android) isn't overloaded.
@@ -313,7 +313,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
     };
     animate();
 
-    // Mouse move handler — correct for parallax offset so mouse coordinates
+    // Mouse move handler - correct for parallax offset so mouse coordinates
     // map to canvas-space rather than viewport-space.
     const handleMouseMove = (e: MouseEvent) => {
       const parallaxOffset = -scrollYRef.current * parallaxSpeed;
@@ -326,7 +326,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       mouseRef.current.y = null;
     };
 
-    // Click handler — spawn a ripple at the corrected canvas coordinate
+    // Click handler - spawn a ripple at the corrected canvas coordinate
     const handleClick = (e: MouseEvent) => {
       const parallaxOffset = -scrollYRef.current * parallaxSpeed;
       ripplesRef.current.push({

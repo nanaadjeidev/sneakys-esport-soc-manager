@@ -325,6 +325,42 @@ router.post('/users/:user_id/demote-admin', validate(UserIdParams, 'params'), as
 });
 
 /**
+ * PATCH /api/admin/users/:user_id/unverify
+ * Revoke a user's email verification status.
+ */
+router.patch('/users/:user_id/unverify', validate(UserIdParams, 'params'), async (req, res) => {
+  const { user_id } = req.params;
+
+  try {
+    const result = await req.db.query(
+      `UPDATE "User"
+       SET verified = FALSE
+       WHERE user_id = $1
+       RETURNING user_id, username, display_name, verified`,
+      [user_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await createAuditLog(req.db, {
+      adminUserId: req.adminUser.userId,
+      actionType: 'revoke_verification',
+      targetUserId: parseInt(user_id),
+      actionDetails: { username: result.rows[0].username },
+      ipAddress: getClientIp(req)
+    });
+
+    logger.info('admin.user.verification_revoked', ctx(req, { event: 'admin.user.verification_revoked', userId: user_id }));
+    res.json({ user: result.rows[0] });
+  } catch (error) {
+    logger.error('admin.user.unverify_failed', ctx(req, { event: 'admin.user.unverify_failed', error: error?.message || String(error) }));
+    sendError(res, 500, 'Failed to revoke verification');
+  }
+});
+
+/**
  * PATCH /api/admin/users/:user_id/toggle-alumni
  * Toggle user's alumni status
  */
@@ -552,12 +588,14 @@ router.patch('/users/:user_id/university', validate(UserIdParams, 'params'), val
       );
     }
 
-    // Update user's university - clear email/verified so they need to re-verify
+    // Update user's university - clear email, verification, and any stale active_uni_id
+    // so the user isn't silently routed back to their old university's committee portal.
     await req.db.query(
       `UPDATE "User"
        SET uni_id = $2,
            university_email = NULL,
-           verified = FALSE
+           verified = FALSE,
+           active_uni_id = NULL
        WHERE user_id = $1`,
       [user_id, uni_id || null]
     );

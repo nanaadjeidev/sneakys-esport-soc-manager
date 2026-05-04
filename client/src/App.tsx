@@ -22,6 +22,7 @@ import DashboardPage from './pages/DashboardPage';
 import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
+import WelfareRequestPage from './pages/WelfareRequestPage';
 import ErrorPage from './pages/ErrorPage';
 import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -80,6 +81,7 @@ const App: React.FC = () => {
                 <Route path="/university/:slug/committee" element={<UniversityProfilePage />} />
                 <Route path="/university-preview/:uni_id" element={<UniversityPreviewPage />} />
                 <Route path="/university/:url_slug/:gamename/trials" element={<TrialSignupPage />} />
+                <Route path="/university/:slug/welfare-request" element={<WelfareRequestPage />} />
                 <Route path="/university/:slug" element={<UniversityProfilePage />} />
                 <Route path="/templates" element={<TemplateBoardPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />

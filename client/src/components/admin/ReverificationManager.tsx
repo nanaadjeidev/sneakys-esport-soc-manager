@@ -113,7 +113,12 @@ const ReverificationManager: React.FC = () => {
         ) : (
           <select
             value={selectedUniId ?? ''}
-            onChange={e => { setSelectedUniId(e.target.value ? Number(e.target.value) : null); setActionMsg(''); setActionError(''); }}
+            onChange={e => {
+              const v = e.target.value;
+              setSelectedUniId(v === '' ? null : v === 'all' ? 'all' : Number(v));
+              setActionMsg('');
+              setActionError('');
+            }}
             className="w-full px-4 py-2.5 rounded-lg border text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
             style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, fontSize: 16 }}
           >

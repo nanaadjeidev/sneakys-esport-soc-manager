@@ -191,7 +191,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
         <div className="flex gap-2 flex-wrap justify-end">
           {user?.uni_slug && (
             <>
-              {/* Member invite link — for sharing with students */}
+              {/* Member invite link - for sharing with students */}
               <button
                 data-walkthrough="members-copy-member-link"
                 onClick={() => {
@@ -206,7 +206,7 @@ const CommitteeMembers = ({ uniId, isPresident }: CommitteeMembersProps) => {
               >
                 {copiedMember ? 'Copied!' : 'Copy member invite link'}
               </button>
-              {/* Committee invite link — for onboarding committee */}
+              {/* Committee invite link - for onboarding committee */}
               <button
                 onClick={() => {
                   const url = `${window.location.origin}/login?uni=${user.uni_slug}&type=committee&by=${user.user_id}`;

@@ -10,6 +10,7 @@ import { sendEmailIfPreferred, buildEventRsvpEmail } from '../utils/email.js';
 import { sendPushToUser } from '../utils/push.js';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
+import { sanitizeText } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -899,7 +900,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     subject_username,
     subject,
     description,
-    category = 'other',
+    category = 'mental_health',
     urgency = 'medium',
     is_anonymous = false,
   } = req.body;
@@ -910,7 +911,7 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
   if (!description || typeof description !== 'string' || description.trim().length === 0 || description.length > 3000) {
     return res.status(400).json({ error: 'description is required and must be 3000 characters or fewer' });
   }
-  const VALID_CATS = ['mental_health', 'conflict', 'attendance', 'academic', 'other'];
+  const VALID_CATS = ['mental_health', 'conflict', 'cheating', 'rule_breaking'];
   if (!VALID_CATS.includes(category)) {
     return res.status(400).json({ error: 'Invalid category' });
   }
@@ -924,11 +925,12 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     if (!uni) return res.status(404).json({ error: 'University not found' });
     if (rejectIfDisabled(uni, res)) return;
 
-    // Verify reporter is a member of this university
+    // Verify reporter is a member of this university (primary or secondary enrollment)
     const reporterRes = await req.db.query(
-      `SELECT uni_id FROM "User" WHERE user_id = $1`, [req.session.userId]
+      `SELECT uni_id, secondary_uni_id FROM "User" WHERE user_id = $1`, [req.session.userId]
     );
-    if (!reporterRes.rows[0] || reporterRes.rows[0].uni_id !== uni.uni_id) {
+    const reporter = reporterRes.rows[0];
+    if (!reporter || (reporter.uni_id !== uni.uni_id && reporter.secondary_uni_id !== uni.uni_id)) {
       return res.status(403).json({ error: 'You must be a member of this university to submit a welfare report' });
     }
 
@@ -941,6 +943,29 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
       subjectUserId = subjectRes.rows[0]?.user_id || null;
     }
 
+    // Auto-create or find a welfare subject profile for the named subject
+    let subjectProfileId = null;
+    if (subjectUserId) {
+      const existingProfile = await req.db.query(
+        `SELECT profile_id FROM welfare_subject_profile WHERE linked_user_id = $1 AND uni_id = $2 LIMIT 1`,
+        [subjectUserId, uni.uni_id]
+      );
+      if (existingProfile.rows[0]) {
+        subjectProfileId = existingProfile.rows[0].profile_id;
+      } else {
+        const userRow = await req.db.query(
+          `SELECT display_name FROM "User" WHERE user_id = $1`, [subjectUserId]
+        );
+        const displayName = userRow.rows[0]?.display_name || subject_username.trim();
+        const newProfile = await req.db.query(
+          `INSERT INTO welfare_subject_profile (uni_id, display_name, linked_user_id)
+           VALUES ($1, $2, $3) RETURNING profile_id`,
+          [uni.uni_id, displayName, subjectUserId]
+        );
+        subjectProfileId = newProfile.rows[0].profile_id;
+      }
+    }
+
     // Generate ticket ref
     const year = new Date().getFullYear();
     const seqRes = await req.db.query(`SELECT nextval('welfare_ticket_ref_seq') AS n`);
@@ -948,19 +973,26 @@ router.post('/:slug/report-player', reportLimiter, async (req, res) => {
     const ticketRef = `WLF-${year}-${n}`;
 
     const anonFlag = Boolean(is_anonymous);
-    await req.db.query(
+    const ticketInsert = await req.db.query(
       `INSERT INTO welfare_ticket
          (ticket_ref, uni_id, subject, description, category, urgency,
           subject_user_id, reporter_id, anonymous_reporter_id, is_anonymous)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING ticket_id`,
       [
-        ticketRef, uni.uni_id, subject.trim(), description.trim(), category, urgency,
+        ticketRef, uni.uni_id, sanitizeText(subject.trim()), sanitizeText(description.trim()), category, urgency,
         subjectUserId,
-        anonFlag ? null : req.session.userId,          // reporter_id - null when anonymous
-        anonFlag ? req.session.userId : null,           // anonymous_reporter_id - stored but never exposed
+        anonFlag ? null : req.session.userId,
+        anonFlag ? req.session.userId : null,
         anonFlag,
       ]
     );
+    if (subjectProfileId) {
+      await req.db.query(
+        `INSERT INTO welfare_ticket_profile (ticket_id, profile_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [ticketInsert.rows[0].ticket_id, subjectProfileId]
+      );
+    }
     logger.info('public.welfare.ticket_submitted', ctx(req, { event: 'public.welfare.ticket_submitted', ticketRef, uniId: uni.uni_id, category, urgency, anonymous: anonFlag }));
     res.json({ success: true, ticket_ref: ticketRef });
   } catch (error) {

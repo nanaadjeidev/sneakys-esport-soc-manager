@@ -1,9 +1,8 @@
 const CATEGORY_LABELS = {
   mental_health: 'Mental Health',
-  conflict: 'Conflict',
-  attendance: 'Attendance',
-  academic: 'Academic',
-  other: 'Other',
+  conflict:      'Conflict',
+  cheating:      'Cheating',
+  rule_breaking: 'Rule Breaking',
 };
 
 const URGENCY_EMOJI = { high: '🔴', medium: '🟡', low: '🟢' };
@@ -93,6 +92,16 @@ export function createWelfareCommandsFeature() {
             )
             .addUserOption(opt =>
               opt.setName('member').setDescription('The committee member to assign').setRequired(true)
+            )
+        )
+        .addSubcommand(sub =>
+          sub.setName('link')
+            .setDescription('Link this thread or channel to a welfare ticket')
+            .addStringOption(opt =>
+              opt.setName('ticket')
+                .setDescription('Select or type a ticket reference')
+                .setRequired(true)
+                .setAutocomplete(true)
             )
         )
         .toJSON();
@@ -235,14 +244,42 @@ export function createWelfareCommandsFeature() {
           const ticketRef = `WLF-${year}-${String(seqRes.rows[0].n).padStart(3, '0')}`;
 
           await pool.query(
-            `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id)
-             VALUES ($1, $2, $3, $4, 'other', 'medium', $5)`,
-            [ticketRef, uni.uni_id, subject, description, thread.id]
+            `INSERT INTO welfare_ticket (ticket_ref, uni_id, subject, description, category, urgency, discord_thread_id, discord_guild_id)
+             VALUES ($1, $2, $3, $4, 'mental_health', 'medium', $5, $6)`,
+            [ticketRef, uni.uni_id, subject, description, thread.id, thread.guildId]
           );
 
           logger.info('discord.welfare.forum_post_imported', { category: 'discord', subject, ticketRef, uniId: uni.uni_id });
         } catch (err) {
           logger.warn('discord.welfare.forum_import_error', { category: 'discord', error: err.message });
+        }
+      });
+
+      // --------------- autocomplete handler ---------------
+
+      client.on('interactionCreate', async (interaction) => {
+        if (!interaction.isAutocomplete() || interaction.commandName !== 'welfare') return;
+        if (interaction.options.getSubcommand(false) !== 'link') return;
+
+        const uni = await getUniForGuild(interaction.guildId);
+        if (!uni) { return interaction.respond([]); }
+
+        const query = interaction.options.getFocused() || '';
+        try {
+          const res = await pool.query(
+            `SELECT ticket_ref, subject, status FROM welfare_ticket
+             WHERE uni_id = $1
+               AND ($2 = '' OR ticket_ref ILIKE $3 OR subject ILIKE $3)
+             ORDER BY created_at DESC LIMIT 25`,
+            [uni.uni_id, query, `%${query}%`]
+          );
+          const choices = res.rows.map(t => ({
+            name: `${t.ticket_ref} - ${t.subject.slice(0, 60)}${t.subject.length > 60 ? '…' : ''} [${t.status.replace('_', ' ')}]`,
+            value: t.ticket_ref,
+          }));
+          await interaction.respond(choices);
+        } catch {
+          await interaction.respond([]);
         }
       });
 
@@ -404,6 +441,38 @@ export function createWelfareCommandsFeature() {
             ).catch(() => {});
 
             return interaction.editReply(`Assigned **${ref}** to **${name}**.`);
+          }
+
+          // ---- LINK ----
+          if (sub === 'link') {
+            const ref = interaction.options.getString('ticket').toUpperCase().trim();
+            const threadId  = interaction.channelId;
+            const guildId   = interaction.guildId;
+
+            const ticketRes = await pool.query(
+              `SELECT ticket_id, ticket_ref, subject, discord_thread_id
+               FROM welfare_ticket WHERE ticket_ref = $1 AND uni_id = $2`,
+              [ref, uni.uni_id]
+            );
+            if (!ticketRes.rows.length) {
+              return interaction.editReply(`Ticket \`${ref}\` not found.`);
+            }
+            const ticket = ticketRes.rows[0];
+
+            if (ticket.discord_thread_id && ticket.discord_thread_id === threadId) {
+              return interaction.editReply(`**${ref}** is already linked to this thread.`);
+            }
+
+            await pool.query(
+              `UPDATE welfare_ticket SET discord_thread_id = $1, discord_guild_id = $2, updated_at = NOW()
+               WHERE ticket_id = $3`,
+              [threadId, guildId, ticket.ticket_id]
+            );
+
+            const prevNote = ticket.discord_thread_id && ticket.discord_thread_id !== threadId
+              ? ` (replaced previous thread <#${ticket.discord_thread_id}>)`
+              : '';
+            return interaction.editReply(`Linked **${ticket.ticket_ref}** - ${ticket.subject} to this thread${prevNote}.`);
           }
         } catch (err) {
           logger.error('discord.welfare.handler_error', { category: 'discord', subcommand: sub, error: err.message });

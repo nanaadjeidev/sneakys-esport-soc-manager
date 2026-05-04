@@ -389,6 +389,17 @@ router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   }
 });
 
+// Route: GET /api/auth/session-check - dev-only, no sensitive data
+if (process.env.NODE_ENV !== 'production') {
+  router.get('/session-check', (req, res) => {
+    res.json({
+      sessionId: req.sessionID ? req.sessionID.substring(0, 8) + '...' : null,
+      hasUserId: !!req.session?.userId,
+      cookieExpires: req.session?.cookie?.expires,
+    });
+  });
+}
+
 // Route: GET /api/auth/user
 // Returns the currently authenticated user's information
 router.get('/user', async (req, res) => {
@@ -715,7 +726,7 @@ router.post('/verify-code', validate(VerifyCodeBody), async (req, res) => {
     }
 
     // Fire-and-forget: auto-assign committee roles based on Discord guild roles.
-    // This is the primary trigger point for new users — they get uni_id here for
+    // This is the primary trigger point for new users - they get uni_id here for
     // the first time after email verification, so their guild roles can now be
     // checked against the committee role mappings.
     if (verifiedUser.discord_id && verifiedUser.uni_id) {

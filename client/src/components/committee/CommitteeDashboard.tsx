@@ -683,7 +683,7 @@ const CommitteeDashboard = () => {
           </div>
         )}
 
-        {/* Role setup wizard — shown to new presidents with no roles yet */}
+        {/* Role setup wizard - shown to new presidents with no roles yet */}
         {showRoleSetupWizard && activeUniId && (
           <RoleSetupWizard
             uniId={activeUniId}

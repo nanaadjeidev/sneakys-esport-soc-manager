@@ -26,7 +26,7 @@ interface Signup {
   in_game_name: string;
   current_rank: string;
   roles: string;
-  /** Committee-assigned 1–10 seeding. Never reflects live TrueSkill data. */
+  /** Committee-assigned 1-10 seeding. Never reflects live TrueSkill data. */
   seeding: number | null;
   pre_trial_rank: number | null;
   mains: PlayerMain[];
@@ -569,7 +569,7 @@ const PreTrialPage: React.FC = () => {
             </div>
           )}
 
-          {/* Not-enough-players warning — shown at top so it's immediately visible */}
+          {/* Not-enough-players warning - shown at top so it's immediately visible */}
           {tooManyLobbies && (
             <div
               className="mb-4 p-4 rounded-xl border"
@@ -1174,7 +1174,7 @@ const PreTrialPage: React.FC = () => {
                   <>
                   {/* Server selector */}
                   {(() => {
-                    // Derive server list from all channel types — a server with no
+                    // Derive server list from all channel types - a server with no
                     // Discord categories (type 4) but with voice/text channels would
                     // be invisible if we only scanned allCategories.
                     const allChans = [
@@ -1215,7 +1215,7 @@ const PreTrialPage: React.FC = () => {
                           {servers.map(s => (
                             <option key={s.guild_id} value={s.guild_id}>
                               {s.guild_type === 'game' && s.game_name
-                                ? `${s.game_name} — ${s.guild_name || s.guild_id}`
+                                ? `${s.game_name} - ${s.guild_name || s.guild_id}`
                                 : s.guild_name || 'Main server'}
                             </option>
                           ))}

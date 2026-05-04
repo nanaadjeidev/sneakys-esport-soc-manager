@@ -247,6 +247,14 @@ export async function verifyUserStudent(userId: number, universityEmail: string,
   return parseResponse<{ user: { user_id: number; username: string; university_email: string; uni_id: number; verified: boolean } }>(res);
 }
 
+export async function unverifyUser(userId: number): Promise<{ user: { user_id: number; verified: boolean } }> {
+  const res = await fetch(`/api/admin/users/${userId}/unverify`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+  return parseResponse<{ user: { user_id: number; verified: boolean } }>(res);
+}
+
 export async function toggleUserAlumni(userId: number): Promise<{ success: boolean }> {
   const res = await fetch(`/api/admin/users/${userId}/toggle-alumni`, {
     method: 'POST',
@@ -613,7 +621,7 @@ export async function deleteOldServerLogs(olderThanDays: number): Promise<{ dele
 // ─── Admin Stats ─────────────────────────────────────────────────────────────
 
 export async function getAdminStats(): Promise<AdminStats> {
-  const res = await fetch('/api/admin/stats', { credentials: 'include' });
+  const res = await fetch('/api/admin/analytics', { credentials: 'include' });
   return parseResponse<AdminStats>(res);
 }
 

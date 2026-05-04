@@ -115,7 +115,7 @@ const OverrideModal = ({ match, onClose, onDone }: OverrideModalProps) => {
                 <input type="number" min={0} className={scoreInputCls} style={inputStyle}
                   value={challengerScore} onChange={e => setChallengerScore(e.target.value)} placeholder="0" />
               </div>
-              <span className="shrink-0 font-bold pt-5" style={{ color: homeTheme.text.muted }}>–</span>
+              <span className="shrink-0 font-bold pt-5" style={{ color: homeTheme.text.muted }}>-</span>
               <div className="flex-1 flex flex-col gap-1">
                 <span className="text-xs text-center truncate" style={{ color: homeTheme.text.muted }}>{match.challenged_name}</span>
                 <input type="number" min={0} className={scoreInputCls} style={inputStyle}

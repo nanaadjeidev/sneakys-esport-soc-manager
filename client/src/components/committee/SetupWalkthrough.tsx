@@ -143,7 +143,7 @@ function useTargetRect(target: string, activeTab: string) {
 
 // Indices of steps that show invite links (0-based)
 const COMMITTEE_STEP = 2;  // "Add your committee"
-const MEMBER_INVITE_STEP = 7; // "Invite your members" — last step
+const MEMBER_INVITE_STEP = 7; // "Invite your members" - last step
 
 const SetupWalkthrough = ({ activeTab, onTabChange, onComplete, onDismiss, uniSlug, userId }: Props) => {
   const [step, setStep] = useState(0);
