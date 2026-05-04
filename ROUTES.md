@@ -561,6 +561,7 @@ Base path: `/api/settings`
 | `PUT` | `/api/settings/active-university` | Session | Switches the active university context for a user with multiple associations. |
 | `PUT` | `/api/settings/push-preferences` | Session | Updates browser push notification preferences. |
 | `PUT` | `/api/settings/discord-preferences` | Session | Updates Discord-related communication preferences. |
+| `GET` | `/api/settings/data-export` | Session | Returns a JSON file download of all personal data held for the authenticated user. |
 
 ## Notifications Routes
 

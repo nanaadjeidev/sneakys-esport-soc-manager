@@ -48,6 +48,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-13` to `2026-04-14` | Multi-game Discord server support landed: universities can link separate Discord servers per game, and trial and scrim workflows can draw channels from those servers; pre-trial setup gained a server picker with category-grouped channels; scrim boards gained per-game announcement channel config; society mail gained author-attributed content blocks; team management moved into a dedicated Manage Team modal; President role order is now locked; `v1.3.0-beta` |
 | `2026-04-18` | Test coverage phase: committee, admin, Discord and trials test suites fully refactored and expanded; `adminRoutes.test.js` split into focused per-area files; SQL indexes added for all high-traffic join columns (`145_add_missing_indexes.sql`); EXPLAIN ANALYZE query plan comments added to key routes; `v1.3.1-beta` |
 | `2026-04-19` to `2026-05-04` | Welfare system overhaul: subject profiles, evidence file uploads, multi-profile ticket linking with dual-enrollment support, Discord thread creation from the platform, `/welfare link` bot command, and a shareable anonymous public request form; welfare categories replaced with cheating and rule_breaking; auth reliability fixes; `v2.0.0` |
+| `2026-05-04` | Data protection additions: Privacy Policy page at `/privacy`, personal data export from Settings (covers profile, game profiles, teams, committee roles, trial signups, notifications, and template upvotes as JSON); `v2.1.0-beta` |
 
 ## Major Feature Introduction Timeline
 

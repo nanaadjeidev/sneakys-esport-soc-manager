@@ -1,5 +1,14 @@
 # Patch Notes
 
+## v2.1.0-beta - 2026-05-04
+
+### New Features
+
+- A Privacy Policy page is now available at `/privacy` and linked from the homepage footer and Settings page. It explains what data is collected, how it is used, retention periods, and how to exercise your data rights.
+- Users can now download a full copy of their personal data from the Privacy section of Settings. The export covers your profile, game profiles, team memberships, committee roles, trial signups, notifications, and template upvotes, and downloads as a JSON file. Welfare tickets are excluded from the export as they are handled separately by your university committee.
+
+---
+
 ## v2.0.0 - 2026-05-04
 
 ### New Features

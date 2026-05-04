@@ -23,6 +23,7 @@ import AboutPage from './pages/AboutPage';
 import AuthError from './components/AuthError';
 import SettingsPage from './pages/SettingsPage';
 import WelfareRequestPage from './pages/WelfareRequestPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import ErrorPage from './pages/ErrorPage';
 import LoginPage from './pages/LoginPage';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -96,6 +97,7 @@ const App: React.FC = () => {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/privacy" element={<PrivacyPolicyPage />} />
 
                 {/* Admin Routes - Protected */}
                 <Route

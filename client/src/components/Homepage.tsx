@@ -281,6 +281,11 @@ const Homepage: React.FC = () => {
           <p className="text-xs mt-1" style={{ color: homeTheme.text.muted, opacity: 0.5 }}>
             v{__APP_VERSION__}
           </p>
+          <div className="mt-3 flex justify-center gap-4">
+            <a href="/privacy" className="text-xs underline" style={{ color: homeTheme.text.muted, opacity: 0.6 }}>
+              Privacy Policy
+            </a>
+          </div>
         </div>
       </footer>
 

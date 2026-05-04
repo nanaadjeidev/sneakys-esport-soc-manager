@@ -249,6 +249,10 @@ const SettingsPage = () => {
       return next;
     });
 
+  // Data export
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{ ok: boolean; msg: string }>({ ok: false, msg: '' });
+
   // Delete account
   const [deleteStage, setDeleteStage] = useState<'idle' | 'confirm'>('idle');
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -423,6 +427,19 @@ const SettingsPage = () => {
       setPrivacyFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed' });
     } finally {
       setPrivacySaving(false);
+    }
+  };
+
+  const handleDataExport = async () => {
+    setExportLoading(true);
+    setExportFeedback({ ok: false, msg: '' });
+    try {
+      await settingsService.downloadDataExport();
+      setExportFeedback({ ok: true, msg: 'Your data has been downloaded.' });
+    } catch (e) {
+      setExportFeedback({ ok: false, msg: e instanceof Error ? e.message : 'Failed to export data' });
+    } finally {
+      setExportLoading(false);
     }
   };
 
@@ -840,6 +857,39 @@ const SettingsPage = () => {
               {privacySaving ? 'Saving…' : 'Save Privacy Settings'}
             </button>
             <Feedback {...privacyFeedback} />
+          </div>
+
+          {/* Data export */}
+          <div className="pt-4 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+            <p className="text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
+              Download your data
+            </p>
+            <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+              Export a copy of all personal data we hold for your account, including your profile, team memberships, trial signups, notifications, and game profiles. The file downloads as JSON.
+            </p>
+            <button
+              onClick={handleDataExport}
+              disabled={exportLoading}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
+              style={{ backgroundColor: 'rgba(255,255,255,0.07)', color: homeTheme.text.secondary, border: '1px solid rgba(255,255,255,0.1)' }}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              {exportLoading ? 'Preparing…' : 'Download my data'}
+            </button>
+            <Feedback {...exportFeedback} />
+          </div>
+
+          {/* Privacy policy link */}
+          <div className="pt-3">
+            <a
+              href="/privacy"
+              className="text-xs underline"
+              style={{ color: homeTheme.text.muted }}
+            >
+              View our Privacy Policy
+            </a>
           </div>
         </Card>
 
