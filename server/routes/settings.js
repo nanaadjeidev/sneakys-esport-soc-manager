@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import logger from '../utils/logger.js';
@@ -44,6 +45,16 @@ const requireAuth = (req, res, next) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   next();
 };
+
+// 3 exports per user per hour
+const dataExportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.session.userId),
+  message: { error: 'Too many export requests. Please wait before requesting another export.' },
+});
 
 /**
  * GET /api/settings
@@ -357,7 +368,7 @@ router.put('/discord-preferences', requireAuth, validate(DiscordPreferencesBody)
  * Returns a JSON bundle of all personal data held for the requesting user.
  * The response triggers a file download via Content-Disposition.
  */
-router.get('/data-export', requireAuth, async (req, res) => {
+router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
   const userId = req.session.userId;
 
   try {

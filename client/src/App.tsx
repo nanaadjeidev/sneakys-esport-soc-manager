@@ -33,6 +33,7 @@ import { DemoTrialProvider } from './contexts/DemoTrialContext';
 import DemoWalkthrough from './components/DemoWalkthrough';
 import ErrorBoundary from './components/ErrorBoundary';
 import ReverificationBanner from './components/ReverificationBanner';
+import CookieNotice from './components/CookieNotice';
 
 /** Inner layout that can read from the DemoTrialProvider above it. */
 function DemoLayoutContent() {
@@ -69,6 +70,7 @@ const App: React.FC = () => {
           <DialogProvider>
             <Router>
               <ReverificationBanner />
+              <CookieNotice />
               <Routes>
                 <Route path="/" element={<Homepage />} />
                 <Route path="/universities" element={<UniversitiesPage />} />

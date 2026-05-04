@@ -6,6 +6,8 @@
 
 - A Privacy Policy page is now available at `/privacy` and linked from the homepage footer and Settings page. It explains what data is collected, how it is used, retention periods, and how to exercise your data rights.
 - Users can now download a full copy of their personal data from the Privacy section of Settings. The export covers your profile, game profiles, team memberships, committee roles, trial signups, notifications, and template upvotes, and downloads as a JSON file. Welfare tickets are excluded from the export as they are handled separately by your university committee.
+- The sign-in page now includes a link to the Privacy Policy alongside the existing community guidelines notice, and informs users that a session cookie will be set on login.
+- A cookie information notice now appears at the bottom of the site for first-time visitors. It explains that only a session cookie is used and links to the Privacy Policy. It can be dismissed and does not reappear.
 
 ---
 

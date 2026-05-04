@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import ParticleBackground from '../components/ParticleBackground';
 
@@ -190,7 +190,11 @@ const LoginPage: React.FC = () => {
         </button>
 
         <p className="mt-6 text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>
-          By signing in you agree to our community guidelines.
+          By signing in you agree to our community guidelines and{' '}
+          <Link to="/privacy" className="underline hover:opacity-80 transition-opacity">
+            Privacy Policy
+          </Link>
+          . A session cookie will be set to keep you logged in.
         </p>
       </div>
     </div>
