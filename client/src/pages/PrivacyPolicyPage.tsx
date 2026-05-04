@@ -132,7 +132,14 @@ export default function PrivacyPolicyPage() {
 
           <Section title="10. Contact">
             <p>
-              If you have questions about this policy or want to exercise your data rights, please reach out through your university esports society committee or raise a welfare ticket through the Platform.
+              If you have questions about this policy or want to exercise your data rights, contact the platform administrator directly:
+            </p>
+            <ul className="list-disc list-inside space-y-1.5 pl-2">
+              <li>Email: <a href="mailto:admin@esportsunihub.com" className="underline" style={{ color: '#a5b4fc' }}>admin@esportsunihub.com</a></li>
+              <li>Discord: <span style={{ color: homeTheme.text.primary }}>sneakyonnightmode</span></li>
+            </ul>
+            <p>
+              You can also raise a welfare ticket through the Platform or contact your university esports society committee for society-specific queries.
             </p>
           </Section>
 

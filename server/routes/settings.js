@@ -390,7 +390,7 @@ router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
         [userId]
       ),
       req.db.query(
-        `SELECT g.game_name, ugp.rank_label, ugp.role_label, ugp.tracker_url, ugp.created_at
+        `SELECT g.game_name, ugp.rank_label, ugp.role_label, ugp.tracker_url, ugp.updated_at
          FROM user_game_profile ugp
          JOIN game g ON g.game_id = ugp.game_id
          WHERE ugp.user_id = $1`,
@@ -413,7 +413,7 @@ router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
         [userId]
       ),
       req.db.query(
-        `SELECT ts.session_name, g.game_name, tsu.signed_up_at, tsu.status
+        `SELECT ts.title AS session_name, g.game_name, tsu.signed_up_at, tsu.status
          FROM trialsignup tsu
          JOIN trialsession ts ON ts.trial_session_id = tsu.trial_session_id
          JOIN game g ON g.game_id = ts.game_id
@@ -421,7 +421,7 @@ router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
         [userId]
       ),
       req.db.query(
-        `SELECT type, message, is_read, created_at
+        `SELECT notification_type, title, body, is_read, created_at
          FROM notification
          WHERE user_id = $1
          ORDER BY created_at DESC
@@ -429,7 +429,7 @@ router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
         [userId]
       ),
       req.db.query(
-        `SELECT tt.title, tu.upvoted_at
+        `SELECT tt.template_name, tu.created_at AS upvoted_at
          FROM templateupvote tu
          JOIN trialtemplate tt ON tt.template_id = tu.template_id
          WHERE tu.user_id = $1`,
