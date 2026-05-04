@@ -1,5 +1,24 @@
 # Patch Notes
 
+## v2.0.0 - 2026-05-04
+
+### New Features
+
+- Welfare tickets now support file attachments. Evidence can be uploaded directly to a ticket and is presented together in the subject profile view so committee members see everything in one place.
+- A subject profile view is now available in the welfare tracker. It consolidates a student's real name, student ID, known aliases, all linked tickets, and combined evidence uploads across every case — including for students who are not registered on the platform.
+- A single welfare ticket can now be linked to more than one subject profile. Students enrolled at multiple universities are handled correctly, with both profiles receiving the linked ticket.
+- Committee members can now create a private Discord thread for a welfare case directly from the platform. The thread link is saved to the ticket and shown in the case view.
+- Students can use the `/welfare link` command in Discord to attach their account to an open welfare request, allowing the committee to identify them without breaking their anonymity at submission time.
+- A shareable welfare request form is now available as a public page. Committees can share the link directly so that reports can be submitted without navigating through the main platform.
+- Welfare categories have been updated. The previous attendance, academic, and other categories have been replaced with cheating and rule_breaking, which better reflect how welfare cases are used in practice.
+
+### Bug Fixes
+
+- Fixed the email re-verification banner not clearing after verifying your email address. The banner now disappears immediately on the same page rather than requiring a manual reload.
+- Fixed horizontal scroll appearing inside team management modal dropdowns on narrow screens.
+
+---
+
 ## v1.3.0-beta - 2026-04-14
 
 ### New Features
