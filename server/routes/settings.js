@@ -382,7 +382,7 @@ router.get('/data-export', requireAuth, dataExportLimiter, async (req, res) => {
       templateUpvotesRes,
     ] = await Promise.all([
       req.db.query(
-        `SELECT user_id, username, display_name, bio, email, personal_email, university_email,
+        `SELECT user_id, username, display_name, bio, personal_email, university_email,
                 real_name, show_real_name, pronouns, graduation_year, course, preferred_playstyle,
                 banner_color, accent_color, social_links, hide_from_member_list,
                 is_premium, created_at
