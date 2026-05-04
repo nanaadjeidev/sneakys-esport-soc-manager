@@ -47,6 +47,8 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-12` | Demo trial mode expanded into a free-play option: users can now skip the guided walkthrough and explore the organiser freely, choose the number of rounds (1–5) from the pre-trial page, and receive a completion screen either way; a "Try demo first" prompt was added to the Pre-Trial Setup entry point for first-time committee users; continued under `v1.2.6-beta` |
 | `2026-04-13` to `2026-04-14` | Multi-game Discord server support landed: universities can link separate Discord servers per game, and trial and scrim workflows can draw channels from those servers; pre-trial setup gained a server picker with category-grouped channels; scrim boards gained per-game announcement channel config; society mail gained author-attributed content blocks; team management moved into a dedicated Manage Team modal; President role order is now locked; `v1.3.0-beta` |
 | `2026-04-18` | Test coverage phase: committee, admin, Discord and trials test suites fully refactored and expanded; `adminRoutes.test.js` split into focused per-area files; SQL indexes added for all high-traffic join columns (`145_add_missing_indexes.sql`); EXPLAIN ANALYZE query plan comments added to key routes; `v1.3.1-beta` |
+| `2026-04-19` to `2026-05-04` | Welfare system overhaul: subject profiles, evidence file uploads, multi-profile ticket linking with dual-enrollment support, Discord thread creation from the platform, `/welfare link` bot command, and a shareable anonymous public request form; welfare categories replaced with cheating and rule_breaking; auth reliability fixes; `v2.0.0` |
+| `2026-05-04` | Data protection additions: Privacy Policy page at `/privacy`, personal data export from Settings (covers profile, game profiles, teams, committee roles, trial signups, notifications, and template upvotes as JSON); `v2.1.0-beta` |
 
 ## Major Feature Introduction Timeline
 
@@ -108,6 +110,12 @@ This section is useful if you need to explain not just "what phase happened when
 | Multi-game Discord server support | `2026-04-13` | Universities can link separate Discord servers per game; trial channel picker and scrim notification config can draw from game-specific servers rather than only the main university server |
 | Pre-trial Discord server picker | `2026-04-13` | Committee sees a server picker with channels grouped by Discord category before starting a trial session, replacing the flat unfiltered channel list |
 | Per-game scrim announcement channels | `2026-04-13` | Scrim boards can route Discord announcements to game-specific channels; each game's announcement channel is configurable independently |
+| Welfare subject profiles | `2026-04-19` | Committee can view a unified profile per subject consolidating real name, student ID, aliases, all linked tickets, and combined evidence — including for unregistered students |
+| Welfare evidence uploads | `2026-04-19` | File attachments can be added to welfare tickets; all evidence for a subject is surfaced together in the profile view |
+| Multi-profile ticket linking and dual-enrollment welfare support | `2026-04-19` | A single ticket can be linked to more than one subject profile; students enrolled at multiple universities are handled correctly across both profiles |
+| Discord welfare thread creation from platform | `2026-04-19` | Committee can create a private Discord thread for a welfare case directly from the platform; the thread link is saved to the ticket |
+| `/welfare link` bot command | `2026-04-19` | Students can attach their Discord account to an open welfare request using the bot command, enabling identification without breaking submission anonymity |
+| Shareable anonymous welfare request form | `2026-04-19` | A public submission page is available so committees can share a direct link for welfare reports outside the main platform |
 
 ## Detailed Storyboard
 
@@ -162,6 +170,7 @@ Direct Git evidence:
 - `2026-02-08` `5a7e333` - `TrueSkill ratings`
 - `2026-02-11` `db1b3b1` - `Trial enhancements`
 - `2026-02-13` `d8b61a0` - `discord and ratings`
+
 - `2026-02-19` `aa8afbd` - `A lot of stuff I forgot to commit`
 - `2026-02-19` `4a81320` - `docker stuff`
 - `2026-02-19` `1f2f48f` - `Schema.sql update`
