@@ -165,8 +165,6 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 
 - [`ROUTES.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/ROUTES.md)
   Root level route catalog covering API endpoints, public pages, static assets, and realtime events.
-- [`docs/backend-api.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/docs/backend-api.md)
-  Backend API reference with grouped route descriptions.
 
 ## Application Areas
 
