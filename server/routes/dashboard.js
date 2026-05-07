@@ -79,7 +79,7 @@ router.get('/', requireAuth, async (req, res) => {
       ),
       // Open trials at user's university
       uniId ? req.db.query(
-        `SELECT ts.trial_session_id, ts.game_id, ts.signup_deadline, ts.status,
+        `SELECT ts.trial_session_id, ts.game_id, ts.title, ts.signup_deadline, ts.status,
                 g.game_name, g.image_url AS game_image_url,
                 u.url_slug AS uni_slug
          FROM trialsession ts
