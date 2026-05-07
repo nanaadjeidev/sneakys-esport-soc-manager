@@ -43,6 +43,7 @@ const CommitteeDashboard = () => {
   const [canManageEvents, setCanManageEvents] = useState(false);
   const [canManageMeetings, setCanManageMeetings] = useState(false);
   const [canManageMembers, setCanManageMembers] = useState(false);
+  const [linkGameServerGameIds, setLinkGameServerGameIds] = useState<(number | null)[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -159,6 +160,16 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_members' || p.permission_type === 'admin'
       );
       setCanManageMembers(hasManageMembersPerm);
+      const isAdminOrPresident = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'admin'
+      ) || hasPresidentRole;
+      setLinkGameServerGameIds(
+        isAdminOrPresident
+          ? [null]
+          : (permissionsData.permissions as any[])
+              .filter((p: any) => p.permission_type === 'link_game_servers')
+              .map((p: any) => (p.game_id as number | null) ?? null)
+      );
 
       const rolesWithMeta = rolesData as any; // includes isPresident field from API
       setRoles((rolesData.roles ?? []) as any[]);
@@ -721,7 +732,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'mail' && <SocietyMail uniId={activeUniId!} />}
           {activeTab === 'settings' && (
             <div className="space-y-6" data-walkthrough="settings-content">
-              <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />
+              <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} linkGameServerGameIds={linkGameServerGameIds} />
               <ContactInfoSettings
                 uniId={activeUniId!}
                 onSaved={(info) => {

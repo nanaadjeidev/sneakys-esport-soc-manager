@@ -77,9 +77,10 @@ interface DiscordStatus {
 interface DiscordSettingsProps {
   uniId: number;
   isPresident: boolean;
+  linkGameServerGameIds?: (number | null)[];
 }
 
-const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
+const DiscordSettings = ({ uniId, isPresident, linkGameServerGameIds = [] }: DiscordSettingsProps) => {
   const dialog = useDialog();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -542,6 +543,10 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   }
 
   const isLinked = !!status?.linked;
+  const canLinkAllGameServers = isPresident || linkGameServerGameIds.includes(null);
+  const canLinkGameServer = (gameId: number) =>
+    canLinkAllGameServers || linkGameServerGameIds.includes(gameId);
+  const hasAnyLinkGameServerAccess = canLinkAllGameServers || linkGameServerGameIds.length > 0;
   const selectStyle = {
     backgroundColor: homeTheme.background.primary,
     borderColor: `${homeTheme.accents.primary}33`,
@@ -784,7 +789,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         <div className="rounded-xl border p-6" style={sectionCardStyle}>
           <div className="flex items-center justify-between mb-1 gap-3 flex-wrap">
             <h4 className="font-semibold" style={{ color: homeTheme.text.primary }}>Game Discord Servers</h4>
-            {isPresident && !showGameServerForm && (
+            {hasAnyLinkGameServerAccess && !showGameServerForm && (
               <button
                 onClick={async () => {
                   if (guilds.length === 0) {
@@ -830,7 +835,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                     <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{gs.guild_name || gs.guild_id}</p>
                     <p className="text-xs" style={{ color: homeTheme.text.muted }}>{gs.game_name}</p>
                   </div>
-                  {isPresident && (
+                  {canLinkGameServer(gs.game_id) && (
                     <button
                       onClick={() => handleUnlinkGameServer(gs.game_id, gs.game_name)}
                       disabled={unlinkingGameServerId === gs.game_id}
@@ -850,7 +855,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           )}
 
           {/* Add game server form */}
-          {showGameServerForm && isPresident && (
+          {showGameServerForm && hasAnyLinkGameServerAccess && (
             <div className="space-y-3 p-4 rounded-lg border" style={{ borderColor: `${homeTheme.accents.primary}33`, backgroundColor: `${homeTheme.accents.primary}08` }}>
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Game</label>
@@ -863,6 +868,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   <option value="">Select a game...</option>
                   {allGames
                     .filter(g => !gameServers.find(gs => gs.game_id === g.game_id))
+                    .filter(g => canLinkGameServer(g.game_id))
                     .map(g => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
                 </select>
               </div>
