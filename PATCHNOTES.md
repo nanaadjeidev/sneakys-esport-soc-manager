@@ -1,7 +1,12 @@
 ## v2.0.1 - 2026-05-07
 
+### New Features
+
+- Committee members can now be granted a **Link Game Servers** permission, scoped to specific games or all games. This lets designated members link and unlink Discord game servers without needing to be president or admin.
+
 ### Improvements
 
+- Open trials on the dashboard now show the **trial title** as the primary heading, with the game name, icon, and deadline as supporting detail — making it easier to tell trials apart at a glance.
 - Added a maintenance page with a snake game to keep you entertained if the platform is temporarily unavailable.
 
 ---
