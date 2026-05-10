@@ -604,9 +604,9 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                       value={form.event_type}
                       onChange={e => setForm(f => ({ ...f, event_type: e.target.value }))}
                       className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
-                      style={{ backgroundColor: '#1e293b', border: `1px solid ${homeTheme.accents.primary}33`, color: '#e2e8f0', fontSize: '16px' }}
+                      style={{ backgroundColor: `${homeTheme.accents.primary}11`, border: `1px solid ${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
                     >
-                      {EVENT_TYPES.map(t => <option key={t} value={t} style={{ backgroundColor: '#1e293b', color: '#e2e8f0' }}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                      {EVENT_TYPES.map(t => <option key={t} value={t} style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
                     </select>
                   </div>
                 </div>
