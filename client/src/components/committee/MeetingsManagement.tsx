@@ -649,6 +649,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
       {showNotesEditor && detailMeeting && (
         <MeetingNotesEditor
           meeting={detailMeeting}
+          invitees={invitees}
           onSave={handleSaveNotes}
           onClose={() => setShowNotesEditor(false)}
         />
@@ -847,7 +848,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                           className="px-3 py-1.5 rounded-lg text-sm font-medium border"
                           style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
                         >
-                          {detailMeeting.notes ? 'Edit Notes' : 'Write Notes'}
+                          {detailMeeting.notes ? 'Edit Minutes' : 'Write Minutes'}
                         </button>
                       )}
                       {detailMeeting.status === 'completed' && detailMeeting.notes && !detailMeeting.notes_posted && (
@@ -857,7 +858,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                           className="px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50"
                           style={{ backgroundColor: '#5865F222', color: '#7289da' }}
                         >
-                          {actionLoading === 'post' ? '…' : 'Post Notes to Discord'}
+                          {actionLoading === 'post' ? '…' : 'Post Minutes to Discord'}
                         </button>
                       )}
                       {detailMeeting.status !== 'in_progress' && (
@@ -876,7 +877,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
 
                 {detailMeeting.notes_posted && (
                   <p className="text-xs mt-2" style={{ color: '#4ade80' }}>
-                    Notes posted to Discord
+                    Minutes posted to Discord
                   </p>
                 )}
 
@@ -901,7 +902,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                   )}
                   {detailMeeting.notify_channel_id && (
                     <div>
-                      <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Notes Channel</p>
+                      <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Minutes Channel</p>
                       <p className="text-sm font-mono" style={{ color: homeTheme.text.secondary }}>
                         {detailMeeting.notify_channel_id}
                       </p>
@@ -959,23 +960,23 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                 {/* Notes preview */}
                 {detailMeeting.notes ? (
                   <div>
-                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Meeting Notes</p>
+                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Minutes</p>
                     <div
                       className="px-4 py-3 rounded-lg text-sm whitespace-pre-wrap"
                       style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary, fontFamily: 'monospace', fontSize: '13px' }}
                     >
                       {detailMeeting.notes.substring(0, 500)}
                       {detailMeeting.notes.length > 500 && (
-                        <span style={{ color: homeTheme.text.muted }}> … (click "Edit Notes" to view all)</span>
+                        <span style={{ color: homeTheme.text.muted }}> … (click "Edit Minutes" to view all)</span>
                       )}
                     </div>
                   </div>
                 ) : (
                   <div className="px-4 py-3 rounded-lg" style={{ backgroundColor: homeTheme.background.primary }}>
                     <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-                      No notes yet.
+                      No minutes yet.
                       {canManage && (detailMeeting.status === 'in_progress' || detailMeeting.status === 'completed') && (
-                        <> <button onClick={() => setShowNotesEditor(true)} className="underline" style={{ color: homeTheme.accents.primary }}>Write notes</button>.</>
+                        <> <button onClick={() => setShowNotesEditor(true)} className="underline" style={{ color: homeTheme.accents.primary }}>Write minutes</button>.</>
                       )}
                     </p>
                   </div>
