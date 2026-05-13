@@ -12,6 +12,11 @@
 
 import express from 'express';
 import { z } from 'zod';
+import {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+  HeadingLevel, AlignmentType, WidthType, BorderStyle, ShadingType,
+  Header, Footer, PageNumber, NumberFormat,
+} from 'docx';
 import { validate } from '../../middleware/validate.js';
 import { hasPermission } from '../../middleware/permissions.js';
 import logger from '../../utils/logger.js';
@@ -83,6 +88,280 @@ function buildICS(meeting) {
     'END:VEVENT',
     'END:VCALENDAR',
   ].filter(Boolean).join('\r\n');
+}
+
+// Parse a markdown string into docx Paragraph objects.
+// Handles: # headings, **bold**, *italic*, - bullets, blank lines.
+function markdownToDocxParagraphs(md) {
+  if (!md) return [new Paragraph({ text: 'No notes recorded.', style: 'Normal' })];
+
+  const paragraphs = [];
+
+  for (const rawLine of md.split('\n')) {
+    const line = rawLine.trimEnd();
+
+    // Heading levels
+    const headingMatch = line.match(/^(#{1,3})\s+(.*)/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const text = headingMatch[2];
+      const headingMap = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
+      paragraphs.push(new Paragraph({ text, heading: headingMap[level] }));
+      continue;
+    }
+
+    // Bullet list item
+    const bulletMatch = line.match(/^[-*]\s+(.*)/);
+    if (bulletMatch) {
+      paragraphs.push(new Paragraph({
+        bullet: { level: 0 },
+        children: parseInlineRuns(bulletMatch[1]),
+      }));
+      continue;
+    }
+
+    // Blank line → spacer paragraph
+    if (line.trim() === '') {
+      paragraphs.push(new Paragraph({ text: '' }));
+      continue;
+    }
+
+    // Normal paragraph with inline formatting
+    paragraphs.push(new Paragraph({ children: parseInlineRuns(line) }));
+  }
+
+  return paragraphs;
+}
+
+// Parse **bold**, *italic*, and plain text into TextRun objects.
+function parseInlineRuns(text) {
+  const runs = [];
+  const pattern = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      runs.push(new TextRun({ text: text.slice(lastIndex, match.index) }));
+    }
+    if (match[0].startsWith('**')) {
+      runs.push(new TextRun({ text: match[2], bold: true }));
+    } else {
+      runs.push(new TextRun({ text: match[3], italics: true }));
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    runs.push(new TextRun({ text: text.slice(lastIndex) }));
+  }
+
+  return runs.length > 0 ? runs : [new TextRun({ text })];
+}
+
+// Build a well-formatted meeting minutes .docx buffer.
+async function buildMinutesDocx(meeting, invitees, uniName) {
+  const date = new Date(meeting.scheduled_at);
+  const formattedDate = date.toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const formattedTime = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const duration = meeting.ended_at
+    ? Math.round((new Date(meeting.ended_at) - date) / 60000)
+    : null;
+
+  const present   = invitees.filter(i => i.attendance === 'present').map(i => i.display_name || i.username);
+  const apologies = invitees.filter(i => i.attendance === 'apology').map(i => i.display_name || i.username);
+  const absent    = invitees.filter(i => i.attendance === 'absent').map(i => i.display_name || i.username);
+  const manual    = meeting.manual_attendees || [];
+
+  const allPresent = [...present, ...manual];
+
+  const ACCENT  = '1F3A5F';
+  const LIGHT   = 'EEF2F7';
+  const BORDER_NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+
+  function sectionHeader(text) {
+    return new Paragraph({
+      children: [new TextRun({ text: text.toUpperCase(), bold: true, size: 20, color: 'FFFFFF', font: 'Calibri' })],
+      shading: { type: ShadingType.SOLID, color: ACCENT },
+      spacing: { before: 200, after: 0 },
+      indent: { left: 120, right: 120 },
+    });
+  }
+
+  function metaRow(label, value) {
+    return new TableRow({
+      children: [
+        new TableCell({
+          width: { size: 25, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.SOLID, color: LIGHT },
+          borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE },
+          children: [new Paragraph({
+            children: [new TextRun({ text: label, bold: true, size: 20, font: 'Calibri', color: '1F3A5F' })],
+            indent: { left: 80 },
+            spacing: { before: 60, after: 60 },
+          })],
+        }),
+        new TableCell({
+          width: { size: 75, type: WidthType.PERCENTAGE },
+          borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE },
+          children: [new Paragraph({
+            children: [new TextRun({ text: value || '—', size: 20, font: 'Calibri' })],
+            indent: { left: 80 },
+            spacing: { before: 60, after: 60 },
+          })],
+        }),
+      ],
+    });
+  }
+
+  function attendeeList(names) {
+    if (names.length === 0) return [new Paragraph({
+      children: [new TextRun({ text: 'None', size: 20, font: 'Calibri', italics: true, color: '71717A' })],
+      indent: { left: 120 },
+      spacing: { before: 40, after: 40 },
+    })];
+    return names.map(name => new Paragraph({
+      bullet: { level: 0 },
+      children: [new TextRun({ text: name, size: 20, font: 'Calibri' })],
+      spacing: { before: 30, after: 30 },
+    }));
+  }
+
+  const notesParagraphs = markdownToDocxParagraphs(meeting.notes);
+  const styledNotes = notesParagraphs.map(p => {
+    if (p.options) {
+      if (!p.options.spacing) p.options.spacing = {};
+      p.options.spacing.before = (p.options.spacing.before || 0) + 40;
+      p.options.spacing.after  = (p.options.spacing.after  || 0) + 40;
+      if (!p.options.indent) p.options.indent = {};
+      p.options.indent.left = 120;
+    }
+    return p;
+  });
+
+  const doc = new Document({
+    creator: 'Esports Society Manager',
+    title: `${meeting.title} — Meeting Minutes`,
+    description: `Official meeting minutes for ${uniName}`,
+    styles: {
+      paragraphStyles: [
+        {
+          id: 'Normal',
+          name: 'Normal',
+          run: { font: 'Calibri', size: 22 },
+        },
+      ],
+    },
+    sections: [{
+      headers: {
+        default: new Header({
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({ text: uniName, bold: true, font: 'Calibri', size: 20, color: ACCENT }),
+                new TextRun({ text: '  |  Meeting Minutes', font: 'Calibri', size: 20, color: '71717A' }),
+              ],
+              border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT } },
+              spacing: { after: 100 },
+            }),
+          ],
+        }),
+      },
+      footers: {
+        default: new Footer({
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({ text: `Generated ${new Date().toLocaleDateString('en-GB', { dateStyle: 'long' })}  ·  Page `, font: 'Calibri', size: 18, color: '71717A' }),
+                new TextRun({ children: [PageNumber.CURRENT], font: 'Calibri', size: 18, color: '71717A' }),
+                new TextRun({ text: ' of ', font: 'Calibri', size: 18, color: '71717A' }),
+                new TextRun({ children: [PageNumber.TOTAL_PAGES], font: 'Calibri', size: 18, color: '71717A' }),
+              ],
+              alignment: AlignmentType.RIGHT,
+              border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'D4D4D8' } },
+              spacing: { before: 60 },
+            }),
+          ],
+        }),
+      },
+      properties: { page: { pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL } } },
+      children: [
+        // Title block
+        new Paragraph({
+          children: [new TextRun({ text: meeting.title, bold: true, size: 48, font: 'Calibri', color: ACCENT })],
+          spacing: { before: 200, after: 80 },
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: 'Meeting Minutes', size: 28, font: 'Calibri', color: '71717A' })],
+          spacing: { after: 40 },
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: `${formattedDate} at ${formattedTime}`, size: 22, font: 'Calibri', color: '52525B' })],
+          spacing: { after: 400 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D4D4D8' } },
+        }),
+
+        // Meeting Details section
+        sectionHeader('Meeting Details'),
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE, insideH: BORDER_NONE, insideV: BORDER_NONE },
+          rows: [
+            metaRow('Date', formattedDate),
+            metaRow('Time', formattedTime),
+            metaRow('Duration', duration ? `${duration} minutes` : 'Not recorded'),
+            metaRow('Chaired by', meeting.creator_name || meeting.creator_username || 'Unknown'),
+            metaRow('Status', meeting.status.charAt(0).toUpperCase() + meeting.status.slice(1)),
+          ],
+        }),
+
+        // Attendance section
+        sectionHeader('Attendance'),
+        new Paragraph({
+          children: [new TextRun({ text: 'Present', bold: true, size: 22, font: 'Calibri', color: '166534' })],
+          spacing: { before: 160, after: 40 },
+          indent: { left: 120 },
+        }),
+        ...attendeeList(allPresent),
+        ...(apologies.length > 0 ? [
+          new Paragraph({
+            children: [new TextRun({ text: 'Apologies', bold: true, size: 22, font: 'Calibri', color: '92400E' })],
+            spacing: { before: 160, after: 40 },
+            indent: { left: 120 },
+          }),
+          ...attendeeList(apologies),
+        ] : []),
+        ...(absent.length > 0 ? [
+          new Paragraph({
+            children: [new TextRun({ text: 'Absent', bold: true, size: 22, font: 'Calibri', color: '991B1B' })],
+            spacing: { before: 160, after: 40 },
+            indent: { left: 120 },
+          }),
+          ...attendeeList(absent),
+        ] : []),
+
+        // Notes section
+        sectionHeader('Notes'),
+        ...styledNotes,
+
+        // Sign-off
+        new Paragraph({
+          text: '',
+          spacing: { before: 600 },
+          border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'D4D4D8' } },
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: 'Approved by: ____________________________', size: 20, font: 'Calibri', color: '52525B' })],
+          spacing: { before: 200, after: 80 },
+        }),
+        new Paragraph({
+          children: [new TextRun({ text: 'Date: ____________________________', size: 20, font: 'Calibri', color: '52525B' })],
+        }),
+      ],
+    }],
+  });
+
+  return Packer.toBuffer(doc);
 }
 
 // ─── Schemas ─────────────────────────────────────────────────────────────────
@@ -664,6 +943,55 @@ router.get('/meetings/:id/calendar.ics', validate(UniAndIdParams, 'params'), asy
     res.send(ics);
   } catch (error) {
     res.status(500).json({ error: 'Failed to generate calendar file' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/meetings/:id/export.docx
+ * Download formatted meeting minutes as a .docx file. Any committee member.
+ */
+router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const isMember = await assertCommitteeMember(req.db, req.session.userId, uni_id);
+    if (!isMember) return res.status(403).json({ error: 'Not a committee member' });
+
+    const [meetingResult, inviteesResult, uniResult] = await Promise.all([
+      req.db.query(
+        `SELECT m.*, u.display_name AS creator_name, u.username AS creator_username
+         FROM meeting m
+         LEFT JOIN "User" u ON u.user_id = m.created_by
+         WHERE m.meeting_id = $1 AND m.uni_id = $2`,
+        [id, uni_id]
+      ),
+      req.db.query(
+        `SELECT mi.attendance, u.username, u.display_name
+         FROM meeting_invitee mi
+         JOIN "User" u ON u.user_id = mi.user_id
+         WHERE mi.meeting_id = $1
+         ORDER BY u.display_name`,
+        [id]
+      ),
+      req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]),
+    ]);
+
+    if (meetingResult.rows.length === 0) return res.status(404).json({ error: 'Meeting not found' });
+
+    const meeting = meetingResult.rows[0];
+    const invitees = inviteesResult.rows;
+    const uniName = uniResult.rows[0]?.uni_name || 'Esports Society';
+
+    const buffer = await buildMinutesDocx(meeting, invitees, uniName);
+    const safeTitle = meeting.title.replace(/[^a-z0-9]/gi, '-').toLowerCase();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', `attachment; filename="minutes-${safeTitle}.docx"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.send(buffer);
+  } catch (error) {
+    logger.error('meetings.export_docx_failed', ctx(req, { event: 'meetings.export_docx_failed', uniId: uni_id, meetingId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to generate minutes document' });
   }
 });
 

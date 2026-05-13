@@ -1740,6 +1740,10 @@ export function getMeetingCalendarUrl(uniId: number, meetingId: number): string 
   return `/api/committee/${uniId}/meetings/${meetingId}/calendar.ics`;
 }
 
+export function getMeetingMinutesUrl(uniId: number, meetingId: number): string {
+  return `/api/committee/${uniId}/meetings/${meetingId}/export.docx`;
+}
+
 // ─── Members Portal ───────────────────────────────────────────────────────────
 
 export interface PortalMember {
