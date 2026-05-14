@@ -149,6 +149,17 @@ router.get('/meetings', async (req, res) => {
       statusFilter = `AND m.status IN ('completed', 'cancelled')`;
     }
 
+    // Upcoming: soonest first (ASC). Past: most recent first (DESC).
+    // All: upcoming bucket first (ASC within), then past bucket (DESC within).
+    const orderBy = status === 'upcoming'
+      ? 'ORDER BY m.scheduled_at ASC'
+      : status === 'past'
+        ? 'ORDER BY m.scheduled_at DESC'
+        : `ORDER BY
+             CASE WHEN m.status IN ('upcoming', 'in_progress') THEN 0 ELSE 1 END ASC,
+             CASE WHEN m.status IN ('upcoming', 'in_progress') THEN  EXTRACT(EPOCH FROM m.scheduled_at) END ASC,
+             CASE WHEN m.status NOT IN ('upcoming', 'in_progress') THEN EXTRACT(EPOCH FROM m.scheduled_at) END DESC`;
+
     const result = await req.db.query(
       `SELECT
          m.*,
@@ -166,7 +177,7 @@ router.get('/meetings', async (req, res) => {
        LEFT JOIN meeting_invitee mi ON mi.meeting_id = m.meeting_id
        WHERE m.uni_id = $1 ${statusFilter}
        GROUP BY m.meeting_id, u.display_name, u.username, ms.recurrence
-       ORDER BY m.scheduled_at DESC
+       ${orderBy}
        LIMIT $2 OFFSET $3`,
       [uni_id, parseInt(limit), parseInt(offset)]
     );

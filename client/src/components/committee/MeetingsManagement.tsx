@@ -15,6 +15,45 @@ interface Props {
   canManage: boolean;
 }
 
+// ─── Relative time ────────────────────────────────────────────────────────────
+
+function formatRelativeTime(dateStr: string): { text: string; color: string } {
+  const now = Date.now();
+  const then = new Date(dateStr).getTime();
+  const diffMs = then - now;
+  const abs = Math.abs(diffMs);
+  const future = diffMs > 0;
+
+  const mins  = Math.round(abs / 60000);
+  const hours = Math.round(abs / 3600000);
+  const days  = Math.round(abs / 86400000);
+  const weeks = Math.round(abs / (7 * 86400000));
+  const months = Math.round(abs / (30.44 * 86400000));
+  const years  = Math.round(abs / (365.25 * 86400000));
+
+  let text: string;
+  if (abs < 60000)          text = future ? 'starting now' : 'just ended';
+  else if (abs < 3600000)   text = future ? `in ${mins}m` : `${mins}m ago`;
+  else if (abs < 86400000)  text = future ? `in ${hours}h` : `${hours}h ago`;
+  else if (days === 1)      text = future ? 'tomorrow' : 'yesterday';
+  else if (days < 14)       text = future ? `in ${days} days` : `${days} days ago`;
+  else if (weeks < 8)       text = future ? `in ${weeks} weeks` : `${weeks} weeks ago`;
+  else if (months < 18)     text = future ? `in ${months} months` : `${months} months ago`;
+  else                      text = future ? `in ${years} years` : `${years} years ago`;
+
+  let color: string;
+  if (future) {
+    if (abs < 3600000)        color = '#f87171'; // < 1h — red/urgent
+    else if (abs < 86400000)  color = '#fbbf24'; // < 1d — amber
+    else if (abs < 7 * 86400000) color = '#4ade80'; // < 1w — green
+    else                      color = '#60a5fa'; // further — blue
+  } else {
+    color = '#71717a'; // past — muted
+  }
+
+  return { text, color };
+}
+
 // ─── Status helpers ───────────────────────────────────────────────────────────
 
 const STATUS_LABELS: Record<string, string> = {
@@ -741,11 +780,16 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                     </p>
                     <StatusBadge status={meeting.status} />
                   </div>
-                  <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                    {new Date(meeting.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    {' '}at{' '}
-                    {new Date(meeting.scheduled_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                  </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                      {new Date(meeting.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {' '}at{' '}
+                      {new Date(meeting.scheduled_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    {(() => { const rel = formatRelativeTime(meeting.scheduled_at); return (
+                      <span className="text-xs font-medium" style={{ color: rel.color }}>{rel.text}</span>
+                    ); })()}
+                  </div>
                   {(meeting.invitee_count ?? 0) > 0 && (
                     <p className="text-xs mt-0.5" style={{ color: homeTheme.text.muted }}>
                       {meeting.invitee_count} invited · {meeting.present_count} present · {meeting.pending_count} pending
