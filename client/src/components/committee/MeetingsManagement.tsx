@@ -543,6 +543,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
   const [invitees, setInvitees] = useState<MeetingInvitee[]>([]);
   const [reminders, setReminders] = useState<MeetingReminder[]>([]);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [meetingTasks, setMeetingTasks] = useState<any[]>([]);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showNotesEditor, setShowNotesEditor] = useState(false);
@@ -571,10 +572,14 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
     setIsLoadingDetail(true);
     setActionError(null);
     try {
-      const data = await committeeService.getMeeting(uniId, meetingId);
-      setDetailMeeting(data.meeting);
-      setInvitees(data.invitees);
-      setReminders(data.reminders);
+      const [detailData, tasksData] = await Promise.all([
+        committeeService.getMeeting(uniId, meetingId),
+        committeeService.getTasks(uniId, { meeting_id: meetingId }),
+      ]);
+      setDetailMeeting(detailData.meeting);
+      setInvitees(detailData.invitees);
+      setReminders(detailData.reminders);
+      setMeetingTasks(tasksData.tasks);
     } catch {
       setDetailMeeting(null);
     } finally {
@@ -693,7 +698,10 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
           meeting={detailMeeting}
           invitees={invitees}
           onSave={handleSaveNotes}
-          onClose={() => setShowNotesEditor(false)}
+          onClose={() => {
+            setShowNotesEditor(false);
+            if (detailMeeting) committeeService.getTasks(uniId, { meeting_id: detailMeeting.meeting_id }).then(d => setMeetingTasks(d.tasks)).catch(() => {});
+          }}
         />
       )}
 
@@ -1037,6 +1045,76 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                         <> <button onClick={() => setShowNotesEditor(true)} className="underline" style={{ color: homeTheme.accents.primary }}>Write minutes</button>.</>
                       )}
                     </p>
+                  </div>
+                )}
+
+                {/* Action items */}
+                {meetingTasks.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>
+                      Action Items ({meetingTasks.length})
+                    </p>
+                    <div className="rounded-lg border overflow-hidden" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                      {meetingTasks.map((task, idx) => {
+                        const STATUS_COLOR: Record<string, string> = {
+                          pending: '#60a5fa',
+                          in_progress: '#fbbf24',
+                          completed: '#4ade80',
+                          cancelled: '#71717a',
+                        };
+                        const STATUS_LABEL: Record<string, string> = {
+                          pending: 'Pending',
+                          in_progress: 'In progress',
+                          completed: 'Done',
+                          cancelled: 'Cancelled',
+                        };
+                        const PRIORITY_COLOR: Record<string, string> = {
+                          low: '#71717a', medium: '#60a5fa', high: '#fbbf24', urgent: '#f87171',
+                        };
+                        return (
+                          <div
+                            key={task.task_id}
+                            className="flex items-start gap-3 px-4 py-3 border-b last:border-b-0"
+                            style={{ borderColor: `${homeTheme.accents.primary}11`, backgroundColor: idx % 2 === 0 ? 'transparent' : `${homeTheme.accents.primary}04` }}
+                          >
+                            <span
+                              className="mt-1 shrink-0 w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: STATUS_COLOR[task.status] ?? '#71717a' }}
+                              title={STATUS_LABEL[task.status]}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p
+                                className="text-sm font-medium"
+                                style={{ color: homeTheme.text.primary, textDecoration: task.status === 'cancelled' ? 'line-through' : 'none', opacity: task.status === 'completed' ? 0.6 : 1 }}
+                              >
+                                {task.title}
+                              </p>
+                              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                {task.assigned_to_name || task.assigned_to_username ? (
+                                  <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                                    {task.assigned_to_name || task.assigned_to_username}
+                                  </span>
+                                ) : null}
+                                {task.due_date && (
+                                  <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                                    Due {new Date(task.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                                  </span>
+                                )}
+                                <span
+                                  className="text-xs px-1.5 py-0.5 rounded font-medium"
+                                  style={{ backgroundColor: `${PRIORITY_COLOR[task.priority]}18`, color: PRIORITY_COLOR[task.priority] }}
+                                >
+                                  {task.priority}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="text-xs shrink-0 mt-0.5" style={{ color: STATUS_COLOR[task.status] }}>
+                              {STATUS_LABEL[task.status]}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
