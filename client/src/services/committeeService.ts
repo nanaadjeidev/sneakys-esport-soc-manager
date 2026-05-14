@@ -682,16 +682,17 @@ export async function deleteTeamCategory(uniId: number, categoryId: number): Pro
 
 // ─── Tasks ───────────────────────────────────────────────────────────────────
 
-export async function getTasks(uniId: number, params?: { status?: string; assigned_to?: string | number }): Promise<{ tasks: CommitteeTask[] }> {
+export async function getTasks(uniId: number, params?: { status?: string; assigned_to?: string | number; meeting_id?: number }): Promise<{ tasks: CommitteeTask[] }> {
   const qs = new URLSearchParams();
   if (params?.status && params.status !== 'all') qs.set('status', params.status);
   if (params?.assigned_to && params.assigned_to !== 'all') qs.set('assigned_to', String(params.assigned_to));
+  if (params?.meeting_id) qs.set('meeting_id', String(params.meeting_id));
   const query = qs.toString() ? `?${qs.toString()}` : '';
   const res = await fetch(`/api/committee/${uniId}/tasks${query}`, { credentials: 'include' });
   return parseResponse<{ tasks: CommitteeTask[] }>(res);
 }
 
-export async function createTask(uniId: number, payload: { title: string; description?: string | null; assigned_to?: number | null; due_date?: string | null }): Promise<{ task: CommitteeTask }> {
+export async function createTask(uniId: number, payload: { title: string; description?: string | null; assigned_to?: number | null; due_date?: string | null; meeting_id?: number | null }): Promise<{ task: CommitteeTask }> {
   const res = await fetch(`/api/committee/${uniId}/tasks`, {
     method: 'POST',
     credentials: 'include',

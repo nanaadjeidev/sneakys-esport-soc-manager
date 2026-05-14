@@ -61,7 +61,7 @@ function parseInlineRuns(text) {
 }
 
 // Build a well-formatted meeting minutes .docx buffer.
-export async function buildMinutesDocx(meeting, invitees, uniName) {
+export async function buildMinutesDocx(meeting, invitees, uniName, actionItems = []) {
   const date = new Date(meeting.scheduled_at);
   const formattedDate = date.toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const formattedTime = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -287,6 +287,74 @@ export async function buildMinutesDocx(meeting, invitees, uniName) {
         sectionHeader('Minutes'),
         new Paragraph({ text: '', spacing: { before: 80, after: 0 } }),
         ...markdownToDocxParagraphs(meeting.notes),
+
+        ...(actionItems.length > 0 ? [
+          sectionHeader('Action Items'),
+          new Paragraph({ text: '', spacing: { before: 80, after: 0 } }),
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE, insideH: BORDER_NONE, insideV: BORDER_NONE },
+            rows: [
+              new TableRow({
+                tableHeader: true,
+                children: [
+                  new TableCell({
+                    width: { size: 48, type: WidthType.PERCENTAGE },
+                    shading: { type: ShadingType.SOLID, color: ACCENT },
+                    borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE },
+                    children: [new Paragraph({ children: [new TextRun({ text: 'Action', bold: true, size: 18, font: 'Calibri', color: 'FFFFFF' })], indent: { left: 100 }, spacing: { before: 60, after: 60 } })],
+                  }),
+                  new TableCell({
+                    width: { size: 28, type: WidthType.PERCENTAGE },
+                    shading: { type: ShadingType.SOLID, color: ACCENT },
+                    borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE },
+                    children: [new Paragraph({ children: [new TextRun({ text: 'Owner', bold: true, size: 18, font: 'Calibri', color: 'FFFFFF' })], indent: { left: 100 }, spacing: { before: 60, after: 60 } })],
+                  }),
+                  new TableCell({
+                    width: { size: 24, type: WidthType.PERCENTAGE },
+                    shading: { type: ShadingType.SOLID, color: ACCENT },
+                    borders: { top: BORDER_NONE, bottom: BORDER_NONE, left: BORDER_NONE, right: BORDER_NONE },
+                    children: [new Paragraph({ children: [new TextRun({ text: 'Due', bold: true, size: 18, font: 'Calibri', color: 'FFFFFF' })], indent: { left: 100 }, spacing: { before: 60, after: 60 } })],
+                  }),
+                ],
+              }),
+              ...actionItems.map((item, idx) => {
+                const isLast = idx === actionItems.length - 1;
+                const border = isLast ? BORDER_NONE : ROW_BORDER;
+                const bg = idx % 2 === 0 ? 'FFFFFF' : 'F9FAFB';
+                const STATUS_COLOR = { pending: '52525B', in_progress: '1D4ED8', completed: '166534', cancelled: '991B1B' };
+                const dueStr = item.due_date ? new Date(item.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+                const ownerStr = item.assigned_to_name || item.assigned_to_username || 'Unassigned';
+                return new TableRow({
+                  children: [
+                    new TableCell({
+                      shading: { type: ShadingType.SOLID, color: bg },
+                      borders: { top: BORDER_NONE, bottom: border, left: BORDER_NONE, right: BORDER_NONE },
+                      children: [new Paragraph({
+                        children: [
+                          new TextRun({ text: item.title, size: 20, font: 'Calibri', bold: item.status === 'completed', color: STATUS_COLOR[item.status] || '52525B' }),
+                          ...(item.status === 'completed' ? [new TextRun({ text: ' ✓', size: 20, font: 'Calibri', color: '166534' })] : []),
+                        ],
+                        indent: { left: 100 },
+                        spacing: { before: 70, after: 70 },
+                      })],
+                    }),
+                    new TableCell({
+                      shading: { type: ShadingType.SOLID, color: bg },
+                      borders: { top: BORDER_NONE, bottom: border, left: BORDER_NONE, right: BORDER_NONE },
+                      children: [new Paragraph({ children: [new TextRun({ text: ownerStr, size: 20, font: 'Calibri' })], indent: { left: 100 }, spacing: { before: 70, after: 70 } })],
+                    }),
+                    new TableCell({
+                      shading: { type: ShadingType.SOLID, color: bg },
+                      borders: { top: BORDER_NONE, bottom: border, left: BORDER_NONE, right: BORDER_NONE },
+                      children: [new Paragraph({ children: [new TextRun({ text: dueStr, size: 20, font: 'Calibri' })], indent: { left: 100 }, spacing: { before: 70, after: 70 } })],
+                    }),
+                  ],
+                });
+              }),
+            ],
+          }),
+        ] : []),
 
         new Paragraph({
           text: '',

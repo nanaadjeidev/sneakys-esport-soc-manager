@@ -648,6 +648,8 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
     <>
       {showNotesEditor && detailMeeting && (
         <MeetingNotesEditor
+          uniId={uniId}
+          canManage={canManage}
           meeting={detailMeeting}
           invitees={invitees}
           onSave={handleSaveNotes}
@@ -663,10 +665,10 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
         />
       )}
 
-      <div className="flex flex-col md:flex-row gap-6 min-h-[600px]">
+      <div className="flex flex-col md:flex-row gap-6 md:h-[640px]">
         {/* ── Left panel: meeting list ───────────────────────────────────── */}
         <div
-          className={`w-full md:w-80 shrink-0 flex flex-col rounded-xl border overflow-hidden ${selectedMeetingId !== null ? 'hidden md:flex' : 'flex'}`}
+          className={`w-full md:w-80 shrink-0 flex flex-col rounded-xl border overflow-hidden max-h-[420px] md:max-h-none md:h-full ${selectedMeetingId !== null ? 'hidden md:flex' : 'flex'}`}
           style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}
         >
           {/* List header */}

@@ -679,7 +679,7 @@ router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), asyn
     const isMember = await assertCommitteeMember(req.db, req.session.userId, uni_id);
     if (!isMember) return res.status(403).json({ error: 'Not a committee member' });
 
-    const [meetingResult, inviteesResult, uniResult] = await Promise.all([
+    const [meetingResult, inviteesResult, uniResult, actionItemsResult] = await Promise.all([
       req.db.query(
         `SELECT m.*, u.display_name AS creator_name, u.username AS creator_username
          FROM meeting m
@@ -696,6 +696,15 @@ router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), asyn
         [id]
       ),
       req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]),
+      req.db.query(
+        `SELECT t.title, t.description, t.priority, t.status, t.due_date,
+                u.display_name AS assigned_to_name, u.username AS assigned_to_username
+         FROM committeetask t
+         LEFT JOIN "User" u ON u.user_id = t.assigned_to
+         WHERE t.meeting_id = $1
+         ORDER BY t.created_at ASC`,
+        [id]
+      ),
     ]);
 
     if (meetingResult.rows.length === 0) return res.status(404).json({ error: 'Meeting not found' });
@@ -703,8 +712,9 @@ router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), asyn
     const meeting = meetingResult.rows[0];
     const invitees = inviteesResult.rows;
     const uniName = uniResult.rows[0]?.uni_name || 'Esports Society';
+    const actionItems = actionItemsResult.rows;
 
-    const buffer = await buildMinutesDocx(meeting, invitees, uniName);
+    const buffer = await buildMinutesDocx(meeting, invitees, uniName, actionItems);
 
     const meetingDate = new Date(meeting.scheduled_at);
     const dateStr = meetingDate.toISOString().slice(0, 10); // YYYY-MM-DD
