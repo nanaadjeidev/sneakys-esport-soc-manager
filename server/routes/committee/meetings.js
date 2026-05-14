@@ -529,6 +529,13 @@ router.put(
         [attendance, id, user_id]
       );
       if (result.rows.length === 0) return res.status(404).json({ error: 'Invitee not found' });
+
+      // Push real-time update to committee members viewing this meeting
+      req.app.locals.io?.of('/meetings').to(`meeting:${id}`).emit('attendance-update', {
+        userId: Number(user_id),
+        attendance,
+      });
+
       res.json({ success: true, invitee: result.rows[0] });
     } catch (error) {
       res.status(500).json({ error: 'Failed to update attendance' });
@@ -607,6 +614,52 @@ router.post('/meetings/:id/post-notes', validate(UniAndIdParams, 'params'), asyn
     });
     const notesPreview = formatNotesForDiscord(m.notes);
 
+    // Resolve voice channel name for the docx
+    let voiceChannelName = m.voice_channel_id;
+    if (m.voice_channel_id && guildId) {
+      const vc = guild.channels.cache.get(m.voice_channel_id);
+      if (vc) voiceChannelName = vc.name;
+    }
+
+    // Build and attach the .docx minutes file
+    let docxFile = null;
+    try {
+      const [inviteesResult, uniResult, actionItemsResult] = await Promise.all([
+        req.db.query(
+          `SELECT mi.attendance, u.username, u.display_name
+           FROM meeting_invitee mi
+           JOIN "User" u ON u.user_id = mi.user_id
+           WHERE mi.meeting_id = $1 ORDER BY u.display_name`,
+          [id]
+        ),
+        req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]),
+        req.db.query(
+          `SELECT t.title, t.description, t.priority, t.status, t.due_date,
+                  u.display_name AS assigned_to_name, u.username AS assigned_to_username
+           FROM committeetask t
+           LEFT JOIN "User" u ON u.user_id = t.assigned_to
+           WHERE t.meeting_id = $1 ORDER BY t.created_at ASC`,
+          [id]
+        ),
+      ]);
+      const meetingForDocx = { ...m, voice_channel_name: voiceChannelName };
+      const buffer = await buildMinutesDocx(
+        meetingForDocx,
+        inviteesResult.rows,
+        uniResult.rows[0]?.uni_name || 'Esports Society',
+        actionItemsResult.rows
+      );
+      const dateStr = new Date(m.scheduled_at).toISOString().slice(0, 10);
+      const safeTitle = m.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+      const filename = `minutes-${dateStr}-${safeTitle}-${m.meeting_id}.docx`;
+      const discordLib = await import('discord.js').catch(() => null);
+      if (discordLib) {
+        docxFile = new discordLib.AttachmentBuilder(buffer, { name: filename });
+      }
+    } catch {
+      // Docx attachment is best-effort; proceed without it if it fails
+    }
+
     await channel.send({
       embeds: [{
         title: `Meeting Notes: ${m.title}`,
@@ -616,6 +669,7 @@ router.post('/meetings/:id/post-notes', validate(UniAndIdParams, 'params'), asyn
         footer: { text: 'View full notes in the committee portal' },
         timestamp: new Date().toISOString(),
       }],
+      ...(docxFile ? { files: [docxFile] } : {}),
     });
 
     await req.db.query('UPDATE meeting SET notes_posted = TRUE WHERE meeting_id = $1', [id]);
@@ -737,10 +791,24 @@ router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), asyn
 
     if (meetingResult.rows.length === 0) return res.status(404).json({ error: 'Meeting not found' });
 
-    const meeting = meetingResult.rows[0];
+    let meeting = meetingResult.rows[0];
     const invitees = inviteesResult.rows;
     const uniName = uniResult.rows[0]?.uni_name || 'Esports Society';
     const actionItems = actionItemsResult.rows;
+
+    // Resolve voice channel name from Discord cache
+    if (meeting.voice_channel_id) {
+      const botClient = req.app.locals.discordBot?.client;
+      if (botClient) {
+        const uniRow = await req.db.query('SELECT committee_guild_id, discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+        const guildId = uniRow.rows[0]?.committee_guild_id || uniRow.rows[0]?.discord_guild_id;
+        if (guildId) {
+          const guild = botClient.guilds.cache.get(guildId);
+          const vc = guild?.channels.cache.get(meeting.voice_channel_id);
+          if (vc) meeting = { ...meeting, voice_channel_name: vc.name };
+        }
+      }
+    }
 
     const buffer = await buildMinutesDocx(meeting, invitees, uniName, actionItems);
 

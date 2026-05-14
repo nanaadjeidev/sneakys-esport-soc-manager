@@ -210,7 +210,7 @@ export async function buildMinutesDocx(meeting, invitees, uniName, actionItems =
     { label: 'Duration', value: duration ? `${duration} minutes` : 'Not recorded' },
     { label: 'Recurrence', value: RECURRENCE_LABELS[meeting.recurrence] || 'One-off' },
     { label: 'Chaired by', value: meeting.creator_name || meeting.creator_username || 'Unknown' },
-    ...(meeting.voice_channel_id ? [{ label: 'Voice Channel', value: meeting.voice_channel_id }] : []),
+    ...(meeting.voice_channel_id ? [{ label: 'Voice Channel', value: meeting.voice_channel_name || meeting.voice_channel_id }] : []),
     { label: 'Total invited', value: String(invitees.length + manual.length) },
     { label: 'Present', value: String(present.length + manual.length) },
     { label: 'Apologies', value: String(apologies.length) },

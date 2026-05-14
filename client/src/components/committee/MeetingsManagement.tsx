@@ -10,6 +10,7 @@ import type {
   CreateMeetingPayload,
 } from '../../services/committeeService';
 import MeetingNotesEditor from './MeetingNotesEditor';
+import { useMeetingSocket } from '../../hooks/useMeetingSocket';
 
 interface Props {
   uniId: number;
@@ -549,7 +550,10 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
   const [showNotesEditor, setShowNotesEditor] = useState(false);
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null); // tracks which action is in flight
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  // Channel id→name lookup for display in the detail panel
+  const [channelNameMap, setChannelNameMap] = useState<Record<string, string>>({});
 
   // ─── Data fetching ──────────────────────────────────────────────────────────
 
@@ -567,6 +571,27 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
   }, [uniId, statusFilter]);
 
   useEffect(() => { fetchMeetings(); }, [fetchMeetings]);
+
+  // Load Discord channel names once so the detail panel can display names not IDs
+  useEffect(() => {
+    (async () => {
+      try {
+        const [mainData, commData] = await Promise.allSettled([
+          committeeService.getDiscordChannels(uniId),
+          committeeService.getDiscordCommitteeChannels(uniId),
+        ]);
+        const map: Record<string, string> = {};
+        const addChannels = (data: any) => {
+          for (const ch of [...(data?.voiceChannels ?? []), ...(data?.textChannels ?? [])]) {
+            if (ch.id && ch.name) map[ch.id] = ch.name;
+          }
+        };
+        if (mainData.status === 'fulfilled') addChannels(mainData.value);
+        if (commData.status === 'fulfilled') addChannels(commData.value);
+        setChannelNameMap(map);
+      } catch { /* non-fatal */ }
+    })();
+  }, [uniId]);
 
   const fetchDetail = useCallback(async (meetingId: number) => {
     setIsLoadingDetail(true);
@@ -663,6 +688,13 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
       setActionError(e?.message ?? 'Failed to update attendance');
     }
   };
+
+  // Real-time attendance updates from other committee members or Discord voice joins
+  useMeetingSocket(selectedMeetingId, uniId, (userId, attendance) => {
+    setInvitees(prev => prev.map(inv =>
+      inv.user_id === userId ? { ...inv, attendance } : inv
+    ));
+  });
 
   const handleSaveNotes = async (notes: string) => {
     if (!detailMeeting) return;
@@ -950,16 +982,16 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                   {detailMeeting.voice_channel_id && (
                     <div>
                       <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Voice Channel</p>
-                      <p className="text-sm font-mono" style={{ color: homeTheme.text.secondary }}>
-                        {detailMeeting.voice_channel_id}
+                      <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                        {channelNameMap[detailMeeting.voice_channel_id] ?? detailMeeting.voice_channel_id}
                       </p>
                     </div>
                   )}
                   {detailMeeting.notify_channel_id && (
                     <div>
                       <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Minutes Channel</p>
-                      <p className="text-sm font-mono" style={{ color: homeTheme.text.secondary }}>
-                        {detailMeeting.notify_channel_id}
+                      <p className="text-sm" style={{ color: homeTheme.text.secondary }}>
+                        {channelNameMap[detailMeeting.notify_channel_id] ?? detailMeeting.notify_channel_id}
                       </p>
                     </div>
                   )}

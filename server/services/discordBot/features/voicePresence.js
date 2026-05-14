@@ -63,6 +63,9 @@ export function createVoicePresenceFeature(pool) {
         }
       }
 
+      // Subscribers notified when voice-triggered meeting attendance is set
+      const meetingAttendanceListeners = new Set();
+
       // Listen for voice state updates
       client.on('voiceStateUpdate', (oldState, newState) => {
         const guildId = newState.guild.id;
@@ -88,7 +91,7 @@ export function createVoicePresenceFeature(pool) {
             (async () => {
               try {
                 const meetingResult = await pool.query(
-                  `SELECT m.meeting_id
+                  `SELECT m.meeting_id, m.title, m.uni_id
                    FROM meeting m
                    JOIN university u ON u.uni_id = m.uni_id
                    WHERE (u.discord_guild_id = $1 OR u.committee_guild_id = $1)
@@ -99,19 +102,41 @@ export function createVoicePresenceFeature(pool) {
                 );
                 if (!meetingResult.rows[0]) return;
 
-                const meetingId = meetingResult.rows[0].meeting_id;
+                const { meeting_id: meetingId, title: meetingTitle, uni_id: uniId } = meetingResult.rows[0];
                 const userRow = await pool.query(
                   `SELECT user_id FROM "User" WHERE discord_id = $1`,
                   [userId]
                 );
                 if (!userRow.rows[0]) return;
 
-                await pool.query(
+                const appUserId = userRow.rows[0].user_id;
+
+                const updated = await pool.query(
                   `UPDATE meeting_invitee
                    SET attendance = 'present', updated_at = NOW()
-                   WHERE meeting_id = $1 AND user_id = $2 AND attendance = 'pending'`,
-                  [meetingId, userRow.rows[0].user_id]
+                   WHERE meeting_id = $1 AND user_id = $2 AND attendance = 'pending'
+                   RETURNING invitee_id`,
+                  [meetingId, appUserId]
                 );
+                if (updated.rows.length === 0) return; // already marked or not invited
+
+                // In-app notification
+                await pool.query(
+                  `INSERT INTO notification (user_id, uni_id, notification_type, title, body, link_url)
+                   VALUES ($1, $2, 'meeting_attendance', $3, $4, '/committee')`,
+                  [appUserId, uniId, `Marked as present: ${meetingTitle}`, `You've been auto-marked as present for "${meetingTitle}" after joining the voice channel.`]
+                ).catch(() => {});
+
+                // Discord DM
+                const dmUser = await client.users.fetch(userId).catch(() => null);
+                if (dmUser) {
+                  await dmUser.send(`You've been marked as **present** for the meeting **${meetingTitle}**.`).catch(() => {});
+                }
+
+                // Notify socket subscribers
+                for (const cb of meetingAttendanceListeners) {
+                  try { cb({ meetingId, appUserId, attendance: 'present' }); } catch { /* non-fatal */ }
+                }
               } catch {
                 // Non-fatal - voice presence auto-attendance is best-effort
               }
@@ -151,6 +176,16 @@ export function createVoicePresenceFeature(pool) {
         onVoiceChange(callback) {
           listeners.add(callback);
           return () => listeners.delete(callback);
+        },
+
+        /**
+         * Subscribe to voice-triggered meeting attendance changes.
+         * Returns an unsubscribe function.
+         * Callback receives { meetingId, appUserId, attendance }
+         */
+        onMeetingAttendance(callback) {
+          meetingAttendanceListeners.add(callback);
+          return () => meetingAttendanceListeners.delete(callback);
         },
       };
     },
