@@ -44,7 +44,7 @@ function toICSDate(d) {
   return dt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
-// Strip markdown to plain text (basic)
+// Strip markdown to plain text (used for ICS description)
 function stripMarkdown(md) {
   if (!md) return '';
   return md
@@ -55,6 +55,25 @@ function stripMarkdown(md) {
     .replace(/`+/g, '')
     .replace(/\n/g, ' ')
     .trim();
+}
+
+// Convert markdown to Discord-embed-compatible text.
+// Discord embeds support **bold**, *italic*, newlines, and • bullet chars.
+function formatNotesForDiscord(md, maxLength = 900) {
+  if (!md) return 'No notes recorded.';
+
+  const lines = md.split('\n');
+  const out = lines.map(raw => {
+    const line = raw.trimEnd();
+    const heading = line.match(/^#{1,3}\s+(.*)/);
+    if (heading) return `**${heading[1]}**`;
+    const bullet = line.match(/^[-*]\s+(.*)/);
+    if (bullet) return `• ${bullet[1].replace(/`+/g, '')}`;
+    return line.replace(/`+/g, '');
+  }).join('\n');
+
+  if (out.length <= maxLength) return out;
+  return out.substring(0, maxLength - 1) + '…';
 }
 
 // Generate ICS content for a single meeting
@@ -586,9 +605,7 @@ router.post('/meetings/:id/post-notes', validate(UniAndIdParams, 'params'), asyn
     const meetingDate = new Date(m.scheduled_at).toLocaleString('en-GB', {
       dateStyle: 'long', timeStyle: 'short'
     });
-    const notesPreview = m.notes
-      ? stripMarkdown(m.notes).substring(0, 200) + (m.notes.length > 200 ? '...' : '')
-      : 'No notes recorded.';
+    const notesPreview = formatNotesForDiscord(m.notes);
 
     await channel.send({
       embeds: [{

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import MDEditor from '@uiw/react-md-editor';
 import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
 import * as committeeService from '../../services/committeeService';
@@ -1008,12 +1009,23 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                   <div>
                     <p className="text-xs font-medium mb-2" style={{ color: homeTheme.text.muted }}>Minutes</p>
                     <div
-                      className="px-4 py-3 rounded-lg text-sm whitespace-pre-wrap"
-                      style={{ backgroundColor: homeTheme.background.primary, color: homeTheme.text.secondary, fontFamily: 'monospace', fontSize: '13px' }}
+                      className="px-4 py-3 rounded-lg"
+                      style={{ backgroundColor: homeTheme.background.primary }}
+                      data-color-mode="dark"
                     >
-                      {detailMeeting.notes.substring(0, 500)}
-                      {detailMeeting.notes.length > 500 && (
-                        <span style={{ color: homeTheme.text.muted }}> … (click "Edit Minutes" to view all)</span>
+                      <MDEditor.Markdown
+                        source={detailMeeting.notes}
+                        style={{
+                          backgroundColor: 'transparent',
+                          color: homeTheme.text.secondary,
+                          fontSize: '13px',
+                          fontFamily: 'inherit',
+                        }}
+                      />
+                      {canManage && (detailMeeting.status === 'in_progress' || detailMeeting.status === 'completed') && (
+                        <p className="text-xs mt-2" style={{ color: homeTheme.text.muted }}>
+                          Click "Edit Minutes" to edit.
+                        </p>
                       )}
                     </div>
                   </div>
