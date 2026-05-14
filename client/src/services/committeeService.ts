@@ -1580,6 +1580,7 @@ export interface Meeting {
   uni_id: number;
   title: string;
   scheduled_at: string;
+  started_at: string | null;
   ended_at: string | null;
   status: 'upcoming' | 'in_progress' | 'completed' | 'cancelled';
   voice_channel_id: string | null;
@@ -1665,7 +1666,7 @@ export async function createMeeting(
 export async function updateMeeting(
   uniId: number,
   meetingId: number,
-  data: Partial<Pick<Meeting, 'title' | 'scheduled_at' | 'voice_channel_id' | 'notify_channel_id' | 'notes'>>
+  data: Partial<Pick<Meeting, 'title' | 'scheduled_at' | 'voice_channel_id' | 'notify_channel_id' | 'notes' | 'started_at' | 'ended_at'>>
 ): Promise<{ success: boolean; meeting: Meeting }> {
   const res = await fetch(`/api/committee/${uniId}/meetings/${meetingId}`, {
     method: 'PUT',

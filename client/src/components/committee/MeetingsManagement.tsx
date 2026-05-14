@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import MDEditor from '@uiw/react-md-editor';
 import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
@@ -534,6 +535,7 @@ function CreateMeetingModal({ uniId, onClose, onCreated }: CreateModalProps) {
 
 const MeetingsManagement = ({ uniId, canManage }: Props) => {
   const dialog = useDialog();
+  const [, setSearchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [totalMeetings, setTotalMeetings] = useState(0);
@@ -551,6 +553,9 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [showEditTimes, setShowEditTimes] = useState(false);
+  const [editStartedAt, setEditStartedAt] = useState('');
+  const [editEndedAt, setEditEndedAt] = useState('');
 
   // Channel id→name lookup for display in the detail panel
   const [channelNameMap, setChannelNameMap] = useState<Record<string, string>>({});
@@ -677,6 +682,37 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
     }
   };
 
+  const openEditTimes = () => {
+    if (!detailMeeting) return;
+    // Initialise inputs with current values, formatted for datetime-local
+    const toLocal = (iso: string | null | undefined) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    };
+    setEditStartedAt(toLocal(detailMeeting.started_at));
+    setEditEndedAt(toLocal(detailMeeting.ended_at));
+    setShowEditTimes(true);
+  };
+
+  const handleSaveTimes = async () => {
+    if (!detailMeeting) return;
+    setActionLoading('times');
+    setActionError(null);
+    try {
+      await committeeService.updateMeeting(uniId, detailMeeting.meeting_id, {
+        started_at: editStartedAt ? new Date(editStartedAt).toISOString() : null,
+        ended_at: editEndedAt ? new Date(editEndedAt).toISOString() : null,
+      });
+      setShowEditTimes(false);
+      await fetchDetail(detailMeeting.meeting_id);
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Failed to update times');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleAttendanceChange = async (userId: number, attendance: MeetingInvitee['attendance']) => {
     if (!detailMeeting) return;
     try {
@@ -743,6 +779,57 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
           onClose={() => setShowCreateModal(false)}
           onCreated={() => { setShowCreateModal(false); fetchMeetings(); }}
         />
+      )}
+
+      {showEditTimes && detailMeeting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="rounded-2xl border p-6 w-full max-w-sm space-y-4"
+            style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}33` }}>
+            <h3 className="text-base font-semibold" style={{ color: homeTheme.text.primary }}>Edit Meeting Times</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Started at</label>
+                <input
+                  type="datetime-local"
+                  value={editStartedAt}
+                  onChange={e => setEditStartedAt(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Ended at</label>
+                <input
+                  type="datetime-local"
+                  value={editEndedAt}
+                  onChange={e => setEditEndedAt(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border outline-none text-sm"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
+                />
+              </div>
+            </div>
+            {actionError && (
+              <p className="text-sm px-3 py-2 rounded-lg" style={{ backgroundColor: '#ef444422', color: '#f87171' }}>{actionError}</p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => { setShowEditTimes(false); setActionError(null); }}
+                className="px-4 py-2 rounded-lg text-sm border"
+                style={{ borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.secondary }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveTimes}
+                disabled={actionLoading === 'times'}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: homeTheme.accents.primary }}
+              >
+                {actionLoading === 'times' ? '…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="flex flex-col md:flex-row gap-6 md:h-[640px]">
@@ -948,6 +1035,15 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                           {actionLoading === 'post' ? '…' : 'Post Minutes to Discord'}
                         </button>
                       )}
+                      {(detailMeeting.status === 'in_progress' || detailMeeting.status === 'completed') && (
+                        <button
+                          onClick={openEditTimes}
+                          className="px-3 py-1.5 rounded-lg text-sm font-medium border"
+                          style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.text.secondary }}
+                        >
+                          Edit Times
+                        </button>
+                      )}
                       {detailMeeting.status !== 'in_progress' && (
                         <button
                           onClick={handleDelete}
@@ -1104,9 +1200,11 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                           low: '#71717a', medium: '#60a5fa', high: '#fbbf24', urgent: '#f87171',
                         };
                         return (
-                          <div
+                          <button
                             key={task.task_id}
-                            className="flex items-start gap-3 px-4 py-3 border-b last:border-b-0"
+                            type="button"
+                            onClick={() => setSearchParams({ tab: 'tasks', task: String(task.task_id) })}
+                            className="w-full flex items-start gap-3 px-4 py-3 border-b last:border-b-0 text-left transition-colors hover:opacity-80"
                             style={{ borderColor: `${homeTheme.accents.primary}11`, backgroundColor: idx % 2 === 0 ? 'transparent' : `${homeTheme.accents.primary}04` }}
                           >
                             <span
@@ -1143,7 +1241,7 @@ const MeetingsManagement = ({ uniId, canManage }: Props) => {
                             <span className="text-xs shrink-0 mt-0.5" style={{ color: STATUS_COLOR[task.status] }}>
                               {STATUS_LABEL[task.status]}
                             </span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>

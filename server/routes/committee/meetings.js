@@ -134,6 +134,8 @@ const UpdateMeetingBody = z.object({
   notify_channel_id: z.string().max(30).optional().nullable(),
   notes: z.string().optional().nullable(),
   manual_attendees: z.array(z.string().min(1).max(100)).optional(),
+  started_at: z.string().datetime({ offset: true }).optional().nullable(),
+  ended_at: z.string().datetime({ offset: true }).optional().nullable(),
 });
 
 const AttendanceBody = z.object({
@@ -392,7 +394,7 @@ router.post('/meetings', validate(MeetingBody), async (req, res) => {
 router.put('/meetings/:id', validate(UniAndIdParams, 'params'), validate(UpdateMeetingBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, id } = req.params;
-  const { title, scheduled_at, voice_channel_id, notify_channel_id, notes } = req.body;
+  const { title, scheduled_at, voice_channel_id, notify_channel_id, notes, started_at, ended_at } = req.body;
   try {
     const canManage = await assertManageMeetings(req.db, req.session.userId, uni_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
@@ -409,6 +411,8 @@ router.put('/meetings/:id', validate(UniAndIdParams, 'params'), validate(UpdateM
     if (notify_channel_id !== undefined) { updates.push(`notify_channel_id = $${p++}`); values.push(notify_channel_id); }
     if (notes !== undefined) { updates.push(`notes = $${p++}`); values.push(notes); }
     if (req.body.manual_attendees !== undefined) { updates.push(`manual_attendees = $${p++}`); values.push(req.body.manual_attendees); }
+    if (started_at !== undefined) { updates.push(`started_at = $${p++}`); values.push(started_at); }
+    if (ended_at !== undefined) { updates.push(`ended_at = $${p++}`); values.push(ended_at); }
     if (updates.length === 0) return res.status(400).json({ error: 'No fields to update' });
 
     values.push(id);

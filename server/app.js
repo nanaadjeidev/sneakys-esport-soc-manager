@@ -357,6 +357,29 @@ function setupCron(pool) {
     }
   });
 
+  // Auto-end meetings that have been in_progress for more than 12 hours - runs every 15 minutes
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      const result = await pool.query(
+        `UPDATE meeting
+         SET status = 'completed', ended_at = NOW(), updated_at = NOW()
+         WHERE status = 'in_progress'
+           AND started_at IS NOT NULL
+           AND started_at < NOW() - INTERVAL '12 hours'
+         RETURNING meeting_id, title`
+      );
+      if (result.rowCount > 0) {
+        logger.info('[cron/meeting-auto-end] Auto-ended stale meetings', {
+          event: 'cron.meeting_auto_end',
+          count: result.rowCount,
+          meetingIds: result.rows.map(r => r.meeting_id),
+        });
+      }
+    } catch (err) {
+      logger.error('[cron/meeting-auto-end] Error auto-ending meetings', { error: err.message });
+    }
+  });
+
   // Prune server_log rows older than 30 days - runs daily at 03:00
   // Log pruning and backup - daily at 03:00
   cron.schedule('0 3 * * *', async () => {
