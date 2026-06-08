@@ -19,6 +19,12 @@ const StepSchema = z.object({
   screenshot_caption: z.string().max(300).optional(),
 });
 
+const MathBlockSchema = z.object({
+  heading: z.string().min(1).max(200),
+  latex: z.string().min(1).max(2000),
+  description: z.string().max(1000).default(''),
+});
+
 const TopicBody = z.object({
   slug: z.string().min(1).max(200).regex(/^[a-z0-9.-]+$/, 'Slug must be lowercase alphanumeric with dots or hyphens'),
   parent_slug: z.string().max(200).nullable().optional(),
@@ -26,6 +32,7 @@ const TopicBody = z.object({
   intro: z.string().max(5000).default(''),
   steps: z.array(StepSchema).default([]),
   tips: z.array(z.string().min(1).max(500)).default([]),
+  math_blocks: z.array(MathBlockSchema).default([]),
   sort_order: z.coerce.number().int().min(0).default(0),
   is_published: z.boolean().default(true),
 });
@@ -45,7 +52,7 @@ const ReorderBody = z.object({
 router.get('/help/topics', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT id, slug, parent_slug, title, intro, steps, tips, sort_order, is_published,
+      `SELECT id, slug, parent_slug, title, intro, steps, tips, math_blocks, sort_order, is_published,
               created_at, updated_at
        FROM help_topics
        ORDER BY sort_order ASC, id ASC`,
@@ -61,7 +68,7 @@ router.get('/help/topics', async (req, res) => {
  * POST /api/admin/help/topics
  */
 router.post('/help/topics', validate(TopicBody), async (req, res) => {
-  const { slug, parent_slug, title, intro, steps, tips, sort_order, is_published } = req.body;
+  const { slug, parent_slug, title, intro, steps, tips, math_blocks, sort_order, is_published } = req.body;
   try {
     if (parent_slug) {
       const parent = await req.db.query('SELECT slug FROM help_topics WHERE slug = $1', [parent_slug]);
@@ -69,10 +76,10 @@ router.post('/help/topics', validate(TopicBody), async (req, res) => {
     }
 
     const result = await req.db.query(
-      `INSERT INTO help_topics (slug, parent_slug, title, intro, steps, tips, sort_order, is_published)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8)
+      `INSERT INTO help_topics (slug, parent_slug, title, intro, steps, tips, math_blocks, sort_order, is_published)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)
        RETURNING *`,
-      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), sort_order, is_published],
+      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), JSON.stringify(math_blocks), sort_order, is_published],
     );
 
     await createAuditLog(req, 'admin.help.topic_created', { slug });
@@ -90,7 +97,7 @@ router.post('/help/topics', validate(TopicBody), async (req, res) => {
  */
 router.put('/help/topics/:id', validate(TopicIdParams, 'params'), validate(TopicBody), async (req, res) => {
   const { id } = req.params;
-  const { slug, parent_slug, title, intro, steps, tips, sort_order, is_published } = req.body;
+  const { slug, parent_slug, title, intro, steps, tips, math_blocks, sort_order, is_published } = req.body;
   try {
     if (parent_slug) {
       const parent = await req.db.query('SELECT slug FROM help_topics WHERE slug = $1', [parent_slug]);
@@ -100,11 +107,11 @@ router.put('/help/topics/:id', validate(TopicIdParams, 'params'), validate(Topic
     const result = await req.db.query(
       `UPDATE help_topics
        SET slug = $1, parent_slug = $2, title = $3, intro = $4,
-           steps = $5::jsonb, tips = $6::jsonb, sort_order = $7,
-           is_published = $8, updated_at = NOW()
-       WHERE id = $9
+           steps = $5::jsonb, tips = $6::jsonb, math_blocks = $7::jsonb,
+           sort_order = $8, is_published = $9, updated_at = NOW()
+       WHERE id = $10
        RETURNING *`,
-      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), sort_order, is_published, id],
+      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), JSON.stringify(math_blocks), sort_order, is_published, id],
     );
 
     if (result.rowCount === 0) return sendError(res, 404, 'Topic not found');

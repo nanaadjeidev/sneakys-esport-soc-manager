@@ -4,6 +4,12 @@ export interface HelpStep {
   screenshot_caption?: string;
 }
 
+export interface MathBlock {
+  heading: string;
+  latex: string;
+  description: string;
+}
+
 export interface HelpTopic {
   id: number;
   slug: string;
@@ -12,6 +18,7 @@ export interface HelpTopic {
   intro: string;
   steps: HelpStep[];
   tips: string[];
+  math_blocks: MathBlock[];
   sort_order: number;
   is_published?: boolean;
   created_at?: string;

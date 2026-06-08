@@ -1,9 +1,113 @@
-import type { HelpTopic } from '../../services/helpService';
+import { useState } from 'react';
+import type { HelpTopic, MathBlock } from '../../services/helpService';
 import ScreenshotPlaceholder from './ScreenshotPlaceholder';
 
 interface Props {
   topic: HelpTopic;
 }
+
+// ── "For the nerds" collapsible math section ───────────────────────────────────
+
+interface KatexModule {
+  renderToString: (latex: string, opts: { displayMode: boolean; throwOnError: boolean }) => string;
+}
+
+function MathBlockCard({ block, katex }: { block: MathBlock; katex: KatexModule }) {
+  const rendered = katex.renderToString(block.latex, { displayMode: true, throwOnError: false });
+  return (
+    <div className="space-y-2">
+      <h4 className="text-sm font-semibold text-indigo-300">{block.heading}</h4>
+      <div
+        className="py-3 px-4 rounded-lg overflow-x-auto text-center"
+        style={{ backgroundColor: 'rgba(99,102,241,0.06)' }}
+        dangerouslySetInnerHTML={{ __html: rendered }}
+      />
+      {block.description && (
+        <p className="text-xs text-gray-400 leading-relaxed">{block.description}</p>
+      )}
+    </div>
+  );
+}
+
+function ForTheNerds({ blocks }: { blocks: MathBlock[] }) {
+  const [open, setOpen] = useState(false);
+  const [katex, setKatex] = useState<KatexModule | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleToggle = async () => {
+    if (!open && !katex) {
+      setLoading(true);
+      try {
+        const mod = await import('katex');
+        setKatex(mod.default as unknown as KatexModule);
+      } finally {
+        setLoading(false);
+      }
+    }
+    setOpen(o => !o);
+  };
+
+  return (
+    <section className="mt-8">
+      <button
+        onClick={handleToggle}
+        className="flex items-center gap-2.5 text-sm font-medium transition-colors group"
+        style={{ color: open ? '#818cf8' : '#6b7280' }}
+        aria-expanded={open}
+      >
+        <span
+          className="flex items-center justify-center w-7 h-7 rounded-lg border transition-colors"
+          style={{
+            borderColor: open ? 'rgba(99,102,241,0.5)' : 'rgba(255,255,255,0.08)',
+            backgroundColor: open ? 'rgba(99,102,241,0.12)' : 'transparent',
+          }}
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 19h16a2 2 0 002-2V7a2 2 0 00-2-2H4a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+        </span>
+        <span>For the nerds: how the maths works</span>
+        {loading ? (
+          <span className="w-3.5 h-3.5 border border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        ) : (
+          <svg
+            className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`}
+            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+        )}
+      </button>
+
+      {open && katex && (
+        <div
+          className="mt-4 rounded-xl border p-6 space-y-6"
+          style={{ borderColor: 'rgba(99,102,241,0.2)', backgroundColor: 'rgba(99,102,241,0.04)' }}
+        >
+          <p className="text-xs text-gray-500 leading-relaxed">
+            The following equations are taken directly from the algorithm implementation.
+            All notation uses standard probability conventions:
+            {' '}<em>phi</em> is the standard normal PDF, <em>Phi</em> is the standard normal CDF,
+            and <em>N</em>(<em>mu</em>, <em>sigma</em><sup>2</sup>) denotes a Gaussian distribution.
+          </p>
+          <div className="space-y-8">
+            {blocks.map((block, i) => (
+              <div key={i}>
+                <MathBlockCard block={block} katex={katex} />
+                {i < blocks.length - 1 && (
+                  <div className="mt-8 border-t" style={{ borderColor: 'rgba(255,255,255,0.05)' }} />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ── Main renderer ──────────────────────────────────────────────────────────────
 
 const TopicRenderer = ({ topic }: Props) => (
   <article className="max-w-3xl">
@@ -60,6 +164,10 @@ const TopicRenderer = ({ topic }: Props) => (
           ))}
         </ul>
       </section>
+    )}
+
+    {topic.math_blocks?.length > 0 && (
+      <ForTheNerds blocks={topic.math_blocks} />
     )}
 
     {!topic.intro && topic.steps.length === 0 && (

@@ -14,7 +14,7 @@ const router = express.Router();
 router.get('/topics', async (req, res) => {
   try {
     const result = await req.db.query(
-      `SELECT id, slug, parent_slug, title, intro, steps, tips, sort_order
+      `SELECT id, slug, parent_slug, title, intro, steps, tips, math_blocks, sort_order
        FROM help_topics
        WHERE is_published = true
        ORDER BY sort_order ASC, id ASC`,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import homeTheme from '../../config/homeTheme';
 import {
-  type HelpTopic, type HelpStep, type HelpTopicTree,
+  type HelpTopic, type HelpStep, type MathBlock, type HelpTopicTree,
   fetchAdminHelpTopics, createHelpTopic, updateHelpTopic, deleteHelpTopic,
   buildTree,
 } from '../../services/helpService';
@@ -24,6 +24,7 @@ const EMPTY_TOPIC: Omit<HelpTopic, 'id' | 'created_at' | 'updated_at'> = {
   intro: '',
   steps: [],
   tips: [],
+  math_blocks: [],
   sort_order: 0,
   is_published: true,
 };
@@ -198,6 +199,87 @@ function TipsEditor({ tips, onChange }: { tips: string[]; onChange: (tips: strin
   );
 }
 
+// ── Math blocks editor ─────────────────────────────────────────────────────────
+
+function MathBlocksEditor({ blocks, onChange }: { blocks: MathBlock[]; onChange: (b: MathBlock[]) => void }) {
+  const add = () => onChange([...blocks, { heading: '', latex: '', description: '' }]);
+  const remove = (i: number) => onChange(blocks.filter((_, idx) => idx !== i));
+  const update = (i: number, field: keyof MathBlock, val: string) => {
+    onChange(blocks.map((b, idx) => idx === i ? { ...b, [field]: val } : b));
+  };
+  const move = (i: number, dir: -1 | 1) => {
+    const next = [...blocks];
+    const j = i + dir;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
+
+  return (
+    <div className="space-y-3">
+      {blocks.map((block, i) => (
+        <div key={i} className="rounded-lg border p-4 space-y-2" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.primary }}>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-semibold" style={{ color: homeTheme.text.muted }}>Equation {i + 1}</span>
+            <div className="ml-auto flex gap-1">
+              <button onClick={() => move(i, -1)} disabled={i === 0}
+                className="p-1 rounded hover:bg-white/10 disabled:opacity-30 transition-colors"
+                style={{ color: homeTheme.text.muted }}>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button onClick={() => move(i, 1)} disabled={i === blocks.length - 1}
+                className="p-1 rounded hover:bg-white/10 disabled:opacity-30 transition-colors"
+                style={{ color: homeTheme.text.muted }}>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button onClick={() => remove(i)} className="p-1 rounded hover:bg-red-500/20 transition-colors" style={{ color: '#f87171' }}>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <input
+            className="w-full rounded px-3 py-2 text-sm border outline-none focus:ring-1"
+            style={{ ...inputStyle, '--tw-ring-color': homeTheme.accents.primary } as React.CSSProperties}
+            placeholder="Heading (e.g. Player skill representation)"
+            value={block.heading}
+            onChange={e => update(i, 'heading', e.target.value)}
+          />
+          <textarea
+            className="w-full rounded px-3 py-2 text-sm border outline-none focus:ring-1 resize-y min-h-[64px] font-mono"
+            style={{ ...inputStyle, '--tw-ring-color': homeTheme.accents.primary, fontSize: '12px' } as React.CSSProperties}
+            placeholder="LaTeX (e.g. \mu_i \sim \mathcal{N}(\mu_0, \sigma_0^2))"
+            value={block.latex}
+            onChange={e => update(i, 'latex', e.target.value)}
+          />
+          <textarea
+            className="w-full rounded px-3 py-2 text-sm border outline-none focus:ring-1 resize-y min-h-[56px]"
+            style={{ ...inputStyle, '--tw-ring-color': homeTheme.accents.primary } as React.CSSProperties}
+            placeholder="Plain-text explanation shown below the equation"
+            value={block.description}
+            onChange={e => update(i, 'description', e.target.value)}
+          />
+        </div>
+      ))}
+      <button
+        onClick={add}
+        className="w-full py-2 rounded border border-dashed text-sm transition-colors flex items-center justify-center gap-2"
+        style={{ borderColor: `${homeTheme.accents.primary}44`, color: homeTheme.accents.primary }}
+      >
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+        </svg>
+        Add equation
+      </button>
+    </div>
+  );
+}
+
 // ── Main component ─────────────────────────────────────────────────────────────
 
 const HelpContentManager = () => {
@@ -233,7 +315,7 @@ const HelpContentManager = () => {
   const openTopic = (t: HelpTopic) => {
     setSelected(t);
     setCreating(false);
-    setForm({ slug: t.slug, parent_slug: t.parent_slug, title: t.title, intro: t.intro, steps: t.steps, tips: t.tips, sort_order: t.sort_order, is_published: t.is_published ?? true });
+    setForm({ slug: t.slug, parent_slug: t.parent_slug, title: t.title, intro: t.intro, steps: t.steps, tips: t.tips, math_blocks: t.math_blocks ?? [], sort_order: t.sort_order, is_published: t.is_published ?? true });
     setSaveError(null);
   };
 
@@ -383,6 +465,9 @@ const HelpContentManager = () => {
               ))}
               {field('Tips', (
                 <TipsEditor tips={form.tips} onChange={tips => setForm(f => ({ ...f, tips }))} />
+              ))}
+              {field('Equation blocks (LaTeX — shown in "For the nerds" section)', (
+                <MathBlocksEditor blocks={form.math_blocks ?? []} onChange={math_blocks => setForm(f => ({ ...f, math_blocks }))} />
               ))}
               {field('Visibility', (
                 <label className="flex items-center gap-3 cursor-pointer">
