@@ -2,6 +2,7 @@ export interface HelpStep {
   title: string;
   description: string;
   screenshot_caption?: string;
+  image_url?: string;
 }
 
 export interface MathBlock {
@@ -95,6 +96,21 @@ export async function deleteHelpTopic(id: number): Promise<void> {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error ?? 'Failed to delete topic');
   }
+}
+
+export async function uploadHelpScreenshot(file: File): Promise<{ url: string }> {
+  const fd = new FormData();
+  fd.append('screenshot', file);
+  const res = await fetch('/api/admin/help/screenshot', {
+    method: 'POST',
+    credentials: 'include',
+    body: fd,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error ?? 'Upload failed');
+  }
+  return res.json();
 }
 
 export async function reorderHelpTopics(updates: { id: number; sort_order: number }[]): Promise<void> {

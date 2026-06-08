@@ -144,9 +144,20 @@ const TopicRenderer = ({ topic }: Props) => (
               <div className="flex-1 min-w-0">
                 <h3 className="font-semibold text-gray-900 dark:text-white text-base mb-1">{step.title}</h3>
                 <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-sm">{step.description}</p>
-                {step.screenshot_caption && (
+                {step.image_url ? (
+                  <figure className="my-4">
+                    <img
+                      src={step.image_url}
+                      alt={step.screenshot_caption ?? step.title}
+                      className="rounded-lg border border-gray-200 dark:border-white/10 w-full h-auto object-cover shadow-sm"
+                    />
+                    {step.screenshot_caption && (
+                      <figcaption className="mt-2 text-xs text-gray-400 dark:text-gray-500 text-center">{step.screenshot_caption}</figcaption>
+                    )}
+                  </figure>
+                ) : step.screenshot_caption ? (
                   <ScreenshotPlaceholder caption={step.screenshot_caption} />
-                )}
+                ) : null}
               </div>
             </li>
           ))}

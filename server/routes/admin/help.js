@@ -4,6 +4,9 @@
  */
 
 import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { createAuditLog } from '../../middleware/adminAuth.js';
@@ -11,12 +14,36 @@ import logger from '../../utils/logger.js';
 import { ctx } from '../../utils/logContext.js';
 import { sendError } from '../../utils/errorResponse.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const screenshotsDir = process.env.HELP_SCREENSHOTS_DIR
+  ? path.resolve(process.env.HELP_SCREENSHOTS_DIR)
+  : path.join(__dirname, '../../public/help-screenshots');
+
+const screenshotUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, screenshotsDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `screenshot-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = /jpeg|jpg|png|gif|webp/.test(path.extname(file.originalname).toLowerCase())
+      && /image\//.test(file.mimetype);
+    ok ? cb(null, true) : cb(new Error('Only image files are allowed'));
+  },
+});
+
 const router = express.Router();
 
 const StepSchema = z.object({
   title: z.string().min(1).max(300),
   description: z.string().min(1),
   screenshot_caption: z.string().max(300).optional(),
+  image_url: z.string().max(1000).optional(),
 });
 
 const MathBlockSchema = z.object({
@@ -144,6 +171,21 @@ router.delete('/help/topics/:id', validate(TopicIdParams, 'params'), async (req,
     logger.error('admin.help.delete_failed', ctx(req, { error: error?.message }));
     sendError(res, 500, 'Failed to delete help topic');
   }
+});
+
+/**
+ * POST /api/admin/help/screenshot
+ * Upload a screenshot image for a help step. Returns { url } for storing in step.image_url.
+ */
+router.post('/help/screenshot', (req, res) => {
+  screenshotUpload.single('screenshot')(req, res, async (err) => {
+    if (err) return sendError(res, 400, err.message ?? 'Upload failed');
+    if (!req.file) return sendError(res, 400, 'No file uploaded');
+
+    const url = `/public/help-screenshots/${req.file.filename}`;
+    logger.info('admin.help.screenshot_uploaded', ctx(req, { filename: req.file.filename }));
+    res.json({ url });
+  });
 });
 
 /**

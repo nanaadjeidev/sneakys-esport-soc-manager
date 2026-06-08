@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import homeTheme from '../../config/homeTheme';
 import {
   type HelpTopic, type HelpStep, type MathBlock, type HelpTopicTree,
   fetchAdminHelpTopics, createHelpTopic, updateHelpTopic, deleteHelpTopic,
-  buildTree,
+  buildTree, uploadHelpScreenshot,
 } from '../../services/helpService';
 
 const cardStyle = {
@@ -77,11 +77,95 @@ function TreeItem({
 
 // ── Step editor ────────────────────────────────────────────────────────────────
 
+function StepImageUpload({ step, onUpdate }: {
+  step: HelpStep;
+  onUpdate: (field: keyof HelpStep, val: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    setUploading(true);
+    try {
+      const { url } = await uploadHelpScreenshot(file);
+      onUpdate('image_url', url);
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <input
+        className="w-full rounded px-3 py-2 text-sm border outline-none focus:ring-1"
+        style={{ ...inputStyle, '--tw-ring-color': homeTheme.accents.primary } as React.CSSProperties}
+        placeholder="Screenshot caption (optional)"
+        value={step.screenshot_caption ?? ''}
+        onChange={e => onUpdate('screenshot_caption', e.target.value)}
+      />
+
+      {/* Image upload row */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={uploading}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border transition-opacity disabled:opacity-60"
+          style={{
+            borderColor: `${homeTheme.accents.primary}44`,
+            color: homeTheme.accents.primary,
+            backgroundColor: `${homeTheme.accents.primary}08`,
+          }}
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+          {uploading ? 'Uploading...' : 'Upload screenshot'}
+        </button>
+        {step.image_url && (
+          <button
+            type="button"
+            onClick={() => onUpdate('image_url', '')}
+            className="flex items-center gap-1 px-2 py-1.5 rounded text-xs transition-colors"
+            style={{ color: '#f87171', backgroundColor: 'rgba(248,113,113,0.1)' }}
+          >
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            Remove
+          </button>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+      </div>
+
+      {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+
+      {step.image_url && (
+        <img
+          src={step.image_url}
+          alt="screenshot preview"
+          className="rounded-lg border max-h-40 w-auto object-cover mt-1"
+          style={{ borderColor: `${homeTheme.accents.primary}22` }}
+          onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+        />
+      )}
+    </div>
+  );
+}
+
 function StepsEditor({ steps, onChange }: {
   steps: HelpStep[];
   onChange: (steps: HelpStep[]) => void;
 }) {
-  const add = () => onChange([...steps, { title: '', description: '', screenshot_caption: '' }]);
+  const add = () => onChange([...steps, { title: '', description: '', screenshot_caption: '', image_url: '' }]);
   const remove = (i: number) => onChange(steps.filter((_, idx) => idx !== i));
   const update = (i: number, field: keyof HelpStep, val: string) => {
     const next = steps.map((s, idx) => idx === i ? { ...s, [field]: val } : s);
@@ -137,13 +221,7 @@ function StepsEditor({ steps, onChange }: {
             value={step.description}
             onChange={e => update(i, 'description', e.target.value)}
           />
-          <input
-            className="w-full rounded px-3 py-2 text-sm border outline-none focus:ring-1"
-            style={{ ...inputStyle, '--tw-ring-color': homeTheme.accents.primary } as React.CSSProperties}
-            placeholder="Screenshot caption (optional)"
-            value={step.screenshot_caption ?? ''}
-            onChange={e => update(i, 'screenshot_caption', e.target.value)}
-          />
+          <StepImageUpload step={step} onUpdate={(field, val) => update(i, field, val)} />
         </div>
       ))}
       <button
