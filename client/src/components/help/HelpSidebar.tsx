@@ -31,14 +31,14 @@ const Node = ({ node, selectedSlug, onSelect, depth }: NodeProps) => {
         }}
         className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-sm transition-colors ${
           isSelected
-            ? 'bg-indigo-600/30 text-indigo-300 font-medium'
-            : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
+            ? 'bg-indigo-100 text-indigo-700 font-medium dark:bg-indigo-600/30 dark:text-indigo-300'
+            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-white/5'
         }`}
         style={{ paddingLeft: `${12 + depth * 16}px` }}
       >
         {hasChildren ? (
           <svg
-            className={`w-3.5 h-3.5 shrink-0 transition-transform text-gray-500 ${open ? 'rotate-90' : ''}`}
+            className={`w-3.5 h-3.5 shrink-0 transition-transform text-gray-400 dark:text-gray-500 ${open ? 'rotate-90' : ''}`}
             fill="none" stroke="currentColor" viewBox="0 0 24 24"
           >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />

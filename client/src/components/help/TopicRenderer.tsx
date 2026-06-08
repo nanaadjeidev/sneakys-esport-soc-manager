@@ -16,14 +16,20 @@ function MathBlockCard({ block, katex }: { block: MathBlock; katex: KatexModule 
   const rendered = katex.renderToString(block.latex, { displayMode: true, throwOnError: false });
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-semibold text-indigo-300">{block.heading}</h4>
+      <h4 className="text-sm font-semibold text-indigo-600 dark:text-indigo-300">{block.heading}</h4>
+      {/*
+        KaTeX renders SVG/HTML with its own internal colours. Setting `color: inherit`
+        on the container lets the OS dark/light preference flow through into the math.
+        The wrapper uses explicit text colours so dark mode gets white and light mode
+        gets black, both of which KaTeX honours via `currentColor`.
+      */}
       <div
-        className="py-3 px-4 rounded-lg overflow-x-auto text-center"
-        style={{ backgroundColor: 'rgba(99,102,241,0.06)' }}
+        className="py-3 px-4 rounded-lg overflow-x-auto text-center text-gray-900 dark:text-white"
+        style={{ backgroundColor: 'rgba(99,102,241,0.06)', color: 'inherit' }}
         dangerouslySetInnerHTML={{ __html: rendered }}
       />
       {block.description && (
-        <p className="text-xs text-gray-400 leading-relaxed">{block.description}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{block.description}</p>
       )}
     </div>
   );
@@ -51,16 +57,19 @@ function ForTheNerds({ blocks }: { blocks: MathBlock[] }) {
     <section className="mt-8">
       <button
         onClick={handleToggle}
-        className="flex items-center gap-2.5 text-sm font-medium transition-colors group"
-        style={{ color: open ? '#818cf8' : '#6b7280' }}
+        className={`flex items-center gap-2.5 text-sm font-medium transition-colors group ${
+          open
+            ? 'text-indigo-600 dark:text-indigo-400'
+            : 'text-gray-500 dark:text-gray-500'
+        }`}
         aria-expanded={open}
       >
         <span
-          className="flex items-center justify-center w-7 h-7 rounded-lg border transition-colors"
-          style={{
-            borderColor: open ? 'rgba(99,102,241,0.5)' : 'rgba(255,255,255,0.08)',
-            backgroundColor: open ? 'rgba(99,102,241,0.12)' : 'transparent',
-          }}
+          className={`flex items-center justify-center w-7 h-7 rounded-lg border transition-colors ${
+            open
+              ? 'border-indigo-300 bg-indigo-50 dark:border-indigo-500/50 dark:bg-indigo-600/12'
+              : 'border-gray-200 bg-transparent dark:border-white/8'
+          }`}
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -82,10 +91,9 @@ function ForTheNerds({ blocks }: { blocks: MathBlock[] }) {
 
       {open && katex && (
         <div
-          className="mt-4 rounded-xl border p-6 space-y-6"
-          style={{ borderColor: 'rgba(99,102,241,0.2)', backgroundColor: 'rgba(99,102,241,0.04)' }}
+          className="mt-4 rounded-xl border border-indigo-200 dark:border-indigo-500/20 bg-indigo-50/50 dark:bg-indigo-600/4 p-6 space-y-6"
         >
-          <p className="text-xs text-gray-500 leading-relaxed">
+          <p className="text-xs text-gray-500 dark:text-gray-500 leading-relaxed">
             The following equations are taken directly from the algorithm implementation.
             All notation uses standard probability conventions:
             {' '}<em>phi</em> is the standard normal PDF, <em>Phi</em> is the standard normal CDF,
@@ -96,7 +104,7 @@ function ForTheNerds({ blocks }: { blocks: MathBlock[] }) {
               <div key={i}>
                 <MathBlockCard block={block} katex={katex} />
                 {i < blocks.length - 1 && (
-                  <div className="mt-8 border-t" style={{ borderColor: 'rgba(255,255,255,0.05)' }} />
+                  <div className="mt-8 border-t border-gray-200 dark:border-white/5" />
                 )}
               </div>
             ))}
@@ -111,27 +119,31 @@ function ForTheNerds({ blocks }: { blocks: MathBlock[] }) {
 
 const TopicRenderer = ({ topic }: Props) => (
   <article className="max-w-3xl">
-    <h1 className="text-2xl sm:text-3xl font-bold text-white mb-4">{topic.title}</h1>
+    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-6">{topic.title}</h1>
 
     {topic.intro && (
-      <p className="text-gray-300 text-base leading-relaxed mb-8">{topic.intro}</p>
+      <section className="mb-8">
+        <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-500 uppercase tracking-wider mb-3">Overview</h2>
+        {topic.intro.split('\n\n').map((para, i) => (
+          <p key={i} className="text-gray-700 dark:text-gray-300 text-base leading-relaxed mb-3 last:mb-0">{para}</p>
+        ))}
+      </section>
     )}
 
     {topic.steps.length > 0 && (
       <section className="mb-8">
-        <h2 className="text-lg font-semibold text-white mb-5">Steps</h2>
+        <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-500 uppercase tracking-wider mb-5">Steps</h2>
         <ol className="space-y-8">
           {topic.steps.map((step, i) => (
             <li key={i} className="flex gap-4">
               <span
-                className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold mt-0.5"
-                style={{ background: 'rgba(99,102,241,0.2)', color: '#818cf8' }}
+                className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold mt-0.5 bg-indigo-100 text-indigo-700 dark:bg-indigo-600/20 dark:text-indigo-400"
               >
                 {i + 1}
               </span>
               <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-white text-base mb-1">{step.title}</h3>
-                <p className="text-gray-400 leading-relaxed text-sm">{step.description}</p>
+                <h3 className="font-semibold text-gray-900 dark:text-white text-base mb-1">{step.title}</h3>
+                <p className="text-gray-600 dark:text-gray-400 leading-relaxed text-sm">{step.description}</p>
                 {step.screenshot_caption && (
                   <ScreenshotPlaceholder caption={step.screenshot_caption} />
                 )}
@@ -143,8 +155,8 @@ const TopicRenderer = ({ topic }: Props) => (
     )}
 
     {topic.tips.length > 0 && (
-      <section className="rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-5">
-        <h2 className="text-sm font-semibold text-indigo-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+      <section className="rounded-lg border border-indigo-200 dark:border-indigo-500/20 bg-indigo-50 dark:bg-indigo-500/5 p-5">
+        <h2 className="text-sm font-semibold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider mb-3 flex items-center gap-2">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
               d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
@@ -153,8 +165,8 @@ const TopicRenderer = ({ topic }: Props) => (
         </h2>
         <ul className="space-y-2">
           {topic.tips.map((tip, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm text-gray-300">
-              <span className="text-indigo-400 mt-1 shrink-0">
+            <li key={i} className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <span className="text-indigo-500 dark:text-indigo-400 mt-1 shrink-0">
                 <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
                 </svg>
@@ -171,7 +183,7 @@ const TopicRenderer = ({ topic }: Props) => (
     )}
 
     {!topic.intro && topic.steps.length === 0 && (
-      <p className="text-gray-500 italic">No content yet. Content can be added from the admin portal.</p>
+      <p className="text-gray-400 dark:text-gray-500 italic">No content yet. Content can be added from the admin portal.</p>
     )}
   </article>
 );
