@@ -16,6 +16,7 @@ import SupportServerManager from './SupportServerManager';
 import ScrimsManager from './ScrimsManager';
 import ReverificationManager from './ReverificationManager';
 import ChangelogManager from './ChangelogManager';
+import HelpContentManager from './HelpContentManager';
 import homeTheme from '../../config/homeTheme';
 
 const AdminDashboard = () => {
@@ -58,6 +59,7 @@ const AdminDashboard = () => {
           <Route path="/scrims" element={<ScrimsManager />} />
           <Route path="/reverification" element={<ReverificationManager />} />
           <Route path="/changelog" element={<ChangelogManager />} />
+          <Route path="/help-content" element={<HelpContentManager />} />
         </Routes>
       </div>
     </div>

@@ -28,6 +28,7 @@ import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import errorsRoutes from './routes/errors.js';
 import changelogRoutes from './routes/changelog.js';
+import helpRoutes from './routes/help.js';
 import cron from 'node-cron';
 import { runBackup } from './utils/backup.js';
 import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
@@ -637,6 +638,7 @@ export async function createApp({
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/errors', errorsRoutes);
   app.use('/api/changelog', changelogRoutes);
+  app.use('/api/help', helpRoutes);
 
   app.get('/api/games', async (req, res) => {
     try {

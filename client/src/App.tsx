@@ -26,6 +26,7 @@ import WelfareRequestPage from './pages/WelfareRequestPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import ErrorPage from './pages/ErrorPage';
 import LoginPage from './pages/LoginPage';
+import HelpPage from './pages/HelpPage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DialogProvider } from './contexts/DialogContext';
@@ -100,6 +101,7 @@ const App: React.FC = () => {
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                <Route path="/help" element={<HelpPage />} />
 
                 {/* Admin Routes - Protected */}
                 <Route

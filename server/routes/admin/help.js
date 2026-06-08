@@ -1,0 +1,164 @@
+/**
+ * Admin Help Content Routes
+ * CRUD for help_topics, mounted at /api/admin/help/...
+ */
+
+import express from 'express';
+import { z } from 'zod';
+import { validate } from '../../middleware/validate.js';
+import { createAuditLog } from '../../middleware/adminAuth.js';
+import logger from '../../utils/logger.js';
+import { ctx } from '../../utils/logContext.js';
+import { sendError } from '../../utils/errorResponse.js';
+
+const router = express.Router();
+
+const StepSchema = z.object({
+  title: z.string().min(1).max(300),
+  description: z.string().min(1),
+  screenshot_caption: z.string().max(300).optional(),
+});
+
+const TopicBody = z.object({
+  slug: z.string().min(1).max(200).regex(/^[a-z0-9.-]+$/, 'Slug must be lowercase alphanumeric with dots or hyphens'),
+  parent_slug: z.string().max(200).nullable().optional(),
+  title: z.string().min(1).max(300),
+  intro: z.string().max(5000).default(''),
+  steps: z.array(StepSchema).default([]),
+  tips: z.array(z.string().min(1).max(500)).default([]),
+  sort_order: z.coerce.number().int().min(0).default(0),
+  is_published: z.boolean().default(true),
+});
+
+const TopicIdParams = z.object({ id: z.coerce.number().int().positive() });
+
+const ReorderBody = z.object({
+  updates: z.array(z.object({
+    id: z.coerce.number().int().positive(),
+    sort_order: z.coerce.number().int().min(0),
+  })),
+});
+
+/**
+ * GET /api/admin/help/topics
+ */
+router.get('/help/topics', async (req, res) => {
+  try {
+    const result = await req.db.query(
+      `SELECT id, slug, parent_slug, title, intro, steps, tips, sort_order, is_published,
+              created_at, updated_at
+       FROM help_topics
+       ORDER BY sort_order ASC, id ASC`,
+    );
+    res.json({ topics: result.rows });
+  } catch (error) {
+    logger.error('admin.help.list_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to fetch help topics');
+  }
+});
+
+/**
+ * POST /api/admin/help/topics
+ */
+router.post('/help/topics', validate(TopicBody), async (req, res) => {
+  const { slug, parent_slug, title, intro, steps, tips, sort_order, is_published } = req.body;
+  try {
+    if (parent_slug) {
+      const parent = await req.db.query('SELECT slug FROM help_topics WHERE slug = $1', [parent_slug]);
+      if (parent.rowCount === 0) return sendError(res, 400, 'Parent topic not found');
+    }
+
+    const result = await req.db.query(
+      `INSERT INTO help_topics (slug, parent_slug, title, intro, steps, tips, sort_order, is_published)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8)
+       RETURNING *`,
+      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), sort_order, is_published],
+    );
+
+    await createAuditLog(req, 'admin.help.topic_created', { slug });
+    logger.info('admin.help.topic_created', ctx(req, { slug }));
+    res.status(201).json({ topic: result.rows[0] });
+  } catch (error) {
+    if (error.code === '23505') return sendError(res, 409, 'A topic with that slug already exists');
+    logger.error('admin.help.create_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to create help topic');
+  }
+});
+
+/**
+ * PUT /api/admin/help/topics/:id
+ */
+router.put('/help/topics/:id', validate(TopicIdParams, 'params'), validate(TopicBody), async (req, res) => {
+  const { id } = req.params;
+  const { slug, parent_slug, title, intro, steps, tips, sort_order, is_published } = req.body;
+  try {
+    if (parent_slug) {
+      const parent = await req.db.query('SELECT slug FROM help_topics WHERE slug = $1', [parent_slug]);
+      if (parent.rowCount === 0) return sendError(res, 400, 'Parent topic not found');
+    }
+
+    const result = await req.db.query(
+      `UPDATE help_topics
+       SET slug = $1, parent_slug = $2, title = $3, intro = $4,
+           steps = $5::jsonb, tips = $6::jsonb, sort_order = $7,
+           is_published = $8, updated_at = NOW()
+       WHERE id = $9
+       RETURNING *`,
+      [slug, parent_slug ?? null, title, intro, JSON.stringify(steps), JSON.stringify(tips), sort_order, is_published, id],
+    );
+
+    if (result.rowCount === 0) return sendError(res, 404, 'Topic not found');
+
+    await createAuditLog(req, 'admin.help.topic_updated', { id, slug });
+    logger.info('admin.help.topic_updated', ctx(req, { id, slug }));
+    res.json({ topic: result.rows[0] });
+  } catch (error) {
+    if (error.code === '23505') return sendError(res, 409, 'A topic with that slug already exists');
+    logger.error('admin.help.update_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to update help topic');
+  }
+});
+
+/**
+ * DELETE /api/admin/help/topics/:id
+ */
+router.delete('/help/topics/:id', validate(TopicIdParams, 'params'), async (req, res) => {
+  const { id } = req.params;
+  try {
+    const topic = await req.db.query('SELECT slug FROM help_topics WHERE id = $1', [id]);
+    if (topic.rowCount === 0) return sendError(res, 404, 'Topic not found');
+
+    await req.db.query('DELETE FROM help_topics WHERE id = $1', [id]);
+
+    await createAuditLog(req, 'admin.help.topic_deleted', { id, slug: topic.rows[0].slug });
+    logger.info('admin.help.topic_deleted', ctx(req, { id }));
+    res.json({ message: 'Topic deleted' });
+  } catch (error) {
+    logger.error('admin.help.delete_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to delete help topic');
+  }
+});
+
+/**
+ * PATCH /api/admin/help/topics/reorder
+ */
+router.patch('/help/topics/reorder', validate(ReorderBody), async (req, res) => {
+  const { updates } = req.body;
+  try {
+    await req.db.query('BEGIN');
+    for (const { id, sort_order } of updates) {
+      await req.db.query(
+        'UPDATE help_topics SET sort_order = $1, updated_at = NOW() WHERE id = $2',
+        [sort_order, id],
+      );
+    }
+    await req.db.query('COMMIT');
+    res.json({ message: 'Reordered' });
+  } catch (error) {
+    await req.db.query('ROLLBACK');
+    logger.error('admin.help.reorder_failed', ctx(req, { error: error?.message }));
+    sendError(res, 500, 'Failed to reorder topics');
+  }
+});
+
+export default router;

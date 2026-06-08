@@ -2,6 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import homeTheme from '../../config/homeTheme';
 
+const HELP_TAB_ID = 'help';
+
 interface CommitteeSidebarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
@@ -164,6 +166,16 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
       ),
       presidentOrAdmin: true,
     },
+    {
+      id: HELP_TAB_ID,
+      label: 'Help',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+            d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      ),
+    },
   ] as Array<{ id: string; label: string; icon: React.ReactNode; presidentOnly?: boolean; presidentOrAdmin?: boolean; welfareOnly?: boolean; eventsOnly?: boolean; manageMembersOnly?: boolean; disabled?: boolean }>;
 
   const visibleTabs = tabs.filter(tab => {
@@ -176,6 +188,11 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
   });
 
   const handleTabClick = (tabId: string) => {
+    if (tabId === HELP_TAB_ID) {
+      navigate('/help');
+      onClose?.();
+      return;
+    }
     onTabChange(tabId);
     onClose?.();
   };
@@ -261,6 +278,11 @@ const CommitteeSidebar = ({ activeTab, onTabChange, isPresident, isAdmin = false
             >
               {tab.icon}
               <span className="font-medium flex-1">{tab.label}</span>
+              {tab.id === HELP_TAB_ID && (
+                <svg className="w-3.5 h-3.5 shrink-0 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              )}
               {tab.id === 'mail' && mailUnreadCount > 0 && (
                 <span
                   className="text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0"
