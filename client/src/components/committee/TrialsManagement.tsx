@@ -5,13 +5,17 @@ import * as committeeService from '../../services/committeeService';
 import * as committeePageService from '../../services/committeePageService';
 import * as templatesService from '../../services/templatesService';
 import CreateTrialModal from './CreateTrialModal';
+import CreateDemoModal from './CreateDemoModal';
 import EditTrialModal from './EditTrialModal';
 import TrialSignupsList from './TrialSignupsList';
 import { CreateTemplateModal } from '../templates';
+import type { DemoTrialSummary } from '../../services/committeeService';
 
 interface TrialsManagementProps {
   uniId: number;
   selectedRoleId?: number | null;
+  initialTemplate?: any;
+  onInitialTemplateConsumed?: () => void;
 }
 
 interface Trial {
@@ -34,19 +38,22 @@ interface Trial {
   can_manage: boolean;
 }
 
-const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
+const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId, initialTemplate, onInitialTemplateConsumed }) => {
   const navigate = useNavigate();
   const [trials, setTrials] = useState<Trial[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showDemoModal, setShowDemoModal] = useState(false);
   const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false);
+  const [demoTrials, setDemoTrials] = useState<DemoTrialSummary[]>([]);
   const [templateGames, setTemplateGames] = useState<any[]>([]);
   const [editingTrialId, setEditingTrialId] = useState<number | null>(null);
   const [copiedTrialId, setCopiedTrialId] = useState<number | null>(null);
   const [viewingTrialId, setViewingTrialId] = useState<number | null>(null);
   const [deletingTrialId, setDeletingTrialId] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [uniIsPremium, setUniIsPremium] = useState(false);
 
   useEffect(() => {
@@ -54,7 +61,22 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
     committeePageService.getPageConfig(uniId)
       .then(d => { if ((d as any)?.is_premium) setUniIsPremium(true); })
       .catch(() => {});
+    committeeService.getDemoTrials(uniId)
+      .then(d => setDemoTrials(d.demos || []))
+      .catch(() => {});
   }, [uniId]);
+
+  useEffect(() => {
+    if (initialTemplate) {
+      setShowCreateModal(true);
+    }
+  }, [initialTemplate]);
+
+  const fetchDemoTrials = () => {
+    committeeService.getDemoTrials(uniId)
+      .then(d => setDemoTrials(d.demos || []))
+      .catch(() => {});
+  };
 
   // If viewing a specific trial's signups, show that view
   if (viewingTrialId) {
@@ -127,20 +149,20 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
 
     try {
       await committeeService.deleteTrial(uniId, deletingTrialId);
-      // Refresh trials list
       await fetchTrials();
+      fetchDemoTrials();
       setShowDeleteConfirm(false);
       setDeletingTrialId(null);
+      setDeleteError(null);
     } catch (err: any) {
-      setError(err.message);
-      setShowDeleteConfirm(false);
-      setDeletingTrialId(null);
+      setDeleteError(err.message ?? 'Failed to delete trial. Please try again.');
     }
   };
 
   const handleDeleteCancel = () => {
     setShowDeleteConfirm(false);
     setDeletingTrialId(null);
+    setDeleteError(null);
   };
 
   if (isLoading) {
@@ -185,11 +207,11 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
         </p>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
-            onClick={() => navigate('/committee/demo/trials/1/pre-trial')}
+            onClick={() => setShowDemoModal(true)}
             className="flex-1 sm:flex-none px-4 py-2 rounded-lg font-medium transition-colors text-sm"
             style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary, border: `1px solid ${homeTheme.accents.secondary}44` }}
           >
-            Try Demo Trial
+            Create Demo Session
           </button>
           <button
             onClick={async () => {
@@ -212,6 +234,81 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
           </button>
         </div>
       </div>
+
+      {/* Demo Sessions */}
+      {demoTrials.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>Demo Sessions</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {demoTrials.map(demo => (
+              <div
+                key={demo.trial_session_id}
+                className="rounded-xl border p-5"
+                style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.secondary}33` }}
+              >
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <h3 className="text-base font-bold" style={{ color: homeTheme.text.primary }}>{demo.title}</h3>
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: `${homeTheme.accents.secondary}22`, color: homeTheme.accents.secondary }}>DEMO</span>
+                    </div>
+                    <p className="text-sm" style={{ color: homeTheme.text.muted }}>{demo.game_name} &bull; {demo.player_count} players</p>
+                  </div>
+                  <span className="px-2 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: demo.status === 'in_progress' ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)', color: demo.status === 'in_progress' ? '#f59e0b' : '#10b981' }}>
+                    {demo.status === 'in_progress' ? 'In Progress' : 'Open'}
+                  </span>
+                </div>
+                {demo.demo_expires_at && (
+                  <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+                    Expires {new Date(demo.demo_expires_at).toLocaleString()}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => navigate(`/committee/demo/trials/${demo.trial_session_id}/${demo.status === 'in_progress' ? 'organise' : 'pre-trial'}`)}
+                    className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors"
+                    style={{ backgroundColor: homeTheme.accents.secondary, color: 'white' }}
+                  >
+                    {demo.status === 'in_progress' ? 'Continue' : 'Set Up'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      const url = `${window.location.origin}/committee/${uniId}/trials/${demo.trial_session_id}/pre-trial`;
+                      navigator.clipboard.writeText(url).then(() => {
+                        setCopiedTrialId(demo.trial_session_id);
+                        setTimeout(() => setCopiedTrialId(null), 2000);
+                      }).catch(() => {});
+                    }}
+                    className="px-3 py-2 rounded-lg text-sm transition-colors"
+                    style={{ backgroundColor: copiedTrialId === demo.trial_session_id ? 'rgba(16,185,129,0.15)' : `${homeTheme.accents.primary}15`, color: copiedTrialId === demo.trial_session_id ? '#10b981' : homeTheme.text.secondary }}
+                    title="Copy link for other committee members"
+                  >
+                    {copiedTrialId === demo.trial_session_id ? (
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                    ) : (
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                      </svg>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => { setDeletingTrialId(demo.trial_session_id); setShowDeleteConfirm(true); }}
+                    className="px-3 py-2 rounded-lg text-sm transition-colors"
+                    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#dc2626' }}
+                    title="Delete demo session"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Active Trials */}
       {activeTrials.length > 0 && (
@@ -457,12 +554,25 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
         games={templateGames}
       />
 
+      {/* Create Demo Modal */}
+      <CreateDemoModal
+        isOpen={showDemoModal}
+        onClose={() => setShowDemoModal(false)}
+        uniId={uniId}
+        onDemoCreated={(sessionId) => {
+          fetchDemoTrials();
+          navigate(`/committee/demo/trials/${sessionId}/pre-trial`);
+        }}
+      />
+
       {/* Create Trial Modal */}
       <CreateTrialModal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         uniId={uniId}
         onTrialCreated={fetchTrials}
+        initialTemplate={initialTemplate}
+        onInitialTemplateConsumed={onInitialTemplateConsumed}
       />
 
       {/* Edit Trial Modal */}
@@ -477,43 +587,53 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId }) => {
       )}
 
       {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div
-            className="rounded-xl max-w-md w-full p-6"
-            style={{ backgroundColor: homeTheme.background.secondary }}
-          >
-            <h2 className="text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
-              Delete Trial?
-            </h2>
-            <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
-              Are you sure you want to delete this trial? This will permanently delete the trial and all associated signups. This action cannot be undone.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={handleDeleteCancel}
-                className="px-6 py-2 rounded-lg font-medium transition-colors"
-                style={{
-                  backgroundColor: homeTheme.background.tertiary,
-                  color: homeTheme.text.primary,
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteConfirm}
-                className="px-6 py-2 rounded-lg font-medium transition-colors"
-                style={{
-                  backgroundColor: '#dc2626',
-                  color: 'white',
-                }}
-              >
-                Delete Trial
-              </button>
+      {showDeleteConfirm && (() => {
+        const isDeletingDemo = demoTrials.some(d => d.trial_session_id === deletingTrialId);
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div
+              className="rounded-xl max-w-md w-full p-6"
+              style={{ backgroundColor: homeTheme.background.secondary }}
+            >
+              <h2 className="text-2xl font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+                {isDeletingDemo ? 'Delete Demo Session?' : 'Delete Trial?'}
+              </h2>
+              <p className="mb-6" style={{ color: homeTheme.text.secondary }}>
+                {isDeletingDemo
+                  ? 'Are you sure you want to delete this demo session? This action cannot be undone.'
+                  : 'Are you sure you want to delete this trial? This will permanently delete the trial and all associated signups. This action cannot be undone.'}
+              </p>
+              {deleteError && (
+                <div className="mb-4 px-4 py-3 rounded-lg text-sm" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444' }}>
+                  {deleteError}
+                </div>
+              )}
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={handleDeleteCancel}
+                  className="px-6 py-2 rounded-lg font-medium transition-colors"
+                  style={{
+                    backgroundColor: homeTheme.background.tertiary,
+                    color: homeTheme.text.primary,
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="px-6 py-2 rounded-lg font-medium transition-colors"
+                  style={{
+                    backgroundColor: '#dc2626',
+                    color: 'white',
+                  }}
+                >
+                  {isDeletingDemo ? 'Delete Demo Session' : 'Delete Trial'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

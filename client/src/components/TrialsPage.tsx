@@ -2145,7 +2145,32 @@ const TrialsPage: React.FC = () => {
     // Fallback: demo mode (no trial_session_id) - simple increment + reset
     if (!trial_session_id || !uni_id) {
       const newRound = currentRound + 1;
+
+      // Snapshot current round before advancing
+      roundSnapshotsRef.current.set(currentRound, {
+        lobbies: structuredClone(lobbies),
+        unassignedPlayers: structuredClone(allUnassignedPlayers),
+        ratingDeltas: structuredClone(playerRatingDeltas),
+      });
+
+      // Compute simulated rating deltas from match outcomes (+1 win, -1 loss)
+      const simDeltas: Record<number, PlayerRatingDelta> = {};
+      for (const lobby of lobbies) {
+        for (const match of lobby.matches) {
+          if (!match.winner) continue;
+          const loserKey = match.winner === 'teamA' ? 'teamB' : 'teamA';
+          for (const slot of match[match.winner].slots) {
+            if (slot.player) simDeltas[slot.player.id] = { muDelta: 1, sigmaDelta: 0 };
+          }
+          for (const slot of match[loserKey].slots) {
+            if (slot.player) simDeltas[slot.player.id] = { muDelta: -1, sigmaDelta: 0 };
+          }
+        }
+      }
+      setPlayerRatingDeltas(simDeltas);
+
       setCurrentRound(newRound);
+      setViewingRound(newRound);
       setLobbies(prevLobbies => {
         const updated = prevLobbies.map(lobby => ({
           ...lobby,
@@ -2265,14 +2290,22 @@ const TrialsPage: React.FC = () => {
       )}
       {isDemoMode && (
         <div className="max-w-7xl mx-auto mb-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10">
-            <div className="flex items-start gap-3 text-sm">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-4">
+            <div className="flex items-start gap-3">
               <svg className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 8v4m0 8a9 9 0 110-18 9 9 0 010 18z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
-              <div>
-                <p className="text-amber-200 font-medium">Desktop is highly recommended for the demo trial walkthrough.</p>
-                <p className="text-amber-100/80 text-xs sm:text-sm">Mobile now supports the guided flow better, including touch-friendly player actions, but drag-heavy steps still feel best on a larger screen.</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-amber-300 font-semibold text-sm mb-1">Demo Mode</p>
+                <p className="text-amber-100/80 text-sm mb-2">
+                  You are running a simulated trial with synthetic players. This is a safe sandbox to explore the organising tools before managing a real trial.
+                </p>
+                <ul className="text-xs text-amber-100/60 space-y-0.5">
+                  <li>Player ratings shown here are simulated — no real TrueSkill data is used or updated</li>
+                  <li>Teams cannot be saved to your roster from a demo session</li>
+                  <li>Discord voice channel creation and announcements are disabled</li>
+                  <li>Desktop is recommended — drag-and-drop interactions work best with a mouse</li>
+                </ul>
               </div>
             </div>
           </div>
