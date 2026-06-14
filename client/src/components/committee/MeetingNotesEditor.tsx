@@ -421,7 +421,7 @@ const MeetingNotesEditor = ({ uniId, canManage, meeting, invitees, onSave, onClo
                 </li>
               ))}
             </ul>
-            <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Already captured — don't repeat:</p>
+            <p className="text-xs font-medium mb-1" style={{ color: homeTheme.text.muted }}>Already captured (do not repeat):</p>
             <ul className="space-y-1">
               {['Date, time & duration', 'Attendance & apologies', 'Action items (use panel above)'].map(item => (
                 <li key={item} className="flex items-start gap-1.5">

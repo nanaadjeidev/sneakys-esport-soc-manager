@@ -34,8 +34,9 @@ const SignupUpdateBody = z.object({
   rating: z.number().min(1).max(10).nullable().optional(),
   status: z.enum(['pending', 'accepted', 'rejected', 'waitlist']).optional(),
   evaluator_notes: z.string().nullable().optional(),
+  rank_id: z.coerce.number().int().positive().nullable().optional(),
 }).refine(
-  data => data.rating !== undefined || data.status !== undefined || data.evaluator_notes !== undefined,
+  data => data.rating !== undefined || data.status !== undefined || data.evaluator_notes !== undefined || data.rank_id !== undefined,
   { message: 'Must provide at least one field to update' }
 );
 
@@ -48,11 +49,15 @@ router.get('/:trial_session_id/signups', validate(UniTrialParams, 'params'), asy
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
-    const trialCheck = await req.db.query('SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
+    const trialCheck = await req.db.query('SELECT game_id, is_demo FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
     if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialCheck.rows[0].game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    if (trialCheck.rows[0].is_demo) {
+      return res.json({ signups: [], is_demo: true });
+    }
 
     const gameId = trialCheck.rows[0].game_id;
 
@@ -282,7 +287,10 @@ router.get('/signups/:signup_id', validate(UniSignupParams, 'params'), async (re
               ts.title as trial_title, ts.game_id,
               g.game_name,
               ev.username as evaluator_name,
-              gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url
+              gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url,
+              CASE WHEN gr.rank_tier IS NOT NULL AND gr.rank_tier != ''
+                   THEN gr.rank_name || ' ' || gr.rank_tier
+                   ELSE gr.rank_name END as rank_display_name
        FROM TrialSignup s
        JOIN TrialSession ts ON s.trial_session_id = ts.trial_session_id
        JOIN Game g ON ts.game_id = g.game_id
@@ -411,7 +419,7 @@ router.post('/signups/:signup_id/comments', validate(UniSignupParams, 'params'),
  */
 router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(SignupUpdateBody), async (req, res) => {
   const { uni_id, signup_id } = req.params;
-  const { rating, status, evaluator_notes } = req.body;
+  const { rating, status, evaluator_notes, rank_id } = req.body;
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
@@ -450,6 +458,10 @@ router.put('/signups/:signup_id', validate(UniSignupParams, 'params'), validate(
     if (evaluator_notes !== undefined) {
       setClauses.push(`evaluator_notes = $${idx++}`, `evaluated_by = $${idx++}`, `evaluated_at = NOW()`);
       values.push(evaluator_notes, req.session.userId);
+    }
+    if (rank_id !== undefined) {
+      setClauses.push(`rank_id = $${idx++}`);
+      values.push(rank_id ?? null);
     }
 
     values.push(signup_id);

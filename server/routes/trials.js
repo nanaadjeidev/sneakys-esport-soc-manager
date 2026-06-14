@@ -6,10 +6,45 @@
  */
 
 import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
 import logger from '../utils/logger.js';
 import { ctx } from '../utils/logContext.js';
 import { sendEmailIfPreferred, buildTrialSignupConfirmationEmail } from '../utils/email.js';
 import rateLimit from 'express-rate-limit';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const uploadsBase = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(__dirname, '../public/uploads');
+
+const evidenceDir = path.join(uploadsBase, 'evidence');
+fs.mkdirSync(evidenceDir, { recursive: true });
+
+const evidenceStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, evidenceDir),
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `evidence-${uniqueSuffix}${ext}`);
+  },
+});
+
+const evidenceUpload = multer({
+  storage: evidenceStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = /jpeg|jpg|png|webp/;
+    if (allowed.test(path.extname(file.originalname).toLowerCase()) && allowed.test(file.mimetype)) {
+      return cb(null, true);
+    }
+    cb(new Error('Only JPEG, PNG, or WebP images are allowed'));
+  },
+});
 
 const router = express.Router();
 
@@ -166,6 +201,7 @@ router.get('/public/:url_slug/:game_name', async (req, res) => {
       FROM TrialSession ts
       LEFT JOIN TrialTemplate tt ON ts.template_id = tt.template_id
       WHERE ts.uni_id = $1 AND ts.game_id = $2 AND ts.status = 'open'
+        AND (ts.is_demo IS NULL OR ts.is_demo = FALSE)
       ORDER BY ts.created_at DESC, ts.trial_session_id DESC
       LIMIT 1`,
       [university.uni_id, game.game_id]
@@ -314,6 +350,7 @@ router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (re
         (SELECT COUNT(*) FROM TrialSignup WHERE trial_session_id = TrialSession.trial_session_id) as current_signups
       FROM TrialSession
       WHERE uni_id = $1 AND game_id = $2 AND status = 'open'
+        AND (is_demo IS NULL OR is_demo = FALSE)
       ORDER BY created_at DESC, trial_session_id DESC
       LIMIT 1`,
       [uni_id, game_id]
@@ -504,6 +541,36 @@ router.post('/public/:url_slug/:game_name/signup', trialSignupLimiter, async (re
       message: 'An error occurred while processing your signup. Please try again.'
     });
   }
+});
+
+const evidenceUploadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => req.session?.userId ? `uid:${req.session.userId}` : getRealIp(req),
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * POST /api/trials/upload-evidence
+ * Upload a screenshot as rank evidence for a trial signup.
+ * Returns the public URL to embed in custom_responses.
+ */
+router.post('/upload-evidence', evidenceUploadLimiter, (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Authentication required' });
+
+  evidenceUpload.single('evidence')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'File too large. Maximum size is 5MB.' });
+      return res.status(400).json({ error: err.message });
+    }
+    if (err) return res.status(400).json({ error: err.message });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    const url = `/public/uploads/evidence/${req.file.filename}`;
+    logger.info('trial.evidence.uploaded', ctx(req, { event: 'trial.evidence.uploaded', userId: req.session.userId, filename: req.file.filename }));
+    res.json({ url });
+  });
 });
 
 export default router;

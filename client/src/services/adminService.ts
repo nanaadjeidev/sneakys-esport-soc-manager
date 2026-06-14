@@ -723,3 +723,74 @@ export async function clearAllReverificationCampaign(): Promise<{ success: boole
   const res = await fetch('/api/admin/reverification/all/clear', { method: 'POST', credentials: 'include' });
   return parseResponse<{ success: boolean; cleared_count: number }>(res);
 }
+
+// ─── Character Management ─────────────────────────────────────────────────────
+
+export interface AdminCharacter {
+  character_id: number;
+  character_name: string;
+  character_type: string | null;
+  icon_url: string | null;
+  icon_main_url: string | null;
+  is_active: boolean;
+  display_order: number;
+  created_at: string;
+  game_name?: string;
+}
+
+export async function getAdminCharacters(gameId: number): Promise<{ characters: AdminCharacter[] }> {
+  const res = await fetch(`/api/admin/games/${gameId}/characters`, { credentials: 'include' });
+  return parseResponse<{ characters: AdminCharacter[] }>(res);
+}
+
+export async function createAdminCharacter(gameId: number, payload: {
+  character_name: string;
+  character_type?: string | null;
+  icon_url?: string | null;
+  icon_main_url?: string | null;
+  display_order?: number;
+}): Promise<{ success: boolean; character: AdminCharacter }> {
+  const res = await fetch(`/api/admin/games/${gameId}/characters`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; character: AdminCharacter }>(res);
+}
+
+export async function updateAdminCharacter(gameId: number, characterId: number, payload: {
+  character_name?: string;
+  character_type?: string | null;
+  icon_url?: string | null;
+  icon_main_url?: string | null;
+  display_order?: number;
+  is_active?: boolean;
+}): Promise<{ success: boolean; character: AdminCharacter }> {
+  const res = await fetch(`/api/admin/games/${gameId}/characters/${characterId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ success: boolean; character: AdminCharacter }>(res);
+}
+
+export async function deleteAdminCharacter(gameId: number, characterId: number): Promise<{ success: boolean }> {
+  const res = await fetch(`/api/admin/games/${gameId}/characters/${characterId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  return parseResponse<{ success: boolean }>(res);
+}
+
+export async function uploadCharacterIcon(file: File): Promise<{ success: boolean; path: string; filename: string }> {
+  const formData = new FormData();
+  formData.append('icon', file);
+  const res = await fetch('/api/admin/upload/character-icon', {
+    method: 'POST',
+    credentials: 'include',
+    body: formData,
+  });
+  return parseResponse<{ success: boolean; path: string; filename: string }>(res);
+}

@@ -48,6 +48,11 @@ interface SignupDetails {
   status: string;
   signed_up_at: string;
   comments?: Comment[];
+  custom_responses?: Record<string, any>;
+  rank_name?: string | null;
+  rank_tier?: string | null;
+  rank_icon_url?: string | null;
+  rank_display_name?: string | null;
 }
 
 interface Comment {
@@ -227,7 +232,16 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <p className="text-sm font-medium mb-1" style={{ color: homeTheme.text.muted }}>Current Rank</p>
-                    <p style={{ color: homeTheme.text.primary }}>{signup.current_rank || 'N/A'}</p>
+                    {signup.rank_display_name || signup.rank_name ? (
+                      <div className="flex items-center gap-2">
+                        {signup.rank_icon_url && (
+                          <img src={signup.rank_icon_url} alt={signup.rank_display_name || ''} className="w-6 h-6 object-contain" />
+                        )}
+                        <p style={{ color: homeTheme.text.primary }}>{signup.rank_display_name || signup.rank_name}</p>
+                      </div>
+                    ) : (
+                      <p style={{ color: homeTheme.text.primary }}>{signup.current_rank || 'N/A'}</p>
+                    )}
                   </div>
                   <div>
                     <p className="text-sm font-medium mb-1" style={{ color: homeTheme.text.muted }}>Peak Rank</p>
@@ -354,6 +368,52 @@ const SignupDetailsModal: React.FC<SignupDetailsModalProps> = ({ isOpen, onClose
                   )}
                 </div>
               </div>
+
+              {/* Rank Evidence */}
+              {signup.custom_responses && (() => {
+                const evidenceEntries = Object.entries(signup.custom_responses).filter(
+                  ([, val]) => val && typeof val === 'object' && !Array.isArray(val) &&
+                    (val.type === 'screenshot' || val.type === 'link') && val.url
+                );
+                if (evidenceEntries.length === 0) return null;
+                return (
+                  <div className="pt-6 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                    <h3 className="text-lg font-bold mb-4" style={{ color: homeTheme.text.primary }}>
+                      Rank Evidence
+                    </h3>
+                    <div className="space-y-4">
+                      {evidenceEntries.map(([fieldId, ev]) => (
+                        <div key={fieldId}>
+                          {ev.type === 'screenshot' ? (
+                            <a href={ev.url} target="_blank" rel="noopener noreferrer">
+                              <img
+                                src={ev.url}
+                                alt="Rank evidence screenshot"
+                                className="max-w-full rounded-lg border"
+                                style={{ borderColor: `${homeTheme.accents.primary}33`, maxHeight: '400px', objectFit: 'contain' }}
+                              />
+                              <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>Click to open full size</p>
+                            </a>
+                          ) : (
+                            <a
+                              href={ev.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-2 text-sm hover:underline"
+                              style={{ color: homeTheme.accents.primary }}
+                            >
+                              <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                              </svg>
+                              {ev.url}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Evaluation */}
               <div className="pt-6 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>

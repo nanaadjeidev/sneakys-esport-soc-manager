@@ -13,6 +13,20 @@ function flatMap(tree: HelpTopicTree[]): HelpTopic[] {
   return tree.flatMap(n => [n, ...flatMap(n.children)]);
 }
 
+function buildScreenshotNumbers(flat: HelpTopic[]): Map<string, number> {
+  const map = new Map<string, number>();
+  let n = 0;
+  for (const topic of flat) {
+    topic.steps.forEach((step, i) => {
+      if (step.screenshot_caption && !step.image_url) {
+        n++;
+        map.set(`${topic.slug}-${i}`, n);
+      }
+    });
+  }
+  return map;
+}
+
 const HelpCenter = ({ embedded = false }: Props) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [topics, setTopics] = useState<HelpTopic[]>([]);
@@ -31,6 +45,7 @@ const HelpCenter = ({ embedded = false }: Props) => {
 
   const tree = useMemo(() => buildTree(topics), [topics]);
   const flat = useMemo(() => flatMap(tree), [tree]);
+  const screenshotNumbers = useMemo(() => buildScreenshotNumbers(flat), [flat]);
 
   const selectedTopic = selectedSlug ? flat.find(t => t.slug === selectedSlug) ?? null : null;
   const defaultTopic = flat[0] ?? null;
@@ -115,7 +130,7 @@ const HelpCenter = ({ embedded = false }: Props) => {
 
         <div className="p-6 sm:p-8 max-w-4xl">
           {activeTopic ? (
-            <TopicRenderer topic={activeTopic} />
+            <TopicRenderer topic={activeTopic} screenshotNumbers={screenshotNumbers} onNavigate={handleSelect} />
           ) : (
             <p className="text-gray-400 dark:text-gray-500">Select a topic from the sidebar to get started.</p>
           )}

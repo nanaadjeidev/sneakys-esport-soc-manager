@@ -11,6 +11,11 @@ export interface MathBlock {
   description: string;
 }
 
+export interface RelatedTopic {
+  slug: string;
+  label: string;
+}
+
 export interface HelpTopic {
   id: number;
   slug: string;
@@ -20,6 +25,8 @@ export interface HelpTopic {
   steps: HelpStep[];
   tips: string[];
   math_blocks: MathBlock[];
+  steps_label?: string | null;
+  related_topics?: RelatedTopic[];
   sort_order: number;
   is_published?: boolean;
   created_at?: string;

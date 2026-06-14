@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import homeTheme from '../../config/homeTheme';
 import { TemplateSelector, CharacterRoleMappingModal } from '../templates';
 import { GameSelect } from '../shared/GameBadge';
@@ -15,6 +15,8 @@ interface CreateTrialModalProps {
   onClose: () => void;
   uniId: number;
   onTrialCreated: () => void;
+  initialTemplate?: Template | null;
+  onInitialTemplateConsumed?: () => void;
 }
 
 interface Game {
@@ -47,6 +49,8 @@ interface CustomField {
   options?: string[];
   showOnCard?: boolean; // Whether to show this field on player card
   isPrimaryRank?: boolean; // For rank_selector - only one can be primary (used for sorting/filtering)
+  requireEvidence?: boolean; // For rank_selector - show evidence upload inline after this rank field
+  evidenceRequired?: boolean; // For rank_selector - whether evidence upload is mandatory
   cardOrder?: number; // Order in which this field appears on the card (lower = first)
   isCore?: boolean; // Core fields cannot be deleted (e.g., in_game_name)
 }
@@ -69,7 +73,7 @@ interface Template {
   has_favourited?: boolean;
 }
 
-const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated }) => {
+const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, uniId, onTrialCreated, initialTemplate, onInitialTemplateConsumed }) => {
   const [games, setGames] = useState<Game[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,13 +185,20 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   const [templateDescription, setTemplateDescription] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
 
+  // Holds a template to apply once games have loaded (set via initialTemplate prop)
+  const pendingTemplateRef = useRef<Template | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       fetchManagedGames();
-      // Check if a Discord server is linked so we can show the scheduled event option
       committeeService.getDiscordStatus(uniId)
         .then(data => setDiscordGuildLinked(data?.linked === true))
         .catch(() => {});
+      if (initialTemplate) {
+        pendingTemplateRef.current = initialTemplate;
+        setFormData(prev => ({ ...prev, game_id: initialTemplate.game_id.toString() }));
+        onInitialTemplateConsumed?.();
+      }
     }
   }, [isOpen]);
 
@@ -260,7 +271,12 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       roleConfig: (game.role_config as RoleConfig) || {}
     };
     setSelectedGameConfig(config);
-    setRoleEntries(roleConfigToEntries(config.roleConfig));
+    if (pendingTemplateRef.current) {
+      handleTemplateSelect(pendingTemplateRef.current);
+      pendingTemplateRef.current = null;
+    } else {
+      setRoleEntries(roleConfigToEntries(config.roleConfig));
+    }
   };
 
   const fetchManagedGames = async () => {
@@ -386,6 +402,10 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
       roles.push('Flex');
     }
     return roles;
+  };
+
+  const hasRolesConfigured = (): boolean => {
+    return roleEntries.some(r => r.name.trim() !== '');
   };
 
   // Check if the selected game supports characters
@@ -596,6 +616,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
   };
 
   const handleClose = () => {
+    pendingTemplateRef.current = null;
     setFormData({
       game_id: '',
       title: '',
@@ -1365,7 +1386,9 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                               <option value="multiselect_characters">Character Selector</option>
                             )}
                             <option value="rank_selector">Rank Selector</option>
-                            <option value="role_selector">Role Selector</option>
+                            {hasRolesConfigured() && (
+                              <option value="role_selector">Role Selector</option>
+                            )}
                           </select>
 
                           <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
@@ -1498,6 +1521,41 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                             <p className="text-xs" style={{ color: homeTheme.text.muted }}>
                               Only one rank can be the primary rank. This determines the rank badge shown on player cards and enables sorting players by rank.
                             </p>
+                            <label className="flex items-center gap-2 px-3 py-2 rounded border mt-3" style={{
+                              backgroundColor: field.requireEvidence ? `${homeTheme.accents.primary}22` : homeTheme.background.secondary,
+                              borderColor: field.requireEvidence ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                            }}>
+                              <input
+                                type="checkbox"
+                                checked={field.requireEvidence || false}
+                                onChange={(e) => updateCustomField(fieldIndex, { requireEvidence: e.target.checked, evidenceRequired: e.target.checked ? field.evidenceRequired : false })}
+                                style={{ accentColor: homeTheme.accents.primary }}
+                              />
+                              <span className="text-sm font-medium" style={{ color: homeTheme.text.primary }}>
+                                Require rank evidence
+                              </span>
+                            </label>
+                            {field.requireEvidence && (
+                              <div className="ml-4 mt-2 space-y-2">
+                                <p className="text-xs" style={{ color: homeTheme.text.muted }}>
+                                  Players can upload a screenshot or paste a tracker link (e.g. tracker.gg) to verify their rank.
+                                </p>
+                                <label className="flex items-center gap-2 px-3 py-2 rounded border" style={{
+                                  backgroundColor: homeTheme.background.secondary,
+                                  borderColor: `${homeTheme.accents.primary}33`,
+                                }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={field.evidenceRequired || false}
+                                    onChange={(e) => updateCustomField(fieldIndex, { evidenceRequired: e.target.checked })}
+                                    style={{ accentColor: homeTheme.accents.primary }}
+                                  />
+                                  <span className="text-sm" style={{ color: homeTheme.text.primary }}>
+                                    Evidence is mandatory
+                                  </span>
+                                </label>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -1505,8 +1563,13 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                         {field.type === 'role_selector' && (
                           <div
                             className="mt-3 p-3 rounded-lg"
-                            style={{ backgroundColor: `${homeTheme.accents.primary}11` }}
+                            style={{ backgroundColor: hasRolesConfigured() ? `${homeTheme.accents.primary}11` : '#ef444411' }}
                           >
+                            {!hasRolesConfigured() && (
+                              <p className="text-sm mb-2 font-medium" style={{ color: '#ef4444' }}>
+                                No roles are configured for this trial. Add roles in the Roles section above before using a Role Selector field.
+                              </p>
+                            )}
                             <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
                               Players select one preferred team role. "Flex" is always available as a special option meaning they can play any role.
                             </p>
@@ -1720,6 +1783,23 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
               </div>
             )}
           </div>
+
+          {/* No primary rank warning */}
+          {customFields.some(f => f.type === 'rank_selector') && !customFields.some(f => f.type === 'rank_selector' && f.isPrimaryRank) && (
+            <div className="px-6 pb-2">
+              <div
+                className="flex items-start gap-2 p-3 rounded-lg text-xs"
+                style={{ backgroundColor: '#f59e0b15', border: '1px solid #f59e0b33', color: '#92400e' }}
+              >
+                <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span>
+                  <strong>No primary rank selected.</strong> Rank-based team sorting will be unavailable when starting this trial. Tick <strong>Primary Rank</strong> on one of your rank questions to enable it.
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Footer */}
           {error && (

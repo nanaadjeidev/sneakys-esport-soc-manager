@@ -355,7 +355,7 @@ export async function getDiscordRoleMappings(uniId: number): Promise<{ mappings:
   return parseResponse<{ mappings: DiscordRoleMapping[] }>(res);
 }
 
-export async function saveDiscordRoleMappings(uniId: number, mappings: { role_id: number; discord_role_id: string | null }[]): Promise<{ success: boolean }> {
+export async function saveDiscordRoleMappings(uniId: number, mappings: { role_id: number; discord_role_id: string | null; discord_sync_add: boolean; discord_sync_remove: boolean }[]): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/roles/discord-mappings`, {
     method: 'PATCH',
     credentials: 'include',
@@ -725,6 +725,32 @@ export async function deleteTask(uniId: number, taskId: number): Promise<void> {
 export async function getTrials(uniId: number): Promise<{ trials: TrialSession[] }> {
   const res = await fetch(`/api/committee/${uniId}/trials`, { credentials: 'include' });
   return parseResponse<{ trials: TrialSession[] }>(res);
+}
+
+export interface DemoTrialSummary {
+  trial_session_id: number;
+  title: string;
+  game_id: number;
+  game_name: string;
+  status: string;
+  created_at: string;
+  demo_expires_at: string | null;
+  player_count: number;
+}
+
+export async function getDemoTrials(uniId: number): Promise<{ demos: DemoTrialSummary[] }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/demo`, { credentials: 'include' });
+  return parseResponse<{ demos: DemoTrialSummary[] }>(res);
+}
+
+export async function createDemoTrial(uniId: number, payload: { game_id: number; player_count: number; title?: string; template_id?: number | null }): Promise<{ trial_session_id: number; message: string }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/demo`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ trial_session_id: number; message: string }>(res);
 }
 
 export async function getActiveTrialForGame(uniId: number, gameId: number): Promise<{ trial: TrialSession } | null> {
@@ -1410,6 +1436,7 @@ export interface PreTrialData {
   trial: TrialSession | null;
   teamSize: number | null;
   roleNames: string[];
+  hasPrimaryRank: boolean;
   templateSettings: PreTrialTemplateSettings | null;
   discordConfig: PreTrialDiscordConfig | null;
   signups: Record<string, unknown>[];

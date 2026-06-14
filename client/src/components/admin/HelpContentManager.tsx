@@ -544,7 +544,7 @@ const HelpContentManager = () => {
               {field('Tips', (
                 <TipsEditor tips={form.tips} onChange={tips => setForm(f => ({ ...f, tips }))} />
               ))}
-              {field('Equation blocks (LaTeX — shown in "For the nerds" section)', (
+              {field('Equation blocks (LaTeX, shown in the "For the nerds" section)', (
                 <MathBlocksEditor blocks={form.math_blocks ?? []} onChange={math_blocks => setForm(f => ({ ...f, math_blocks }))} />
               ))}
               {field('Visibility', (

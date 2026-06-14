@@ -35,6 +35,8 @@ const DiscordMappingsBody = z.object({
   mappings: z.array(z.object({
     role_id: z.coerce.number().int().positive(),
     discord_role_id: z.string().optional().nullable(),
+    discord_sync_add: z.boolean().optional(),
+    discord_sync_remove: z.boolean().optional(),
   })),
 });
 
@@ -78,6 +80,7 @@ router.get('/roles', async (req, res) => {
     const result = await req.db.query(
       `SELECT
         cr.role_id, cr.role_name, cr.role_description, cr.role_order, cr.discord_role_id, cr.created_at, cr.is_president,
+        cr.discord_sync_add, cr.discord_sync_remove,
         COALESCE(json_agg(json_build_object('permission_id', rp.permission_id, 'permission_type', rp.permission_type, 'game_id', rp.game_id, 'game_name', g.game_name)) FILTER (WHERE rp.permission_id IS NOT NULL), '[]') as permissions,
         (SELECT COUNT(*) FROM usercommitteerole ucr WHERE ucr.role_id = cr.role_id AND ucr.is_active = TRUE) as member_count
       FROM committeerole cr
@@ -197,13 +200,29 @@ router.patch('/roles/discord-mappings', requirePresident(), validate(DiscordMapp
   const { uni_id } = req.params;
   const { mappings } = req.body;
   try {
-    const validMappings = mappings.filter(m => m.role_id);
+    // Exclude the president role from sync settings — presidency transfers only via dedicated flow
+    const presidentCheck = await req.db.query(
+      `SELECT role_id FROM committeerole WHERE uni_id = $1 AND is_president = TRUE`,
+      [uni_id]
+    );
+    const presidentIds = new Set(presidentCheck.rows.map(r => r.role_id));
+    const validMappings = mappings.filter(m => m.role_id && !presidentIds.has(m.role_id));
+
     if (validMappings.length > 0) {
       await req.db.query(
-        `UPDATE committeerole AS cr SET discord_role_id = v.discord_role_id
-         FROM UNNEST($1::int[], $2::text[]) AS v(role_id, discord_role_id)
-         WHERE cr.role_id = v.role_id AND cr.uni_id = $3`,
-        [validMappings.map(m => m.role_id), validMappings.map(m => m.discord_role_id || null), uni_id]
+        `UPDATE committeerole AS cr
+         SET discord_role_id   = v.discord_role_id,
+             discord_sync_add    = v.discord_sync_add,
+             discord_sync_remove = v.discord_sync_remove
+         FROM UNNEST($1::int[], $2::text[], $3::bool[], $4::bool[]) AS v(role_id, discord_role_id, discord_sync_add, discord_sync_remove)
+         WHERE cr.role_id = v.role_id AND cr.uni_id = $5`,
+        [
+          validMappings.map(m => m.role_id),
+          validMappings.map(m => m.discord_role_id || null),
+          validMappings.map(m => m.discord_sync_add !== false),
+          validMappings.map(m => m.discord_sync_remove !== false),
+          uni_id,
+        ]
       );
     }
     res.json({ success: true });

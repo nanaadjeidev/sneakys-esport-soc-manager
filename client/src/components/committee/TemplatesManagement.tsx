@@ -50,7 +50,11 @@ interface Game {
   max_team_size?: number;
 }
 
-const TemplatesManagement: React.FC = () => {
+interface TemplatesManagementProps {
+  onUseTemplate?: (template: Template) => void;
+}
+
+const TemplatesManagement: React.FC<TemplatesManagementProps> = ({ onUseTemplate }) => {
   const { user } = useAuth();
   const dialog = useDialog();
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -576,13 +580,24 @@ const TemplatesManagement: React.FC = () => {
                   {template.settings?.metrics && template.settings.metrics.length > 0 && (
                     <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>{template.settings.metrics.length} performance metrics included</p>
                   )}
-                  <button
-                    onClick={() => openEditModal({ ...template, template_id: 0, template_name: `${template.template_name} (Copy)`, is_official: false })}
-                    className="w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-center"
-                    style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
-                  >
-                    Use as Base
-                  </button>
+                  <div className="space-y-2">
+                    {onUseTemplate && (
+                      <button
+                        onClick={() => onUseTemplate(template)}
+                        className="w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-center"
+                        style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                      >
+                        Use Template
+                      </button>
+                    )}
+                    <button
+                      onClick={() => openEditModal({ ...template, template_id: 0, template_name: `${template.template_name} (Copy)`, is_official: false })}
+                      className="w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-center"
+                      style={{ backgroundColor: `${homeTheme.accents.primary}22`, color: homeTheme.accents.primary }}
+                    >
+                      Save as My Template
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -700,6 +715,16 @@ const TemplatesManagement: React.FC = () => {
               </div>
 
               {/* Actions */}
+              <div className="space-y-2">
+                {onUseTemplate && (
+                  <button
+                    onClick={() => onUseTemplate(template)}
+                    className="w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                    style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
+                  >
+                    Use Template
+                  </button>
+                )}
               <div className="flex gap-2">
                 {!template.is_official && (
                   <button
@@ -744,6 +769,7 @@ const TemplatesManagement: React.FC = () => {
                     Delete
                   </button>
                 )}
+              </div>
               </div>
             </div>
           ))}

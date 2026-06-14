@@ -77,6 +77,9 @@ const TrialSignupPage: React.FC = () => {
   });
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [ranks, setRanks] = useState<GameRank[]>([]);
+  const [evidenceMode, setEvidenceMode] = useState<Record<string, 'screenshot' | 'link'>>({});
+  const [evidenceUploading, setEvidenceUploading] = useState<Record<string, boolean>>({});
+  const [evidenceUploadError, setEvidenceUploadError] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetchTrialInfo();
@@ -171,11 +174,48 @@ const TrialSignupPage: React.FC = () => {
             errors[`custom_${field.field_id}`] = `Please select your rank`;
             if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
+          if (field.requireEvidence && field.evidenceRequired) {
+            const evKey = `${field.field_id}_evidence`;
+            const ev = customResponses[evKey];
+            const hasValue = ev && typeof ev === 'object' && ev.url && String(ev.url).trim();
+            const linkValid = !hasValue || ev.type !== 'link' || /^https?:\/\/.+/.test(String(ev.url));
+            if (!hasValue) {
+              errors[`custom_${evKey}`] = 'Rank evidence is required: upload a screenshot or paste a link';
+              if (!firstErrorFieldId) firstErrorFieldId = evKey;
+            } else if (!linkValid) {
+              errors[`custom_${evKey}`] = 'Link must start with http:// or https://';
+              if (!firstErrorFieldId) firstErrorFieldId = evKey;
+            }
+          } else if (field.requireEvidence && !field.evidenceRequired) {
+            const evKey = `${field.field_id}_evidence`;
+            const ev = customResponses[evKey];
+            if (ev && typeof ev === 'object' && ev.type === 'link' && ev.url && !/^https?:\/\/.+/.test(String(ev.url))) {
+              errors[`custom_${evKey}`] = 'Link must start with http:// or https://';
+              if (!firstErrorFieldId) firstErrorFieldId = evKey;
+            }
+          }
         } else if (field.type === 'role_selector' && field.required) {
           const value = customResponses[field.field_id];
           const hasSelection = Array.isArray(value) ? value.length > 0 : !!value;
           if (!hasSelection) {
             errors[`custom_${field.field_id}`] = `Please select at least one role`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
+          }
+        } else if (field.type === 'evidence' && field.required) {
+          const ev = customResponses[field.field_id];
+          const hasValue = ev && typeof ev === 'object' && ev.url && String(ev.url).trim();
+          const linkValid = !hasValue || ev.type !== 'link' || /^https?:\/\/.+/.test(String(ev.url));
+          if (!hasValue) {
+            errors[`custom_${field.field_id}`] = `${field.label || 'Evidence'} is required: upload a screenshot or paste a link`;
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
+          } else if (!linkValid) {
+            errors[`custom_${field.field_id}`] = 'Link must start with http:// or https://';
+            if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
+          }
+        } else if (field.type === 'evidence' && !field.required) {
+          const ev = customResponses[field.field_id];
+          if (ev && typeof ev === 'object' && ev.type === 'link' && ev.url && !/^https?:\/\/.+/.test(String(ev.url))) {
+            errors[`custom_${field.field_id}`] = 'Link must start with http:// or https://';
             if (!firstErrorFieldId) firstErrorFieldId = field.field_id;
           }
         } else if (field.required) {
@@ -243,6 +283,27 @@ const TrialSignupPage: React.FC = () => {
       }
       setError(err.message);
       setSubmitting(false);
+    }
+  };
+
+  const handleEvidenceUpload = async (fieldId: string, file: File) => {
+    setEvidenceUploading(prev => ({ ...prev, [fieldId]: true }));
+    setEvidenceUploadError(prev => ({ ...prev, [fieldId]: '' }));
+    const formData = new FormData();
+    formData.append('evidence', file);
+    try {
+      const res = await fetch('/api/trials/upload-evidence', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      handleFieldChange(fieldId, { type: 'screenshot', url: data.url });
+    } catch (err: any) {
+      setEvidenceUploadError(prev => ({ ...prev, [fieldId]: err.message || 'Upload failed' }));
+    } finally {
+      setEvidenceUploading(prev => ({ ...prev, [fieldId]: false }));
     }
   };
 
@@ -561,6 +622,106 @@ const TrialSignupPage: React.FC = () => {
                           {validationErrors[`custom_${field.field_id}`]}
                         </p>
                       )}
+                      {field.requireEvidence && (() => {
+                        const evKey = `${field.field_id}_evidence`;
+                        const mode = evidenceMode[evKey] || 'screenshot';
+                        const current = customResponses[evKey] as { type: string; url: string } | undefined;
+                        const isUploading = evidenceUploading[evKey];
+                        const uploadErr = evidenceUploadError[evKey];
+                        return (
+                          <div className="mt-4 pt-4 border-t" style={{ borderColor: `${homeTheme.accents.primary}22` }}>
+                            <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>
+                              Rank Evidence{field.evidenceRequired ? '' : ' (optional)'}
+                            </p>
+                            <p className="text-xs mb-3" style={{ color: homeTheme.text.muted }}>
+                              Upload a screenshot of your rank or paste a link to your profile on a rank tracker (e.g. tracker.gg).
+                            </p>
+                            <div className="flex gap-2 mb-3">
+                              {(['screenshot', 'link'] as const).map(m => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => {
+                                    setEvidenceMode(prev => ({ ...prev, [evKey]: m }));
+                                    handleFieldChange(evKey, undefined);
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors"
+                                  style={{
+                                    backgroundColor: mode === m ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                                    borderColor: mode === m ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                                    color: mode === m ? homeTheme.accents.primary : homeTheme.text.secondary,
+                                  }}
+                                >
+                                  {m === 'screenshot' ? 'Upload Screenshot' : 'Paste a Link'}
+                                </button>
+                              ))}
+                            </div>
+                            {mode === 'screenshot' ? (
+                              <div>
+                                <label
+                                  className="flex flex-col items-center justify-center w-full h-32 rounded-lg border-2 border-dashed cursor-pointer transition-colors hover:opacity-80"
+                                  style={{
+                                    borderColor: validationErrors[`custom_${evKey}`] ? '#ef4444' : `${homeTheme.accents.primary}44`,
+                                    backgroundColor: homeTheme.background.primary,
+                                  }}
+                                >
+                                  <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) handleEvidenceUpload(evKey, file);
+                                    }}
+                                  />
+                                  {isUploading ? (
+                                    <span className="text-sm" style={{ color: homeTheme.text.muted }}>Uploading...</span>
+                                  ) : current?.type === 'screenshot' && current.url ? (
+                                    <img src={current.url} alt="Evidence" className="max-h-28 max-w-full rounded object-contain" />
+                                  ) : (
+                                    <div className="flex flex-col items-center gap-1">
+                                      <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                      </svg>
+                                      <span className="text-sm" style={{ color: homeTheme.text.muted }}>Click to upload (JPEG, PNG, or WebP, max 5MB)</span>
+                                    </div>
+                                  )}
+                                </label>
+                                {current?.type === 'screenshot' && current.url && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleFieldChange(evKey, undefined)}
+                                    className="mt-1 text-xs"
+                                    style={{ color: '#ef4444' }}
+                                  >
+                                    Remove screenshot
+                                  </button>
+                                )}
+                                {uploadErr && <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>{uploadErr}</p>}
+                              </div>
+                            ) : (
+                              <input
+                                type="url"
+                                placeholder="https://tracker.gg/..."
+                                value={current?.type === 'link' ? (current.url || '') : ''}
+                                onChange={(e) => handleFieldChange(evKey, e.target.value ? { type: 'link', url: e.target.value } : undefined)}
+                                className="w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2"
+                                style={{
+                                  backgroundColor: homeTheme.background.primary,
+                                  borderColor: validationErrors[`custom_${evKey}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                                  color: homeTheme.text.primary,
+                                  fontSize: '16px',
+                                }}
+                              />
+                            )}
+                            {validationErrors[`custom_${evKey}`] && (
+                              <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>
+                                {validationErrors[`custom_${evKey}`]}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -713,7 +874,103 @@ const TrialSignupPage: React.FC = () => {
                     </div>
                   )}
 
-                  {field.type !== 'multiselect_characters' && field.type !== 'rank_selector' && field.type !== 'role_selector' && validationErrors[`custom_${field.field_id}`] && (
+                  {field.type === 'evidence' && (() => {
+                    const mode = evidenceMode[field.field_id] || 'screenshot';
+                    const current = customResponses[field.field_id] as { type: string; url: string } | undefined;
+                    const isUploading = evidenceUploading[field.field_id];
+                    const uploadErr = evidenceUploadError[field.field_id];
+                    return (
+                      <div>
+                        {/* Mode switcher */}
+                        <div className="flex gap-2 mb-3">
+                          {(['screenshot', 'link'] as const).map(m => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => {
+                                setEvidenceMode(prev => ({ ...prev, [field.field_id]: m }));
+                                handleFieldChange(field.field_id, undefined);
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors"
+                              style={{
+                                backgroundColor: mode === m ? `${homeTheme.accents.primary}22` : homeTheme.background.primary,
+                                borderColor: mode === m ? homeTheme.accents.primary : `${homeTheme.accents.primary}33`,
+                                color: mode === m ? homeTheme.accents.primary : homeTheme.text.secondary,
+                              }}
+                            >
+                              {m === 'screenshot' ? 'Upload Screenshot' : 'Paste a Link'}
+                            </button>
+                          ))}
+                        </div>
+
+                        {mode === 'screenshot' ? (
+                          <div>
+                            <label
+                              className="flex flex-col items-center justify-center w-full h-32 rounded-lg border-2 border-dashed cursor-pointer transition-colors hover:opacity-80"
+                              style={{
+                                borderColor: validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}44`,
+                                backgroundColor: homeTheme.background.primary,
+                              }}
+                            >
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleEvidenceUpload(field.field_id, file);
+                                }}
+                              />
+                              {isUploading ? (
+                                <span className="text-sm" style={{ color: homeTheme.text.muted }}>Uploading...</span>
+                              ) : current?.type === 'screenshot' && current.url ? (
+                                <img src={current.url} alt="Evidence" className="max-h-28 max-w-full rounded object-contain" />
+                              ) : (
+                                <div className="flex flex-col items-center gap-1">
+                                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.accents.primary }}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                  </svg>
+                                  <span className="text-sm" style={{ color: homeTheme.text.muted }}>Click to upload (JPEG, PNG, or WebP, max 5MB)</span>
+                                </div>
+                              )}
+                            </label>
+                            {current?.type === 'screenshot' && current.url && (
+                              <button
+                                type="button"
+                                onClick={() => handleFieldChange(field.field_id, undefined)}
+                                className="mt-1 text-xs"
+                                style={{ color: '#ef4444' }}
+                              >
+                                Remove screenshot
+                              </button>
+                            )}
+                            {uploadErr && <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>{uploadErr}</p>}
+                          </div>
+                        ) : (
+                          <input
+                            type="url"
+                            placeholder="https://tracker.gg/..."
+                            value={current?.type === 'link' ? (current.url || '') : ''}
+                            onChange={(e) => handleFieldChange(field.field_id, e.target.value ? { type: 'link', url: e.target.value } : undefined)}
+                            className="w-full px-4 py-2 rounded-lg border focus:outline-none focus:ring-2"
+                            style={{
+                              backgroundColor: homeTheme.background.primary,
+                              borderColor: validationErrors[`custom_${field.field_id}`] ? '#ef4444' : `${homeTheme.accents.primary}33`,
+                              color: homeTheme.text.primary,
+                              fontSize: '16px',
+                            }}
+                          />
+                        )}
+                        {validationErrors[`custom_${field.field_id}`] && (
+                          <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>
+                            {validationErrors[`custom_${field.field_id}`]}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {field.type !== 'multiselect_characters' && field.type !== 'rank_selector' && field.type !== 'role_selector' && field.type !== 'evidence' && validationErrors[`custom_${field.field_id}`] && (
                     <p className="mt-1 text-sm" style={{ color: '#ef4444' }}>
                       {validationErrors[`custom_${field.field_id}`]}
                     </p>

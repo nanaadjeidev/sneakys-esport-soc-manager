@@ -128,11 +128,6 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     }
   }, [initialScores]);
 
-  const filteredCharacters = useMemo(() => {
-    if (!characterSearch.trim()) return gameCharacters;
-    const q = characterSearch.toLowerCase();
-    return gameCharacters.filter(c => c.name.toLowerCase().includes(q));
-  }, [gameCharacters, characterSearch]);
 
   if (!isOpen) return null;
 
@@ -152,13 +147,15 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     if (charId == null || gameCharacters.length === 0) return [slotRole];
     const char = gameCharacters.find(c => c.id === charId);
     const charRoles = char?.roles?.length ? char.roles : char?.primaryRole ? [char.primaryRole] : [];
-    return charRoles.length > 0 ? charRoles : [slotRole];
+    // Always include the slot role so metrics tagged to it show regardless of character mapping name
+    return [...new Set([...charRoles, slotRole])];
   };
 
   const getApplicableMetrics = (effectiveRoles: string[]): MetricDefinition[] => {
     const seen = new Set<string>();
     return metricsConfig.filter(m => {
-      const allowed = m.roles.length === 0 || effectiveRoles.some(r => m.roles.includes(r));
+      const allowed = m.roles.length === 0 ||
+        effectiveRoles.some(r => m.roles.some((mr: string) => mr.toLowerCase() === r.toLowerCase()));
       if (allowed && !seen.has(m.id)) { seen.add(m.id); return true; }
       return false;
     });
@@ -211,6 +208,17 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
     const roleMismatch = role.toLowerCase() !== 'flex'
       && charRoles.length > 0
       && !charRoles.includes(role);
+
+    // Characters valid for this slot's role (Flex shows all; unmapped chars always show)
+    const slotCharacters = gameCharacters.filter(c => {
+      const isFlexSlot = role.toLowerCase() === 'flex';
+      const cRoles = c.roles?.length ? c.roles : c.primaryRole ? [c.primaryRole] : [];
+      const matchesRole = isFlexSlot || cRoles.length === 0 ||
+        cRoles.some(r => r.toLowerCase() === role.toLowerCase());
+      if (!matchesRole) return false;
+      if (!characterSearch.trim()) return true;
+      return c.name.toLowerCase().includes(characterSearch.toLowerCase());
+    });
 
     return (
       <div key={player.id} className="py-3 border-b border-slate-700/50 last:border-0">
@@ -303,7 +311,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                   autoFocus
                 />
                 <div className="grid grid-cols-5 gap-1 max-h-36 overflow-y-auto">
-                  {filteredCharacters.map(c => (
+                  {slotCharacters.map(c => (
                     <button
                       key={c.id}
                       onClick={() => handleSelectCharacter(teamId, slotId, { id: c.id, name: c.name, icon: c.icon })}
@@ -316,7 +324,7 @@ export const MetricsRatingModal: React.FC<MetricsRatingModalProps> = ({
                       <span className="text-[9px] text-slate-500 group-hover:text-slate-200 truncate w-full text-center leading-tight">{c.name}</span>
                     </button>
                   ))}
-                  {filteredCharacters.length === 0 && (
+                  {slotCharacters.length === 0 && (
                     <span className="col-span-5 text-[10px] text-slate-500 text-center py-3">No matches</span>
                   )}
                 </div>

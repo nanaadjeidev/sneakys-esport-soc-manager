@@ -303,7 +303,7 @@ export function buildGameConfig(trial) {
  * @param {number} userId - User performing the action
  * @returns {Promise<{ fullHistory: Array, updatedLobbyState: object }>}
  */
-export async function processRoundRatings(db, lobbyState, trialSessionId, userId) {
+export async function processRoundRatings(db, lobbyState, trialSessionId, userId, demoRatings = null) {
   const lobbies = lobbyState.lobbies || [];
   const currentRound = lobbyState.currentRound || 1;
 
@@ -387,10 +387,20 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
     }
   }
 
-  // Get current ratings from DB
+  // Get current ratings — from demo_players map (demo sessions) or TrialSignup (real sessions)
   const playerIds = Array.from(playerIdsInMatches);
   let currentRatingsMap = new Map();
-  if (playerIds.length > 0) {
+  if (demoRatings) {
+    for (const id of playerIds) {
+      const p = demoRatings.get(id);
+      currentRatingsMap.set(id, {
+        playerId: id,
+        playerName: p?.name || 'Unknown',
+        currentRating: p?.rating ?? null,
+        roleRatings: p?.role_ratings ?? null,
+      });
+    }
+  } else if (playerIds.length > 0) {
     const ratingsResult = await db.query(
       `SELECT signup_id, player_name, rating, role_ratings FROM TrialSignup
        WHERE signup_id = ANY($1)`,
@@ -418,12 +428,14 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
     currentRatings,
   });
 
-  // Write updated ratings to DB
-  for (const { playerId, newRating, roleRatings } of updatedRatings) {
-    await db.query(
-      'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
-      [newRating, JSON.stringify(roleRatings), playerId]
-    );
+  // Write updated ratings back — skip for demo sessions (caller persists via demo_players)
+  if (!demoRatings) {
+    for (const { playerId, newRating, roleRatings } of updatedRatings) {
+      await db.query(
+        'UPDATE TrialSignup SET rating = $1, role_ratings = $2 WHERE signup_id = $3',
+        [newRating, JSON.stringify(roleRatings), playerId]
+      );
+    }
   }
 
   // Backfill ratingAfter into history entries
@@ -459,5 +471,5 @@ export async function processRoundRatings(db, lobbyState, trialSessionId, userId
     [JSON.stringify(updatedLobbyState), trialSessionId]
   );
 
-  return { fullHistory, updatedLobbyState };
+  return { fullHistory, updatedLobbyState, updatedRatings };
 }

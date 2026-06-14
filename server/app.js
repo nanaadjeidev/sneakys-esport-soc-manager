@@ -601,13 +601,18 @@ export async function createApp({
   const helpScreenshotsDir = process.env.HELP_SCREENSHOTS_DIR
     ? path.resolve(process.env.HELP_SCREENSHOTS_DIR)
     : path.join(publicPath, 'help-screenshots');
+  const charactersDir = process.env.CHARACTERS_DIR
+    ? path.resolve(process.env.CHARACTERS_DIR)
+    : path.join(publicPath, 'characters');
   fs.mkdirSync(uploadsDir, { recursive: true });
   fs.mkdirSync(logosDir, { recursive: true });
   fs.mkdirSync(helpScreenshotsDir, { recursive: true });
+  fs.mkdirSync(charactersDir, { recursive: true });
   // More-specific routes take precedence over the generic /public handler
   app.use('/public/uploads', express.static(uploadsDir));
   app.use('/public/logos', express.static(logosDir));
   app.use('/public/help-screenshots', express.static(helpScreenshotsDir));
+  app.use('/public/characters', express.static(charactersDir));
   app.use('/public', express.static(publicPath));
 
   app.get('/api/health', (req, res) => {

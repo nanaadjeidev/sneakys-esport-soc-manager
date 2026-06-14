@@ -22,6 +22,7 @@ const CharacterBody = z.object({
   character_name: z.string().min(1),
   character_type: z.string().optional().nullable(),
   icon_url: z.string().optional().nullable(),
+  icon_main_url: z.string().optional().nullable(),
   display_order: z.coerce.number().int().optional(),
 });
 
@@ -59,6 +60,7 @@ router.get('/games/:game_id/characters', validate(GameIdParams, 'params'), async
         gc.character_name,
         gc.character_type,
         gc.icon_url,
+        gc.icon_main_url,
         gc.is_active,
         gc.display_order,
         gc.created_at,
@@ -83,7 +85,7 @@ router.get('/games/:game_id/characters', validate(GameIdParams, 'params'), async
  */
 router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), validate(CharacterBody), async (req, res) => {
   const { game_id } = req.params;
-  const { character_name, character_type, icon_url, display_order } = req.body;
+  const { character_name, character_type, icon_url, icon_main_url, display_order } = req.body;
 
   try {
     // Check if game exists
@@ -105,15 +107,17 @@ router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), vali
         character_name,
         character_type,
         icon_url,
+        icon_main_url,
         display_order,
         is_active
-      ) VALUES ($1, $2, $3, $4, $5, TRUE)
-      RETURNING character_id, character_name, character_type, icon_url, display_order, is_active, created_at`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+      RETURNING character_id, character_name, character_type, icon_url, icon_main_url, display_order, is_active, created_at`,
       [
         game_id,
         character_name.trim(),
         character_type?.trim() || null,
         icon_url?.trim() || null,
+        icon_main_url?.trim() || null,
         display_order || 0
       ]
     );
@@ -145,7 +149,7 @@ router.post('/games/:game_id/characters', validate(GameIdParams, 'params'), vali
  */
 router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.merge(CharacterIdParams), 'params'), validate(CharacterUpdateBody), async (req, res) => {
   const { game_id, character_id } = req.params;
-  const { character_name, character_type, icon_url, display_order, is_active } = req.body;
+  const { character_name, character_type, icon_url, icon_main_url, display_order, is_active } = req.body;
 
   try {
     // Get existing character data
@@ -186,6 +190,12 @@ router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.mer
       paramCount++;
     }
 
+    if (icon_main_url !== undefined) {
+      updates.push(`icon_main_url = $${paramCount}`);
+      values.push(icon_main_url?.trim() || null);
+      paramCount++;
+    }
+
     if (display_order !== undefined) {
       updates.push(`display_order = $${paramCount}`);
       values.push(display_order);
@@ -210,7 +220,7 @@ router.put('/games/:game_id/characters/:character_id', validate(GameIdParams.mer
       `UPDATE GameCharacter
        SET ${updates.join(', ')}
        WHERE character_id = $${paramCount} AND game_id = $${paramCount + 1}
-       RETURNING character_id, character_name, character_type, icon_url, display_order, is_active, created_at`,
+       RETURNING character_id, character_name, character_type, icon_url, icon_main_url, display_order, is_active, created_at`,
       values
     );
 

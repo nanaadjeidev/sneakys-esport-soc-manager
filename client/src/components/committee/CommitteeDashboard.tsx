@@ -64,6 +64,7 @@ const CommitteeDashboard = () => {
   const [contactBannerDismissed, setContactBannerDismissed] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [showRoleSetupWizard, setShowRoleSetupWizard] = useState(false);
+  const [pendingTemplate, setPendingTemplate] = useState<any>(null);
 
   // Fetch support server invite/membership once on mount
   useEffect(() => {
@@ -727,8 +728,8 @@ const CommitteeDashboard = () => {
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} isAdmin={permissions.some((p: any) => p.permission_type === 'admin')} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
-          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
-          {activeTab === 'templates' && <TemplatesManagement />}
+          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} initialTemplate={pendingTemplate} onInitialTemplateConsumed={() => setPendingTemplate(null)} />}
+          {activeTab === 'templates' && <TemplatesManagement onUseTemplate={(t) => { setPendingTemplate(t); handleTabChange('trials'); }} />}
           {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
           {activeTab === 'page' && <div data-walkthrough="page-content"><UniversityPageManager uniId={activeUniId!} /></div>}

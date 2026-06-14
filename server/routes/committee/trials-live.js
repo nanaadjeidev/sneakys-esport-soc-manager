@@ -12,9 +12,30 @@ import { hasPermission } from '../../middleware/permissions.js';
 import logger from '../../utils/logger.js';
 import { ctx } from '../../utils/logContext.js';
 import { transformSignupsToPlayers, buildGameConfig, processRoundRatings } from '../../utils/trialHelpers.js';
-import { calculateRatingUpdates, generateRecommendations, generateFinalTeams } from '../../utils/trialRating.js';
+import { generateRecommendations, generateFinalTeams } from '../../utils/trialRating.js';
 
 const router = express.Router({ mergeParams: true });
+
+// Precision-weighted average of TrueSkill role ratings — mirrors transformSignupsToPlayers logic
+function computeDemoTrialRating(roleRatings) {
+  if (!roleRatings || Object.keys(roleRatings).length === 0) return null;
+  let sumWeightedMu = 0, sumPrecision = 0;
+  for (const { mu, sigma } of Object.values(roleRatings)) {
+    const precision = 1 / (sigma * sigma);
+    sumWeightedMu += mu * precision;
+    sumPrecision += precision;
+  }
+  return sumPrecision > 0 ? Math.max(0, Math.min(100, Math.round(sumWeightedMu / sumPrecision * 10) / 10)) : null;
+}
+
+// Derive a plausible starting trialRating from rank_order for demo players that have
+// not yet played any matches (rank_order runs 1=Bronze 3 → 16=Master).
+function demoRatingFromRank(rankOrder) {
+  if (rankOrder == null) return 50;
+  // Map 1–16 onto roughly 25–75, with slight jitter to avoid identical values
+  const base = 25 + (rankOrder / 16) * 50;
+  return Math.round(base * 10) / 10;
+}
 
 // --- Schemas ---
 const UniTrialParams = z.object({
@@ -57,7 +78,8 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
   try {
     const trialRes = await req.db.query(
       `SELECT ts.*, g.game_name, g.team_size, g.role_config, g.supports_characters,
-              u_starter.username AS started_by_name
+              u_starter.username AS started_by_name,
+              ts.is_demo, ts.demo_players
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
        LEFT JOIN "User" u_starter ON ts.started_by = u_starter.user_id
@@ -71,7 +93,35 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
     // Players and game config
-    const availablePlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    let availablePlayers;
+    if (trial.is_demo) {
+      const demoPlayers = Array.isArray(trial.demo_players) ? trial.demo_players : [];
+      availablePlayers = demoPlayers.map(p => {
+        // Use persisted role_ratings if this player has played rounds; otherwise
+        // derive a starting rating from rank_order so cards show something useful.
+        const trialRating = p.role_ratings
+          ? computeDemoTrialRating(p.role_ratings)
+          : demoRatingFromRank(p.rank_order);
+        return {
+          id: p.id,
+          name: p.name,
+          rank: p.rank,
+          roles: p.roles || [],
+          availability: 'Demo player',
+          roleComfort: {},
+          trialRating,
+          roleRatings: p.role_ratings || null,
+          mains: [],
+          gameRank: null,
+          rankOrder: p.rank_order || null,
+          discordId: null,
+          initialRating: trialRating,
+          notPresent: false,
+        };
+      });
+    } else {
+      availablePlayers = await transformSignupsToPlayers(req.db, parseInt(trial_session_id), trial);
+    }
     const gameConfig = buildGameConfig(trial);
 
     // Game characters with role data, shaped for LiveRatingPanel
@@ -337,6 +387,49 @@ router.post('/:trial_session_id/next-round', validate(UniTrialParams, 'params'),
       matchHistory: legacyState.matchHistory || [],
     };
 
+    if (trial.is_demo) {
+      const demoRatingsMap = new Map((trial.demo_players || []).map(p => [p.id, p]));
+      const { fullHistory, updatedRatings } = await processRoundRatings(
+        req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId, demoRatingsMap
+      );
+
+      // Persist updated TrueSkill ratings back into demo_players JSONB
+      const ratingUpdateMap = new Map(updatedRatings.map(r => [r.playerId, r]));
+      const updatedDemoPlayers = (trial.demo_players || []).map(p => {
+        const update = ratingUpdateMap.get(p.id);
+        return update ? { ...p, rating: update.newRating, role_ratings: update.roleRatings } : p;
+      });
+      await req.db.query('UPDATE TrialSession SET demo_players = $1 WHERE trial_session_id = $2',
+        [JSON.stringify(updatedDemoPlayers), trial_session_id]);
+
+      const nextRound = state.current_round + 1;
+      await req.db.query('UPDATE TrialSession SET current_round = $1 WHERE trial_session_id = $2', [nextRound, trial_session_id]);
+      await req.db.query('UPDATE TrialLobbyState SET current_round = $1, updated_at = NOW() WHERE trial_session_id = $2', [nextRound, trial_session_id]);
+
+      const mappedPlayers = updatedDemoPlayers.map(p => {
+        const trialRating = p.role_ratings
+          ? computeDemoTrialRating(p.role_ratings)
+          : demoRatingFromRank(p.rank_order);
+        return {
+          id: p.id, name: p.name, rank: p.rank, roles: p.roles || [],
+          availability: 'Not specified', roleComfort: {}, mains: [], gameRank: null,
+          rankOrder: p.rank_order || null, discordId: null, initialRating: trialRating, notPresent: false,
+          trialRating,
+          roleRatings: p.role_ratings || null,
+        };
+      });
+      const gameConfig = buildGameConfig(trial);
+      const { lobbies: recommendedLobbies } = generateRecommendations({
+        players: mappedPlayers.filter(p => !p.notPresent),
+        matchHistory: fullHistory,
+        gameConfig,
+        lobbyCount: trial.lobby_count || 1,
+        currentRound: nextRound,
+        maxRounds: trial.max_rounds || null,
+      });
+      return res.json({ success: true, currentRound: nextRound, recommendedLobbies, updatedPlayers: mappedPlayers, matchHistory: fullHistory });
+    }
+
     const { fullHistory } = await processRoundRatings(req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId);
 
     const nextRound = state.current_round + 1;
@@ -400,14 +493,19 @@ router.post('/:trial_session_id/save-teams', validate(UniTrialParams, 'params'),
 
   try {
     const trialCheck = await req.db.query(
-      'SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      'SELECT game_id, is_demo FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
       [trial_session_id, uni_id]
     );
     if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
-    const { game_id } = trialCheck.rows[0];
+    const { game_id, is_demo } = trialCheck.rows[0];
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // Demo sessions have no real players — return success without creating teams
+    if (is_demo) {
+      return res.json({ success: true, createdTeams: [], warnings: ['Demo session: teams are not persisted.'] });
+    }
 
     // Resolve all signup IDs to user_ids in one query
     const allSignupIds = teams.flatMap(t => t.players.map(p => p.signupId));
@@ -534,6 +632,65 @@ router.post('/:trial_session_id/finish-trial', validate(UniTrialParams, 'params'
 
     const stateRes = await req.db.query('SELECT * FROM TrialLobbyState WHERE trial_session_id = $1', [trial_session_id]);
     const state = stateRes.rows[0] || null;
+
+    if (trial.is_demo) {
+      let updatedDemoPlayers = trial.demo_players || [];
+      if (state) {
+        const legacyState = trial.lobby_state || {};
+        const lobbyStateObj = {
+          lobbies: legacyState.lobbies || state.lobbies || [],
+          currentRound: state.current_round || 1,
+          matchHistory: legacyState.matchHistory || [],
+        };
+        const demoRatingsMap = new Map(updatedDemoPlayers.map(p => [p.id, p]));
+        const { updatedRatings } = await processRoundRatings(
+          req.db, lobbyStateObj, parseInt(trial_session_id), req.session.userId, demoRatingsMap
+        );
+        const ratingUpdateMap = new Map(updatedRatings.map(r => [r.playerId, r]));
+        updatedDemoPlayers = updatedDemoPlayers.map(p => {
+          const update = ratingUpdateMap.get(p.id);
+          return update ? { ...p, rating: update.newRating, role_ratings: update.roleRatings } : p;
+        });
+        await req.db.query('UPDATE TrialSession SET demo_players = $1 WHERE trial_session_id = $2',
+          [JSON.stringify(updatedDemoPlayers), trial_session_id]);
+      }
+
+      const mappedPlayers = updatedDemoPlayers.map(p => {
+        const trialRating = p.role_ratings
+          ? computeDemoTrialRating(p.role_ratings)
+          : demoRatingFromRank(p.rank_order);
+        return {
+          id: p.id, name: p.name, rank: p.rank, roles: p.roles || [],
+          availability: 'Not specified', roleComfort: {}, mains: [], gameRank: null,
+          rankOrder: p.rank_order || null, discordId: null, initialRating: trialRating, notPresent: false,
+          trialRating,
+          roleRatings: p.role_ratings || null,
+        };
+      });
+
+      const rankRes = await req.db.query(
+        'SELECT MAX(rank_order) AS max_rank_order FROM GameRank WHERE game_id = $1',
+        [trial.game_id]
+      );
+      const maxRankOrder = rankRes.rows[0]?.max_rank_order || null;
+      const normalisedDemoMetricScores = {};
+      for (const [playerId, val] of Object.entries(metricScores)) {
+        normalisedDemoMetricScores[parseInt(playerId)] = typeof val === 'object' && val !== null
+          ? (val.avg ?? val.score ?? 0)
+          : Number(val) || 0;
+      }
+      const gameConfig = buildGameConfig(trial);
+      const { teams: finalTeams } = generateFinalTeams({
+        players: mappedPlayers.filter(p => !p.notPresent),
+        teamSize: gameConfig.teamSize,
+        roleSlots: gameConfig.roleSlots || null,
+        rankBias: trial.rank_bias ?? 0,
+        maxRankOrder,
+        metricScores: normalisedDemoMetricScores,
+        metricWeight,
+      });
+      return res.json({ success: true, updatedPlayers: mappedPlayers, matchHistory: (trial.lobby_state || {}).matchHistory || [], finalTeams });
+    }
 
     // Process final round ratings if there is an active lobby state
     let fullHistory = (trial.lobby_state || {}).matchHistory || [];

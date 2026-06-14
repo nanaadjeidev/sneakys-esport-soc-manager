@@ -14,6 +14,7 @@ import trialsRouter from './committee/trials.js';
 import trialsConductRouter from './committee/trials-conduct.js';
 import trialsLiveRouter from './committee/trials-live.js';
 import trialsSignupsRouter from './committee/trials-signups.js';
+import trialsDemoRouter from './committee/trials-demo.js';
 import pageRouter from './committee/page.js';
 import welfareRouter from './committee/welfare.js';
 import eventsRouter from './committee/events.js';
@@ -59,6 +60,9 @@ router.use('/:uni_id', eventsRouter);
 router.use('/:uni_id', meetingsRouter);
 
 // Trials have specific nested paths under /:uni_id/trials
+// Demo router must be mounted before the main trials router so /demo/* paths
+// are matched before the /:trial_session_id param routes.
+router.use('/:uni_id/trials/demo', trialsDemoRouter);
 router.use('/:uni_id/trials', trialsRouter);
 router.use('/:uni_id/trials', trialsConductRouter);
 router.use('/:uni_id/trials', trialsLiveRouter);
