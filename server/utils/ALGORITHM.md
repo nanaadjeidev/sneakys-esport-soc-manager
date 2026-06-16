@@ -98,7 +98,7 @@ has role-specific ratings (μᵢ, σᵢ):
     c² = Σᵢ (σᵢ² + β²)    for ALL players (both teams)
     c  = √(c²)
 
-### Step 2: Compute normalized performance difference
+### Step 2: Compute normalised performance difference
 
     t = (Σ μ_winners − Σ μ_losers) / c
 
@@ -180,7 +180,7 @@ Per-role ratings are stored as JSONB on the `TrialSignup` table:
 
 ---
 
-## Information-Maximizing Recommendations
+## Information-Maximising Recommendations
 
 The recommendation engine suggests matchups that **maximise the information
 gained** about players' skill levels.

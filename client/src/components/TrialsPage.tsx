@@ -644,7 +644,7 @@ const TrialsPage: React.FC = () => {
         if (data.lobbyState.moveOrganisers != null) setMoveOrganisers(!!data.lobbyState.moveOrganisers);
       }
 
-      // Initialize lobbies from saved state or create empty ones.
+      // Initialise lobbies from saved state or create empty ones.
       // Must check .length > 0 - [] is truthy but means no assignments yet.
       if (data.lobbyState && data.lobbyState.lobbies && data.lobbyState.lobbies.length > 0) {
         setLobbies(data.lobbyState.lobbies);
@@ -1994,7 +1994,7 @@ const TrialsPage: React.FC = () => {
   // Determine if this is the final round
   const isFinalRound = maxRounds != null && currentRound >= maxRounds;
 
-  // Max rank order across all players (for rank normalization in score breakdown)
+  // Max rank order across all players (for rank normalisation in score breakdown)
   const maxRankOrder = React.useMemo(() => {
     let max = 0;
     for (const p of allUnassignedPlayers) {

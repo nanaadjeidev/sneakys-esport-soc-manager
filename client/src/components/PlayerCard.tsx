@@ -121,7 +121,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     ? getPlayerComfortForRole(player, roleSlot)
     : (player.comfort ? player.comfort * 2 : 5);
 
-  // Get comfort color based on 1-10 scale
+  // Get comfort colour based on 1-10 scale
   const getComfortColor = (level: number): string => {
     if (level <= 3) return 'bg-red-500';
     if (level <= 5) return 'bg-orange-500';
@@ -130,7 +130,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     return 'bg-green-500';
   };
 
-  // Get rating color (1-100 scale)
+  // Get rating colour (1-100 scale)
   const getRatingColor = (rating: number | null | undefined): string => {
     if (rating == null || typeof rating !== 'number') return 'text-slate-400';
     if (rating >= 90) return 'text-green-400';
@@ -140,7 +140,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     return 'text-red-400';
   };
 
-  // Get confidence dot color based on average sigma
+  // Get confidence dot colour based on average sigma
   const getConfidenceColor = (): string | null => {
     if (!player.roleRatings || Object.keys(player.roleRatings).length === 0) return null;
     const sigmas = Object.values(player.roleRatings).map(rr => rr.sigma);
@@ -163,7 +163,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
     ? Object.values(player.roleRatings).reduce((sum, rr) => sum + (rr.matchesInRole || 0), 0)
     : 0;
 
-  // Get sigma text color based on value
+  // Get sigma text colour based on value
   const getSigmaColor = (sigma: number): string => {
     if (sigma < 8) return 'text-green-400';
     if (sigma < 12) return 'text-yellow-400';
@@ -211,7 +211,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
 
   const displayRoles = getBestRoles();
 
-  // Get team-specific colors with purple/cyan theme
+  // Get team-specific colours with purple/cyan theme
   const borderColor = {
     blue: 'hover:border-cyan-400',
     orange: 'hover:border-purple-400',

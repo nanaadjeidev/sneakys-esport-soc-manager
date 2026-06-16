@@ -917,7 +917,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                       style={{ accentColor: homeTheme.accents.primary }}
                     />
                     <span className="text-sm" style={{ color: homeTheme.text.primary }}>
-                      Customize roles
+                      Customise roles
                     </span>
                   </label>
                 </div>
@@ -1296,7 +1296,7 @@ const CreateTrialModal: React.FC<CreateTrialModalProps> = ({ isOpen, onClose, un
                     Signup Questions
                   </label>
                   <p className="text-xs mt-1" style={{ color: homeTheme.text.muted }}>
-                    Customize what information you want to collect from applicants. Edit, remove, or add questions as needed.
+                    Customise what information you want to collect from applicants. Edit, remove, or add questions as needed.
                   </p>
                 </div>
                 <button

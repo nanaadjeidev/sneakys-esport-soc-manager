@@ -1,5 +1,5 @@
 /**
- * Committee-scoped authorization middleware.
+ * Committee-scoped authorisation middleware.
  *
  * These functions are used by committee sub-routes and discord-integration routes
  * to enforce committee membership and president-level access.

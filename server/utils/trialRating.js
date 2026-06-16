@@ -1,7 +1,7 @@
 /**
  * Trial Rating & Recommendation Engine
  *
- * Per-role TrueSkill rating updates and information-maximizing match
+ * Per-role TrueSkill rating updates and information-maximising match
  * recommendations. See ALGORITHM.md for the full mathematical derivation.
  */
 
@@ -109,7 +109,7 @@ export function calculateRatingUpdates({ matchHistory, currentRatings }) {
 // ─── Recommendations ─────────────────────────────────────────────────────────
 
 /**
- * Generate information-maximizing team recommendations for the next round.
+ * Generate information-maximising team recommendations for the next round.
  *
  * @param {Object} params
  * @param {Array} params.players      - All players with roleRatings, roleComfort, etc.

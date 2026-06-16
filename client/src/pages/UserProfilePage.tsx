@@ -163,7 +163,7 @@ const BrandIcon = ({ path, hex, size = 16 }: { path?: string; hex: string; size?
   );
 };
 
-// Colored circle badge for platforms without an SVG (Nintendo, Splatoon)
+// Coloured circle badge for platforms without an SVG (Nintendo, Splatoon)
 const LetterBadge = ({ letter, hex }: { letter: string; hex: string }) => (
   <span className="inline-flex items-center justify-center rounded-full font-bold text-white text-xs"
     style={{ width: 20, height: 20, backgroundColor: hex, flexShrink: 0 }}>

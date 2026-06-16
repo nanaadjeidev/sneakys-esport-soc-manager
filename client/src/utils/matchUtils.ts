@@ -64,7 +64,7 @@ export function canAssignPlayerToSlot(player: Player | null, slot: PlayerSlot): 
     return false; // Can't assign null player
   }
 
-  // Normalize role names for comparison
+  // Normalise role names for comparison
   const normalizedPlayerRoles = player.roles.map(r => r.toLowerCase().trim());
   const normalizedSlotRole = slot.role.toLowerCase().trim();
 

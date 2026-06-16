@@ -177,7 +177,7 @@
 
 ### Improvements
 
-- Committee member cards on public university pages now center more cleanly when a row is not full.
+- Committee member cards on public university pages now centre more cleanly when a row is not full.
 - New and existing university page sections now use more consistent heading alignment and content widths across the public page.
 - Destructive actions across committee and admin flows now use the platform dialog system instead of browser-native alerts and confirms for a more consistent client experience.
 

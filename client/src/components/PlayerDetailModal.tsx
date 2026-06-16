@@ -145,7 +145,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const scoreBreakdown = React.useMemo(() => {
     const trialScore = player.trialRating ?? 50;
 
-    // Rank normalization: (rankOrder / maxRankOrder) * 100
+    // Rank normalisation: (rankOrder / maxRankOrder) * 100
     let rankScore: number | null = null;
     if (rankBias > 0 && player.rankOrder != null && maxRankOrder) {
       rankScore = (player.rankOrder / maxRankOrder) * 100;
@@ -251,7 +251,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     setEditingNote(false);
   }, [onSaveNote, player.id, localNote]);
 
-  // Rating color helpers
+  // Rating colour helpers
   const getRatingColor = (rating: number | null | undefined): string => {
     if (rating == null) return 'text-slate-400';
     if (rating >= 90) return 'text-green-400';

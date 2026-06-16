@@ -53,7 +53,7 @@ const CharacterRoleMappingModal: React.FC<CharacterRoleMappingModalProps> = ({
     }
   }, [isOpen, gameId]);
 
-  // Initialize mappings when modal opens
+  // Initialise mappings when modal opens
   useEffect(() => {
     if (isOpen) {
       // Start with initial mappings or empty
