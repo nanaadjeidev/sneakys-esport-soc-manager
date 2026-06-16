@@ -57,6 +57,7 @@ interface Signup {
   custom_responses?: Record<string, any>;
   no_show?: boolean;
   no_show_marked_at?: string | null;
+  initial_seeding?: number | null;
 }
 
 interface Stats {
@@ -177,7 +178,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       let cmp = 0;
       switch (sortBy) {
         case 'rating':
-          cmp = (b.rating ?? 0) - (a.rating ?? 0);
+          // Sort by pre-trial evaluation (initial_seeding) when available; fall back to rating
+          cmp = (b.initial_seeding ?? b.rating ?? 0) - (a.initial_seeding ?? a.rating ?? 0);
           break;
         case 'name':
           cmp = a.player_name.localeCompare(b.player_name);
@@ -583,7 +585,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           </div>
           <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
             <p className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{stats.average_rating || '-'}</p>
-            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Rating</p>
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Evaluation</p>
           </div>
         </div>
       )}
@@ -771,7 +773,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
             }}
           >
             <option value="signup_date">Sign-up Date</option>
-            <option value="rating">Rating</option>
+            <option value="rating">Pre-Trial Evaluation</option>
             <option value="rank">Rank (Highest First)</option>
             <option value="name">Name</option>
           </select>
@@ -981,13 +983,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </div>
               </div>
 
-              {/* Rating (1-10 slider + number input) */}
-              {(() => {
+              {/* Rating section — editable pre-trial evaluation when open; read-only when trial is live or closed */}
+              {trial?.status === 'open' ? (() => {
                 const displayRating = pendingRatings[signup.signup_id] ?? signup.rating;
                 const ratingValue = Number(displayRating) || 5;
                 return (
                   <div className="mb-4">
-                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
+                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Pre-Trial Evaluation</p>
                     <div className="flex items-center gap-3 flex-wrap">
                       <input
                         type="range"
@@ -1028,7 +1030,24 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     </div>
                   </div>
                 );
-              })()}
+              })() : signup.initial_seeding != null ? (
+                <div className="mb-4">
+                  <p className="text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Pre-Trial Evaluation</p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-lg font-bold px-3 py-1 rounded-lg"
+                      style={{
+                        color: getRatingColor(Number(signup.initial_seeding)),
+                        backgroundColor: `${getRatingColor(Number(signup.initial_seeding))}22`,
+                        border: `1px solid ${getRatingColor(Number(signup.initial_seeding))}44`,
+                      }}
+                    >
+                      {Number(signup.initial_seeding).toFixed(1)}
+                    </span>
+                    <span className="text-xs" style={{ color: homeTheme.text.muted }}>/ 10</span>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">

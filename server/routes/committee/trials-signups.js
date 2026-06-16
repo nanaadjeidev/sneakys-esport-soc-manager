@@ -85,14 +85,16 @@ router.get('/:trial_session_id/signups', validate(UniTrialParams, 'params'), asy
 
     // Enrich signups with character_details and compute stats
     let pending = 0, accepted = 0, rejected = 0, waitlist = 0;
-    let ratingSum = 0, ratingCount = 0;
+    let seedingSum = 0, seedingCount = 0;
 
     const signups = result.rows.map(signup => {
       if (signup.status === 'pending') pending++;
       else if (signup.status === 'accepted') accepted++;
       else if (signup.status === 'rejected') rejected++;
       else if (signup.status === 'waitlist') waitlist++;
-      if (signup.rating != null) { ratingSum += parseFloat(signup.rating); ratingCount++; }
+      // Average pre-trial evaluation (initial_seeding); fall back to rating for signups not yet seeded
+      const seedVal = signup.initial_seeding ?? signup.rating;
+      if (seedVal != null) { seedingSum += parseFloat(seedVal); seedingCount++; }
 
       const customResp = signup.custom_responses || {};
 
@@ -150,7 +152,7 @@ router.get('/:trial_session_id/signups', validate(UniTrialParams, 'params'), asy
       accepted,
       rejected,
       waitlist,
-      average_rating: ratingCount > 0 ? (ratingSum / ratingCount).toFixed(2) : null,
+      average_rating: seedingCount > 0 ? (seedingSum / seedingCount).toFixed(2) : null,
     };
 
     res.json({ signups, stats });
