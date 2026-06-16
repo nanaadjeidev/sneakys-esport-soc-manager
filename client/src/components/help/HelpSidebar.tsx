@@ -26,8 +26,14 @@ const Node = ({ node, selectedSlug, onSelect, depth }: NodeProps) => {
     <li>
       <button
         onClick={() => {
+          if (hasChildren) {
+            if (isSelected) {
+              setOpen(o => !o);
+            } else {
+              setOpen(true);
+            }
+          }
           onSelect(node.slug);
-          if (hasChildren) setOpen(o => !o);
         }}
         className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-sm transition-colors ${
           isSelected

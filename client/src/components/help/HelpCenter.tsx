@@ -130,7 +130,12 @@ const HelpCenter = ({ embedded = false }: Props) => {
 
         <div className="p-6 sm:p-8 max-w-4xl">
           {activeTopic ? (
-            <TopicRenderer topic={activeTopic} screenshotNumbers={screenshotNumbers} onNavigate={handleSelect} />
+            <TopicRenderer
+              topic={activeTopic}
+              subTopics={(activeTopic as HelpTopicTree).children ?? []}
+              screenshotNumbers={screenshotNumbers}
+              onNavigate={handleSelect}
+            />
           ) : (
             <p className="text-gray-400 dark:text-gray-500">Select a topic from the sidebar to get started.</p>
           )}
