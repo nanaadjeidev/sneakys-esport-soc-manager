@@ -57,7 +57,8 @@ VALUES (
   '[]'::jsonb,
   2,
   true
-);
+)
+ON CONFLICT (slug) DO NOTHING;
 
 -- 3. Strip the Adjust modal steps (0-based indices 4 & 5) and math_blocks from autoassign.
 --    WITH ORDINALITY is 1-based, so indices 4 and 5 (0-based) = positions 5 and 6 (1-based).
@@ -69,7 +70,7 @@ SET
     WHERE idx NOT IN (5, 6)
   ),
   math_blocks = '[]'::jsonb
-WHERE slug = 'trials.live.autoassign';
+WHERE slug = 'trials.live.autoassign' AND math_blocks != '[]'::jsonb;
 
 -- 4. Add cross-link in the "Unassigned players panel" step of trials.live.interface.
 --    That step is at 0-based index 3, which is 1-based position 4 with ORDINALITY.
