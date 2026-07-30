@@ -615,8 +615,13 @@ export async function createApp({
   app.use('/public/characters', express.static(charactersDir));
   app.use('/public', express.static(publicPath));
 
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', message: 'Server is running' });
+  app.get('/api/health', async (req, res) => {
+    try {
+      await req.db.query('SELECT 1');
+      res.json({ status: 'ok' });
+    } catch {
+      res.status(503).json({ status: 'error', error: 'Database unreachable' });
+    }
   });
 
   app.use(
