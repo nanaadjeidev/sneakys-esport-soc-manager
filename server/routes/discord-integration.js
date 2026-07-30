@@ -301,16 +301,19 @@ router.get('/committee-channels', requireCommitteeMember, async (req, res) => {
     await guild.channels.fetch().catch(() => null);
 
     const textChannels = [];
+    const voiceChannels = [];
     const forumChannels = [];
     for (const [, ch] of guild.channels.cache) {
       if (ch.type === 0 || ch.type === 5) textChannels.push({ id: ch.id, name: ch.name });
+      else if (ch.type === 2) voiceChannels.push({ id: ch.id, name: ch.name, parentId: ch.parentId ?? null });
       else if (ch.type === 15) forumChannels.push({ id: ch.id, name: ch.name });
     }
     const byName = (a, b) => a.name.localeCompare(b.name);
     textChannels.sort(byName);
+    voiceChannels.sort(byName);
     forumChannels.sort(byName);
 
-    res.json({ textChannels, forumChannels, guildId, guildName: guild.name });
+    res.json({ textChannels, voiceChannels, forumChannels, guildId, guildName: guild.name });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch committee channels' });
   }
