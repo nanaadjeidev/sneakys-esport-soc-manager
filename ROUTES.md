@@ -374,7 +374,10 @@ Base path: `/api/committee/:uni_id/trials`
 | `GET` | `/api/committee/:uni_id/trials/signups/:signup_id` | Session, committee member | Returns one signup with detailed committee-facing data. |
 | `POST` | `/api/committee/:uni_id/trials/signups/:signup_id/comments` | Session, committee member | Adds a committee comment to a signup. |
 | `PUT` | `/api/committee/:uni_id/trials/signups/:signup_id` | Session, committee member | Updates a signup's committee-managed fields. |
-| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/manual` | Session, committee member | Creates a manual signup entry without the public signup flow. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/manual` | Session, committee member (`manage_teams`) | Creates a manual signup entry without the public signup flow. Requires an email or Discord username; returns `409` if the email is already on the trial. |
+| `GET` | `/api/committee/:uni_id/trials/:trial_session_id/discord-roles` | Session, committee member (`manage_teams`) | Lists roles in the trial's Discord server for filtering the member picker. |
+| `GET` | `/api/committee/:uni_id/trials/:trial_session_id/discord-members` | Session, committee member (`manage_teams`) | Searches the trial's Discord server members. Query: `q`, `role_id`, `limit` (max 100). Flags members already on the trial or with a platform account. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/discord` | Session, committee member (`manage_teams`) | Adds up to 50 Discord server members to a trial without platform accounts. Membership is verified server-side; returns `added` and `skipped` (`already_added`, `not_in_server`). |
 
 ### Committee Trial Live Operations
 

@@ -8,8 +8,9 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 
 - Manages universities, users, committee roles, and society configuration
 - Runs committee workflows for teams, meetings, events, page content, and welfare tickets with subject profiles, evidence file uploads, multi-profile linking, Discord thread creation, and a shareable anonymous submission form
-- Supports full trial lifecycle management from signup to live lobbies and final team export
+- Supports full trial lifecycle management from signup to live lobbies and final team export, including adding Discord server members to trials without platform accounts
 - Includes guided committee setup and demo trial walkthroughs to help new societies learn the platform
+- Provides a public Help Centre with step-by-step guides and screenshots, editable by platform admins
 - Provides reusable trial templates with custom fields, role mappings, and sharing workflows
 - Supports public-facing university pages with articles, achievements, events, committee listings, member listings, linked contact methods, and a public changelog view surfaced through the site
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
