@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDialog } from '../../contexts/DialogContext';
 import homeTheme from '../../config/homeTheme';
@@ -47,6 +48,7 @@ interface TaskManagementProps {
 
 const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -54,6 +56,26 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [committeeMembers, setCommitteeMembers] = useState<CommitteeMember[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+
+  // Deep-link: highlight and scroll to a specific task from the URL
+  const highlightTaskId = Number(searchParams.get('task')) || null;
+  const didScrollRef = useRef(false);
+
+  useEffect(() => {
+    if (!highlightTaskId || isLoading || didScrollRef.current) return;
+    const el = document.getElementById(`task-card-${highlightTaskId}`);
+    if (el) {
+      didScrollRef.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Clear the task param after 3 s so the highlight fades naturally
+      const t = setTimeout(() => {
+        const next = new URLSearchParams(searchParams.toString());
+        next.delete('task');
+        setSearchParams(next, { replace: true });
+      }, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [highlightTaskId, isLoading, tasks]);
 
   useEffect(() => {
     fetchTasks();
@@ -238,6 +260,7 @@ const TaskManagement = ({ uniId, canManage }: TaskManagementProps) => {
               currentUserId={user?.user_id || 0}
               committeeMembers={committeeMembers}
               roles={roles}
+              highlighted={task.task_id === highlightTaskId}
             />
           ))}
         </div>
@@ -268,9 +291,10 @@ interface TaskCardProps {
   currentUserId: number;
   committeeMembers: CommitteeMember[];
   roles: Role[];
+  highlighted?: boolean;
 }
 
-const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers, roles }: TaskCardProps) => {
+const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMembers, roles, highlighted }: TaskCardProps) => {
   const dialog = useDialog();
   const [updating, setUpdating] = useState(false);
   const [editingTask, setEditingTask] = useState(false);
@@ -316,10 +340,12 @@ const TaskCard = ({ task, onUpdate, uniId, canManage, currentUserId, committeeMe
 
   return (
     <div
+      id={`task-card-${task.task_id}`}
       className="rounded-xl border p-5 transition-all duration-200"
       style={{
         backgroundColor: homeTheme.background.secondary,
-        borderColor: `${homeTheme.accents.primary}22`,
+        borderColor: highlighted ? homeTheme.accents.primary : `${homeTheme.accents.primary}22`,
+        boxShadow: highlighted ? `0 0 0 2px ${homeTheme.accents.primary}66` : undefined,
       }}
     >
       <div className="flex items-start justify-between">

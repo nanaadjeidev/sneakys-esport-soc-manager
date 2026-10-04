@@ -92,18 +92,28 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
     prevIsOpen.current = isOpen;
   }, [isOpen, match, unassignedPlayers]);
 
-  // Get player's skill value for sorting/balancing (0-100 scale)
+  // Normalise game rank_order to 0-100 relative to the highest-ranked player
+  // visible in this modal (both teams + unassigned). Using relative normalisation
+  // keeps the scale game-agnostic regardless of how many tiers a game has.
+  const maxRankOrder = useMemo(() => {
+    const allPlayers = [
+      ...workingMatch.teamA.slots.map(s => s.player),
+      ...workingMatch.teamB.slots.map(s => s.player),
+      ...workingUnassigned,
+    ].filter(Boolean) as Player[];
+    return Math.max(1, ...allPlayers.map(p => p.rankOrder ?? 0));
+  }, [workingMatch, workingUnassigned]);
+
+  // Skill value priority: TrueSkill (once match data exists) → game rank → seeding → 50.
+  // TrueSkill is only reliable after matches have been played; before that, game rank
+  // is a far better signal than the default mu of 50.
   const getPlayerSkillValue = (player: Player): number => {
-    // If the player has TrueSkill match data, use average mu across roles
     const roleRatings = player.roleRatings;
     if (roleRatings) {
-      const roles = Object.values(roleRatings);
-      const played = roles.filter(rr => rr.matchesInRole > 0);
-      if (played.length > 0) {
-        return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
-      }
+      const played = Object.values(roleRatings).filter(rr => rr.matchesInRole > 0);
+      if (played.length > 0) return played.reduce((sum, rr) => sum + rr.mu, 0) / played.length;
     }
-    // No match data yet - use pretrial seeding (1-10) mapped to 0-100 scale
+    if (player.rankOrder != null) return (player.rankOrder / maxRankOrder) * 100;
     if (player.trialRating != null) return player.trialRating * 10;
     return 50;
   };
@@ -525,7 +535,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
             {balanceRatings && balanceRatings.hasPlayers && (
               <div className="flex items-center gap-4 px-4 py-2 bg-slate-800/50 rounded-xl border border-slate-600/50 overflow-x-auto">
                 {/* Rank Balance */}
-                <div className="text-center" title={`Team A: ${balanceRatings.teamARating} | Team B: ${balanceRatings.teamBRating}`}>
+                <div className="text-center" title={`How evenly matched the teams are by skill rank.\nTeam A avg rank score: ${balanceRatings.teamARating} / 100\nTeam B avg rank score: ${balanceRatings.teamBRating} / 100\nEach point of difference costs 1 %. 100 % = perfectly even.`}>
                   <div className="text-xs text-slate-400 mb-0.5">Rank</div>
                   <div className={`text-lg font-bold ${
                     balanceRatings.rankBalance >= 80 ? 'text-emerald-400' :
@@ -538,9 +548,23 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
 
                 <div className="w-px h-8 bg-slate-600" />
 
-                {/* Comfort Balance */}
-                <div className="text-center" title={`Team A: ${balanceRatings.teamAComfort} | Team B: ${balanceRatings.teamBComfort}`}>
+                {/* Comfort — absolute average comfort across all assigned players */}
+                <div className="text-center" title={`Average role-comfort across all assigned players (0–10 per player, scaled to 100 %).\nTeam A avg: ${balanceRatings.teamAComfort} / 10\nTeam B avg: ${balanceRatings.teamBComfort} / 10\nLow = players are out of their preferred roles.`}>
                   <div className="text-xs text-slate-400 mb-0.5">Comfort</div>
+                  <div className={`text-lg font-bold ${
+                    balanceRatings.comfortScore >= 80 ? 'text-emerald-400' :
+                    balanceRatings.comfortScore >= 60 ? 'text-yellow-400' :
+                    'text-red-400'
+                  }`}>
+                    {balanceRatings.comfortScore}%
+                  </div>
+                </div>
+
+                <div className="w-px h-8 bg-slate-600" />
+
+                {/* Comfort Fairness — how evenly comfort is distributed between teams */}
+                <div className="text-center" title={`How evenly role-comfort is split between the two teams.\nTeam A avg: ${balanceRatings.teamAComfort} / 10\nTeam B avg: ${balanceRatings.teamBComfort} / 10\n100 % = both teams are equally comfortable. Each 0.1 difference costs 1 %.`}>
+                  <div className="text-xs text-slate-400 mb-0.5">Comfort Fairness</div>
                   <div className={`text-lg font-bold ${
                     balanceRatings.comfortBalance >= 80 ? 'text-emerald-400' :
                     balanceRatings.comfortBalance >= 60 ? 'text-yellow-400' :
@@ -553,7 +577,7 @@ export const ManualAdjustModal: React.FC<ManualAdjustModalProps> = ({
                 <div className="w-px h-8 bg-slate-600" />
 
                 {/* Overall Balance */}
-                <div className="text-center" title="Overall team balance score">
+                <div className="text-center" title={`Weighted overall score: 40 % Rank + 30 % Comfort Fairness + 30 % Comfort.\nRank: ${balanceRatings.rankBalance} % | Fairness: ${balanceRatings.comfortBalance} % | Comfort: ${balanceRatings.comfortScore} %`}>
                   <div className="text-xs text-slate-400 mb-0.5">Overall</div>
                   <div className={`text-lg font-bold ${
                     balanceRatings.overallBalance >= 80 ? 'text-emerald-400' :

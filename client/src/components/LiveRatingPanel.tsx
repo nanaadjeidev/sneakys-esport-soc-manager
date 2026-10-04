@@ -94,11 +94,6 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
   const teamASlots = useMemo(() => getTeamSlots(match.teamA), [match.teamA]);
   const teamBSlots = useMemo(() => getTeamSlots(match.teamB), [match.teamB]);
 
-  const filteredCharacters = useMemo(() => {
-    if (!characterSearch.trim()) return gameCharacters;
-    const q = characterSearch.toLowerCase();
-    return gameCharacters.filter(c => c.name.toLowerCase().includes(q));
-  }, [gameCharacters, characterSearch]);
 
   const handleSelectCharacter = (teamId: 'teamA' | 'teamB', slotId: string, character: PlayedCharacter | null) => {
     onSetPlayedCharacter?.(lobbyIndex, matchIndex, teamId, slotId, character);
@@ -129,7 +124,19 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
       : charFull?.primaryRole
         ? [charFull.primaryRole]
         : [];
-    const effectiveRoles = charRoles.length > 0 ? charRoles : [role];
+    // Always include the slot role so metrics tagged to it show regardless of character mapping name
+    const effectiveRoles = [...new Set([...charRoles, role])];
+
+    // Characters valid for this slot's role (Flex shows all; unmapped chars always show)
+    const slotCharacters = gameCharacters.filter(c => {
+      const isFlexSlot = role.toLowerCase() === 'flex';
+      const cRoles = c.roles?.length ? c.roles : c.primaryRole ? [c.primaryRole] : [];
+      const matchesRole = isFlexSlot || cRoles.length === 0 ||
+        cRoles.some(r => r.toLowerCase() === role.toLowerCase());
+      if (!matchesRole) return false;
+      if (!characterSearch.trim()) return true;
+      return c.name.toLowerCase().includes(characterSearch.toLowerCase());
+    });
 
     // Metrics that apply to at least one of the character's effective roles.
     // Comparison is case-insensitive because DB role_name is lowercase while
@@ -219,7 +226,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
                   autoFocus
                 />
                 <div className="grid grid-cols-5 gap-1 max-h-36 overflow-y-auto">
-                  {filteredCharacters.map(c => (
+                  {slotCharacters.map(c => (
                     <button
                       key={c.id}
                       onClick={() => handleSelectCharacter(teamId, slotId, { id: c.id, name: c.name, icon: c.icon })}
@@ -230,7 +237,7 @@ export const LiveRatingPanel: React.FC<LiveRatingPanelProps> = ({
                       <span className="text-[9px] text-slate-500 group-hover:text-slate-200 truncate w-full text-center leading-tight">{c.name}</span>
                     </button>
                   ))}
-                  {filteredCharacters.length === 0 && (
+                  {slotCharacters.length === 0 && (
                     <span className="col-span-5 text-[10px] text-slate-500 text-center py-3">No matches</span>
                   )}
                 </div>

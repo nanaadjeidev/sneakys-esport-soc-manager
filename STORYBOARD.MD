@@ -49,6 +49,8 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-04-18` | Test coverage phase: committee, admin, Discord and trials test suites fully refactored and expanded; `adminRoutes.test.js` split into focused per-area files; SQL indexes added for all high-traffic join columns (`145_add_missing_indexes.sql`); EXPLAIN ANALYZE query plan comments added to key routes; `v1.3.1-beta` |
 | `2026-04-19` to `2026-05-04` | Welfare system overhaul: subject profiles, evidence file uploads, multi-profile ticket linking with dual-enrollment support, Discord thread creation from the platform, `/welfare link` bot command, and a shareable anonymous public request form; welfare categories replaced with cheating and rule_breaking; auth reliability fixes; `v2.0.0` |
 | `2026-05-04` | Data protection additions: Privacy Policy page at `/privacy`, personal data export from Settings (covers profile, game profiles, teams, committee roles, trial signups, notifications, and template upvotes as JSON); `v2.1.0-beta` |
+| `2026-05-07` to `2026-07-30` | Committee tooling expansion: event visibility controls, meeting action items, attendance, minutes `.docx` export, public Help Centre with admin editor and screenshots, server-side demo trials, admin characters manager, British English pass, DB-probing health check |
+| `2026-10-04` | Discord member trial signups: committee can add Discord server members to trials from a searchable, role-filtered picker without platform accounts; trial voice automation falls back to the stored Discord ID; signup email made optional; `v2.1.0` |
 
 ## Major Feature Introduction Timeline
 
@@ -116,6 +118,10 @@ This section is useful if you need to explain not just "what phase happened when
 | Discord welfare thread creation from platform | `2026-04-19` | Committee can create a private Discord thread for a welfare case directly from the platform; the thread link is saved to the ticket |
 | `/welfare link` bot command | `2026-04-19` | Students can attach their Discord account to an open welfare request using the bot command, enabling identification without breaking submission anonymity |
 | Shareable anonymous welfare request form | `2026-04-19` | A public submission page is available so committees can share a direct link for welfare reports outside the main platform |
+| Meeting action items and minutes export | `2026-05-13` | Meetings track action items and attendance in real time, and minutes export to `.docx` with optional Discord posting |
+| Public Help Centre | `2026-06-08` | DB-backed help topics with an admin editor, step screenshots, and light/dark mode |
+| Server-side demo trials | `2026-06-15` | Committees can spin up demo trials populated with synthetic players to rehearse running a trial |
+| Discord member trial signups | `2026-10-04` | Committee adds Discord server members to trials from a role-filtered picker without platform accounts; voice-channel automation uses the stored Discord ID |
 
 ## Detailed Storyboard
 

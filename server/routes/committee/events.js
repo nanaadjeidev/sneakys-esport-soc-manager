@@ -56,7 +56,16 @@ const EventBody = z.object({
   title: z.string().min(1).max(200),
   description: z.string().optional().nullable(),
   event_date: z.string(),
-  location: z.string().optional().nullable(),
+  end_date: z.string().optional().nullable(),
+  location: z.string().max(200).optional().nullable(),
+  game_id: z.number().int().positive().optional().nullable(),
+  event_type: z.enum(['event', 'tournament', 'social', 'tryout']).optional(),
+  link_url: z.string().max(500).optional().nullable(),
+  is_visible: z.boolean().optional(),
+  is_members_only: z.boolean().optional(),
+  visible_to_outside: z.boolean().optional(),
+  create_discord_event: z.boolean().optional(),
+  source_discord_event_id: z.string().optional().nullable(),
 });
 
 /**
@@ -84,17 +93,31 @@ router.get('/page/events', getEventsHandler);
 router.post('/events', validate(EventBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
-  const { title, description, event_date, location } = req.body;
+  const {
+    title, description, event_date, end_date, location,
+    game_id, event_type, link_url,
+    is_visible = true, is_members_only = true, visible_to_outside = true,
+  } = req.body;
   try {
     const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
     if (!allowed) return res.status(403).json({ error: 'No permission' });
     const result = await req.db.query(
-      `INSERT INTO universityevent (uni_id, title, description, event_date, location, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [uni_id, title, description || null, event_date, location || null, req.session.userId]
+      `INSERT INTO universityevent
+         (uni_id, title, description, event_date, end_date, location,
+          game_id, event_type, link_url, is_visible, is_members_only, visible_to_outside, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING *`,
+      [
+        uni_id, title, description || null,
+        event_date, end_date || null, location || null,
+        game_id || null, event_type || 'event', link_url || null,
+        is_visible, is_members_only, visible_to_outside, req.session.userId,
+      ]
     );
     res.status(201).json({ event: result.rows[0] });
   } catch (error) {
-    res.status(500).json({ error: 'Failed' });
+    logger.error('committee.events.create_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to create event' });
   }
 });
 
@@ -103,13 +126,41 @@ router.post('/events', validate(EventBody), async (req, res) => {
  */
 router.put('/events/:id', validate(UniAndIdParams, 'params'), validate(EventBody.partial()), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
-  const { id } = req.params;
-  const { title, description, event_date, location } = req.body;
+  const { uni_id, id } = req.params;
+  const {
+    title, description, event_date, end_date, location,
+    game_id, event_type, link_url, is_visible, is_members_only, visible_to_outside,
+  } = req.body;
   try {
-    const result = await req.db.query(`UPDATE universityevent SET title = COALESCE($1, title), description = COALESCE($2, description), event_date = COALESCE($3, event_date), location = COALESCE($4, location) WHERE event_id = $5 RETURNING *`, [title, description, event_date, location, id]);
+    const allowed = await hasPermission(req.db, req.session.userId, uni_id, 'manage_events');
+    if (!allowed) return res.status(403).json({ error: 'No permission' });
+    const result = await req.db.query(
+      `UPDATE universityevent SET
+         title             = COALESCE($1, title),
+         description       = COALESCE($2, description),
+         event_date        = COALESCE($3, event_date),
+         end_date          = COALESCE($4, end_date),
+         location          = COALESCE($5, location),
+         game_id           = COALESCE($6, game_id),
+         event_type        = COALESCE($7, event_type),
+         link_url          = COALESCE($8, link_url),
+         is_visible        = COALESCE($9, is_visible),
+         is_members_only   = COALESCE($10, is_members_only),
+         visible_to_outside = COALESCE($11, visible_to_outside)
+       WHERE event_id = $12 AND uni_id = $13
+       RETURNING *`,
+      [
+        title ?? null, description ?? null, event_date ?? null, end_date ?? null, location ?? null,
+        game_id ?? null, event_type ?? null, link_url ?? null,
+        is_visible ?? null, is_members_only ?? null, visible_to_outside ?? null,
+        id, uni_id,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Event not found' });
     res.json({ event: result.rows[0] });
   } catch (error) {
-    res.status(500).json({ error: 'Failed' });
+    logger.error('committee.events.update_failed', ctx(req, { error: error.message }));
+    res.status(500).json({ error: 'Failed to update event' });
   }
 });
 

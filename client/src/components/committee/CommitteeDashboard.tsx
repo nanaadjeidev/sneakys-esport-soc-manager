@@ -28,6 +28,12 @@ const CommitteeDashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'members');
 
+  // Sync activeTab when URL changes (e.g. deep-links from other tabs)
+  useEffect(() => {
+    const tabFromUrl = searchParams.get('tab');
+    if (tabFromUrl && tabFromUrl !== activeTab) setActiveTab(tabFromUrl);
+  }, [searchParams]);
+
   const handleTabChange = (tab: string) => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
@@ -43,6 +49,7 @@ const CommitteeDashboard = () => {
   const [canManageEvents, setCanManageEvents] = useState(false);
   const [canManageMeetings, setCanManageMeetings] = useState(false);
   const [canManageMembers, setCanManageMembers] = useState(false);
+  const [linkGameServerGameIds, setLinkGameServerGameIds] = useState<(number | null)[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showPermissions, setShowPermissions] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -57,6 +64,7 @@ const CommitteeDashboard = () => {
   const [contactBannerDismissed, setContactBannerDismissed] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [showRoleSetupWizard, setShowRoleSetupWizard] = useState(false);
+  const [pendingTemplate, setPendingTemplate] = useState<any>(null);
 
   // Fetch support server invite/membership once on mount
   useEffect(() => {
@@ -159,6 +167,16 @@ const CommitteeDashboard = () => {
         (p: any) => p.permission_type === 'manage_members' || p.permission_type === 'admin'
       );
       setCanManageMembers(hasManageMembersPerm);
+      const isAdminOrPresident = (permissionsData.permissions as any[]).some(
+        (p: any) => p.permission_type === 'admin'
+      ) || hasPresidentRole;
+      setLinkGameServerGameIds(
+        isAdminOrPresident
+          ? [null]
+          : (permissionsData.permissions as any[])
+              .filter((p: any) => p.permission_type === 'link_game_servers')
+              .map((p: any) => (p.game_id as number | null) ?? null)
+      );
 
       const rolesWithMeta = rolesData as any; // includes isPresident field from API
       setRoles((rolesData.roles ?? []) as any[]);
@@ -710,8 +728,8 @@ const CommitteeDashboard = () => {
           {activeTab === 'roles' && <RolesManagement uniId={activeUniId!} isPresident={isActualPresident} isAdmin={permissions.some((p: any) => p.permission_type === 'admin')} />}
           {activeTab === 'years' && <CommitteeYearManager uniId={activeUniId!} isPresident={isActualPresident} />}
           {activeTab === 'teams' && <TeamManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
-          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} />}
-          {activeTab === 'templates' && <TemplatesManagement />}
+          {activeTab === 'trials' && <TrialsManagement uniId={activeUniId!} selectedRoleId={isActualPresident ? selectedRoleId : null} initialTemplate={pendingTemplate} onInitialTemplateConsumed={() => setPendingTemplate(null)} />}
+          {activeTab === 'templates' && <TemplatesManagement onUseTemplate={(t) => { setPendingTemplate(t); handleTabChange('trials'); }} />}
           {activeTab === 'tasks' && <TaskManagement uniId={activeUniId!} canManage={canManageTasks} />}
           {activeTab === 'audit' && <AuditLog uniId={activeUniId!} />}
           {activeTab === 'page' && <div data-walkthrough="page-content"><UniversityPageManager uniId={activeUniId!} /></div>}
@@ -721,7 +739,7 @@ const CommitteeDashboard = () => {
           {activeTab === 'mail' && <SocietyMail uniId={activeUniId!} />}
           {activeTab === 'settings' && (
             <div className="space-y-6" data-walkthrough="settings-content">
-              <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} />
+              <DiscordSettings uniId={activeUniId!} isPresident={isActualPresident} linkGameServerGameIds={linkGameServerGameIds} />
               <ContactInfoSettings
                 uniId={activeUniId!}
                 onSaved={(info) => {

@@ -12,7 +12,7 @@
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-/** Default mean (center of the 1-100 display scale). */
+/** Default mean (centre of the 1-100 display scale). */
 export const MU_DEFAULT = 50.0;
 
 /** Default standard deviation. Chosen so mu ± 3*sigma spans roughly [0, 100]. */
@@ -75,7 +75,7 @@ export function cdf(x) {
  *
  * When cdf(t) is near zero (heavy upset), V is capped to prevent overflow.
  *
- * @param {number} t - Normalized performance difference
+ * @param {number} t - Normalised performance difference
  * @returns {number}
  */
 export function vFunc(t) {
@@ -91,7 +91,7 @@ export function vFunc(t) {
  *
  * Capped at 1.0 to ensure sigma^2 remains positive.
  *
- * @param {number} t - Normalized performance difference
+ * @param {number} t - Normalised performance difference
  * @returns {number}
  */
 export function wFunc(t) {
@@ -126,7 +126,7 @@ export function updateMatch({ winners, losers }) {
   const muWinners = winners.reduce((sum, p) => sum + p.mu, 0);
   const muLosers = losers.reduce((sum, p) => sum + p.mu, 0);
 
-  // Normalized performance difference (positive means favourites won)
+  // Normalised performance difference (positive means favourites won)
   const t = (muWinners - muLosers) / c;
 
   const v = vFunc(t);

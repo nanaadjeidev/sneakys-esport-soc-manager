@@ -168,6 +168,7 @@ export interface PublicEvent {
   banner_image_url: string | null;
   event_type: 'event' | 'tournament' | 'social' | 'tryout' | 'trial';
   link_url: string | null;
+  is_members_only?: boolean;
   is_trial?: boolean;
   game_slug?: string | null; // for trial links
 }

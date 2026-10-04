@@ -28,6 +28,7 @@ import notificationsRoutes from './routes/notifications.js';
 import dashboardRoutes from './routes/dashboard.js';
 import errorsRoutes from './routes/errors.js';
 import changelogRoutes from './routes/changelog.js';
+import helpRoutes from './routes/help.js';
 import cron from 'node-cron';
 import { runBackup } from './utils/backup.js';
 import { sendEmailIfPreferred, buildEventReminderEmail, buildBackupFailureEmail, sendAdminEmail } from './utils/email.js';
@@ -357,6 +358,29 @@ function setupCron(pool) {
     }
   });
 
+  // Auto-end meetings that have been in_progress for more than 12 hours - runs every 15 minutes
+  cron.schedule('*/15 * * * *', async () => {
+    try {
+      const result = await pool.query(
+        `UPDATE meeting
+         SET status = 'completed', ended_at = NOW(), updated_at = NOW()
+         WHERE status = 'in_progress'
+           AND started_at IS NOT NULL
+           AND started_at < NOW() - INTERVAL '12 hours'
+         RETURNING meeting_id, title`
+      );
+      if (result.rowCount > 0) {
+        logger.info('[cron/meeting-auto-end] Auto-ended stale meetings', {
+          event: 'cron.meeting_auto_end',
+          count: result.rowCount,
+          meetingIds: result.rows.map(r => r.meeting_id),
+        });
+      }
+    } catch (err) {
+      logger.error('[cron/meeting-auto-end] Error auto-ending meetings', { error: err.message });
+    }
+  });
+
   // Prune server_log rows older than 30 days - runs daily at 03:00
   // Log pruning and backup - daily at 03:00
   cron.schedule('0 3 * * *', async () => {
@@ -574,15 +598,30 @@ export async function createApp({
   const logosDir = process.env.LOGOS_DIR
     ? path.resolve(process.env.LOGOS_DIR)
     : path.join(publicPath, 'logos');
+  const helpScreenshotsDir = process.env.HELP_SCREENSHOTS_DIR
+    ? path.resolve(process.env.HELP_SCREENSHOTS_DIR)
+    : path.join(publicPath, 'help-screenshots');
+  const charactersDir = process.env.CHARACTERS_DIR
+    ? path.resolve(process.env.CHARACTERS_DIR)
+    : path.join(publicPath, 'characters');
   fs.mkdirSync(uploadsDir, { recursive: true });
   fs.mkdirSync(logosDir, { recursive: true });
+  fs.mkdirSync(helpScreenshotsDir, { recursive: true });
+  fs.mkdirSync(charactersDir, { recursive: true });
   // More-specific routes take precedence over the generic /public handler
   app.use('/public/uploads', express.static(uploadsDir));
   app.use('/public/logos', express.static(logosDir));
+  app.use('/public/help-screenshots', express.static(helpScreenshotsDir));
+  app.use('/public/characters', express.static(charactersDir));
   app.use('/public', express.static(publicPath));
 
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', message: 'Server is running' });
+  app.get('/api/health', async (req, res) => {
+    try {
+      await req.db.query('SELECT 1');
+      res.json({ status: 'ok' });
+    } catch {
+      res.status(503).json({ status: 'error', error: 'Database unreachable' });
+    }
   });
 
   app.use(
@@ -614,6 +653,7 @@ export async function createApp({
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/errors', errorsRoutes);
   app.use('/api/changelog', changelogRoutes);
+  app.use('/api/help', helpRoutes);
 
   app.get('/api/games', async (req, res) => {
     try {

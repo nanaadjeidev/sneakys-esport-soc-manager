@@ -203,7 +203,7 @@ const ParticleBackground: React.FC<ParticleBackgroundProps> = ({
       return particleSize;
     };
 
-    // Initialize particles
+    // Initialise particles
     const initParticles = () => {
       const count = getResponsiveParticleCount();
       const size  = getResponsiveParticleSize();

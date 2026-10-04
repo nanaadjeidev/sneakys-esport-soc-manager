@@ -249,30 +249,30 @@ const EditTrialModal: React.FC<EditTrialModalProps> = ({ isOpen, onClose, uniId,
                 />
               </div>
 
-              {/* Max signups + deadline */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Max Signups</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={maxSignups}
-                    onChange={e => setMaxSignups(e.target.value)}
-                    placeholder="Unlimited"
-                    className="w-full px-3 py-2 rounded-lg border text-sm"
-                    style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Signup Deadline</label>
-                  <input
-                    type="date"
-                    value={signupDeadline}
-                    onChange={e => setSignupDeadline(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border text-sm"
-                    style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
-                  />
-                </div>
+              {/* Max signups */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Max Signups</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={maxSignups}
+                  onChange={e => setMaxSignups(e.target.value)}
+                  placeholder="Unlimited"
+                  className="w-full px-3 py-2 rounded-lg border text-sm"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                />
+              </div>
+
+              {/* Signup deadline */}
+              <div>
+                <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Signup Deadline</label>
+                <input
+                  type="date"
+                  value={signupDeadline}
+                  onChange={e => setSignupDeadline(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm"
+                  style={{ backgroundColor: homeTheme.background.primary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary }}
+                />
               </div>
 
               {/* Roles */}

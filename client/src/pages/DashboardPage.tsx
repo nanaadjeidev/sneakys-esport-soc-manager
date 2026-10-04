@@ -19,6 +19,7 @@ interface Team {
 
 interface Trial {
   trial_session_id: number;
+  title: string | null;
   game_name: string;
   game_image_url: string | null;
   signup_deadline: string | null;
@@ -726,13 +727,23 @@ const DashboardPage: React.FC = () => {
                       </svg>
                     </div>
                   )}
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm" style={{ color: homeTheme.text.primary }}>{trial.game_name}</p>
-                    <p className="text-xs" style={{ color: homeTheme.text.muted }}>
-                      {trial.signup_deadline
-                        ? `Deadline: ${formatEventDate(trial.signup_deadline)}`
-                        : 'No deadline'}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-sm truncate" style={{ color: homeTheme.text.primary }}>
+                      {trial.title || trial.game_name}
                     </p>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      {trial.game_image_url && (
+                        <img src={trial.game_image_url} alt="" className="w-3.5 h-3.5 rounded object-cover shrink-0" />
+                      )}
+                      <p className="text-xs truncate" style={{ color: homeTheme.text.muted }}>
+                        {trial.game_name}
+                        {trial.signup_deadline && (
+                          <span className="ml-1.5">
+                            &middot; Deadline: {formatEventDate(trial.signup_deadline)}
+                          </span>
+                        )}
+                      </p>
+                    </div>
                   </div>
                 </Link>
               ))}

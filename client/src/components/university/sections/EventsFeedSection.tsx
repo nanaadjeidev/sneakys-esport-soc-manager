@@ -10,8 +10,22 @@ interface EventsFeedSectionProps {
   accentColor?: string;
   isAuthenticated?: boolean;
   userId?: number;
+  isMember?: boolean;
   subtitleStyle?: string | null;
   isPremium?: boolean;
+}
+
+function getContrastColor(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6 && clean.length !== 3) return 'white';
+  const expanded = clean.length === 3
+    ? clean.split('').map(c => c + c).join('')
+    : clean;
+  const r = parseInt(expanded.slice(0, 2), 16) / 255;
+  const g = parseInt(expanded.slice(2, 4), 16) / 255;
+  const b = parseInt(expanded.slice(4, 6), 16) / 255;
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luminance > 0.5 ? '#1e293b' : 'white';
 }
 
 const eventTypeBadge = (type: string): { label: string; color: string; bg: string } => {
@@ -34,6 +48,7 @@ const EventsFeedSection = ({
   uniSlug,
   accentColor = '#6366f1',
   isAuthenticated = false,
+  isMember = false,
   subtitleStyle,
   isPremium = false,
 }: EventsFeedSectionProps) => {
@@ -175,32 +190,43 @@ const EventsFeedSection = ({
                 <div className="flex items-center gap-2 flex-wrap shrink-0">
                   {/* RSVP buttons for future non-trial events when authenticated */}
                   {isAuthenticated && !event.is_trial && isFuture && (
-                    <>
-                      <button
-                        disabled={loading}
-                        onClick={() => handleRsvp(event, 'going')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[36px]"
-                        style={{
-                          backgroundColor: myStatus === 'going' ? accentColor : `${accentColor}22`,
-                          color: myStatus === 'going' ? 'white' : accentColor,
-                          opacity: loading ? 0.6 : 1,
-                        }}
-                      >
-                        Going{goingCount > 0 ? ` (${goingCount})` : ''}
-                      </button>
-                      <button
-                        disabled={loading}
-                        onClick={() => handleRsvp(event, 'tentative')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[36px]"
-                        style={{
-                          backgroundColor: myStatus === 'tentative' ? '#f59e0b' : '#f59e0b22',
-                          color: myStatus === 'tentative' ? 'white' : '#f59e0b',
-                          opacity: loading ? 0.6 : 1,
-                        }}
-                      >
-                        Interested{tentativeCount > 0 ? ` (${tentativeCount})` : ''}
-                      </button>
-                    </>
+                    event.is_members_only && !isMember ? (
+                      <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium min-h-[36px]"
+                        style={{ backgroundColor: `${accentColor}11`, color: accentColor }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        Members only
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          disabled={loading}
+                          onClick={() => handleRsvp(event, 'going')}
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[36px]"
+                          style={{
+                            backgroundColor: myStatus === 'going' ? accentColor : `${accentColor}22`,
+                            color: myStatus === 'going' ? getContrastColor(accentColor) : accentColor,
+                            opacity: loading ? 0.6 : 1,
+                          }}
+                        >
+                          Going{goingCount > 0 ? ` (${goingCount})` : ''}
+                        </button>
+                        <button
+                          disabled={loading}
+                          onClick={() => handleRsvp(event, 'tentative')}
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all min-h-[36px]"
+                          style={{
+                            backgroundColor: myStatus === 'tentative' ? '#f59e0b' : '#f59e0b22',
+                            color: myStatus === 'tentative' ? 'white' : '#f59e0b',
+                            opacity: loading ? 0.6 : 1,
+                          }}
+                        >
+                          Interested{tentativeCount > 0 ? ` (${tentativeCount})` : ''}
+                        </button>
+                      </>
+                    )
                   )}
 
                   {/* Details / sign-up link */}

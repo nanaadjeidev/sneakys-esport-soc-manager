@@ -1,3 +1,51 @@
+## v2.1.0 - 2026-10-04
+
+### New Features
+
+- Committee members can now add players to a trial straight from the society's Discord server. The **Add Players** window has a **From Discord** tab with a member list you can search by name and filter by Discord role, so you can add a whole role group in a few clicks. Players added this way do not need a platform account, and the trial bot still moves them between team voice channels during live matches.
+- Players can now be added manually with only a Discord username. An email address is no longer required as long as one way of contacting the player is provided.
+- A public **Help Centre** is now available, with step-by-step guides and screenshots covering trials, scrims, getting started, and committee tools, plus light and dark mode.
+- Committees can now create **demo trials** filled with sample players to practise running a trial before the real thing.
+- Meetings gained **action items**, real-time attendance, automatic ending, editable start and end times, and a minutes export as a Word document that can also be posted to Discord.
+- Events now have **visibility controls**, so committees can choose who can see each event.
+
+### Improvements
+
+- Meetings are sorted by how soon they happen and show relative time labels such as "in 2 days".
+- The trial signups list now shows each player's pre-trial evaluation rather than a rating that changes during the trial.
+- Players added without an email now show their Discord username in the signups list.
+- Clearer error messages when adding a player who is already on a trial, or when the Discord server or bot cannot be reached.
+- Text across the platform now uses British English spelling.
+
+### Bug Fixes
+
+- Fixed the demo session banner not appearing and rating changes missing after advancing a round.
+- Fixed the help centre sidebar not collapsing correctly.
+- Voice channels now appear in the committee Discord channel picker.
+- The **Going** button on events is now readable on light accent colours.
+- Accepting, rejecting, and manually adding trial signups are now correctly recorded in the committee audit log.
+
+### Internal Changes
+
+- Admin characters manager with character icon uploads.
+- Health check now probes the database, and the server waits for Postgres to be ready before starting.
+- Migration 185 makes signup email optional and stores Discord user IDs on trial signups.
+
+---
+
+## v2.0.1 - 2026-05-07
+
+### New Features
+
+- Committee members can now be granted a **Link Game Servers** permission, scoped to specific games or all games. This lets designated members link and unlink Discord game servers without needing to be president or admin.
+
+### Improvements
+
+- Open trials on the dashboard now show the **trial title** as the primary heading, with the game name, icon, and deadline as supporting detail — making it easier to tell trials apart at a glance.
+- Added a maintenance page with a snake game to keep you entertained if the platform is temporarily unavailable.
+
+---
+
 ## v2.0.0 - 2026-05-04
 
 ### New Features
@@ -164,7 +212,7 @@
 
 ### Improvements
 
-- Committee member cards on public university pages now center more cleanly when a row is not full.
+- Committee member cards on public university pages now centre more cleanly when a row is not full.
 - New and existing university page sections now use more consistent heading alignment and content widths across the public page.
 - Destructive actions across committee and admin flows now use the platform dialog system instead of browser-native alerts and confirms for a more consistent client experience.
 

@@ -157,7 +157,7 @@ export function createTrialAutomationFeature() {
         if (signupIds.size === 0) return { assignments: [], signupInfoMap: new Map() };
 
         const result = await pool.query(
-          `SELECT ts.signup_id, u.discord_id, COALESCE(u.display_name, ts.player_name) as display_name
+          `SELECT ts.signup_id, COALESCE(u.discord_id, ts.discord_user_id) AS discord_id, COALESCE(u.display_name, ts.player_name) as display_name
            FROM TrialSignup ts
            LEFT JOIN "User" u ON ts.user_id = u.user_id
            WHERE ts.signup_id = ANY($1)`,
@@ -341,10 +341,10 @@ export function createTrialAutomationFeature() {
               const assignedDiscordIds = new Set();
               if (allAssignedSignupIds.size > 0) {
                 const discordResult = await pool.query(
-                  `SELECT u.discord_id
+                  `SELECT COALESCE(u.discord_id, ts.discord_user_id) AS discord_id
                    FROM TrialSignup ts
                    LEFT JOIN "User" u ON ts.user_id = u.user_id
-                   WHERE ts.signup_id = ANY($1) AND u.discord_id IS NOT NULL`,
+                   WHERE ts.signup_id = ANY($1) AND COALESCE(u.discord_id, ts.discord_user_id) IS NOT NULL`,
                   [Array.from(allAssignedSignupIds)]
                 );
                 for (const row of discordResult.rows) {
@@ -618,10 +618,10 @@ export function createTrialAutomationFeature() {
         let discordRows = [];
         try {
           const result = await pool.query(
-            `SELECT ts.signup_id, u.discord_id
+            `SELECT ts.signup_id, COALESCE(u.discord_id, ts.discord_user_id) AS discord_id
              FROM TrialSignup ts
              LEFT JOIN "User" u ON ts.user_id = u.user_id
-             WHERE ts.signup_id = ANY($1) AND u.discord_id IS NOT NULL`,
+             WHERE ts.signup_id = ANY($1) AND COALESCE(u.discord_id, ts.discord_user_id) IS NOT NULL`,
             [signupIds]
           );
           discordRows = result.rows;

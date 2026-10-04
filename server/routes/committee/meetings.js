@@ -12,6 +12,7 @@
 
 import express from 'express';
 import { z } from 'zod';
+import { buildMinutesDocx } from '../../utils/meetingMinutes.js';
 import { validate } from '../../middleware/validate.js';
 import { hasPermission } from '../../middleware/permissions.js';
 import logger from '../../utils/logger.js';
@@ -43,7 +44,7 @@ function toICSDate(d) {
   return dt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
-// Strip markdown to plain text (basic)
+// Strip markdown to plain text (used for ICS description)
 function stripMarkdown(md) {
   if (!md) return '';
   return md
@@ -54,6 +55,25 @@ function stripMarkdown(md) {
     .replace(/`+/g, '')
     .replace(/\n/g, ' ')
     .trim();
+}
+
+// Convert markdown to Discord-embed-compatible text.
+// Discord embeds support **bold**, *italic*, newlines, and • bullet chars.
+function formatNotesForDiscord(md, maxLength = 900) {
+  if (!md) return 'No notes recorded.';
+
+  const lines = md.split('\n');
+  const out = lines.map(raw => {
+    const line = raw.trimEnd();
+    const heading = line.match(/^#{1,3}\s+(.*)/);
+    if (heading) return `**${heading[1]}**`;
+    const bullet = line.match(/^[-*]\s+(.*)/);
+    if (bullet) return `• ${bullet[1].replace(/`+/g, '')}`;
+    return line.replace(/`+/g, '');
+  }).join('\n');
+
+  if (out.length <= maxLength) return out;
+  return out.substring(0, maxLength - 1) + '…';
 }
 
 // Generate ICS content for a single meeting
@@ -114,6 +134,8 @@ const UpdateMeetingBody = z.object({
   notify_channel_id: z.string().max(30).optional().nullable(),
   notes: z.string().optional().nullable(),
   manual_attendees: z.array(z.string().min(1).max(100)).optional(),
+  started_at: z.string().datetime({ offset: true }).optional().nullable(),
+  ended_at: z.string().datetime({ offset: true }).optional().nullable(),
 });
 
 const AttendanceBody = z.object({
@@ -148,6 +170,17 @@ router.get('/meetings', async (req, res) => {
       statusFilter = `AND m.status IN ('completed', 'cancelled')`;
     }
 
+    // Upcoming: soonest first (ASC). Past: most recent first (DESC).
+    // All: upcoming bucket first (ASC within), then past bucket (DESC within).
+    const orderBy = status === 'upcoming'
+      ? 'ORDER BY m.scheduled_at ASC'
+      : status === 'past'
+        ? 'ORDER BY m.scheduled_at DESC'
+        : `ORDER BY
+             CASE WHEN m.status IN ('upcoming', 'in_progress') THEN 0 ELSE 1 END ASC,
+             CASE WHEN m.status IN ('upcoming', 'in_progress') THEN  EXTRACT(EPOCH FROM m.scheduled_at) END ASC,
+             CASE WHEN m.status NOT IN ('upcoming', 'in_progress') THEN EXTRACT(EPOCH FROM m.scheduled_at) END DESC`;
+
     const result = await req.db.query(
       `SELECT
          m.*,
@@ -165,7 +198,7 @@ router.get('/meetings', async (req, res) => {
        LEFT JOIN meeting_invitee mi ON mi.meeting_id = m.meeting_id
        WHERE m.uni_id = $1 ${statusFilter}
        GROUP BY m.meeting_id, u.display_name, u.username, ms.recurrence
-       ORDER BY m.scheduled_at DESC
+       ${orderBy}
        LIMIT $2 OFFSET $3`,
       [uni_id, parseInt(limit), parseInt(offset)]
     );
@@ -361,7 +394,7 @@ router.post('/meetings', validate(MeetingBody), async (req, res) => {
 router.put('/meetings/:id', validate(UniAndIdParams, 'params'), validate(UpdateMeetingBody), async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id, id } = req.params;
-  const { title, scheduled_at, voice_channel_id, notify_channel_id, notes } = req.body;
+  const { title, scheduled_at, voice_channel_id, notify_channel_id, notes, started_at, ended_at } = req.body;
   try {
     const canManage = await assertManageMeetings(req.db, req.session.userId, uni_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
@@ -378,6 +411,8 @@ router.put('/meetings/:id', validate(UniAndIdParams, 'params'), validate(UpdateM
     if (notify_channel_id !== undefined) { updates.push(`notify_channel_id = $${p++}`); values.push(notify_channel_id); }
     if (notes !== undefined) { updates.push(`notes = $${p++}`); values.push(notes); }
     if (req.body.manual_attendees !== undefined) { updates.push(`manual_attendees = $${p++}`); values.push(req.body.manual_attendees); }
+    if (started_at !== undefined) { updates.push(`started_at = $${p++}`); values.push(started_at); }
+    if (ended_at !== undefined) { updates.push(`ended_at = $${p++}`); values.push(ended_at); }
     if (updates.length === 0) return res.status(400).json({ error: 'No fields to update' });
 
     values.push(id);
@@ -498,6 +533,13 @@ router.put(
         [attendance, id, user_id]
       );
       if (result.rows.length === 0) return res.status(404).json({ error: 'Invitee not found' });
+
+      // Push real-time update to committee members viewing this meeting
+      req.app.locals.io?.of('/meetings').to(`meeting:${id}`).emit('attendance-update', {
+        userId: Number(user_id),
+        attendance,
+      });
+
       res.json({ success: true, invitee: result.rows[0] });
     } catch (error) {
       res.status(500).json({ error: 'Failed to update attendance' });
@@ -574,9 +616,53 @@ router.post('/meetings/:id/post-notes', validate(UniAndIdParams, 'params'), asyn
     const meetingDate = new Date(m.scheduled_at).toLocaleString('en-GB', {
       dateStyle: 'long', timeStyle: 'short'
     });
-    const notesPreview = m.notes
-      ? stripMarkdown(m.notes).substring(0, 200) + (m.notes.length > 200 ? '...' : '')
-      : 'No notes recorded.';
+    const notesPreview = formatNotesForDiscord(m.notes);
+
+    // Resolve voice channel name for the docx
+    let voiceChannelName = m.voice_channel_id;
+    if (m.voice_channel_id && guildId) {
+      const vc = guild.channels.cache.get(m.voice_channel_id);
+      if (vc) voiceChannelName = vc.name;
+    }
+
+    // Build and attach the .docx minutes file
+    let docxFile = null;
+    try {
+      const [inviteesResult, uniResult, actionItemsResult] = await Promise.all([
+        req.db.query(
+          `SELECT mi.attendance, u.username, u.display_name
+           FROM meeting_invitee mi
+           JOIN "User" u ON u.user_id = mi.user_id
+           WHERE mi.meeting_id = $1 ORDER BY u.display_name`,
+          [id]
+        ),
+        req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]),
+        req.db.query(
+          `SELECT t.title, t.description, t.priority, t.status, t.due_date,
+                  u.display_name AS assigned_to_name, u.username AS assigned_to_username
+           FROM committeetask t
+           LEFT JOIN "User" u ON u.user_id = t.assigned_to
+           WHERE t.meeting_id = $1 ORDER BY t.created_at ASC`,
+          [id]
+        ),
+      ]);
+      const meetingForDocx = { ...m, voice_channel_name: voiceChannelName };
+      const buffer = await buildMinutesDocx(
+        meetingForDocx,
+        inviteesResult.rows,
+        uniResult.rows[0]?.uni_name || 'Esports Society',
+        actionItemsResult.rows
+      );
+      const dateStr = new Date(m.scheduled_at).toISOString().slice(0, 10);
+      const safeTitle = m.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+      const filename = `minutes-${dateStr}-${safeTitle}-${m.meeting_id}.docx`;
+      const discordLib = await import('discord.js').catch(() => null);
+      if (discordLib) {
+        docxFile = new discordLib.AttachmentBuilder(buffer, { name: filename });
+      }
+    } catch {
+      // Docx attachment is best-effort; proceed without it if it fails
+    }
 
     await channel.send({
       embeds: [{
@@ -587,6 +673,7 @@ router.post('/meetings/:id/post-notes', validate(UniAndIdParams, 'params'), asyn
         footer: { text: 'View full notes in the committee portal' },
         timestamp: new Date().toISOString(),
       }],
+      ...(docxFile ? { files: [docxFile] } : {}),
     });
 
     await req.db.query('UPDATE meeting SET notes_posted = TRUE WHERE meeting_id = $1', [id]);
@@ -664,6 +751,83 @@ router.get('/meetings/:id/calendar.ics', validate(UniAndIdParams, 'params'), asy
     res.send(ics);
   } catch (error) {
     res.status(500).json({ error: 'Failed to generate calendar file' });
+  }
+});
+
+/**
+ * GET /api/committee/:uni_id/meetings/:id/export.docx
+ * Download formatted meeting minutes as a .docx file. Any committee member.
+ */
+router.get('/meetings/:id/export.docx', validate(UniAndIdParams, 'params'), async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { uni_id, id } = req.params;
+  try {
+    const isMember = await assertCommitteeMember(req.db, req.session.userId, uni_id);
+    if (!isMember) return res.status(403).json({ error: 'Not a committee member' });
+
+    const [meetingResult, inviteesResult, uniResult, actionItemsResult] = await Promise.all([
+      req.db.query(
+        `SELECT m.*, u.display_name AS creator_name, u.username AS creator_username
+         FROM meeting m
+         LEFT JOIN "User" u ON u.user_id = m.created_by
+         WHERE m.meeting_id = $1 AND m.uni_id = $2`,
+        [id, uni_id]
+      ),
+      req.db.query(
+        `SELECT mi.attendance, u.username, u.display_name
+         FROM meeting_invitee mi
+         JOIN "User" u ON u.user_id = mi.user_id
+         WHERE mi.meeting_id = $1
+         ORDER BY u.display_name`,
+        [id]
+      ),
+      req.db.query('SELECT uni_name FROM university WHERE uni_id = $1', [uni_id]),
+      req.db.query(
+        `SELECT t.title, t.description, t.priority, t.status, t.due_date,
+                u.display_name AS assigned_to_name, u.username AS assigned_to_username
+         FROM committeetask t
+         LEFT JOIN "User" u ON u.user_id = t.assigned_to
+         WHERE t.meeting_id = $1
+         ORDER BY t.created_at ASC`,
+        [id]
+      ),
+    ]);
+
+    if (meetingResult.rows.length === 0) return res.status(404).json({ error: 'Meeting not found' });
+
+    let meeting = meetingResult.rows[0];
+    const invitees = inviteesResult.rows;
+    const uniName = uniResult.rows[0]?.uni_name || 'Esports Society';
+    const actionItems = actionItemsResult.rows;
+
+    // Resolve voice channel name from Discord cache
+    if (meeting.voice_channel_id) {
+      const botClient = req.app.locals.discordBot?.client;
+      if (botClient) {
+        const uniRow = await req.db.query('SELECT committee_guild_id, discord_guild_id FROM university WHERE uni_id = $1', [uni_id]);
+        const guildId = uniRow.rows[0]?.committee_guild_id || uniRow.rows[0]?.discord_guild_id;
+        if (guildId) {
+          const guild = botClient.guilds.cache.get(guildId);
+          const vc = guild?.channels.cache.get(meeting.voice_channel_id);
+          if (vc) meeting = { ...meeting, voice_channel_name: vc.name };
+        }
+      }
+    }
+
+    const buffer = await buildMinutesDocx(meeting, invitees, uniName, actionItems);
+
+    const meetingDate = new Date(meeting.scheduled_at);
+    const dateStr = meetingDate.toISOString().slice(0, 10); // YYYY-MM-DD
+    const safeTitle = meeting.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
+    const filename = `minutes-${dateStr}-${safeTitle}-${meeting.meeting_id}.docx`;
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.send(buffer);
+  } catch (error) {
+    logger.error('meetings.export_docx_failed', ctx(req, { event: 'meetings.export_docx_failed', uniId: uni_id, meetingId: id, error: error.message }));
+    res.status(500).json({ error: 'Failed to generate minutes document' });
   }
 });
 

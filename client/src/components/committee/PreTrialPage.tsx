@@ -20,6 +20,15 @@ interface GameRank {
   display_name: string;
 }
 
+interface GameRankOption {
+  rank_id: number;
+  rank_name: string;
+  rank_tier: string | null;
+  icon_url: string | null;
+  display_name: string;
+  rank_order: number;
+}
+
 interface Signup {
   signup_id: number;
   player_name: string;
@@ -85,7 +94,13 @@ const getRatingColor = (rating: number): string => {
 const PlayerCard: React.FC<{
   signup: Signup;
   index: number;
-}> = ({ signup, index }) => {
+  gameRanks: GameRankOption[];
+  editingRankId: number | null;
+  onEditRank: (signupId: number | null) => void;
+  onRankChange: (signupId: number, rankId: number | null) => void;
+}> = ({ signup, index, gameRanks, editingRankId, onEditRank, onRankChange }) => {
+  const isEditingRank = editingRankId === signup.signup_id;
+
   return (
     <div
       className="flex items-center gap-4 p-4 rounded-lg border mb-2"
@@ -94,7 +109,7 @@ const PlayerCard: React.FC<{
         borderColor: `${homeTheme.accents.primary}22`,
       }}
     >
-      {/* Rank Number */}
+      {/* Position Number */}
       <div
         className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg flex-shrink-0"
         style={{
@@ -116,20 +131,61 @@ const PlayerCard: React.FC<{
           </span>
         </div>
         <div className="flex items-center gap-3 mt-1 text-sm">
-          {/* Game Rank with Icon */}
-          <div className="flex items-center gap-1">
-            {signup.gameRank?.icon_url ? (
-              <img
-                src={signup.gameRank.icon_url}
-                alt={signup.gameRank.display_name}
-                className="w-5 h-5 object-contain"
-                title={signup.gameRank.display_name}
-              />
-            ) : null}
-            <span style={{ color: homeTheme.text.secondary }}>
-              {signup.gameRank?.display_name || signup.current_rank}
-            </span>
-          </div>
+          {/* Game Rank with edit capability */}
+          {isEditingRank && gameRanks.length > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <select
+                autoFocus
+                value={signup.gameRank?.rank_id ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onRankChange(signup.signup_id, val === '' ? null : parseInt(val));
+                  onEditRank(null);
+                }}
+                onBlur={() => onEditRank(null)}
+                className="text-xs px-2 py-1 rounded border"
+                style={{
+                  backgroundColor: homeTheme.background.primary,
+                  borderColor: `${homeTheme.accents.primary}55`,
+                  color: homeTheme.text.primary,
+                }}
+              >
+                <option value="">No rank</option>
+                {gameRanks.map(r => (
+                  <option key={r.rank_id} value={r.rank_id}>
+                    {r.display_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              {signup.gameRank?.icon_url ? (
+                <img
+                  src={signup.gameRank.icon_url}
+                  alt={signup.gameRank.display_name}
+                  className="w-5 h-5 object-contain"
+                  title={signup.gameRank.display_name}
+                />
+              ) : null}
+              <span style={{ color: homeTheme.text.secondary }}>
+                {signup.gameRank?.display_name || signup.current_rank}
+              </span>
+              {gameRanks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onEditRank(signup.signup_id)}
+                  title="Edit rank"
+                  className="ml-0.5 opacity-40 hover:opacity-100 transition-opacity"
+                  style={{ color: homeTheme.text.muted }}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          )}
           {signup.roles && (
             <span style={{ color: homeTheme.text.muted }}>
               {signup.roles}
@@ -229,6 +285,9 @@ const PreTrialPage: React.FC = () => {
   const [metricsConfig, setMetricsConfig] = useState<{ id: string; name: string; roles: string[]; weight: number }[]>([]);
   const [newMetricName, setNewMetricName] = useState<string>('');
   const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+  const [hasPrimaryRank, setHasPrimaryRank] = useState<boolean>(false);
+  const [gameRanks, setGameRanks] = useState<GameRankOption[]>([]);
+  const [editingRankSignupId, setEditingRankSignupId] = useState<number | null>(null);
 
   // Discord integration state
   const [discordGuildId, setDiscordGuildId] = useState<string | null>(null);
@@ -285,8 +344,30 @@ const PreTrialPage: React.FC = () => {
     try {
       const data = await committeeService.getPreTrialData(parseInt(uni_id!), parseInt(trial_session_id!));
       setTrial(data.trial as unknown as Trial);
+      setHasPrimaryRank(data.hasPrimaryRank ?? false);
       const loadedTeamSize = data.teamSize || 5;
       if (data.teamSize) setTeamSize(loadedTeamSize);
+
+      // Fetch available game ranks for rank editing — skip for demo sessions (no verified ranks)
+      if (data.trial?.game_id && data.hasPrimaryRank) {
+        try {
+          const ranksRes = await fetch(`/api/trials/games/${data.trial.game_id}/ranks`);
+          if (ranksRes.ok) {
+            const ranksData = await ranksRes.json();
+            const rawRanks: any[] = ranksData.ranks || [];
+            setGameRanks(rawRanks.map(r => ({
+              rank_id: r.rank_id,
+              rank_name: r.rank_name,
+              rank_tier: r.rank_tier ?? null,
+              icon_url: r.icon_url ?? null,
+              display_name: r.rank_tier ? `${r.rank_name} ${r.rank_tier}` : r.rank_name,
+              rank_order: r.rank_order,
+            })));
+          }
+        } catch {
+          // Non-critical; rank editing simply won't show the dropdown
+        }
+      }
 
       // Load available roles from trial's role config
       if (Array.isArray(data.roleNames) && data.roleNames.length > 0) {
@@ -377,7 +458,7 @@ const PreTrialPage: React.FC = () => {
   const handleStartTrials = async () => {
     if (isDemoMode) {
       resetDemoStageForNewRun();
-      navigate(`/committee/demo/trials/1/organise`);
+      navigate(`/committee/demo/trials/${trial_session_id}/organise`);
       return;
     }
     const warningMessage = discordCategoryId
@@ -487,6 +568,21 @@ const PreTrialPage: React.FC = () => {
     );
   }
 
+  const handleRankChange = async (signupId: number, rankId: number | null) => {
+    const selectedRank = rankId != null ? gameRanks.find(r => r.rank_id === rankId) ?? null : null;
+    setSignups(prev => prev.map(s =>
+      s.signup_id === signupId
+        ? { ...s, gameRank: selectedRank ? { rank_id: selectedRank.rank_id, rank_name: selectedRank.rank_name, rank_tier: selectedRank.rank_tier, icon_url: selectedRank.icon_url, display_name: selectedRank.display_name } : null }
+        : s
+    ));
+    try {
+      await committeeService.updateSignup(parseInt(uni_id!), signupId, { rank_id: rankId });
+    } catch {
+      // Revert on failure
+      await fetchPreTrialData();
+    }
+  };
+
   const ratedCount = signups.filter(s => s.seeding != null).length;
   const playersNeeded = lobbyCount * teamSize * 2;
   const tooManyLobbies = signups.length < playersNeeded;
@@ -494,6 +590,32 @@ const PreTrialPage: React.FC = () => {
   return (
     <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
       <div className="max-w-4xl mx-auto px-4 py-8">
+        {/* Demo mode banner */}
+        {isDemoMode && (
+          <div
+            className="mb-6 rounded-xl border px-4 py-4"
+            style={{ backgroundColor: '#f59e0b12', borderColor: '#f59e0b44' }}
+          >
+            <div className="flex items-start gap-3">
+              <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#f59e0b' }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              <div>
+                <p className="text-sm font-semibold mb-1" style={{ color: '#f59e0b' }}>Demo Mode</p>
+                <p className="text-sm mb-2" style={{ color: homeTheme.text.secondary }}>
+                  This is a simulated trial session with synthetic players and randomised ranks. Use it to explore the pre-trial setup flow before running a real trial.
+                </p>
+                <ul className="text-xs space-y-0.5" style={{ color: homeTheme.text.muted }}>
+                  <li>Players are fictional — names and ranks are generated automatically</li>
+                  <li>Discord notifications and voice channel creation are disabled</li>
+                  <li>Seeding scores and rank adjustments will not persist</li>
+                  <li>Player ratings shown in the trial are simulated, not real TrueSkill data</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-8">
           <button
@@ -824,39 +946,74 @@ const PreTrialPage: React.FC = () => {
             <div className="mt-4 pt-4" style={{ borderTop: `1px solid ${homeTheme.accents.primary}15` }}>
               <label
                 className="block text-sm font-medium mb-2"
-                style={{ color: homeTheme.text.secondary }}
+                style={{ color: hasPrimaryRank ? homeTheme.text.secondary : homeTheme.text.muted }}
               >
                 Rank influence on team sorting
               </label>
-              <div className="flex items-center gap-3">
-                <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                  Pure trial
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={rankBias}
-                  onChange={(e) => setRankBias(parseInt(e.target.value))}
-                  className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+              {!hasPrimaryRank ? (
+                <div
+                  className="flex items-start gap-2 p-3 rounded-lg text-xs"
                   style={{
-                    background: `linear-gradient(to right, ${homeTheme.accents.primary} ${rankBias}%, ${homeTheme.background.primary} ${rankBias}%)`,
+                    backgroundColor: `${homeTheme.accents.primary}10`,
+                    border: `1px solid ${homeTheme.accents.primary}25`,
+                    color: homeTheme.text.muted,
                   }}
-                />
-                <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
-                  Pure rank
-                </span>
-                <span
-                  className="text-sm font-bold min-w-[3ch] text-right"
-                  style={{ color: rankBias > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
                 >
-                  {rankBias}%
-                </span>
-              </div>
-              <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
-                Controls how much a player's in-game rank affects final team recommendations. Higher values mean a high-ranked player who underperformed in trials still gets placed higher.
-              </p>
+                  <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>Rank influence is unavailable because no primary rank question was configured in this trial's signup form. Set a rank question as <strong>Primary Rank</strong> in the trial template to enable this.</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
+                      Pure trial
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={rankBias}
+                      onChange={(e) => setRankBias(parseInt(e.target.value))}
+                      className="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
+                      style={{
+                        background: `linear-gradient(to right, ${homeTheme.accents.primary} ${rankBias}%, ${homeTheme.background.primary} ${rankBias}%)`,
+                      }}
+                    />
+                    <span className="text-xs whitespace-nowrap" style={{ color: homeTheme.text.muted }}>
+                      Pure rank
+                    </span>
+                    <span
+                      className="text-sm font-bold min-w-[3ch] text-right"
+                      style={{ color: rankBias > 0 ? homeTheme.accents.primary : homeTheme.text.muted }}
+                    >
+                      {rankBias}%
+                    </span>
+                  </div>
+                  <p className="text-xs mt-1.5" style={{ color: homeTheme.text.muted }}>
+                    Controls how much a player's in-game rank affects final team recommendations. Higher values mean a high-ranked player who underperformed in trials still gets placed higher.
+                  </p>
+                  {rankBias > 0 && (
+                    <div
+                      className="flex items-start gap-2 mt-2 p-3 rounded-lg text-xs"
+                      style={{
+                        backgroundColor: '#f59e0b15',
+                        border: '1px solid #f59e0b33',
+                        color: '#b45309',
+                      }}
+                    >
+                      <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                      </svg>
+                      <span>
+                        <strong>Note:</strong> Players self-select their ranks during signup and these have not been independently verified. It is strongly recommended you check tracker links before enabling rank influence. You can edit individual player ranks using the pencil icon on each player card below.
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Metrics editor - always visible */}
@@ -1440,6 +1597,10 @@ const PreTrialPage: React.FC = () => {
                 key={signup.signup_id}
                 signup={signup}
                 index={index}
+                gameRanks={gameRanks}
+                editingRankId={editingRankSignupId}
+                onEditRank={setEditingRankSignupId}
+                onRankChange={handleRankChange}
               />
             ))}
           </div>

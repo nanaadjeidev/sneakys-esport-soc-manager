@@ -1309,7 +1309,7 @@ const PageBuilder = ({ uniId, onDirtyChange }: Props) => {
 
   const handleSaveConfig = async () => {
     setSaving(true);
-    // Normalize social link usernames to full URLs before saving
+    // Normalise social link usernames to full URLs before saving
     const SOCIAL_PREFIXES: Partial<Record<keyof SocialLinks, string>> = {
       twitter:   'https://twitter.com/',
       instagram: 'https://instagram.com/',

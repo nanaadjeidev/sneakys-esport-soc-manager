@@ -30,6 +30,7 @@ const TaskBody = z.object({
   assigned_to: z.coerce.number().int().positive().optional().nullable(),
   assigned_to_role: z.coerce.number().int().positive().optional().nullable(),
   due_date: z.string().optional().nullable(),
+  meeting_id: z.coerce.number().int().positive().optional().nullable(),
 });
 
 const TaskUpdateBody = TaskBody.partial().extend({
@@ -46,17 +47,18 @@ const CommentBody = z.object({
 router.get('/tasks', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const { uni_id } = req.params;
-  const { status, assigned_to } = req.query;
+  const { status, assigned_to, meeting_id } = req.query;
 
   try {
     const isMember = await req.db.query(`SELECT EXISTS (SELECT 1 FROM usercommitteerole ucr JOIN committeerole cr ON ucr.role_id = cr.role_id WHERE ucr.user_id = $1 AND cr.uni_id = $2 AND ucr.is_active = TRUE) as is_member`, [req.session.userId, uni_id]);
     if (!isMember.rows[0].is_member) return res.status(403).json({ error: 'Not a committee member' });
 
-    let query = `SELECT t.*, assigned_user.display_name as assigned_to_name, assigned_role.role_name as assigned_to_role_name FROM committeetask t LEFT JOIN "User" assigned_user ON t.assigned_to = assigned_user.user_id LEFT JOIN committeerole assigned_role ON t.assigned_to_role = assigned_role.role_id WHERE t.uni_id = $1`;
+    let query = `SELECT t.*, assigned_user.display_name as assigned_to_name, assigned_user.username as assigned_to_username, assigned_role.role_name as assigned_to_role_name FROM committeetask t LEFT JOIN "User" assigned_user ON t.assigned_to = assigned_user.user_id LEFT JOIN committeerole assigned_role ON t.assigned_to_role = assigned_role.role_id WHERE t.uni_id = $1`;
     const params = [uni_id];
     let p = 2;
     if (status) { query += ` AND t.status = $${p++}`; params.push(status); }
     if (assigned_to) { query += ` AND t.assigned_to = $${p++}`; params.push(assigned_to); }
+    if (meeting_id) { query += ` AND t.meeting_id = $${p++}`; params.push(meeting_id); }
     query += ' ORDER BY t.created_at DESC';
 
     // EXPLAIN ANALYZE:
@@ -74,9 +76,9 @@ router.get('/tasks', async (req, res) => {
  */
 router.post('/tasks', requirePermission('manage_tasks'), validate(TaskBody), async (req, res) => {
   const { uni_id } = req.params;
-  const { title, description, priority, assigned_to, assigned_to_role, due_date } = req.body;
+  const { title, description, priority, assigned_to, assigned_to_role, due_date, meeting_id } = req.body;
   try {
-    const result = await req.db.query(`INSERT INTO committeetask (uni_id, title, description, priority, assigned_to, assigned_to_role, assigned_by, due_date, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending') RETURNING task_id`, [uni_id, title.trim(), description || null, priority || 'medium', assigned_to || null, assigned_to_role || null, req.session.userId, due_date || null]);
+    const result = await req.db.query(`INSERT INTO committeetask (uni_id, title, description, priority, assigned_to, assigned_to_role, assigned_by, due_date, meeting_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending') RETURNING task_id`, [uni_id, title.trim(), description || null, priority || 'medium', assigned_to || null, assigned_to_role || null, req.session.userId, due_date || null, meeting_id || null]);
     res.status(201).json({ success: true, task_id: result.rows[0].task_id });
   } catch (error) {
     res.status(500).json({ error: 'Failed' });

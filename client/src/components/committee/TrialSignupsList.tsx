@@ -6,6 +6,8 @@ import SignupDetailsModal from './SignupDetailsModal';
 import PremiumBadge from '../shared/PremiumBadge';
 import { MultiSelectCharacters } from '../shared/MultiSelectCharacters';
 import * as committeeService from '../../services/committeeService';
+import type { TrialDiscordMember } from '../../services/committeeService';
+import DiscordMemberPicker from './DiscordMemberPicker';
 
 interface TrialSignupsListProps {
   uniId: number;
@@ -24,7 +26,7 @@ interface CharacterDetail {
 interface Signup {
   signup_id: number;
   player_name: string;
-  player_email: string;
+  player_email: string | null;
   user_id: number | null;
   in_game_name: string;
   current_rank: string;
@@ -57,6 +59,7 @@ interface Signup {
   custom_responses?: Record<string, any>;
   no_show?: boolean;
   no_show_marked_at?: string | null;
+  initial_seeding?: number | null;
 }
 
 interface Stats {
@@ -137,6 +140,9 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   });
   const [addPlayerSaving, setAddPlayerSaving] = useState(false);
   const [addPlayerError, setAddPlayerError] = useState<string | null>(null);
+  const [addPlayerMode, setAddPlayerMode] = useState<'discord' | 'manual'>('discord');
+  const [discordSelected, setDiscordSelected] = useState<TrialDiscordMember[]>([]);
+  const [addPlayerNotice, setAddPlayerNotice] = useState<string | null>(null);
   const [gameRanks, setGameRanks] = useState<{ rank_id: number; rank_name: string; rank_tier: string | null; rank_display_name: string }[]>([]);
 
   useEffect(() => {
@@ -177,7 +183,8 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
       let cmp = 0;
       switch (sortBy) {
         case 'rating':
-          cmp = (b.rating ?? 0) - (a.rating ?? 0);
+          // Sort by pre-trial evaluation (initial_seeding) when available; fall back to rating
+          cmp = (b.initial_seeding ?? b.rating ?? 0) - (a.initial_seeding ?? a.rating ?? 0);
           break;
         case 'name':
           cmp = a.player_name.localeCompare(b.player_name);
@@ -328,13 +335,54 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
   const handleOpenAddPlayerModal = () => {
     setAddPlayerForm({ player_name: '', player_email: '', discord_username: '', rank_id: '', status: 'pending', evaluator_notes: '', customResponses: {} });
     setAddPlayerError(null);
+    setAddPlayerNotice(null);
+    setDiscordSelected([]);
+    setAddPlayerMode('discord');
     if (trial?.game_id) fetchGameRanks(trial.game_id);
     setShowAddPlayerModal(true);
+  };
+
+  const handleAddDiscordMembers = async () => {
+    if (discordSelected.length === 0) {
+      setAddPlayerError('Select at least one Discord member');
+      return;
+    }
+    setAddPlayerSaving(true);
+    setAddPlayerError(null);
+    setAddPlayerNotice(null);
+    try {
+      const result = await committeeService.addDiscordSignups(uniId, trialSessionId, {
+        discord_user_ids: discordSelected.map(m => m.id),
+        status: addPlayerForm.status,
+        rank_id: addPlayerForm.rank_id ? Number(addPlayerForm.rank_id) : null,
+        evaluator_notes: addPlayerForm.evaluator_notes.trim() || null,
+      });
+      fetchSignups();
+      const alreadyAdded = result.skipped.filter(s => s.reason === 'already_added').length;
+      const leftServer = result.skipped.filter(s => s.reason === 'not_in_server').length;
+      if (result.skipped.length === 0) {
+        setShowAddPlayerModal(false);
+        return;
+      }
+      const parts = [`Added ${result.added.length} player${result.added.length === 1 ? '' : 's'}.`];
+      if (alreadyAdded) parts.push(`${alreadyAdded} already on this trial.`);
+      if (leftServer) parts.push(`${leftServer} no longer in the Discord server.`);
+      setAddPlayerNotice(parts.join(' '));
+      setDiscordSelected([]);
+    } catch (err: any) {
+      setAddPlayerError(err.message || 'Failed to add Discord members');
+    } finally {
+      setAddPlayerSaving(false);
+    }
   };
 
   const handleAddPlayer = async () => {
     if (!addPlayerForm.player_name.trim()) {
       setAddPlayerError('Player name is required');
+      return;
+    }
+    if (!addPlayerForm.player_email.trim() && !addPlayerForm.discord_username.trim()) {
+      setAddPlayerError('Provide an email or a Discord username so the player can be contacted');
       return;
     }
     setAddPlayerSaving(true);
@@ -583,7 +631,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           </div>
           <div className="rounded-xl border p-3 sm:p-4" style={{ backgroundColor: homeTheme.background.secondary, borderColor: `${homeTheme.accents.primary}22` }}>
             <p className="text-xl sm:text-2xl font-bold" style={{ color: homeTheme.text.primary }}>{stats.average_rating || '-'}</p>
-            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Rating</p>
+            <p className="text-sm" style={{ color: homeTheme.text.muted }}>Avg Evaluation</p>
           </div>
         </div>
       )}
@@ -771,7 +819,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
             }}
           >
             <option value="signup_date">Sign-up Date</option>
-            <option value="rating">Rating</option>
+            <option value="rating">Pre-Trial Evaluation</option>
             <option value="rank">Rank (Highest First)</option>
             <option value="name">Name</option>
           </select>
@@ -838,7 +886,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                       {signup.player_name}
                     </h3>
                     <p className="text-sm" style={{ color: homeTheme.text.muted }}>
-                      {signup.in_game_name} • {signup.player_email}
+                      {[signup.in_game_name, signup.player_email || (signup.discord_username ? `@${signup.discord_username}` : null)].filter(Boolean).join(' • ')}
                     </p>
                   </div>
                 </div>
@@ -981,13 +1029,13 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                 </div>
               </div>
 
-              {/* Rating (1-10 slider + number input) */}
-              {(() => {
+              {/* Rating section — editable pre-trial evaluation when open; read-only when trial is live or closed */}
+              {trial?.status === 'open' ? (() => {
                 const displayRating = pendingRatings[signup.signup_id] ?? signup.rating;
                 const ratingValue = Number(displayRating) || 5;
                 return (
                   <div className="mb-4">
-                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Rating</p>
+                    <p className="text-sm font-medium mb-2" style={{ color: homeTheme.text.secondary }}>Pre-Trial Evaluation</p>
                     <div className="flex items-center gap-3 flex-wrap">
                       <input
                         type="range"
@@ -1028,7 +1076,24 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                     </div>
                   </div>
                 );
-              })()}
+              })() : signup.initial_seeding != null ? (
+                <div className="mb-4">
+                  <p className="text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Pre-Trial Evaluation</p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-lg font-bold px-3 py-1 rounded-lg"
+                      style={{
+                        color: getRatingColor(Number(signup.initial_seeding)),
+                        backgroundColor: `${getRatingColor(Number(signup.initial_seeding))}22`,
+                        border: `1px solid ${getRatingColor(Number(signup.initial_seeding))}44`,
+                      }}
+                    >
+                      {Number(signup.initial_seeding).toFixed(1)}
+                    </span>
+                    <span className="text-xs" style={{ color: homeTheme.text.muted }}>/ 10</span>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">
@@ -1083,12 +1148,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
           <div
             className="rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
             style={{ backgroundColor: homeTheme.background.secondary }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-player-title"
           >
             {/* Modal Header */}
             <div className="p-6 border-b flex items-center justify-between sticky top-0 z-10" style={{ borderColor: `${homeTheme.accents.primary}22`, backgroundColor: homeTheme.background.secondary }}>
-              <h3 className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Add Player Manually</h3>
+              <h3 id="add-player-title" className="text-xl font-bold" style={{ color: homeTheme.text.primary }}>Add Players</h3>
               <button
                 onClick={() => setShowAddPlayerModal(false)}
+                aria-label="Close"
                 className="p-2 rounded-lg transition-colors"
                 style={{ color: homeTheme.text.muted }}
               >
@@ -1100,12 +1169,50 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
 
             {/* Modal Body */}
             <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg" role="tablist" aria-label="How to add players" style={{ backgroundColor: homeTheme.background.tertiary }}>
+                {([['discord', 'From Discord'], ['manual', 'Manual entry']] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={addPlayerMode === mode}
+                    onClick={() => { setAddPlayerMode(mode); setAddPlayerError(null); setAddPlayerNotice(null); }}
+                    className="px-3 py-2 rounded-md text-sm font-medium min-h-[44px] transition-colors"
+                    style={addPlayerMode === mode
+                      ? { backgroundColor: homeTheme.accents.primary, color: 'white' }
+                      : { color: homeTheme.text.muted }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {addPlayerError && (
-                <div className="p-3 rounded-lg border text-sm" style={{ borderColor: '#ef4444', backgroundColor: '#ef444411', color: '#ef4444' }}>
+                <div role="alert" className="p-3 rounded-lg border text-sm" style={{ borderColor: '#ef4444', backgroundColor: '#ef444411', color: '#ef4444' }}>
                   {addPlayerError}
                 </div>
               )}
+              {addPlayerNotice && (
+                <div role="status" className="p-3 rounded-lg border text-sm" style={{ borderColor: '#f59e0b', backgroundColor: '#f59e0b11', color: '#f59e0b' }}>
+                  {addPlayerNotice}
+                </div>
+              )}
 
+              {addPlayerMode === 'discord' && (
+                <>
+                  <p className="text-sm" style={{ color: homeTheme.text.muted }}>
+                    Pick members from your Discord server. They do not need a platform account, and the trial bot will still move them between voice channels.
+                  </p>
+                  <DiscordMemberPicker
+                    uniId={uniId}
+                    trialSessionId={trialSessionId}
+                    selected={discordSelected}
+                    onChange={setDiscordSelected}
+                  />
+                </>
+              )}
+
+              {addPlayerMode === 'manual' && (<>
               {/* Player Name */}
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>
@@ -1145,7 +1252,9 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                   className="w-full px-3 py-2 rounded-lg border"
                   style={{ backgroundColor: homeTheme.background.tertiary, borderColor: `${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
                 />
+                <p className="mt-1 text-xs" style={{ color: homeTheme.text.muted }}>An email or Discord username is required.</p>
               </div>
+              </>)}
 
               {/* Rank */}
               {gameRanks.length > 0 && (
@@ -1182,7 +1291,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               </div>
 
               {/* Role selector - rendered if trial has role_selector custom fields */}
-              {trial?.custom_fields?.some(f => f.type === 'role_selector') && trial.custom_role_config && (
+              {addPlayerMode === 'manual' && trial?.custom_fields?.some(f => f.type === 'role_selector') && trial.custom_role_config && (
                 trial.custom_fields.filter(f => f.type === 'role_selector').map(field => {
                   const selected: string[] = (addPlayerForm.customResponses[field.field_id] as string[]) || [];
                   return (
@@ -1215,7 +1324,7 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
               )}
 
               {/* Character/weapon selector - rendered if trial has multiselect_characters custom fields */}
-              {trial?.custom_fields?.some(f => f.type === 'multiselect_characters') && trial.game_id && (
+              {addPlayerMode === 'manual' && trial?.custom_fields?.some(f => f.type === 'multiselect_characters') && trial.game_id && (
                 trial.custom_fields.filter(f => f.type === 'multiselect_characters').map(field => (
                   <div key={field.field_id}>
                     <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>{field.label || 'Characters / Weapons'}</label>
@@ -1252,12 +1361,16 @@ const TrialSignupsList: React.FC<TrialSignupsListProps> = ({ uniId, trialSession
                   Cancel
                 </button>
                 <button
-                  onClick={handleAddPlayer}
-                  disabled={addPlayerSaving || !addPlayerForm.player_name.trim()}
-                  className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+                  onClick={addPlayerMode === 'discord' ? handleAddDiscordMembers : handleAddPlayer}
+                  disabled={addPlayerSaving || (addPlayerMode === 'discord' ? discordSelected.length === 0 : !addPlayerForm.player_name.trim())}
+                  className="flex-1 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50 min-h-[44px]"
                   style={{ backgroundColor: homeTheme.accents.primary, color: 'white' }}
                 >
-                  {addPlayerSaving ? 'Adding...' : 'Add Player'}
+                  {addPlayerSaving
+                    ? 'Adding...'
+                    : addPlayerMode === 'discord' && discordSelected.length > 1
+                      ? `Add ${discordSelected.length} Players`
+                      : 'Add Player'}
                 </button>
               </div>
             </div>

@@ -38,7 +38,10 @@ interface RoleOption {
 interface CommitteeRole {
   role_id: number;
   role_name: string;
+  is_president: boolean;
   discord_role_id?: string | null;
+  discord_sync_add: boolean;
+  discord_sync_remove: boolean;
 }
 
 interface DiscordMessage {
@@ -77,9 +80,10 @@ interface DiscordStatus {
 interface DiscordSettingsProps {
   uniId: number;
   isPresident: boolean;
+  linkGameServerGameIds?: (number | null)[];
 }
 
-const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
+const DiscordSettings = ({ uniId, isPresident, linkGameServerGameIds = [] }: DiscordSettingsProps) => {
   const dialog = useDialog();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -159,6 +163,8 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   // Role Sync
   const [committeeRoles, setCommitteeRoles] = useState<CommitteeRole[]>([]);
   const [roleMappings, setRoleMappings] = useState<Record<number, string>>({});
+  const [syncAdd, setSyncAdd] = useState<Record<number, boolean>>({});
+  const [syncRemove, setSyncRemove] = useState<Record<number, boolean>>({});
   const [savingMappings, setSavingMappings] = useState(false);
   const [mappingsSaved, setMappingsSaved] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -234,8 +240,16 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
       const roles: CommitteeRole[] = data.roles as unknown as CommitteeRole[];
       setCommitteeRoles(roles);
       const map: Record<number, string> = {};
-      roles.forEach(r => { map[r.role_id] = r.discord_role_id || ''; });
+      const addMap: Record<number, boolean> = {};
+      const removeMap: Record<number, boolean> = {};
+      roles.forEach(r => {
+        map[r.role_id] = r.discord_role_id || '';
+        addMap[r.role_id] = r.discord_sync_add !== false;
+        removeMap[r.role_id] = r.discord_sync_remove !== false;
+      });
       setRoleMappings(map);
+      setSyncAdd(addMap);
+      setSyncRemove(removeMap);
     } catch { /* non-critical */ }
   };
 
@@ -427,10 +441,14 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
     setSavingMappings(true);
     setMappingsSaved(false);
     try {
-      const mappings = committeeRoles.map(r => ({
-        role_id: r.role_id,
-        discord_role_id: roleMappings[r.role_id] || null,
-      }));
+      const mappings = committeeRoles
+        .filter(r => !r.is_president)
+        .map(r => ({
+          role_id: r.role_id,
+          discord_role_id: roleMappings[r.role_id] || null,
+          discord_sync_add: syncAdd[r.role_id] !== false,
+          discord_sync_remove: syncRemove[r.role_id] !== false,
+        }));
       await committeeService.saveDiscordRoleMappings(uniId, mappings);
       setMappingsSaved(true);
       setTimeout(() => setMappingsSaved(false), 3000);
@@ -542,6 +560,10 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
   }
 
   const isLinked = !!status?.linked;
+  const canLinkAllGameServers = isPresident || linkGameServerGameIds.includes(null);
+  const canLinkGameServer = (gameId: number) =>
+    canLinkAllGameServers || linkGameServerGameIds.includes(gameId);
+  const hasAnyLinkGameServerAccess = canLinkAllGameServers || linkGameServerGameIds.length > 0;
   const selectStyle = {
     backgroundColor: homeTheme.background.primary,
     borderColor: `${homeTheme.accents.primary}33`,
@@ -784,7 +806,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
         <div className="rounded-xl border p-6" style={sectionCardStyle}>
           <div className="flex items-center justify-between mb-1 gap-3 flex-wrap">
             <h4 className="font-semibold" style={{ color: homeTheme.text.primary }}>Game Discord Servers</h4>
-            {isPresident && !showGameServerForm && (
+            {hasAnyLinkGameServerAccess && !showGameServerForm && (
               <button
                 onClick={async () => {
                   if (guilds.length === 0) {
@@ -830,7 +852,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                     <p className="text-sm font-medium truncate" style={{ color: homeTheme.text.primary }}>{gs.guild_name || gs.guild_id}</p>
                     <p className="text-xs" style={{ color: homeTheme.text.muted }}>{gs.game_name}</p>
                   </div>
-                  {isPresident && (
+                  {canLinkGameServer(gs.game_id) && (
                     <button
                       onClick={() => handleUnlinkGameServer(gs.game_id, gs.game_name)}
                       disabled={unlinkingGameServerId === gs.game_id}
@@ -850,7 +872,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
           )}
 
           {/* Add game server form */}
-          {showGameServerForm && isPresident && (
+          {showGameServerForm && hasAnyLinkGameServerAccess && (
             <div className="space-y-3 p-4 rounded-lg border" style={{ borderColor: `${homeTheme.accents.primary}33`, backgroundColor: `${homeTheme.accents.primary}08` }}>
               <div>
                 <label className="block text-sm font-medium mb-1" style={{ color: homeTheme.text.secondary }}>Game</label>
@@ -863,6 +885,7 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   <option value="">Select a game...</option>
                   {allGames
                     .filter(g => !gameServers.find(gs => gs.game_id === g.game_id))
+                    .filter(g => canLinkGameServer(g.game_id))
                     .map(g => <option key={g.game_id} value={g.game_id}>{g.game_name}</option>)}
                 </select>
               </div>
@@ -1180,25 +1203,60 @@ const DiscordSettings = ({ uniId, isPresident }: DiscordSettingsProps) => {
                   <thead>
                     <tr style={{ backgroundColor: `${homeTheme.accents.primary}11` }}>
                       <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>Committee Role</th>
-                      <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>Discord Role</th>
+                      <th className="text-left px-4 py-2 text-xs font-semibold" style={{ color: homeTheme.text.secondary }}>Discord Role &amp; Sync Options</th>
                     </tr>
                   </thead>
                   <tbody>
                     {committeeRoles.map((role) => (
                       <tr key={role.role_id} className="border-t" style={{ borderColor: `${homeTheme.accents.primary}11` }}>
-                        <td className="px-4 py-2" style={{ color: homeTheme.text.primary }}>{role.role_name}</td>
-                        <td className="px-4 py-2">
-                          <select
-                            value={roleMappings[role.role_id] || ''}
-                            onChange={(e) => setRoleMappings(prev => ({ ...prev, [role.role_id]: e.target.value }))}
-                            className="w-full px-2 py-1 rounded border text-sm outline-none"
-                            style={selectStyle}
-                          >
-                            <option value="">None</option>
-                            {discordRoles.map((dr) => (
-                              <option key={dr.id} value={dr.id}>{dr.name}</option>
-                            ))}
-                          </select>
+                        <td className="px-4 py-3 font-medium align-top" style={{ color: homeTheme.text.primary }}>{role.role_name}</td>
+                        <td className="px-4 py-3">
+                          {role.is_president ? (
+                            <div className="flex items-center gap-2 py-1">
+                              <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: homeTheme.text.muted }}>
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                              </svg>
+                              <span className="text-xs" style={{ color: homeTheme.text.muted }}>
+                                Presidency can only be transferred, not synced from Discord
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <select
+                                value={roleMappings[role.role_id] || ''}
+                                onChange={(e) => setRoleMappings(prev => ({ ...prev, [role.role_id]: e.target.value }))}
+                                className="w-full px-2 py-1 rounded border text-sm outline-none"
+                                style={selectStyle}
+                              >
+                                <option value="">None</option>
+                                {discordRoles.map((dr) => (
+                                  <option key={dr.id} value={dr.id}>{dr.name}</option>
+                                ))}
+                              </select>
+                              {roleMappings[role.role_id] && (
+                                <div className="flex flex-col gap-1 pt-1">
+                                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={syncAdd[role.role_id] !== false}
+                                      onChange={(e) => setSyncAdd(prev => ({ ...prev, [role.role_id]: e.target.checked }))}
+                                      style={{ accentColor: homeTheme.accents.primary }}
+                                    />
+                                    <span className="text-xs" style={{ color: homeTheme.text.secondary }}>Give role on site if role given in Discord</span>
+                                  </label>
+                                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={syncRemove[role.role_id] !== false}
+                                      onChange={(e) => setSyncRemove(prev => ({ ...prev, [role.role_id]: e.target.checked }))}
+                                      style={{ accentColor: homeTheme.accents.primary }}
+                                    />
+                                    <span className="text-xs" style={{ color: homeTheme.text.secondary }}>Remove role on site if removed on Discord</span>
+                                  </label>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

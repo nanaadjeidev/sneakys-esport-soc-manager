@@ -66,6 +66,8 @@ interface EventFormState {
   event_type: string;
   link_url: string;
   is_visible: boolean;
+  is_members_only: boolean;
+  visible_to_outside: boolean;
   create_discord_event: boolean;
   reminders: { hours_before: number; label: string }[];
 }
@@ -80,6 +82,8 @@ const BLANK_FORM: EventFormState = {
   event_type: 'event',
   link_url: '',
   is_visible: true,
+  is_members_only: true,
+  visible_to_outside: true,
   create_discord_event: false,
   reminders: [],
 };
@@ -218,6 +222,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_type: ev.event_type,
       link_url: ev.link_url || '',
       is_visible: ev.is_visible,
+      is_members_only: (ev as any).is_members_only ?? true,
+      visible_to_outside: (ev as any).visible_to_outside ?? true,
       create_discord_event: false,
       reminders: [],
     });
@@ -239,6 +245,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_type: ev.event_type,
       link_url: ev.link_url || '',
       is_visible: ev.is_visible,
+      is_members_only: (ev as any).is_members_only ?? true,
+      visible_to_outside: (ev as any).visible_to_outside ?? true,
       create_discord_event: false,
       reminders: [],
     });
@@ -262,6 +270,8 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
       event_type: form.event_type,
       link_url: form.link_url.trim() || null,
       is_visible: form.is_visible,
+      is_members_only: form.is_members_only,
+      visible_to_outside: form.visible_to_outside,
       create_discord_event: !sourceDiscordEventId && form.create_discord_event,
       ...(sourceDiscordEventId ? { source_discord_event_id: sourceDiscordEventId } : {}),
     };
@@ -594,9 +604,9 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                       value={form.event_type}
                       onChange={e => setForm(f => ({ ...f, event_type: e.target.value }))}
                       className="w-full px-3 py-2 rounded-lg text-sm focus:outline-none"
-                      style={{ backgroundColor: '#1e293b', border: `1px solid ${homeTheme.accents.primary}33`, color: '#e2e8f0', fontSize: '16px' }}
+                      style={{ backgroundColor: `${homeTheme.accents.primary}11`, border: `1px solid ${homeTheme.accents.primary}33`, color: homeTheme.text.primary, fontSize: '16px' }}
                     >
-                      {EVENT_TYPES.map(t => <option key={t} value={t} style={{ backgroundColor: '#1e293b', color: '#e2e8f0' }}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                      {EVENT_TYPES.map(t => <option key={t} value={t} style={{ backgroundColor: homeTheme.background.secondary, color: homeTheme.text.primary }}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
                     </select>
                   </div>
                 </div>
@@ -633,6 +643,24 @@ const EventsManagement = ({ uniId, canManage }: Props) => {
                       className="w-4 h-4"
                     />
                     <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Visible to public</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.is_members_only}
+                      onChange={e => setForm(f => ({ ...f, is_members_only: e.target.checked }))}
+                      className="w-4 h-4"
+                    />
+                    <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Society members only (RSVP)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.visible_to_outside}
+                      onChange={e => setForm(f => ({ ...f, visible_to_outside: e.target.checked }))}
+                      className="w-4 h-4"
+                    />
+                    <span className="text-sm" style={{ color: homeTheme.text.secondary }}>Visible to outside members</span>
                   </label>
                   {!editingEvent && !sourceDiscordEventId && (
                     <label className="flex items-center gap-2 cursor-pointer">

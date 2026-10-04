@@ -8,13 +8,14 @@ The project is split into a React client in [`client/`](/home/sneaky/GitRepos/sn
 
 - Manages universities, users, committee roles, and society configuration
 - Runs committee workflows for teams, meetings, events, page content, and welfare tickets with subject profiles, evidence file uploads, multi-profile linking, Discord thread creation, and a shareable anonymous submission form
-- Supports full trial lifecycle management from signup to live lobbies and final team export
+- Supports full trial lifecycle management from signup to live lobbies and final team export, including adding Discord server members to trials without platform accounts
 - Includes guided committee setup and demo trial walkthroughs to help new societies learn the platform
+- Provides a public Help Centre with step-by-step guides and screenshots, editable by platform admins
 - Provides reusable trial templates with custom fields, role mappings, and sharing workflows
 - Supports public-facing university pages with articles, achievements, events, committee listings, member listings, linked contact methods, and a public changelog view surfaced through the site
 - Handles scrim discovery, applications, match scheduling, results, disputes, and start confirmation flows
 - Includes committee-to-committee society mail for inter-university communication and coordination
-- Stores user profile customization, game profiles, spotlight content, and privacy preferences; includes a Privacy Policy page and a personal data export so users can download all data held for their account
+- Stores user profile customisation, game profiles, spotlight content, and privacy preferences; includes a Privacy Policy page and a personal data export so users can download all data held for their account
 - Integrates with Discord for onboarding, guild linking, bidirectional committee role sync (platform ↔ Discord guild roles, including automatic assignment on login), multi-game server support (game-specific servers for trial and scrim channels), event import, and operational utilities
 - Includes platform admin tooling for changelog publishing, backups, audit logs, reports, templates, reverification, and moderation
 
@@ -29,7 +30,7 @@ sneakys-esport-soc-manager/
 ├── data/                Static JSON datasets used by parts of the app
 ├── images/              Public image assets
 ├── docker-compose.yml   Local development services
-├── ROUTES.md            Route inventory and endpoint behavior reference
+├── ROUTES.md            Route inventory and endpoint behaviour reference
 └── README.md            Project overview and setup guide
 ```
 
@@ -68,7 +69,7 @@ sneakys-esport-soc-manager/
 | `1.1.0-beta` | Scrim improvements and alumni flows | 2026-03-01 | Expanded scrim workflows and sign-up related improvements |
 | `1.1.1-beta` | Feature release | 2026-03-23 | Adds the public/admin changelog system, committee society mail, linked public contact information, and supporting tests/migrations |
 | `1.1.2-beta` | Previous documented release | 2026-03-23 | Adds changelog editing and follow-up UI fixes for mobile layouts, sidebar overflow, contact actions, and markdown-editor list styling |
-| `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centered committee cards, and dialog-based confirmations |
+| `1.2.0-beta` | Previous documented release | 2026-03-25 | Adds major university page section expansion, NSE achievement import/review tools, bulk achievement actions, centred committee cards, and dialog-based confirmations |
 | `1.2.1-beta` | Previous documented release | 2026-03-27 | Adds guided setup and demo trial walkthroughs, committee pre-invites by Discord username, pending invite management, and follow-up trials flow fixes |
 | `1.2.2-beta` | Previous documented release | 2026-03-31 | Improves mobile and light-mode walkthrough behaviour, touch-friendly trial organiser actions, demo walkthrough reset/persistence handling, client-side type cleanup, and internal admin portal fixes |
 | `1.2.3-beta` | Previous documented release | 2026-04-06 | Expands support-server administration with president/game-role tooling, scrim role announcements and sync actions, adds clearer About-page support links, and fixes live-section Docker configuration issues |

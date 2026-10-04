@@ -391,6 +391,8 @@ router.get('/:slug/events', async (req, res) => {
           e.banner_image_url,
           e.event_type,
           e.link_url,
+          e.is_members_only,
+          e.visible_to_outside,
           FALSE AS is_trial,
           NULL AS game_slug,
           (SELECT COUNT(*) FROM event_rsvp er WHERE er.event_id = e.event_id AND er.status = 'going')::int AS rsvp_going_count,
@@ -399,6 +401,13 @@ router.get('/:slug/events', async (req, res) => {
         FROM universityevent e
         LEFT JOIN game g ON e.game_id = g.game_id
         WHERE e.uni_id = $1 AND e.is_visible = TRUE AND e.event_date >= NOW() - INTERVAL '1 day'
+          AND (
+            e.visible_to_outside = TRUE
+            OR EXISTS (
+              SELECT 1 FROM "User" u
+              WHERE u.user_id = $2 AND (u.uni_id = $1 OR u.secondary_uni_id = $1)
+            )
+          )
         ORDER BY e.event_date ASC`,
         [uni.uni_id, sessionUserId]
       ),
@@ -488,11 +497,24 @@ router.post('/:slug/events/:event_id/rsvp', async (req, res) => {
 
     // Verify event belongs to this university
     const evRes = await req.db.query(
-      `SELECT event_id, title, event_date, location FROM universityevent WHERE event_id = $1 AND uni_id = $2`,
+      `SELECT event_id, title, event_date, location, is_members_only FROM universityevent WHERE event_id = $1 AND uni_id = $2`,
       [event_id, uni.uni_id]
     );
     if (!evRes.rows[0]) return res.status(404).json({ error: 'Event not found' });
     const ev = evRes.rows[0];
+
+    // Enforce members-only restriction
+    if (ev.is_members_only) {
+      const userRes = await req.db.query(
+        `SELECT uni_id, secondary_uni_id FROM "User" WHERE user_id = $1`,
+        [req.session.userId]
+      );
+      const u = userRes.rows[0];
+      const isMember = u && (u.uni_id === uni.uni_id || u.secondary_uni_id === uni.uni_id);
+      if (!isMember) {
+        return res.status(403).json({ error: 'This event is for society members only' });
+      }
+    }
 
     await req.db.query(
       `INSERT INTO event_rsvp (event_id, user_id, status, updated_at)

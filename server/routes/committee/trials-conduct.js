@@ -70,7 +70,7 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
 
   try {
     const trialCheck = await req.db.query(
-      `SELECT ts.status, ts.game_id, g.game_name, u.uni_name, u.url_slug
+      `SELECT ts.status, ts.game_id, ts.is_demo, g.game_name, u.uni_name, u.url_slug
        FROM TrialSession ts
        JOIN Game g ON ts.game_id = g.game_id
        JOIN University u ON ts.uni_id = u.uni_id
@@ -79,19 +79,19 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     );
 
     if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
-    const { status, game_id, game_name, uni_name, url_slug } = trialCheck.rows[0];
+    const { status, game_id, is_demo, game_name, uni_name, url_slug } = trialCheck.rows[0];
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
     if (status !== 'open') return res.status(400).json({ error: `Cannot start trial in ${status} state` });
 
-    const signupsRes = await req.db.query(
+    const signupsRes = is_demo ? { rows: [] } : await req.db.query(
       'SELECT signup_id, user_id FROM TrialSignup WHERE trial_session_id = $1 AND status = \'accepted\'',
       [trial_session_id]
     );
 
-    if (signupsRes.rows.length === 0) {
+    if (!is_demo && signupsRes.rows.length === 0) {
       return res.status(400).json({ error: 'No accepted signups found. Cannot start trial without players.' });
     }
 
@@ -118,6 +118,22 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
     );
 
     // Notifications logic - fire-and-forget, must catch to avoid unhandled rejection crashing process
+    // Skipped for demo sessions: no real players to notify.
+    if (is_demo) {
+      await logCommitteeAction(req.db, parseInt(uni_id), req.session.userId, ACTION_TYPES.START_TRIAL, TARGET_TYPES.TRIAL, parseInt(trial_session_id), { lobby_count, lobby_mode, is_demo: true });
+      const seedWeight = metric_weight != null ? metric_weight : 50;
+      await req.db.query(
+        `INSERT INTO TrialLobbyState (trial_session_id, lobbies, current_round, metrics_config, metric_weight)
+         VALUES ($1, '[]'::jsonb, 1, $2, $3)
+         ON CONFLICT (trial_session_id) DO UPDATE SET
+           metrics_config = EXCLUDED.metrics_config,
+           metric_weight = EXCLUDED.metric_weight,
+           updated_at = CURRENT_TIMESTAMP`,
+        [trial_session_id, JSON.stringify(metrics_config), seedWeight]
+      );
+      return res.json({ success: true, message: 'Demo trial started' });
+    }
+
     (async () => {
       try {
         const trialUrl = url_slug ? `/university/${url_slug}/trials` : '/dashboard';
@@ -235,6 +251,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
     const trialResult = await req.db.query(
       `SELECT ts.trial_session_id, ts.title, ts.status, ts.game_id, ts.template_id,
               ts.custom_fields, ts.metric_weight, ts.custom_role_config,
+              ts.is_demo, ts.demo_players,
               g.game_name, g.team_size, g.role_config
        FROM TrialSession ts
        JOIN Game g ON g.game_id = ts.game_id
@@ -246,6 +263,75 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialRow.game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    // --- For demo sessions, serve synthetic players from demo_players JSONB ---
+    if (trialRow.is_demo) {
+      const demoPlayers = Array.isArray(trialRow.demo_players) ? trialRow.demo_players : [];
+      const signups = demoPlayers.map(p => ({
+        signup_id: p.id,
+        player_name: p.name,
+        in_game_name: p.name,
+        current_rank: p.rank,
+        roles: (p.roles || []).join(', '),
+        seeding: null,
+        pre_trial_rank: null,
+        mains: [],
+        signed_up_at: new Date().toISOString(),
+        gameRank: null,
+      }));
+
+      const parseJson = (raw, fallback) => {
+        if (raw == null) return fallback;
+        if (typeof raw === 'string') { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } }
+        return raw;
+      };
+      const customRoleConfig = parseJson(trialRow.custom_role_config, {});
+      const fallbackRoleConfig = parseJson(trialRow.role_config, {});
+      const roleConfig = Object.keys(customRoleConfig).length > 0 ? customRoleConfig : fallbackRoleConfig;
+      const roleNames = Object.keys(roleConfig);
+
+      const discordResult = await req.db.query(
+        `SELECT discord_guild_id FROM University WHERE uni_id = $1`, [uni_id]
+      );
+      const discordConfig = discordResult.rows[0]?.discord_guild_id ? {
+        guildId: discordResult.rows[0].discord_guild_id,
+        defaultGuildId: null, defaultCategoryId: '', defaultStagingVoiceId: '', defaultAnnouncementsId: '',
+      } : null;
+
+      // Read metrics from the source template if one was attached to this demo
+      let demoTemplateSettings = { metrics: [], metric_weight: 50 };
+      if (trialRow.template_id) {
+        const tmplResult = await req.db.query(
+          'SELECT settings FROM TrialTemplate WHERE template_id = $1',
+          [trialRow.template_id]
+        );
+        if (tmplResult.rows.length > 0) {
+          const tmplSettings = parseJson(tmplResult.rows[0].settings, {});
+          const settingMetrics = Array.isArray(tmplSettings.metrics) ? tmplSettings.metrics : [];
+          demoTemplateSettings = {
+            metrics: settingMetrics,
+            metric_weight: tmplSettings.metric_weight ?? 50,
+          };
+        }
+      }
+
+      return res.json({
+        trial: {
+          trial_session_id: trialRow.trial_session_id,
+          title: trialRow.title,
+          status: trialRow.status,
+          game_id: trialRow.game_id,
+          game_name: trialRow.game_name,
+          is_demo: true,
+        },
+        teamSize: trialRow.team_size,
+        roleNames,
+        hasPrimaryRank: false,
+        templateSettings: demoTemplateSettings,
+        discordConfig,
+        signups,
+      });
+    }
 
     // --- Accepted/pending signups with rank join ---
     const signupsResult = await req.db.query(
@@ -281,6 +367,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
       return raw;
     };
     const customFields = parseJson(trialRow.custom_fields, []);
+    const hasPrimaryRank = customFields.some(f => f.type === 'rank_selector' && f.isPrimaryRank === true);
     const roleSelectorIds = customFields.filter(f => f.type === 'role_selector').map(f => f.field_id);
     const charSelectorIds = customFields.filter(f => f.type === 'multiselect_characters').map(f => f.field_id);
     const metricFields = customFields.filter(f => f.type === 'number');
@@ -426,6 +513,7 @@ router.get('/:trial_session_id/pre-trial', validate(UniTrialParams, 'params'), a
       },
       teamSize: trialRow.team_size,
       roleNames,
+      hasPrimaryRank,
       templateSettings,
       discordConfig,
       signups,
@@ -445,11 +533,23 @@ router.get('/:trial_session_id/rankings', validate(UniTrialParams, 'params'), as
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
-    const trialCheck = await req.db.query('SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
+    const trialCheck = await req.db.query('SELECT game_id, is_demo, demo_players FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
     if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialCheck.rows[0].game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    if (trialCheck.rows[0].is_demo) {
+      const demoPlayers = (trialCheck.rows[0].demo_players || []).map((p, i) => ({
+        signup_id: p.id,
+        player_name: p.name,
+        pre_trial_rank: i + 1,
+        rating: null,
+        username: null,
+        avatar_url: null,
+      }));
+      return res.json({ signups: demoPlayers });
+    }
 
     const result = await req.db.query(
       `SELECT ts.signup_id, ts.user_id, ts.player_name, ts.pre_trial_rank, ts.rating, u.username, u.avatar_url
@@ -476,11 +576,15 @@ router.put('/:trial_session_id/rankings', validate(UniTrialParams, 'params'), va
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
-    const trialCheck = await req.db.query('SELECT game_id FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
+    const trialCheck = await req.db.query('SELECT game_id, is_demo FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2', [trial_session_id, uni_id]);
     if (trialCheck.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
 
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trialCheck.rows[0].game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
+
+    if (trialCheck.rows[0].is_demo) {
+      return res.json({ success: true });
+    }
 
     const client = await req.db.connect();
     try {

@@ -193,13 +193,14 @@ export function createMemberSyncFeature() {
           if (added.length === 0 && removed.length === 0) return;
 
           // ── Committee role sync ──────────────────────────────────────────
+          // President role is never synced via Discord — only via Transfer Presidency.
           const mappedRolesRes = await pool.query(
-            `SELECT role_id, discord_role_id FROM committeerole
-             WHERE uni_id = $1 AND discord_role_id IS NOT NULL`,
+            `SELECT role_id, discord_role_id, discord_sync_add, discord_sync_remove FROM committeerole
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL AND is_president = FALSE`,
             [uni.uni_id]
           );
 
-          const committeeRoleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r.role_id]));
+          const committeeRoleMap = new Map(mappedRolesRes.rows.map(r => [r.discord_role_id, r]));
 
           // Find user by discord_id in this uni
           const userRes = await pool.query(
@@ -210,32 +211,34 @@ export function createMemberSyncFeature() {
           const userId = userRes.rows[0].user_id;
 
           for (const role of added) {
-            const committeeRoleId = committeeRoleMap.get(role.id);
-            if (!committeeRoleId) continue;
+            const cr = committeeRoleMap.get(role.id);
+            if (!cr) continue;
+            if (!cr.discord_sync_add) continue;
             const existing = await pool.query(
               `SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
-              [userId, committeeRoleId]
+              [userId, cr.role_id]
             );
             if (existing.rows.length === 0) {
               await pool.query(
                 `INSERT INTO usercommitteerole (user_id, role_id, assigned_at, is_active)
                  VALUES ($1, $2, CURRENT_TIMESTAMP, TRUE)
                  ON CONFLICT DO NOTHING`,
-                [userId, committeeRoleId]
+                [userId, cr.role_id]
               );
-              logger.info('memberSync.committee_role.added_via_discord', { userId, committeeRoleId });
+              logger.info('memberSync.committee_role.added_via_discord', { userId, committeeRoleId: cr.role_id });
             }
           }
 
           for (const role of removed) {
-            const committeeRoleId = committeeRoleMap.get(role.id);
-            if (!committeeRoleId) continue;
+            const cr = committeeRoleMap.get(role.id);
+            if (!cr) continue;
+            if (!cr.discord_sync_remove) continue;
             await pool.query(
               `UPDATE usercommitteerole SET is_active = FALSE, ended_at = CURRENT_TIMESTAMP
                WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE`,
-              [userId, committeeRoleId]
+              [userId, cr.role_id]
             );
-            logger.info('memberSync.committee_role.removed_via_discord', { userId, committeeRoleId });
+            logger.info('memberSync.committee_role.removed_via_discord', { userId, committeeRoleId: cr.role_id });
           }
 
           // ── Team role sync ────────────────────────────────────────────────
@@ -347,10 +350,12 @@ export function createMemberSyncFeature() {
           const member = await guild.members.fetch(discordId).catch(() => null);
           if (!member) return;
 
+          // President role is never auto-assigned via Discord sync
           const mappedRolesRes = await pool.query(
-            `SELECT role_id, role_name, discord_role_id
+            `SELECT role_id, role_name, discord_role_id, discord_sync_add
              FROM committeerole
-             WHERE uni_id = $1 AND discord_role_id IS NOT NULL AND discord_role_id != ''`,
+             WHERE uni_id = $1 AND discord_role_id IS NOT NULL AND discord_role_id != ''
+               AND is_president = FALSE`,
             [uniId]
           );
           if (mappedRolesRes.rows.length === 0) return;
@@ -365,6 +370,7 @@ export function createMemberSyncFeature() {
 
           for (const row of mappedRolesRes.rows) {
             if (!memberRoleIds.has(row.discord_role_id)) continue;
+            if (!row.discord_sync_add) continue;
 
             const existing = await pool.query(
               'SELECT 1 FROM usercommitteerole WHERE user_id = $1 AND role_id = $2 AND is_active = TRUE',

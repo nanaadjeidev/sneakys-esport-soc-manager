@@ -14,7 +14,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Get initial theme from localStorage or default to 'dark'
   const [mode, setMode] = useState<ThemeMode>(() => {
     const stored = localStorage.getItem('theme-mode');
-    return (stored === 'light' || stored === 'dark') ? stored : 'dark';
+    if (stored === 'light' || stored === 'dark') return stored;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
   const theme = getTheme(mode);
@@ -23,6 +24,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem('theme-mode', mode);
     document.documentElement.setAttribute('data-theme', mode);
+    if (mode === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
   }, [mode]);
 
   const toggleTheme = () => {

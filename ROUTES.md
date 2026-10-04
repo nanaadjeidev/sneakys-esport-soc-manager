@@ -5,7 +5,7 @@ This file is the root-level route inventory for the application. It documents th
 ## Conventions
 
 - `Auth` describes the normal access requirement for the route.
-- `Committee member`, `President`, `Platform admin`, and permission labels describe additional authorization checks performed by middleware or the route handler.
+- `Committee member`, `President`, `Platform admin`, and permission labels describe additional authorisation checks performed by middleware or the route handler.
 - Most write endpoints accept JSON unless the description explicitly says multipart upload or file download.
 - Errors generally use `{ error, message }` style JSON responses.
 
@@ -139,7 +139,7 @@ All routes below require platform admin access.
 | `GET` | `/api/admin/support-server` | Returns support Discord server configuration. |
 | `PUT` | `/api/admin/support-server` | Updates support Discord server configuration keys such as guild ID, invite URL, role IDs, and channel IDs. |
 | `PUT` | `/api/admin/support-server/university/:uni_id/role` | Sets the support server Discord role ID for a specific university. |
-| `POST` | `/api/admin/support-server/university/:uni_id/create-role` | Auto-creates a Discord role in the support server for a university, using the university accent color if available. |
+| `POST` | `/api/admin/support-server/university/:uni_id/create-role` | Auto-creates a Discord role in the support server for a university, using the university accent colour if available. |
 | `PUT` | `/api/admin/support-server/game/:game_id/role` | Sets the Discord ping role ID for a specific game used in the scrim roles channel. |
 | `POST` | `/api/admin/support-server/games/create-all-roles` | Creates Discord roles in the support server for all games that do not yet have one. |
 | `POST` | `/api/admin/support-server/sync-all` | Triggers a full sync of platform users to support server roles. |
@@ -357,7 +357,7 @@ Base path: `/api/committee/:uni_id/trials`
 | `PUT` | `/api/committee/:uni_id/trials/:trial_session_id` | Session, committee member | Updates a trial session. |
 | `GET` | `/api/committee/:uni_id/trials/:trial_session_id/detail` | Session, committee member | Returns full detail for a trial session. |
 | `DELETE` | `/api/committee/:uni_id/trials/:trial_session_id` | Session, committee member | Deletes a trial session. |
-| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/start` | Session, committee member | Starts a trial and initializes operational state. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/start` | Session, committee member | Starts a trial and initialises operational state. |
 | `POST` | `/api/committee/:uni_id/trials/:trial_session_id/close` | Session, committee member | Closes a trial session. |
 | `GET` | `/api/committee/:uni_id/trials/:trial_session_id/pre-trial` | Session, committee member | Returns data needed before running the live trial flow. |
 | `GET` | `/api/committee/:uni_id/trials/:trial_session_id/rankings` | Session, committee member | Returns ranking and seeding data for the trial. |
@@ -374,7 +374,10 @@ Base path: `/api/committee/:uni_id/trials`
 | `GET` | `/api/committee/:uni_id/trials/signups/:signup_id` | Session, committee member | Returns one signup with detailed committee-facing data. |
 | `POST` | `/api/committee/:uni_id/trials/signups/:signup_id/comments` | Session, committee member | Adds a committee comment to a signup. |
 | `PUT` | `/api/committee/:uni_id/trials/signups/:signup_id` | Session, committee member | Updates a signup's committee-managed fields. |
-| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/manual` | Session, committee member | Creates a manual signup entry without the public signup flow. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/manual` | Session, committee member (`manage_teams`) | Creates a manual signup entry without the public signup flow. Requires an email or Discord username; returns `409` if the email is already on the trial. |
+| `GET` | `/api/committee/:uni_id/trials/:trial_session_id/discord-roles` | Session, committee member (`manage_teams`) | Lists roles in the trial's Discord server for filtering the member picker. |
+| `GET` | `/api/committee/:uni_id/trials/:trial_session_id/discord-members` | Session, committee member (`manage_teams`) | Searches the trial's Discord server members. Query: `q`, `role_id`, `limit` (max 100). Flags members already on the trial or with a platform account. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/signups/discord` | Session, committee member (`manage_teams`) | Adds up to 50 Discord server members to a trial without platform accounts. Membership is verified server-side; returns `added` and `skipped` (`already_added`, `not_in_server`). |
 
 ### Committee Trial Live Operations
 
@@ -386,7 +389,7 @@ Base path: `/api/committee/:uni_id/trials`
 | `POST` | `/api/committee/:uni_id/trials/:trial_session_id/lobby-state` | Session, committee member | Saves lobby state updates. |
 | `POST` | `/api/committee/:uni_id/trials/:trial_session_id/next-round` | Session, committee member | Advances the trial to the next round. |
 | `POST` | `/api/committee/:uni_id/trials/:trial_session_id/save-teams` | Session, committee member | Saves generated final teams to the platform team system. |
-| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/finish-trial` | Session, committee member | Marks the trial as complete and finalizes live workflow state. |
+| `POST` | `/api/committee/:uni_id/trials/:trial_session_id/finish-trial` | Session, committee member | Marks the trial as complete and finalises live workflow state. |
 
 ### Committee Discord Controls
 
@@ -403,7 +406,7 @@ Base path: `/api/committee/:uni_id/discord`
 | `GET` | `/api/committee/:uni_id/discord/channels` | Session, committee member | Lists Discord channels available for mapping or integration choices. |
 | `PUT` | `/api/committee/:uni_id/discord/defaults` | Session, committee member, President or admin | Updates default Discord integration settings for the university. |
 | `GET` | `/api/committee/:uni_id/discord/bot-invite-url` | Session, committee member | Returns the invite URL for the Discord bot. |
-| `GET` | `/api/committee/:uni_id/discord/roles` | Session, committee member | Lists guild roles available for synchronization. |
+| `GET` | `/api/committee/:uni_id/discord/roles` | Session, committee member | Lists guild roles available for synchronisation. |
 | `GET` | `/api/committee/:uni_id/discord/events` | Session, committee member | Lists Discord scheduled events available for import or review. |
 | `POST` | `/api/committee/:uni_id/discord/events/:discord_event_id/import` | Session, committee member | Imports a Discord scheduled event into the platform event system. |
 | `GET` | `/api/committee/:uni_id/discord/announcement-messages` | Session, committee member | Lists tracked announcement messages. |
@@ -433,7 +436,7 @@ Base path: `/api/trials`
 | `GET` | `/api/trials/games/:game_id/characters` | Public | Returns active game characters for the public trial signup UI. |
 | `GET` | `/api/trials/games/:game_id/ranks` | Public | Returns rank data for the selected game. |
 | `GET` | `/api/trials/public/:url_slug/:game_name` | Session | Returns the active public trial page data for a university and game, including signup constraints and optional mappings. |
-| `POST` | `/api/trials/public/:url_slug/:game_name/signup` | Session | Submits a public trial signup. This route validates duplicate signups, deadline state, character selections, rank input, and full-trial behavior. |
+| `POST` | `/api/trials/public/:url_slug/:game_name/signup` | Session | Submits a public trial signup. This route validates duplicate signups, deadline state, character selections, rank input, and full-trial behaviour. |
 
 ## Trial Templates Routes
 
@@ -499,7 +502,7 @@ Base path: `/api/users`
 | `PUT` | `/api/users/me/banner-focal` | Session | Updates banner focal point metadata. |
 | `PUT` | `/api/users/me/profile-bg-focal` | Session | Updates profile background focal point metadata. |
 | `POST` | `/api/users/me/profile-bg` | Session, multipart upload | Uploads a profile background image. |
-| `PUT` | `/api/users/me/accent-color` | Session | Updates the user's profile accent color. |
+| `PUT` | `/api/users/me/accent-color` | Session | Updates the user's profile accent colour. |
 | `DELETE` | `/api/users/me/banner-image` | Session | Deletes the current banner image. |
 | `DELETE` | `/api/users/me/profile-bg` | Session | Deletes the current profile background image. |
 | `PUT` | `/api/users/me/profile-bg-full-page` | Session | Toggles whether the profile background is shown full page. |
@@ -513,9 +516,9 @@ Base path: `/api/teams`
 | Method | Route | Auth | What it does |
 | --- | --- | --- | --- |
 | `GET` | `/api/teams/:team_id` | Public | Returns the public-facing detail for one team. |
-| `POST` | `/api/teams/:team_id/logo` | Committee or authorized session, multipart upload | Uploads a team logo. |
-| `DELETE` | `/api/teams/:team_id/logo` | Committee or authorized session | Deletes the current team logo. |
-| `PUT` | `/api/teams/:team_id/description` | Committee or authorized session | Updates the public team description. |
+| `POST` | `/api/teams/:team_id/logo` | Committee or authorised session, multipart upload | Uploads a team logo. |
+| `DELETE` | `/api/teams/:team_id/logo` | Committee or authorised session | Deletes the current team logo. |
+| `PUT` | `/api/teams/:team_id/description` | Committee or authorised session | Updates the public team description. |
 | `POST` | `/api/teams/:team_id/report` | Public, rate limited | Submits a report related to a team. |
 
 ## Scrims Routes
@@ -557,7 +560,7 @@ Base path: `/api/settings`
 | `PUT` | `/api/settings/personal-email` | Session | Updates the user's personal email address. |
 | `PUT` | `/api/settings/notifications` | Session | Updates notification preference flags. |
 | `PUT` | `/api/settings/university-email` | Session | Updates the stored university email. |
-| `PUT` | `/api/settings/privacy` | Session | Updates privacy settings for profile and visibility behavior. |
+| `PUT` | `/api/settings/privacy` | Session | Updates privacy settings for profile and visibility behaviour. |
 | `PUT` | `/api/settings/active-university` | Session | Switches the active university context for a user with multiple associations. |
 | `PUT` | `/api/settings/push-preferences` | Session | Updates browser push notification preferences. |
 | `PUT` | `/api/settings/discord-preferences` | Session | Updates Discord-related communication preferences. |

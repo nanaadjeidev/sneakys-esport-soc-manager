@@ -133,7 +133,7 @@ router.get('/discord', (req, res) => {
 });
 
 // Route: GET /api/auth/callback
-// Handles the OAuth callback from Discord after user authorizes
+// Handles the OAuth callback from Discord after user authorises
 router.get('/callback', validate(CallbackQuery, 'query'), async (req, res) => {
   const { code } = req.query;
 

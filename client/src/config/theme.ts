@@ -1,10 +1,10 @@
 // Theme configuration for the application
-// Supports light and dark modes with consistent color tokens
+// Supports light and dark modes with consistent colour tokens
 
 export type ThemeMode = 'light' | 'dark';
 
 export interface ThemeColors {
-  // Background colors
+  // Background colours
   bgPrimary: string;
   bgSecondary: string;
   bgTertiary: string;
@@ -12,34 +12,34 @@ export interface ThemeColors {
   bgGradientVia: string;
   bgGradientTo: string;
 
-  // Surface colors (cards, panels)
+  // Surface colours (cards, panels)
   surface: string;
   surfaceHover: string;
   surfaceActive: string;
 
-  // Border colors
+  // Border colours
   border: string;
   borderLight: string;
   borderStrong: string;
 
-  // Text colors
+  // Text colours
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
   textOnAccent: string;
 
-  // Accent colors
+  // Accent colours
   accentPrimary: string;
   accentSecondary: string;
   accentHover: string;
 
-  // Status colors (same across themes)
+  // Status colours (same across themes)
   success: string;
   warning: string;
   error: string;
   info: string;
 
-  // Team colors
+  // Team colours
   teamBlue: string;
   teamOrange: string;
   teamPurple: string;

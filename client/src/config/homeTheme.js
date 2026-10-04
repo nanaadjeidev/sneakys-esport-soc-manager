@@ -1,5 +1,5 @@
 // Homepage Theme Configuration
-// Customize these colors to change the look of the homepage
+// Customise these colours to change the look of the homepage
 
 export const homeTheme = {
   // Background colors - references CSS vars so dark/light toggle works everywhere

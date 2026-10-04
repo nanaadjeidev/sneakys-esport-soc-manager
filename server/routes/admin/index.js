@@ -14,6 +14,7 @@ import supportServerRouter from './support-server.js';
 import scrimsAdminRouter from './scrims-admin.js';
 import reverificationRouter from './reverification.js';
 import changelogRouter from './changelog.js';
+import helpAdminRouter from './help.js';
 
 const router = express.Router();
 
@@ -32,5 +33,6 @@ router.use('/', supportServerRouter);
 router.use('/', scrimsAdminRouter);
 router.use('/', reverificationRouter);
 router.use('/', changelogRouter);
+router.use('/', helpAdminRouter);
 
 export default router;

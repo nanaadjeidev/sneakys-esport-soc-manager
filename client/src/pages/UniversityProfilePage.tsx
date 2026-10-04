@@ -885,9 +885,9 @@ const UniversityProfilePage = () => {
 
       {/* Content */}
       <main>
-        {tab === 'home' && <HomeTab profile={profile} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} isAuthenticated={isAuthenticated} userId={user?.user_id} />}
+        {tab === 'home' && <HomeTab profile={profile} teams={teams} events={events} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} bgColor={bgColor} uniSlug={uniSlug} isAuthenticated={isAuthenticated} userId={user?.user_id} isMember={isMember} />}
         {tab === 'teams' && <TeamsTab teams={teams} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
-        {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} isAuthenticated={isAuthenticated} userId={user?.user_id} />}
+        {tab === 'events' && <EventsTab events={events} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} isAuthenticated={isAuthenticated} userId={user?.user_id} isMember={isMember} />}
         {tab === 'articles' && <ArticlesTab articles={articles} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'article' && <ArticleDetailTab article={article} uniSlug={uniSlug} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
         {tab === 'members' && <MembersGridTab members={publicMembers} disabled={memberListDisabled} accentColor={accentColor} cardColor={cardColor} textColor={textColor} />}
@@ -918,6 +918,7 @@ const HomeTab = ({
   uniSlug,
   isAuthenticated,
   userId,
+  isMember,
 }: {
   profile: UniversityProfile;
   teams: PublicTeam[];
@@ -930,6 +931,7 @@ const HomeTab = ({
   uniSlug: string;
   isAuthenticated?: boolean;
   userId?: number;
+  isMember?: boolean;
 }) => {
   const sections = profile.sections;
 
@@ -953,7 +955,7 @@ const HomeTab = ({
 
   return (
     <div>
-      {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId)}
+      {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId, isMember)}
     </div>
   );
 };
@@ -972,6 +974,7 @@ function renderSectionList(
   uniSlug: string,
   isAuthenticated?: boolean,
   userId?: number,
+  isMember?: boolean,
 ) {
   // Hero sections are always full-width and rendered first
   const heroSections = sections.filter(s => s.section_type === 'hero');
@@ -985,7 +988,7 @@ function renderSectionList(
   const leftSections = rest.filter(isLeftSidebar);
   const rightSections = rest.filter(isRightSidebar);
 
-  const one = (s: PageSection) => renderSection(s, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId);
+  const one = (s: PageSection) => renderSection(s, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, isAuthenticated, userId, isMember);
 
   const hasSidebar = leftSections.length > 0 || rightSections.length > 0;
 
@@ -1050,6 +1053,7 @@ function renderSection(
   uniSlug: string,
   isAuthenticated?: boolean,
   userId?: number,
+  isMember?: boolean,
 ) {
   switch (section.section_type) {
     case 'hero':
@@ -1068,7 +1072,7 @@ function renderSection(
     case 'achievement_list':
       return <AchievementListSection key={section.section_id} achievements={achievements} accentColor={accentColor} cardColor={cardColor} textColor={textColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'events_feed':
-      return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
+      return <EventsFeedSection key={section.section_id} events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} isMember={isMember} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'rich_text':
       return <RichTextSection key={section.section_id} section={section} accentColor={accentColor} subtitleStyle={profile.config?.subtitle_style} isPremium={profile.is_premium} />;
     case 'custom_image':
@@ -1488,7 +1492,7 @@ const MembersTab = ({
       </div>
     ) : (
       <div>
-        {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug)}
+        {renderSectionList(sections, profile, teams, events, achievements, accentColor, cardColor, textColor, bgColor, uniSlug, undefined, undefined, true)}
       </div>
     )}
   </div>
@@ -1671,8 +1675,8 @@ const TeamsTab = ({ teams, accentColor, cardColor, textColor }: { teams: PublicT
 // ============================================================================
 // Events Tab
 // ============================================================================
-const EventsTab = ({ events, uniSlug, accentColor, isAuthenticated, userId }: { events: PublicEvent[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string; isAuthenticated?: boolean; userId?: number }) => (
-  <EventsFeedSection events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} />
+const EventsTab = ({ events, uniSlug, accentColor, isAuthenticated, userId, isMember }: { events: PublicEvent[]; uniSlug: string; accentColor: string; cardColor: string; textColor: string; isAuthenticated?: boolean; userId?: number; isMember?: boolean }) => (
+  <EventsFeedSection events={events} uniSlug={uniSlug} accentColor={accentColor} isAuthenticated={isAuthenticated} userId={userId} isMember={isMember} />
 );
 
 // ============================================================================

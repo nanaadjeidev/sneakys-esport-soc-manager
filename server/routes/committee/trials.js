@@ -65,7 +65,7 @@ router.get('/', validate(UniIdParams, 'params'), async (req, res) => {
       FROM TrialSession ts
       JOIN Game g ON ts.game_id = g.game_id
       JOIN University u ON ts.uni_id = u.uni_id
-      WHERE ts.uni_id = $1
+      WHERE ts.uni_id = $1 AND (ts.is_demo IS NULL OR ts.is_demo = FALSE)
       ORDER BY ts.created_at DESC`,
       [uni_id]
     );
@@ -103,6 +103,7 @@ router.get('/:game_id/active', validate(UniGameParams, 'params'), async (req, re
       JOIN Game g ON ts.game_id = g.game_id
       JOIN University u ON ts.uni_id = u.uni_id
       WHERE ts.uni_id = $1 AND ts.game_id = $2 AND ts.status != 'closed'
+        AND (ts.is_demo IS NULL OR ts.is_demo = FALSE)
       ORDER BY ts.created_at DESC LIMIT 1`,
       [uni_id, game_id]
     );
@@ -147,11 +148,11 @@ router.post('/', validate(UniIdParams, 'params'), validate(TrialBody), async (re
 
     const uniPremiumRes = await req.db.query('SELECT is_premium FROM University WHERE uni_id = $1', [uni_id]);
     if (!uniPremiumRes.rows[0]?.is_premium) {
-      const activeCount = await req.db.query(`SELECT COUNT(*) FROM TrialSession WHERE uni_id = $1 AND status != 'closed'`, [uni_id]);
+      const activeCount = await req.db.query(`SELECT COUNT(*) FROM TrialSession WHERE uni_id = $1 AND status != 'closed' AND (is_demo IS NULL OR is_demo = FALSE)`, [uni_id]);
       if (parseInt(activeCount.rows[0].count) >= 1) return res.status(403).json({ premium_required: true, message: 'Free universities can only run one active trial at a time.' });
     }
 
-    const existingTrial = await req.db.query(`SELECT trial_session_id FROM TrialSession WHERE uni_id = $1 AND game_id = $2 AND status != 'closed'`, [uni_id, game_id]);
+    const existingTrial = await req.db.query(`SELECT trial_session_id FROM TrialSession WHERE uni_id = $1 AND game_id = $2 AND status != 'closed' AND (is_demo IS NULL OR is_demo = FALSE)`, [uni_id, game_id]);
     if (existingTrial.rows.length > 0) return res.status(400).json({ error: 'Active trial already exists' });
 
     const result = await req.db.query(
@@ -277,7 +278,7 @@ router.delete('/:trial_session_id', validate(UniTrialParams, 'params'), async (r
   const client = await req.db.connect();
   try {
     const trialRes = await client.query(
-      'SELECT game_id, status, title FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
+      'SELECT game_id, status, title, is_demo FROM TrialSession WHERE trial_session_id = $1 AND uni_id = $2',
       [trial_session_id, uni_id]
     );
     if (trialRes.rows.length === 0) return res.status(404).json({ error: 'Trial not found' });
@@ -286,7 +287,7 @@ router.delete('/:trial_session_id', validate(UniTrialParams, 'params'), async (r
     const canManage = await hasPermission(req.db, req.session.userId, parseInt(uni_id), 'manage_teams', trial.game_id);
     if (!canManage) return res.status(403).json({ error: 'Insufficient permissions' });
 
-    if (trial.status === 'in_progress') {
+    if (trial.status === 'in_progress' && !trial.is_demo) {
       return res.status(400).json({ error: 'Cannot delete an active trial. Close it first.' });
     }
 
