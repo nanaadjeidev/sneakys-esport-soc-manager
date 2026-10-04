@@ -265,7 +265,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId, initialTempl
                 )}
                 <div className="flex gap-2">
                   <button
-                    onClick={() => navigate(`/committee/demo/trials/${demo.trial_session_id}/${demo.status === 'in_progress' ? 'organise' : 'pre-trial'}`)}
+                    onClick={() => navigate(`/committee/${uniId}/trials/${demo.trial_session_id}/${demo.status === 'in_progress' ? 'organise' : 'pre-trial'}`)}
                     className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors"
                     style={{ backgroundColor: homeTheme.accents.secondary, color: 'white' }}
                   >
@@ -561,7 +561,7 @@ const TrialsManagement: React.FC<TrialsManagementProps> = ({ uniId, initialTempl
         uniId={uniId}
         onDemoCreated={(sessionId) => {
           fetchDemoTrials();
-          navigate(`/committee/demo/trials/${sessionId}/pre-trial`);
+          navigate(`/committee/${uniId}/trials/${sessionId}/pre-trial`);
         }}
       />
 

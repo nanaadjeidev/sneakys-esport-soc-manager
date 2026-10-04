@@ -49,6 +49,7 @@ interface Trial {
   status: string;
   game_id: number;
   game_name: string;
+  is_demo?: boolean;
 }
 
 // Game duration constants for round estimation
@@ -461,7 +462,7 @@ const PreTrialPage: React.FC = () => {
       navigate(`/committee/demo/trials/${trial_session_id}/organise`);
       return;
     }
-    const warningMessage = discordCategoryId
+    const warningMessage = discordCategoryId && !trial?.is_demo
       ? 'Are you sure you want to start trials? This will lock signups and open the trials organiser.\n\nAll existing channels in the selected Discord category will be deleted to make room for trial channels.'
       : 'Are you sure you want to start trials? This will lock signups and open the trials organiser.';
     const ok = await dialog.confirm({ message: warningMessage, variant: 'warning' });
@@ -590,8 +591,8 @@ const PreTrialPage: React.FC = () => {
   return (
     <div className="min-h-screen" style={{ backgroundColor: homeTheme.background.primary }}>
       <div className="max-w-4xl mx-auto px-4 py-8">
-        {/* Demo mode banner */}
-        {isDemoMode && (
+        {/* Demo mode banner: guided walkthrough or a server-side demo session */}
+        {(isDemoMode || trial?.is_demo) && (
           <div
             className="mb-6 rounded-xl border px-4 py-4"
             style={{ backgroundColor: '#f59e0b12', borderColor: '#f59e0b44' }}
@@ -606,7 +607,7 @@ const PreTrialPage: React.FC = () => {
                   This is a simulated trial session with synthetic players and randomised ranks. Use it to explore the pre-trial setup flow before running a real trial.
                 </p>
                 <ul className="text-xs space-y-0.5" style={{ color: homeTheme.text.muted }}>
-                  <li>Players are fictional — names and ranks are generated automatically</li>
+                  <li>Players are fictional; names and ranks are generated automatically</li>
                   <li>Discord notifications and voice channel creation are disabled</li>
                   <li>Seeding scores and rank adjustments will not persist</li>
                   <li>Player ratings shown in the trial are simulated, not real TrueSkill data</li>
@@ -1275,7 +1276,7 @@ const PreTrialPage: React.FC = () => {
         </div>
 
         {/* Discord Integration Section */}
-        {trial?.status !== 'in_progress' && (
+        {trial?.status !== 'in_progress' && !trial?.is_demo && (
           <div
             data-demo="demo-discord"
             className="mb-6 rounded-xl border overflow-hidden"

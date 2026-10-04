@@ -270,6 +270,8 @@ const TrialsPage: React.FC = () => {
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
   const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted, skipWalkthrough } = useDemoTrialContext();
+  // Server-side demo sessions run on the real trial routes with synthetic players
+  const [isServerDemo, setIsServerDemo] = useState(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -626,6 +628,7 @@ const TrialsPage: React.FC = () => {
       setAllUnassignedPlayers(data.availablePlayers);
       setTrialStartedBy(data.trial.started_by ?? null);
       setTrialStarterName(data.trial.started_by_name ?? null);
+      setIsServerDemo(data.trial.is_demo === true);
       setMaxRounds(data.trial.maxRounds ?? null);
       setMatchMode(data.trial.matchMode ?? null);
       setRankBias(data.trial.rankBias ?? 0);
@@ -2288,7 +2291,7 @@ const TrialsPage: React.FC = () => {
           </div>
         </div>
       )}
-      {isDemoMode && (
+      {(isDemoMode || isServerDemo) && (
         <div className="max-w-7xl mx-auto mb-4">
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-4">
             <div className="flex items-start gap-3">
@@ -2301,7 +2304,7 @@ const TrialsPage: React.FC = () => {
                   You are running a simulated trial with synthetic players. This is a safe sandbox to explore the organising tools before managing a real trial.
                 </p>
                 <ul className="text-xs text-amber-100/60 space-y-0.5">
-                  <li>Player ratings shown here are simulated — no real TrueSkill data is used or updated</li>
+                  <li>Players are synthetic; their ratings never affect real player data</li>
                   <li>Teams cannot be saved to your roster from a demo session</li>
                   <li>Discord voice channel creation and announcements are disabled</li>
                   <li>Desktop is recommended — drag-and-drop interactions work best with a mouse</li>

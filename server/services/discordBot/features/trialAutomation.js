@@ -76,11 +76,13 @@ export function createTrialAutomationFeature() {
           if (trialSessionId) {
             const tsResult = await pool.query(
               `SELECT discord_guild_id, discord_category_id, discord_staging_voice_id,
-                      discord_announcements_channel_id
+                      discord_announcements_channel_id, is_demo
                FROM TrialSession WHERE trial_session_id = $1`,
               [trialSessionId]
             );
             if (tsResult.rows.length > 0) trialOverrides = tsResult.rows[0];
+            // Demo sessions must never create, move or delete anything in a real Discord server
+            if (trialOverrides.is_demo) return { guildId: null, isDemo: true };
           }
 
           return {
@@ -497,6 +499,7 @@ export function createTrialAutomationFeature() {
       // Create all lobby voice channels at once (called from HTTP endpoint)
       const createAllChannels = async ({ trialSessionId, uniId, lobbies }) => {
         const config = await resolveConfig(uniId, trialSessionId);
+        if (config.isDemo) throw new Error('Discord channels are disabled for demo sessions');
         if (!config.guildId) throw new Error('No Discord guild configured for this university');
         if (!config.categoryId) throw new Error('No Discord category configured for trials');
 
@@ -537,6 +540,7 @@ export function createTrialAutomationFeature() {
       // Create a new Staging voice channel within the trial's category
       const createStagingChannel = async ({ trialSessionId, uniId }) => {
         const config = await resolveConfig(uniId, trialSessionId);
+        if (config.isDemo) throw new Error('Discord channels are disabled for demo sessions');
         if (!config.guildId) throw new Error('No Discord guild configured for this university');
         if (!config.categoryId) throw new Error('No Discord category configured for trials');
 
