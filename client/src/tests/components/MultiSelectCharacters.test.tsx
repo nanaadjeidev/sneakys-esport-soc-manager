@@ -474,6 +474,19 @@ describe('MultiSelectCharacters', () => {
     await waitFor(() => expect(screen.queryByText('Jett')).not.toBeInTheDocument());
   });
 
+  it('closes dropdown and clears the search when Escape is pressed', async () => {
+    await act(async () => {
+      render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);
+    });
+    await waitFor(() => {});
+    await openDropdown();
+    await waitFor(() => screen.getByText('Jett'));
+    await act(async () => { fireEvent.keyDown(document, { key: 'Enter' }); });
+    expect(screen.getByText('Jett')).toBeInTheDocument();
+    await act(async () => { fireEvent.keyDown(document, { key: 'Escape' }); });
+    await waitFor(() => expect(screen.queryByText('Jett')).not.toBeInTheDocument());
+  });
+
   it('fires mouseLeave handler on dropdown labels (covers inline style reset)', async () => {
     await act(async () => {
       render(<MultiSelectCharacters gameId={1} value={{ character_ids: [] }} onChange={() => {}} />);

@@ -1,13 +1,11 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-
-export type DemoStage = 'pretrial' | 'trial-round1' | 'trial-round2' | 'trial-results';
-
-const STAGE_SEQUENCE: DemoStage[] = ['pretrial', 'trial-round1', 'trial-round2', 'trial-results'];
+import { createContext, useContext, useState, useCallback } from 'react';
+import { WALKTHROUGH_STEPS } from '../utils/demoWalkthrough';
 
 interface DemoTrialContextValue {
   isDemo: boolean;
-  demoStage: DemoStage;
   walkthroughStep: number;
+  /** id of the current walkthrough step, or null when the walkthrough is not showing a step */
+  walkthroughStepId: string | null;
   skipWalkthrough: boolean;
   setSkipWalkthrough: (skip: boolean) => void;
   demoMaxRounds: number;
@@ -15,14 +13,14 @@ interface DemoTrialContextValue {
   demoComplete: boolean;
   markDemoCompleted: () => void;
   resetDemoStageForNewRun: () => void;
-  advanceWalkthrough: () => void;
+  goToWalkthroughStep: (step: number) => void;
   resetWalkthrough: () => void;
 }
 
 const DemoTrialContext = createContext<DemoTrialContextValue>({
   isDemo: false,
-  demoStage: 'pretrial',
   walkthroughStep: 0,
+  walkthroughStepId: null,
   skipWalkthrough: false,
   setSkipWalkthrough: () => {},
   demoMaxRounds: 2,
@@ -30,116 +28,83 @@ const DemoTrialContext = createContext<DemoTrialContextValue>({
   demoComplete: false,
   markDemoCompleted: () => {},
   resetDemoStageForNewRun: () => {},
-  advanceWalkthrough: () => {},
+  goToWalkthroughStep: () => {},
   resetWalkthrough: () => {},
 });
 
-const STORAGE_KEY_STEP = 'demo_walkthrough_step';
-const STORAGE_KEY_STAGE = 'demo_stage';
 const STORAGE_KEY_SKIP = 'demo_skip_walkthrough';
 const STORAGE_KEY_MAX_ROUNDS = 'demo_max_rounds';
+const STORAGE_KEY_COMPLETED = 'demo_completed';
 
+function readStorage(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function writeStorage(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable (private mode); preferences then last for the session only.
+  }
+}
+
+/**
+ * The walkthrough step lives in memory only. Demo page state (lobbies, matches)
+ * is not persisted, so restoring a saved step after a reload would point the
+ * walkthrough at things that no longer exist. DemoWalkthrough re-syncs the step
+ * to the page being viewed instead.
+ */
 export function DemoTrialProvider({ children }: { children: React.ReactNode }) {
-  const [demoStage, setDemoStage] = useState<DemoStage>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_STAGE);
-    return (saved as DemoStage) || 'trial-round1';
-  });
-  const [walkthroughStep, setWalkthroughStep] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_STEP);
-    const parsed = saved !== null ? parseInt(saved, 10) : 0;
-    return isNaN(parsed) ? 0 : parsed;
-  });
-  const [skipWalkthrough, setSkipWalkthroughState] = useState(() =>
-    localStorage.getItem(STORAGE_KEY_SKIP) === 'true'
-  );
+  const [walkthroughStep, setWalkthroughStep] = useState(0);
+  const [skipWalkthrough, setSkipWalkthroughState] = useState(() => readStorage(STORAGE_KEY_SKIP) === 'true');
   const [demoMaxRounds, setDemoMaxRoundsState] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_MAX_ROUNDS);
-    const parsed = saved !== null ? parseInt(saved, 10) : 2;
+    const parsed = parseInt(readStorage(STORAGE_KEY_MAX_ROUNDS) ?? '', 10);
     return isNaN(parsed) ? 2 : Math.min(5, Math.max(1, parsed));
   });
+  const [demoComplete, setDemoComplete] = useState(false);
 
   const setSkipWalkthrough = useCallback((skip: boolean) => {
     setSkipWalkthroughState(skip);
-    localStorage.setItem(STORAGE_KEY_SKIP, skip ? 'true' : 'false');
+    writeStorage(STORAGE_KEY_SKIP, skip ? 'true' : 'false');
   }, []);
 
   const setDemoMaxRounds = useCallback((rounds: number) => {
     const clamped = Math.min(5, Math.max(1, rounds));
     setDemoMaxRoundsState(clamped);
-    localStorage.setItem(STORAGE_KEY_MAX_ROUNDS, clamped.toString());
+    writeStorage(STORAGE_KEY_MAX_ROUNDS, clamped.toString());
   }, []);
 
-  const [demoComplete, setDemoComplete] = useState(false);
-
   const markDemoCompleted = useCallback(() => {
-    localStorage.setItem('demo_completed', 'true');
+    writeStorage(STORAGE_KEY_COMPLETED, 'true');
     setDemoComplete(true);
   }, []);
 
-  // Resets only the stage + completion flag for a fresh run without touching
-  // walkthroughStep (which the click handler advances independently via capture phase)
-  // or skipWalkthrough (user's explicit choice).
+  // Clears the completion flag for a fresh run without touching the walkthrough
+  // position or the user's walkthrough on/off choice.
   const resetDemoStageForNewRun = useCallback(() => {
-    setDemoStage('trial-round1');
     setDemoComplete(false);
-    localStorage.setItem(STORAGE_KEY_STAGE, 'trial-round1');
-    localStorage.removeItem('demo_completed');
+    writeStorage(STORAGE_KEY_COMPLETED, null);
   }, []);
 
-  const advanceWalkthrough = useCallback(() => {
-    setWalkthroughStep(s => s + 1);
+  const goToWalkthroughStep = useCallback((step: number) => {
+    setWalkthroughStep(Math.max(0, Math.min(step, WALKTHROUGH_STEPS.length)));
   }, []);
 
   const resetWalkthrough = useCallback(() => {
     setWalkthroughStep(0);
-    setDemoStage('pretrial');
-    setSkipWalkthroughState(false);
-    localStorage.removeItem(STORAGE_KEY_STEP);
-    localStorage.removeItem(STORAGE_KEY_STAGE);
-    localStorage.removeItem(STORAGE_KEY_SKIP);
-  }, []);
+    setSkipWalkthrough(false);
+  }, [setSkipWalkthrough]);
 
-  // Persist walkthrough state so page refreshes don't reset progress
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_STEP, walkthroughStep.toString());
-  }, [walkthroughStep]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_STAGE, demoStage);
-  }, [demoStage]);
-
-  // Advance demoStage when demo-advance-phase fires
-  const advanceStage = useCallback(() => {
-    setDemoStage(prev => {
-      const idx = STAGE_SEQUENCE.indexOf(prev);
-      return STAGE_SEQUENCE[Math.min(idx + 1, STAGE_SEQUENCE.length - 1)];
-    });
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener('demo-advance-phase', advanceStage);
-    return () => window.removeEventListener('demo-advance-phase', advanceStage);
-  }, [advanceStage]);
-
-  // Also advance walkthrough when demo-advance-phase fires (for event-based interactive steps)
-  useEffect(() => {
-    window.addEventListener('demo-advance-phase', advanceWalkthrough);
-    return () => window.removeEventListener('demo-advance-phase', advanceWalkthrough);
-  }, [advanceWalkthrough]);
-
-  // Advance walkthrough only (not demo stage) for match-level events like win selection
-  useEffect(() => {
-    window.addEventListener('demo-advance-walkthrough', advanceWalkthrough);
-    return () => window.removeEventListener('demo-advance-walkthrough', advanceWalkthrough);
-  }, [advanceWalkthrough]);
+  const walkthroughStepId = skipWalkthrough ? null : WALKTHROUGH_STEPS[walkthroughStep]?.id ?? null;
 
   return (
     <DemoTrialContext.Provider value={{
-      isDemo: true, demoStage, walkthroughStep,
+      isDemo: true, walkthroughStep, walkthroughStepId,
       skipWalkthrough, setSkipWalkthrough,
       demoMaxRounds, setDemoMaxRounds,
       demoComplete, markDemoCompleted, resetDemoStageForNewRun,
-      advanceWalkthrough, resetWalkthrough,
+      goToWalkthroughStep, resetWalkthrough,
     }}>
       {children}
     </DemoTrialContext.Provider>

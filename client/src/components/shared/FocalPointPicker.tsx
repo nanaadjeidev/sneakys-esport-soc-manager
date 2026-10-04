@@ -29,8 +29,8 @@ const FocalPointPicker = ({
   const aspect = tab === 'desktop' ? desktopAspect : mobileAspect;
 
   const setFocal = useCallback((clientX: number, clientY: number) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    // Only called from the viewfinder's own pointer handlers, so the ref is always attached
+    const rect = containerRef.current!.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, Math.round(((clientX - rect.left) / rect.width) * 100)));
     const y = Math.max(0, Math.min(100, Math.round(((clientY - rect.top) / rect.height) * 100)));
     onChange(x, y);
