@@ -1,3 +1,16 @@
+## v2.1.2 - 2026-10-04
+
+### Bug Fixes
+
+- The guided demo walkthrough no longer gets stuck when you try things out of order. It now follows what you actually do: if you jump ahead (for example starting a match before opening team management), the walkthrough skips forward to match.
+- Every walkthrough step now has **Exit walkthrough**, and interactive steps have **Skip step**, so you can always carry on exploring freely.
+- Closing the team management panel without saving now returns the walkthrough to the Adjust step instead of pointing at a panel that is no longer open.
+- If a highlighted element is not on screen, the walkthrough now explains what happened instead of leaving a dark overlay with nothing to click.
+- Finishing the demo trial early no longer resets the matches to round 2 behind the final teams.
+- Refreshing the page during the walkthrough now restarts that page's part of the tour cleanly instead of pointing at steps from the previous state.
+
+---
+
 ## v2.1.1 - 2026-10-04
 
 ### Bug Fixes

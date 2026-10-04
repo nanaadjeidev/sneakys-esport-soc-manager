@@ -27,6 +27,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useDemoTrialContext } from '../contexts/DemoTrialContext';
+import { emitDemoAction } from '../utils/demoWalkthrough';
 import { useTrialSocket } from '../hooks/useTrialSocket';
 import { getTrialInitGame } from '../services/trialsService';
 import { heroes as owHeroes } from '../types/overwatch';
@@ -269,7 +270,7 @@ const TrialsPage: React.FC = () => {
   const dialog = useDialog();
   const navigate = useNavigate();
   const { uni_id, trial_session_id } = useParams<{ uni_id: string; trial_session_id: string }>();
-  const { isDemo: isDemoMode, demoStage, walkthroughStep, demoMaxRounds, markDemoCompleted, skipWalkthrough } = useDemoTrialContext();
+  const { isDemo: isDemoMode, walkthroughStepId, demoMaxRounds, markDemoCompleted, skipWalkthrough } = useDemoTrialContext();
   // Server-side demo sessions run on the real trial routes with synthetic players
   const [isServerDemo, setIsServerDemo] = useState(false);
 
@@ -793,31 +794,13 @@ const TrialsPage: React.FC = () => {
     }
   }, [lobbies, currentRound, isConnected, roundNotes]);
 
-  // Demo mode: react to demoStage changes
-  useEffect(() => {
-    if (!isDemoMode) return;
-    if (demoStage === 'trial-round2') {
-      setCurrentRound(2);
-      setViewingRound(2);
-      setLobbies(prev => prev.map(lobby => ({
-        ...lobby,
-        matches: lobby.matches.map(match => ({ ...match, status: 'pending' as const, winner: undefined }))
-      })));
-    }
-    if (demoStage === 'trial-results') {
-      setIsShowingFinalTeams(true);
-      setEditableFinalTeams(buildEditableTeams(DEMO_FINAL_TEAMS_TRIAL));
-      setUnassignedFromTeams([]);
-    }
-  }, [isDemoMode, demoStage]);
-
   // On mobile, auto-open the player panel when the demo walkthrough reaches the attendance step
   // so the user can interact with player cards without needing to discover the floating button
   useEffect(() => {
-    if (isDemoMode && walkthroughStep === 11 && window.innerWidth < 1024) {
+    if (isDemoMode && walkthroughStepId === 'attendance' && window.innerWidth < 1024) {
       setShowPlayerPanel(true);
     }
-  }, [isDemoMode, walkthroughStep]);
+  }, [isDemoMode, walkthroughStepId]);
 
   // Auto-dismiss recommended banner when any match starts
   useEffect(() => {
@@ -1144,10 +1127,7 @@ const TrialsPage: React.FC = () => {
       });
       if (isConnected) emitMatchStatusChange(lobbyIndex, matchIndex, 'completed', winningTeam);
 
-      // In demo mode, advance the walkthrough past the "Select a winner" step
-      if (isDemoMode) {
-        window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
-      }
+      if (isDemoMode) emitDemoAction('winner-selected');
     } catch (error) {
       console.error('Error reporting match:', error);
       await dialog.alert('Failed to report match result. Please try again.');
@@ -1514,10 +1494,7 @@ const TrialsPage: React.FC = () => {
   const handleCloseLiveRatingPanel = (): void => {
     releaseAutoLock();
     setLiveRatingPanel(null);
-    // Advance the demo walkthrough when the user closes the rating panel on the panel step (index 9)
-    if (isDemoMode && walkthroughStep === 9) {
-      window.dispatchEvent(new Event('demo-advance-walkthrough'));
-    }
+    if (isDemoMode) emitDemoAction('rating-closed');
   };
 
   const handleModalSave = (updatedMatch: Match, updatedUnassigned: Player[]): void => {
@@ -1633,12 +1610,7 @@ const TrialsPage: React.FC = () => {
   };
 
   const handleMarkNotPresent = async (player: Player): Promise<void> => {
-    // Capture before await to avoid stale closure
-    // Step 11 = Attendance (advance to Confirm absence step before showing dialog)
-    // Step 12 = Confirm absence (advance past it once user responds to dialog)
-    const onAttendanceStep = isDemoMode && walkthroughStep === 11;
-    const onConfirmStep = isDemoMode && walkthroughStep === 12;
-    if (onAttendanceStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+    if (isDemoMode) emitDemoAction('attendance-opened');
 
     const confirmed = await dialog.confirm({
       message: `Mark ${player.name} as not present? They will stay in the unassigned list but be excluded from auto-assign and AI recommendations.`,
@@ -1646,8 +1618,7 @@ const TrialsPage: React.FC = () => {
       variant: 'danger',
     });
 
-    // Advance past confirm dialog step (works whether we arrived from step 11 or were already on step 12)
-    if (onAttendanceStep || onConfirmStep) window.dispatchEvent(new Event('demo-advance-walkthrough'));
+    if (isDemoMode) emitDemoAction('attendance-answered');
 
     if (!confirmed) return;
     try {
@@ -2015,7 +1986,7 @@ const TrialsPage: React.FC = () => {
 
   const handleFinishTrial = async (isEarlyEnd = false): Promise<void> => {
     if (isDemoMode) {
-      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
+      emitDemoAction('trial-finished');
       setIsShowingFinalTeams(true);
       setEditableFinalTeams(buildEditableTeams(DEMO_FINAL_TEAMS_TRIAL));
       setUnassignedFromTeams([]);
@@ -2098,9 +2069,7 @@ const TrialsPage: React.FC = () => {
 
   const handleNextRound = async (): Promise<void> => {
     if (isDemoMode) {
-      // Use demo-advance-walkthrough (not demo-advance-phase) so the stage does NOT
-      // jump to 'trial-results' - only handleFinishTrial should trigger that transition.
-      window.dispatchEvent(new CustomEvent('demo-advance-walkthrough'));
+      emitDemoAction('next-round');
       const newRound = currentRound + 1;
       setCurrentRound(newRound);
       setViewingRound(newRound);
@@ -2765,7 +2734,6 @@ const TrialsPage: React.FC = () => {
                   onClick={() => {
                     if (isDemoMode) {
                       markDemoCompleted();
-                      window.dispatchEvent(new CustomEvent('demo-advance-phase'));
                       return;
                     }
                     setShowSaveTeamsModal(true);

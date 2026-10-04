@@ -1,150 +1,26 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import homeTheme from '../config/homeTheme';
 import { useDemoTrialContext } from '../contexts/DemoTrialContext';
-
-interface StepDef {
-  target: string;
-  title: string;
-  desc: string;
-  hint?: string;
-  /** Only show the hint on mobile viewports (< MOBILE_BREAKPOINT) */
-  hintMobileOnly?: boolean;
-  /** Step advances when user clicks the highlighted element */
-  clickAdvances?: boolean;
-  /** Step advances when demo-advance-phase event fires */
-  eventBased?: boolean;
-  /** Show Next button but do NOT apply the page-blocking overlay - allows interaction while reading */
-  allowInteraction?: boolean;
-}
-
-const STEPS: StepDef[] = [
-  {
-    target: 'demo-metrics',
-    title: 'Trial metrics',
-    desc: "Here's where you configure what gets scored in your trial. Each metric can be weighted by importance - Communication matters more than raw mechanics for most societies. Role-specific metrics like Space Creation (Tanks) or Healing Output (Supports) only appear when that role is being rated.",
-    hint: "Desktop is strongly recommended for the full demo flow. The walkthrough will adapt as much as it can, but some interactions work better with a mouse.",
-    hintMobileOnly: true,
-  },
-  {
-    target: 'demo-discord',
-    title: 'Discord integration',
-    desc: "Connect voice channels here and the platform automatically creates lobby voice rooms, moves players between staging and match channels, and posts round announcements, all with one click. Since this is a pretend trial, we'll skip the Discord setup.",
-    hint: "Discord integration is optional. Trials work fully without it.",
-  },
-  {
-    target: 'demo-seeding',
-    title: 'Initial seeding',
-    desc: "Give each player a starting rating from 1-10 before the trial begins. This makes the first round of matches fairer, before the AI has had enough data to calibrate the skill level of each player in the lobby.",
-    hint: "You can skip seeding and let everyone start equal, or carry over ratings from a previous trial.",
-  },
-  {
-    target: 'demo-start',
-    title: 'Start the trial',
-    desc: "When you're ready, click Start Trials to open the organiser. This locks signups and begins the session.",
-    clickAdvances: true,
-  },
-  {
-    target: 'demo-adjust',
-    title: 'Open team management',
-    desc: "Players are in the pool but not yet assigned to teams. Click the Adjust button to open the team management panel.",
-    clickAdvances: true,
-  },
-  {
-    target: 'demo-auto-assign',
-    title: 'Auto assign teams',
-    desc: "Click Auto Assign to let the system balance players by role and seeding. It will distribute players fairly across both teams.",
-    hint: "You can also drag players between slots manually to fine-tune the assignments.",
-    clickAdvances: true,
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-modal-save',
-    title: 'Save your assignments',
-    desc: "Happy with the teams? Click Save to apply the assignments and close the panel.",
-    clickAdvances: true,
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-start-match',
-    title: 'Start the match',
-    desc: "Click Start Match to begin the first game. The status changes to In Progress and the Win buttons become available on each team.",
-    clickAdvances: true,
-  },
-  {
-    target: 'demo-rate',
-    title: 'Open the rating panel',
-    desc: "While the match is live, click Rate on either team to open the live rating panel for that team's players.",
-    hint: "Multiple committee members can each claim a team and rate simultaneously, splitting the workload.",
-    clickAdvances: true,
-  },
-  {
-    target: 'demo-rate-panel',
-    title: 'Score your players',
-    desc: "Use the sliders to score each player on your metrics. Try clicking 'Select character played' on a player row - once you pick a hero, role-specific metrics (like Space Creation for Tanks or Healing Output for Supports) appear automatically. Close the panel when you're done.",
-    eventBased: true,
-  },
-  {
-    target: 'demo-lobby',
-    title: 'Select a winner',
-    desc: "When the match finishes, click Win on the team that won. This completes the match and locks in each player's rating for the round.",
-    eventBased: true,
-  },
-  {
-    target: 'demo-unassigned',
-    title: 'Attendance',
-    desc: "If a player didn't show up, right-click their name in the player pool to mark them as not present. They'll be excluded from auto-assign and AI recommendations.",
-    hint: "Try opening player actions now. On desktop you can right-click; on mobile use the three-dot actions button on the player card.",
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-dialog',
-    title: 'Confirm absence',
-    desc: "A confirmation appears before marking someone absent. Confirm or cancel - the choice is yours. Players not present stay visible but are flagged and can be re-included at any time.",
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-lobby',
-    title: 'Player history',
-    desc: "Click the blue info button on any player card in the lobby to open their full trial profile: every round's scores, the heroes they played, their running rating, and space for committee notes.",
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-next-round',
-    title: 'Next Round',
-    desc: "Once all matches are complete, click Next Round. Each player's trial rating updates from this round's scores, and the system creates new, fairer matchups for the next round.",
-    eventBased: true,
-  },
-  {
-    target: 'demo-round-controls',
-    title: 'Round 2',
-    desc: "You're in Round 2. Player ratings have been updated from Round 1 - stronger performers are matched against each other. When this round is done, click Finish Trial to generate team recommendations.",
-    eventBased: true,
-  },
-  {
-    target: 'demo-final-teams',
-    title: 'AI team recommendations',
-    desc: "The AI has generated balanced team recommendations based on all round data. It reshuffled players across the original matchups to create the fairest possible competitive teams.",
-  },
-  {
-    target: 'demo-final-teams',
-    title: 'Adjust the lineup',
-    desc: "Drag players between teams to fine-tune the lineup. Average ratings update in real time as you move players. Toggle the sub checkbox on a player card to mark them as a substitute.",
-    allowInteraction: true,
-  },
-  {
-    target: 'demo-save',
-    title: 'Save your teams',
-    desc: "When you're happy with the lineup, click Save Teams to officially set these as your university's competitive teams.",
-    eventBased: true,
-  },
-];
+import {
+  WALKTHROUGH_STEPS as STEPS,
+  DEMO_ACTION_EVENT,
+  type DemoAction,
+  actionForClick,
+  canSkipStep,
+  resolveStepAfterAction,
+  resolveStepForPage,
+  stepIndexById,
+} from '../utils/demoWalkthrough';
 
 const PADDING = 14;
 const TOOLTIP_W = 380;
 const TOOLTIP_H_EST = 260;
 const MOBILE_BREAKPOINT = 768;
 const MOBILE_TOOLTIP_MAX_H = 380;
+/** How long a step's target may be missing before recovering or offering help */
+const MISSING_TARGET_MS = 1500;
 
 function useSpotlightRect(target: string, step: number) {
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -192,7 +68,12 @@ function useSpotlightRect(target: string, step: number) {
 }
 
 const DemoWalkthrough: React.FC = () => {
-  const { walkthroughStep, advanceWalkthrough, resetWalkthrough, setSkipWalkthrough, markDemoCompleted, skipWalkthrough, demoComplete } = useDemoTrialContext();
+  const { walkthroughStep, goToWalkthroughStep, resetWalkthrough, setSkipWalkthrough, markDemoCompleted, skipWalkthrough, demoComplete } = useDemoTrialContext();
+  const location = useLocation();
+  const page = location.pathname.endsWith('/organise') ? 'organise' : 'pretrial';
+  const stepRef = useRef(walkthroughStep);
+  stepRef.current = walkthroughStep;
+  const [targetMissing, setTargetMissing] = useState(false);
   const isWalkthroughComplete = !skipWalkthrough && walkthroughStep >= STEPS.length;
 
   // Track completion via local state so the "Trial complete!" screen stays visible
@@ -212,23 +93,57 @@ const DemoWalkthrough: React.FC = () => {
   const step = (skipWalkthrough || walkthroughStep >= STEPS.length || showComplete) ? null : STEPS[walkthroughStep];
   const rect = useSpotlightRect(step?.target ?? '', walkthroughStep);
 
-  // Click listener for clickAdvances steps - uses document-level delegation so
-  // re-rendered/remounted buttons are still captured after modal state changes.
+  const handleAction = useCallback((action: DemoAction) => {
+    const next = resolveStepAfterAction(STEPS, stepRef.current, action);
+    if (next !== stepRef.current) goToWalkthroughStep(next);
+  }, [goToWalkthroughStep]);
+
+  // Actions reported by the trial pages (winner selected, next round, and so on)
   useEffect(() => {
-    if (!step?.clickAdvances) return;
-    let fired = false;
-    const handler = (e: MouseEvent) => {
-      if (fired) return;
-      const target = e.target as Element;
-      if (target.closest(`[data-demo="${step.target}"]`)) {
-        fired = true;
-        advanceWalkthrough();
-      }
+    if (skipWalkthrough) return;
+    const onAction = (e: Event) => handleAction((e as CustomEvent<DemoAction>).detail);
+    window.addEventListener(DEMO_ACTION_EVENT, onAction);
+    return () => window.removeEventListener(DEMO_ACTION_EVENT, onAction);
+  }, [skipWalkthrough, handleAction]);
+
+  // Clicks on any step's target count, not just the current step's, so the
+  // walkthrough follows users who jump ahead. Capture phase so modals that stop
+  // propagation cannot swallow the click.
+  useEffect(() => {
+    if (skipWalkthrough) return;
+    const onClick = (e: MouseEvent) => {
+      const action = actionForClick(STEPS, e.target as Element);
+      if (action) handleAction(action);
     };
-    // Use capture phase so stopPropagation() inside modals doesn't swallow the event.
-    document.addEventListener('click', handler, { capture: true });
-    return () => document.removeEventListener('click', handler, { capture: true });
-  }, [walkthroughStep, step, advanceWalkthrough]);
+    document.addEventListener('click', onClick, { capture: true });
+    return () => document.removeEventListener('click', onClick, { capture: true });
+  }, [skipWalkthrough, handleAction]);
+
+  // Keep the walkthrough on the page being viewed (reloads, back navigation, or
+  // turning the walkthrough back on). Only reacts to those changes: the Start click moves the step to the organiser
+  // a moment before the route changes, which must not bounce it back.
+  useEffect(() => {
+    if (skipWalkthrough) return;
+    const synced = resolveStepForPage(STEPS, stepRef.current, page);
+    if (synced !== stepRef.current) goToWalkthroughStep(synced);
+  }, [page, skipWalkthrough, goToWalkthroughStep]);
+
+  // When the highlighted element is missing (a modal closed without saving, a
+  // panel collapsed), return to the step that reopens it, or offer help.
+  useEffect(() => {
+    setTargetMissing(false);
+    if (!step) return;
+    const timer = setTimeout(() => {
+      if (document.querySelector(`[data-demo="${step.target}"]`)) return;
+      const recoverIndex = step.recoverTo ? stepIndexById(STEPS, step.recoverTo) : -1;
+      if (recoverIndex !== -1) goToWalkthroughStep(recoverIndex);
+      else setTargetMissing(true);
+    }, MISSING_TARGET_MS);
+    return () => clearTimeout(timer);
+  }, [step, goToWalkthroughStep]);
+
+  const skipStep = () => goToWalkthroughStep(walkthroughStep + 1);
+  const exitWalkthrough = () => setSkipWalkthrough(true);
 
   const tooltipStyle = (): React.CSSProperties => {
     const vw = window.innerWidth;
@@ -240,7 +155,7 @@ const DemoWalkthrough: React.FC = () => {
     const safeBottom = 'calc(12px + env(safe-area-inset-bottom, 0px))' as unknown as number;
     // For click-advances steps, always pin to bottom-centre so the tooltip
     // can never sit on top of the element the user needs to click.
-    if (!rect || step?.clickAdvances) {
+    if (!rect || step?.clickTarget) {
       const preferTop = !!rect && isMobile && rect.top > vh * 0.45;
       return {
         position: 'fixed',
@@ -427,8 +342,9 @@ const DemoWalkthrough: React.FC = () => {
 
   if (!step) return null;
 
-  const isInteractive = step.clickAdvances || step.eventBased;
-  const isInfoOnly = !step.clickAdvances && !step.eventBased && !step.allowInteraction;
+  const isInteractive = Boolean(step.completesOn);
+  const isInfoOnly = !step.completesOn && !step.allowInteraction;
+  const skippable = canSkipStep(STEPS, walkthroughStep);
   const stepNum = walkthroughStep + 1;
   const totalSteps = STEPS.length;
 
@@ -511,6 +427,12 @@ const DemoWalkthrough: React.FC = () => {
           </p>
         )}
 
+        {targetMissing && (
+          <p role="status" className="text-xs leading-relaxed mb-3 px-3 py-2 rounded-lg" style={{ color: '#f59e0b', backgroundColor: '#f59e0b14' }}>
+            Can't see this on screen right now? You may have moved ahead or closed something. Skip this step, or exit the walkthrough to explore freely.
+          </p>
+        )}
+
         {/* Footer */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4">
           {/* Progress dots */}
@@ -533,14 +455,23 @@ const DemoWalkthrough: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex items-center justify-end gap-4">
-            {walkthroughStep === 0 && (
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <button
+              type="button"
+              onClick={exitWalkthrough}
+              className="text-xs underline underline-offset-2 min-h-[44px] sm:min-h-0"
+              style={{ color: homeTheme.text.muted }}
+            >
+              Exit walkthrough
+            </button>
+            {isInteractive && skippable && (
               <button
-                onClick={() => setSkipWalkthrough(true)}
-                className="text-xs underline underline-offset-2"
+                type="button"
+                onClick={skipStep}
+                className="text-xs underline underline-offset-2 min-h-[44px] sm:min-h-0"
                 style={{ color: homeTheme.text.muted }}
               >
-                Skip walkthrough
+                Skip step
               </button>
             )}
             {isInteractive ? (
@@ -549,7 +480,8 @@ const DemoWalkthrough: React.FC = () => {
               </span>
             ) : (
               <button
-                onClick={advanceWalkthrough}
+                type="button"
+                onClick={skipStep}
                 className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white transition-all"
                 style={{ background: `linear-gradient(135deg, ${homeTheme.accents.primary}, ${homeTheme.accents.secondary})` }}
               >
