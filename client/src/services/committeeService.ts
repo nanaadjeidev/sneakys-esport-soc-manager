@@ -1589,6 +1589,50 @@ export async function addManualSignup(uniId: number, trialSessionId: number, pay
   return parseResponse<{ success: boolean; signup_id: number }>(res);
 }
 
+export interface TrialDiscordMember {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  already_added: boolean;
+  has_platform_account: boolean;
+}
+
+export interface TrialDiscordRole {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+}
+
+export async function getTrialDiscordRoles(uniId: number, trialSessionId: number): Promise<{ roles: TrialDiscordRole[] }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/discord-roles`, { credentials: 'include' });
+  return parseResponse<{ roles: TrialDiscordRole[] }>(res);
+}
+
+export async function searchTrialDiscordMembers(uniId: number, trialSessionId: number, params: { q?: string; roleId?: string | null }): Promise<{ members: TrialDiscordMember[]; total: number; truncated: boolean }> {
+  const query = new URLSearchParams();
+  if (params.q) query.set('q', params.q);
+  if (params.roleId) query.set('role_id', params.roleId);
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/discord-members?${query.toString()}`, { credentials: 'include' });
+  return parseResponse<{ members: TrialDiscordMember[]; total: number; truncated: boolean }>(res);
+}
+
+export async function addDiscordSignups(uniId: number, trialSessionId: number, payload: {
+  discord_user_ids: string[];
+  status?: 'pending' | 'accepted' | 'rejected' | 'waitlist';
+  rank_id?: number | null;
+  evaluator_notes?: string | null;
+}): Promise<{ success: boolean; added: { signup_id: number; discord_user_id: string; player_name: string }[]; skipped: { discord_user_id: string; reason: 'already_added' | 'not_in_server' }[] }> {
+  const res = await fetch(`/api/committee/${uniId}/trials/${trialSessionId}/signups/discord`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse(res);
+}
+
 export async function setTrialStagingChannel(uniId: number, trialSessionId: string, stagingVoiceId: string): Promise<{ success: boolean }> {
   const res = await fetch(`/api/committee/${uniId}/discord/trials/${trialSessionId}/set-staging`, {
     method: 'PUT',

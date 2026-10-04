@@ -34,7 +34,7 @@ export async function transformSignupsToPlayers(db, trialSessionId, trial) {
   const signupsResult = await db.query(
     `SELECT ts.signup_id, ts.player_name, ts.custom_responses, ts.rating, ts.initial_seeding, ts.role_ratings, ts.status, ts.pre_trial_rank,
             ts.rank_id, gr.rank_name, gr.rank_tier, gr.icon_url as rank_icon_url, gr.rank_order,
-            u.discord_id, ts.no_show
+            COALESCE(u.discord_id, ts.discord_user_id) AS discord_id, ts.no_show
      FROM TrialSignup ts
      LEFT JOIN GameRank gr ON ts.rank_id = gr.rank_id
      LEFT JOIN "User" u ON ts.user_id = u.user_id
