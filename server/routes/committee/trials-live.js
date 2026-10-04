@@ -230,6 +230,7 @@ router.get('/session/:trial_session_id/active', validate(UniTrialParams, 'params
         matchMode: trial.match_mode,
         rankBias: trial.rank_bias ?? 0,
         lobbyMode: trial.lobby_mode ?? false,
+        is_demo: trial.is_demo === true,
       },
       gameConfig,
       lobbyCount: trial.lobby_count || 1,

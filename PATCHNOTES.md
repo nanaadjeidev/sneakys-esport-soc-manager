@@ -1,3 +1,13 @@
+## v2.1.1 - 2026-10-04
+
+### Bug Fixes
+
+- Demo trials now use the game you chose when creating them. Previously every demo opened as an Overwatch 2 example regardless of the selected game.
+- Demo trials now generate new matchups each round and produce real final team recommendations, instead of repeating the same players every round.
+- Demo trials can no longer create, move, or delete channels in your Discord server. The Discord setup section is hidden for demo sessions.
+
+---
+
 ## v2.1.0 - 2026-10-04
 
 ### New Features

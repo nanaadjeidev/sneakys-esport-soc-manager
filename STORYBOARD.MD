@@ -51,6 +51,7 @@ You started with a basic university esports society manager skeleton, then built
 | `2026-05-04` | Data protection additions: Privacy Policy page at `/privacy`, personal data export from Settings (covers profile, game profiles, teams, committee roles, trial signups, notifications, and template upvotes as JSON); `v2.1.0-beta` |
 | `2026-05-07` to `2026-07-30` | Committee tooling expansion: event visibility controls, meeting action items, attendance, minutes `.docx` export, public Help Centre with admin editor and screenshots, server-side demo trials, admin characters manager, British English pass, DB-probing health check |
 | `2026-10-04` | Discord member trial signups: committee can add Discord server members to trials from a searchable, role-filtered picker without platform accounts; trial voice automation falls back to the stored Discord ID; signup email made optional; `v2.1.0` |
+| `2026-10-04` | Demo trial fixes: server-side demos routed back to the real organiser so the chosen game, matchmaking and final teams work; demos blocked from all Discord automation; `v2.1.1` |
 
 ## Major Feature Introduction Timeline
 

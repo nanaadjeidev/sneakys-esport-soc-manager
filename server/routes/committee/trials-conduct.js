@@ -113,7 +113,10 @@ router.post('/:trial_session_id/start', validate(UniTrialParams, 'params'), vali
            current_round = 1
        WHERE trial_session_id = $12`,
       [req.session.userId, lobby_count, max_rounds, match_mode, rank_bias, metric_weight,
-       discord_guild_id || null, discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null,
+       // Demo sessions never touch Discord, so no channel config is stored for them
+       ...(is_demo
+         ? [null, null, null, null]
+         : [discord_guild_id || null, discord_category_id || null, discord_staging_voice_id || null, discord_announcements_channel_id || null]),
        lobby_mode, trial_session_id]
     );
 
