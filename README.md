@@ -225,3 +225,9 @@ Run from [`server/`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/server):
 ## Current Documentation Scope
 
 This README is intended to be a current project guide rather than a changelog. The route-by-route inventory now lives in [`ROUTES.md`](/home/sneaky/GitRepos/sneakys-esport-soc-manager/ROUTES.md), which should be updated whenever endpoints are added, renamed, or removed.
+
+## License
+
+The code is released under the [MIT License](LICENSE).
+
+The license covers only the project's own work. Game icons, rank and character images, game fonts, and the logos of universities, societies and leagues belong to their respective owners and are not covered by it. Third-party tools included in this repository, such as those under `.claude/`, keep their own licenses. If you host your own copy, check that you have permission to use these or replace them.

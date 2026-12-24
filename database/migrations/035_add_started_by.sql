@@ -1,1 +1,0 @@
-ALTER TABLE TrialSession ADD COLUMN IF NOT EXISTS started_by INTEGER REFERENCES "User"(user_id);
